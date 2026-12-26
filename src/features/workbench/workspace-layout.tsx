@@ -89,6 +89,11 @@ import { LanRecordingsDialog } from "@/features/lan/lan-recordings-dialog";
 import { useLanRecordingOperations } from "./use-lan-recording-operations";
 import { supportsSessionTemplates } from "./session-templates";
 import type { ConnectionSequenceDevice } from "./connection-sequence-tool";
+import {
+  deviceFileActivity,
+  deviceFilesList,
+  deviceFilesRead,
+} from "./device-files-model";
 import { builtinConnectionSequenceAction } from "../../../packages/plugin-sdk/examples/reference-automation/connection-sequence-model";
 import { TemplateReturn } from "./template-return";
 import type { SessionTemplateConnection } from "./session-template-tool";
@@ -356,7 +361,8 @@ const workbenchDialogSizes: Partial<
 };
 type RevealedOperation = {
   id: string;
-  draftTarget?: Target;
+  sessionTarget?: Target;
+  requiresWritable?: boolean;
   monitorPosition?: string;
 };
 type ActivityLocation = Pick<
@@ -1878,6 +1884,32 @@ export function WorkspaceLayout({
           (epoch === undefined || session.sessionEpoch === epoch),
       );
       const { pageId, panelId } = activity.revealTarget;
+      const deviceFile = pageId === "workbench" && panelId === "deviceFiles";
+      if (deviceFile) {
+        const target =
+          session &&
+          sessionToolTarget(
+            state.devices.find((item) => item.deviceId === session.deviceId)
+              ?.hostId ?? host.connection?.attachment.hostId,
+            session.sessionId,
+            session.sessionEpoch,
+          );
+        const record = deviceFileActivity(
+          activity.operationId,
+          target,
+          state.operationSummaries,
+          state.operations,
+        );
+        if (
+          !record ||
+          record.actionId !== activity.actionId ||
+          !sameTarget(record.target, activity.target) ||
+          ![deviceFilesList, deviceFilesRead, record.actionId].every((id) =>
+            state.catalog.some((item) => item.actionId === id),
+          )
+        )
+          return;
+      }
       const draft =
         pageId === "workbench" &&
         activity.actionId === "swb.reference.fields.decode";
@@ -1907,6 +1939,7 @@ export function WorkspaceLayout({
       const panel = draft ? "framing" : activityPanel(pageId, panelId);
       const revealedOperationId =
         draft ||
+        deviceFile ||
         (panel === "replayTransmit" &&
           activity.actionId === "replay.transmit") ||
         (panel === "connectionSequence" &&
@@ -1931,7 +1964,8 @@ export function WorkspaceLayout({
         operation: revealedOperationId
           ? {
               id: revealedOperationId,
-              draftTarget: draft ? activity.target : undefined,
+              sessionTarget: draft || deviceFile ? activity.target : undefined,
+              requiresWritable: draft,
             }
           : undefined,
         canLocate: !!session || !!panel || pageId !== "workbench",
@@ -1940,6 +1974,7 @@ export function WorkspaceLayout({
     [
       state.operations,
       state.operationSummaries,
+      state.catalog,
       state.sessions,
       state.devices,
       host.connection?.attachment.hostId,
@@ -5215,10 +5250,11 @@ export function WorkspaceLayout({
                 snapshotWorkspace,
                 monitorPosition: revealedOperation?.monitorPosition,
                 revealedOperationId:
-                  !revealedOperation?.draftTarget ||
-                  (!session?.readOnly &&
+                  !revealedOperation?.sessionTarget ||
+                  ((!revealedOperation.requiresWritable ||
+                    !session?.readOnly) &&
                     target &&
-                    sameTarget(target, revealedOperation.draftTarget))
+                    sameTarget(target, revealedOperation.sessionTarget))
                     ? revealedOperation?.id
                     : undefined,
                 sequenceRecording:

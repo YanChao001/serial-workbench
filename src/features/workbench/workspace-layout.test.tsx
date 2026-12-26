@@ -5065,6 +5065,50 @@ it("waits for the same MCP protocol draft to succeed before following it once", 
   expect(screen.queryByText("framing follow")).not.toBeInTheDocument();
 });
 
+it("locates device files only in the original session and clears the receipt after reconnect", async () => {
+  const adapter = host();
+  adapter.state.catalog = [
+    ...actionCatalog,
+    ...["list", "read"].map((kind) => ({
+      ...actionCatalog[0]!,
+      actionId: "swb.reference.device-files.micropython." + kind,
+    })),
+  ];
+  const file = (id: string, epoch = "1", hostId = "host") => ({
+    ...draftOperation(id, epoch, hostId),
+    actionId: "swb.reference.device-files.micropython.read",
+    revealTarget: {
+      pageId: "workbench",
+      panelId: "deviceFiles",
+      sessionId: "session",
+    },
+  });
+  adapter.state.operationSummaries = [
+    file("current"),
+    file("old", "0"),
+    file("foreign", "1", "other"),
+    {
+      ...file("missing-action"),
+      actionId: "swb.reference.device-files.micropython.create",
+    },
+    { ...file("wrong-host"), executionHostId: "other" },
+  ];
+  const view = render(draftPage(adapter));
+  fireEvent.click(screen.getByRole("button", { name: "Activity" }));
+  for (const id of ["old", "foreign", "wrong-host", "missing-action"])
+    expect(
+      await screen.findByRole("button", { name: "Locate " + id }),
+    ).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "Locate current" }));
+  expect(await screen.findByText("transfer current")).toBeInTheDocument();
+  adapter.state = {
+    ...adapter.state,
+    sessions: [{ ...session(), sessionEpoch: "2" }],
+  };
+  view.rerender(draftPage(adapter));
+  expect(screen.queryByText("transfer current")).not.toBeInTheDocument();
+});
+
 it("locates a protocol draft only in its original session and clears it after reconnect", async () => {
   const adapter = host();
   const current = draftOperation("current");

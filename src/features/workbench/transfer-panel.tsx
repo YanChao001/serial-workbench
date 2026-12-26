@@ -36,7 +36,7 @@ import { TransferReadback } from "./transfer-readback";
 import { DeviceFilesTool } from "./device-files-tool";
 import type { FirmwareTask } from "./use-firmware-task";
 import {
-  deviceFileActions,
+  deviceFileActivity,
   deviceFilesCreate,
   deviceFilesDelete,
   deviceFilesList,
@@ -175,17 +175,12 @@ export default function TransferPanel({
         cancel: onCancelOperation,
       }
     : undefined;
-  const revealedDeviceFile =
-    context.revealedOperationId &&
-    [...host.state.operations, ...host.state.operationSummaries].find(
-      (entry) =>
-        entry.operationId === context.revealedOperationId &&
-        Object.values(deviceFileActions).some(
-          (action) => action === entry.actionId,
-        ),
-    );
-  const revealCreate =
-    revealedDeviceFile && revealedDeviceFile.actionId === deviceFilesCreate;
+  const revealedDeviceFile = deviceFileActivity(
+    context.revealedOperationId,
+    target,
+    host.state.operationSummaries,
+    host.state.operations,
+  );
   return (
     <FileTransferModes
       t={t}
@@ -230,7 +225,7 @@ export default function TransferPanel({
             disabled={streamWriteDisabled}
             deviceName={deviceName}
             destination={destination}
-            initialMode={revealCreate ? "create" : undefined}
+            activity={revealedDeviceFile}
             deleteAvailable={available([deviceFilesDelete])}
             createSource={
               available([deviceFilesCreate])

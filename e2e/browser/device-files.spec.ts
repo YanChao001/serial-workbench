@@ -1,8 +1,9 @@
 /// <reference lib="dom" />
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { validateNodePackageManifest } from "../../packages/contracts/src/generated/validators.mjs";
+import { operation } from "../../src/features/workbench/test-fixtures";
 import { seedWorkbenchFixture } from "./workbench.fixture";
 
 async function holdAcrossFocus(page: Page, input: Locator, button: Locator) {
@@ -36,6 +37,101 @@ const read = "swb.reference.device-files.micropython.read";
 const create = "swb.reference.device-files.micropython.create";
 const remove = "swb.reference.device-files.micropython.delete";
 const creationPath = "/flash/wave-new.bin";
+
+for (const [actionId, mode] of [
+  [list, "Directory"],
+  [read, "File range"],
+  [create, "Create"],
+  [remove, "目录"],
+] as const) {
+  test(`activity locates the original device file action without replaying ${actionId}`, async ({
+    page,
+  }, info) => {
+    const chinese = actionId === remove;
+    if (chinese) await page.setViewportSize({ width: 375, height: 640 });
+    const hostId = "workbench-gui-host";
+    const id = "file-operation-" + randomUUID();
+    await seedWorkbenchFixture(page, {
+      language: chinese ? "zh" : "en",
+      theme: chinese ? "dark" : "light",
+      existingSessionEpoch: "1",
+      extraActions,
+      peerReceipt: {
+        operation: {
+          ...operation(id),
+          requestId: randomUUID(),
+          executionHostId: hostId,
+          actionId,
+          owner: { kind: "plugin", id: "swb.reference.device-files" },
+          target: {
+            hostId,
+            kind: "session",
+            id: "session",
+            sessionId: "session",
+            sessionEpoch: "1",
+          },
+          revealTarget: {
+            pageId: "workbench",
+            panelId: "deviceFiles",
+            sessionId: "session",
+          },
+        },
+        input: { kind: "redacted", value: { reason: "sensitive_path" } },
+      },
+    });
+    await page.goto("./#/");
+    await page
+      .getByRole("button", { name: chinese ? "活动" : "Activity", exact: true })
+      .click();
+    await page
+      .getByRole("button", {
+        name: (chinese ? "定位 " : "Locate ") + id,
+        exact: true,
+      })
+      .click();
+    const tool = page.getByRole("tabpanel", {
+      name: chinese ? "设备文件" : "Device files",
+      exact: true,
+    });
+    await expect(tool).toBeVisible();
+    const selected = page.getByRole("tab", {
+      name: chinese ? "设备文件" : "Device files",
+      selected: true,
+      exact: true,
+    });
+    await expect(selected).toBeInViewport({ ratio: 0.99 });
+    if (actionId === read) {
+      await page.setViewportSize({ width: 375, height: 640 });
+      await expect(selected).toBeInViewport({ ratio: 0.99 });
+      await page.setViewportSize({ width: 1240, height: 790 });
+    }
+    await expect(
+      tool.getByRole("radio", { name: mode, exact: true }),
+    ).toBeChecked();
+    await expect(tool.getByText(id, { exact: true })).toBeVisible();
+    await expect(
+      tool.getByRole("textbox", { name: chinese ? "设备路径" : "Device path" }),
+    ).toHaveValue(actionId === read || actionId === create ? "" : "/");
+    if (chinese)
+      await expect(
+        tool.getByText("主机活动 · 删除设备文件 · 已完成"),
+      ).toBeVisible();
+    if (actionId === remove || actionId === create)
+      await expect(
+        tool.getByText(
+          chinese ? /核实设备上的文件/ : /check the file on the device/,
+        ),
+      ).toBeVisible();
+    await expect(tool.getByRole("checkbox")).not.toBeChecked();
+    await expect(page.getByRole("dialog")).toHaveCount(1);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.invocations),
+    ).toEqual([]);
+    await page.getByRole("dialog").screenshot({
+      path: info.outputPath("device-activity-" + mode + ".png"),
+    });
+  });
+}
 
 function result(value: unknown) {
   const bytes = Buffer.from(JSON.stringify(value));
