@@ -155,7 +155,7 @@ test("a recorded sequence survives dismissal while the editor loads", async ({
 
 test("command sequence previews configured branches and submits the current cursor only when run", async ({
   page,
-}) => {
+}, info) => {
   await seedWorkbenchFixture(page, { automation: { action, state: "ready" } });
   await selectSerial(page);
   const dialog = await openSequence(page);
@@ -217,6 +217,21 @@ test("command sequence previews configured branches and submits the current curs
   });
   await dialog.getByText("Write receipts", { exact: true }).click();
   await expect(dialog.getByText("RX bytes [0, 1)")).toBeVisible();
+  await editor.fill('{"version":1,"steps":[{"kind":"send","hex":"A2"}]}');
+  await expect(dialog.getByText("Send A2", { exact: true })).toBeVisible();
+  await dialog.screenshot({ path: info.outputPath("sequence-after-edit.png") });
+  await expect(dialog.getByRole("status")).toContainText("Last run", {
+    timeout: 1200,
+  });
+  await expect(dialog.getByText("RX bytes [0, 1)")).toBeVisible();
+  expect(
+    await page.evaluate(
+      (id) =>
+        window.workbenchFixture.invocations.filter((c) => c.actionId === id)
+          .length,
+      builtinCommandSequenceAction,
+    ),
+  ).toBe(1);
 });
 
 test("command sequence imports a definition and recovers an accepted task until Host actually stops it", async ({
@@ -635,7 +650,8 @@ test("command sequence uses Host authorization before admitting any send", async
 
 test("command sequence leaves an edited draft intact after an empty or invalid import", async ({
   page,
-}) => {
+}, info) => {
+  await page.setViewportSize({ width: 375, height: 420 });
   await seedWorkbenchFixture(page, { automation: { action, state: "ready" } });
   await selectSerial(page);
   const dialog = await openSequence(page);
@@ -659,8 +675,36 @@ test("command sequence leaves an edited draft intact after an empty or invalid i
     mimeType: "application/json",
     buffer: Buffer.from('{"version":999,"steps":[]}'),
   });
-  await expect(dialog.getByRole("alert")).toContainText("$.version");
+  const alert = dialog.getByRole("alert");
+  await expect(alert).toContainText("$.version");
   await expect(editor).toHaveValue(draft);
+  await dialog.screenshot({
+    path: info.outputPath("sequence-invalid-import.png"),
+  });
+  await expect(alert).toBeInViewport({ ratio: 1, timeout: 1200 });
+  await expect(alert).toBeFocused();
+  await expect(alert).toContainText("current definition is unchanged");
+  await expect(
+    dialog.getByRole("button", { name: "Open JSON" }),
+  ).toHaveAccessibleDescription(/current definition is unchanged/);
+  await editor.fill(draft.replace("A1", "A2"));
+  await expect(alert).toHaveCount(0);
+  await expect(dialog.getByText("Send A2", { exact: true })).toBeVisible();
+  const save = dialog.getByRole("button", { name: "Save JSON" });
+  await save.click();
+  await expect(save).toBeFocused();
+  await expect
+    .poll(() => page.evaluate(() => window.workbenchFixture.savedTextExports))
+    .toEqual([
+      { name: "command-sequence.json", content: draft.replace("A1", "A2") },
+    ]);
+  expect(
+    await page.evaluate(
+      (id) =>
+        window.workbenchFixture.invocations.filter((c) => c.actionId === id),
+      builtinCommandSequenceAction,
+    ),
+  ).toHaveLength(0);
 });
 
 test("a transient status read failure leaves task observation and stopping available", async ({

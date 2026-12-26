@@ -3859,6 +3859,9 @@ export const en = {
   "commandSequence.download": "Download JSON",
   "commandSequence.retryObservation": "Check task again",
   "commandSequence.example": "Load example",
+  "commandSequence.openRejected":
+    "Sequence was not loaded. The current definition is unchanged.",
+  "commandSequence.lastRun": "Last run",
   "commandSequence.fileInvalid": "Choose a UTF-8 JSON file up to 32 KiB.",
   "commandSequence.start": "Run sequence",
   "commandSequence.cancel": "Stop sequence",

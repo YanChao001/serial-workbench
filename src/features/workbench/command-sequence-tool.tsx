@@ -16,6 +16,7 @@ import {
 import { formatHex, HostRequestError } from "@serial-workbench/host-client";
 import { isOperationActive } from "@/lib/operation-state";
 import { useDraftInput } from "./use-draft-input";
+import { useFileActionFocus } from "./use-file-action-focus";
 import {
   guardActionEnter,
   guardControlActivation,
@@ -359,6 +360,7 @@ export function CommandSequenceTool({
   }
   const setDefinition = (value: string) => {
     resetInputBindings();
+    setFileIssue(undefined);
     onDraftChange((previous) => ({ ...previous, definition: value }));
   };
   const [run, setRun] = useState<Run>({ phase: "idle" });
@@ -380,6 +382,10 @@ export function CommandSequenceTool({
   }>();
   const [notice, setNotice] = useState<string>();
   const [fileBusy, setFileBusy] = useState(false);
+  const { triggerRef, alertRef } = useFileActionFocus(fileBusy);
+  const [fileIssue, setFileIssue] = useState<
+    { action: "open"; path?: string } | { action: "save"; message: string }
+  >();
   const [uploadPercent, setUploadPercent] = useState<number>();
   const fileRequest = useRef(false);
   const command = useRef<AbortController | null>(null);
@@ -651,6 +657,7 @@ export function CommandSequenceTool({
     const upload = new AbortController();
     setRun({ phase: "starting" });
     setNotice(undefined);
+    setFileIssue(undefined);
     setStopRequest(undefined);
     let submitted = review?.packet;
     try {
@@ -964,8 +971,10 @@ export function CommandSequenceTool({
   async function open(file: File) {
     const signal = lifetime.current?.signal;
     if (!signal || busy || fileRequest.current || command.current) return;
+    triggerRef.current = document.getElementById(id + "-open");
+    setFileIssue(undefined);
     if (!/\.json$/i.test(file.name) || file.size > commandSequenceMaxBytes) {
-      setNotice(t("commandSequence.fileInvalid"));
+      setFileIssue({ action: "open" });
       return;
     }
     fileRequest.current = true;
@@ -982,11 +991,10 @@ export function CommandSequenceTool({
       setNotice(undefined);
     } catch (error) {
       if (!signal.aborted)
-        setNotice(
-          error instanceof CommandSequenceError
-            ? t("commandSequence.invalid", { path: error.path })
-            : t("commandSequence.fileInvalid"),
-        );
+        setFileIssue({
+          action: "open",
+          path: error instanceof CommandSequenceError ? error.path : undefined,
+        });
     } finally {
       fileRequest.current = false;
       if (!signal.aborted) setFileBusy(false);
@@ -996,6 +1004,8 @@ export function CommandSequenceTool({
   async function save() {
     const signal = lifetime.current?.signal;
     if (!plan || !signal || fileRequest.current || command.current) return;
+    triggerRef.current = document.getElementById(id + "-save");
+    setFileIssue(undefined);
     fileRequest.current = true;
     setFileBusy(true);
     try {
@@ -1006,7 +1016,8 @@ export function CommandSequenceTool({
       )
         onDraftChange((previous) => ({ ...previous, saved: definition }));
     } catch (error) {
-      if (!signal.aborted) setNotice(nativeErrorText(error, t));
+      if (!signal.aborted)
+        setFileIssue({ action: "save", message: nativeErrorText(error, t) });
     } finally {
       fileRequest.current = false;
       if (!signal.aborted) setFileBusy(false);
@@ -1103,6 +1114,10 @@ export function CommandSequenceTool({
                 variant="outline"
                 size="sm"
                 disabled={busy}
+                id={id + "-open"}
+                aria-describedby={
+                  fileIssue?.action === "open" ? id + "-file-error" : undefined
+                }
                 onClick={() => localFile.current?.click()}
               >
                 {t("commandSequence.open")}
@@ -1112,6 +1127,10 @@ export function CommandSequenceTool({
                 variant="outline"
                 size="sm"
                 disabled={busy || !plan}
+                id={id + "-save"}
+                aria-describedby={
+                  fileIssue?.action === "save" ? id + "-file-error" : undefined
+                }
                 onClick={() => void save()}
               >
                 {t(
@@ -1130,6 +1149,26 @@ export function CommandSequenceTool({
                 {t("commandSequence.example")}
               </Button>
             </div>
+            {fileIssue && (
+              <p
+                ref={alertRef}
+                role="alert"
+                tabIndex={-1}
+                id={id + "-file-error"}
+                className="text-sm text-destructive wrap-anywhere"
+              >
+                {fileIssue.action === "open" ? (
+                  <>
+                    {t("commandSequence.openRejected")}{" "}
+                    {fileIssue.path
+                      ? t("commandSequence.invalid", { path: fileIssue.path })
+                      : t("commandSequence.fileInvalid")}
+                  </>
+                ) : (
+                  fileIssue.message
+                )}
+              </p>
+            )}
           </div>
           <div
             className="min-w-0 rounded-md border p-2"
@@ -1380,7 +1419,9 @@ export function CommandSequenceTool({
         {run.phase === "finished" && run.result.attempts.length > 0 && (
           <details className="rounded-md border px-3 py-2 text-sm">
             <summary className="cursor-pointer" onKeyDown={guardActionEnter}>
-              {t("commandSequence.receipts")}
+              <span>{t("commandSequence.receipts")}</span>
+              {" · "}
+              {t("commandSequence.lastRun")}
             </summary>
             <ul className="grid gap-2 py-2">
               {run.result.attempts.map((attempt) => {
@@ -1460,6 +1501,9 @@ export function CommandSequenceTool({
                 </p>
               )}
             </>
+          )}
+          {!current && previousId && (
+            <span className="font-medium">{t("commandSequence.lastRun")}</span>
           )}
           {run.phase === "failed" && (
             <p>
