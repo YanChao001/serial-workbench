@@ -480,6 +480,7 @@ export function StreamView({
   const showMapped =
     receiveRules !== undefined && receiveRules !== unmappedRules && !error;
   const showAnsi = ansiSelected && !showMapped;
+  const showSplit = split && !showMapped && !showAnsi;
   const commands = useContext(CommandsContext);
   // 只有当前工作台的主接收区响应定位键。历史及回放视图也会挂载 StreamView。
   const receiveShortcut = onRevealSearch
@@ -2529,11 +2530,11 @@ export function StreamView({
               <Button
                 size="sm"
                 variant="outline"
-                aria-pressed={!showAnsi && split}
+                aria-pressed={showSplit}
                 onClick={() => {
                   setUnmappedRules(receiveRules);
                   setShowAnsi(false);
-                  setSplit(showMapped || showAnsi || !split);
+                  setSplit(!showSplit);
                 }}
               >
                 {labels.split}

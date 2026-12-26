@@ -697,6 +697,29 @@
   grid-row: 1;
   min-width: 0;
 }
+/* 普通记录与分页记录共用分栏，正文保持独立，复制时不引入分隔字符。 */
+.workbench-stream-content[data-mode="split"] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: 0.25rem;
+}
+.workbench-stream-content[data-mode="split"] [data-hex-source] {
+  border-inline-start: 1px solid var(--border);
+  padding-inline-start: 0.625rem;
+}
+@container workbench-stream (min-width: 36rem) {
+  .workbench-stream-content[data-mode="split"],
+  .workbench-stream-content[data-mode="split"] .workbench-long-record-page {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    column-gap: 0.75rem;
+    align-items: start;
+  }
+  .workbench-stream-content[data-mode="split"] > :only-child,
+  .workbench-stream-content[data-mode="split"]
+    .workbench-long-record-navigation {
+    grid-column: 1 / -1;
+  }
+}
 .workbench-stream-row[data-direction="tx"] .workbench-payload,
 .workbench-stream-row[data-direction="tx"] .workbench-direction {
   color: var(--primary);
