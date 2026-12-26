@@ -487,6 +487,64 @@ it("groups TCP latency by unit and PDU across transaction IDs and clears only th
   expect(screen.getByText("First-attempt samples: 1/8")).toBeVisible();
 });
 
+it("keeps the retry stop reason with its report and rejects invalid form submission", async () => {
+  const source = access();
+  const attempt = {
+    operationId: "timeout",
+    outcome: "response_timeout",
+    ignoredFrames: 0,
+  };
+  const result = timelineModel.parseModbusTimeline(
+    { ...attempt, attempts: [attempt], retryStopped: "lease_budget" },
+    source.target,
+  );
+  const run = vi
+    .spyOn(transaction, "runModbusTransaction")
+    .mockResolvedValue(result);
+  render(
+    <I18nContext.Provider value={language}>
+      <ModbusTimelineTool access={source} />
+    </I18nContext.Provider>,
+  );
+  fireEvent.click(screen.getByText(en["workbench.timeline.title"]));
+  fireEvent.click(
+    screen.getByRole("button", { name: en["workbench.modbus.example"] }),
+  );
+  fireEvent.keyDown(screen.getByLabelText(en["workbench.timeline.retry"]), {
+    key: "Enter",
+  });
+  fireEvent.keyDown(screen.getByRole("option", { name: "2" }), {
+    key: "Enter",
+  });
+  const timeout = screen.getByLabelText(en["workbench.timeline.timeout"]);
+  const late = screen.getByLabelText(en["workbench.timeline.lateWindow"]);
+  const send = screen.getByRole("button", {
+    name: en["workbench.timeline.send"],
+  });
+  fireEvent.change(timeout, { target: { value: "4617" } });
+  expect(send).toBeDisabled();
+  fireEvent.submit(send.closest("form")!);
+  expect(run).not.toHaveBeenCalled();
+  fireEvent.change(late, { target: { value: "49" } });
+  expect(late).toHaveAccessibleDescription(/at least 50 ms/);
+  fireEvent.submit(send.closest("form")!);
+  expect(run).not.toHaveBeenCalled();
+  fireEvent.change(timeout, { target: { value: "4616" } });
+  fireEvent.change(late, { target: { value: "50" } });
+  await act(async () => {
+    fireEvent.click(send);
+  });
+  expect(run).toHaveBeenCalledTimes(1);
+  expect(run.mock.calls[0]?.[1]).toMatchObject({
+    retryLimit: 2,
+    responseTimeoutMs: 4616,
+    lateResponseWaitMs: 50,
+  });
+  expect(screen.getByRole("status")).toHaveTextContent(
+    en["workbench.timeline.stop.lease_budget"],
+  );
+});
+
 it("counts late responses within timeouts and excludes unconfirmed writes", async () => {
   const late = matched();
   const attempt = late.attempts[0]!;
@@ -523,6 +581,11 @@ it("counts late responses within timeouts and excludes unconfirmed writes", asyn
     expect(
       screen.getByRole("region", { name: en["workbench.timeline.result"] }),
     ).toHaveTextContent(`Timeouts / attempts ${counts}`);
+    expect(screen.getByRole("status")).toHaveTextContent(
+      counts.startsWith("1/")
+        ? en["workbench.timeline.outcome.response_timeout"]
+        : en["workbench.timeline.outcome.transmit_unconfirmed"],
+    );
   }
 });
 

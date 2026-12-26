@@ -3902,6 +3902,13 @@ export const zhCN = {
   "workbench.timeline.timeout": "写入完成后等待响应（ms）",
   "workbench.timeline.lateWindow": "迟到窗口（ms）",
   "workbench.timeline.retry": "读取重发次数",
+  "workbench.timeline.serialWindow":
+    "串行读取重发时，迟到窗口至少为 {min} ms。",
+  "workbench.timeline.waitLimit":
+    "响应等待与迟到窗口合计 {total} ms，最多 {max} ms。请缩短等待时间或减少重发次数。",
+  "workbench.timeline.retryCount": "已重发 {count} 次，上限 {limit} 次",
+  "workbench.timeline.stop.partial_frame": "收到不完整的帧，已停止重发",
+  "workbench.timeline.stop.lease_budget": "剩余事务时间不足，已停止重发",
   "workbench.timeline.invalidRequest":
     "请输入当前封装下完整有效的 Modbus 请求 HEX。",
   "workbench.timeline.submitted": "首发请求",

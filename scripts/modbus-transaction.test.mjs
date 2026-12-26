@@ -551,6 +551,33 @@ test("late replies, partial frames, source loss and unconfirmed sends stop retry
   }
 });
 
+test("two read retries allow a combined response and late window of 4666 ms", async (t) => {
+  const transport = "rtu";
+  const { result } = await run(
+    t,
+    transport,
+    wire(transport, "request", readPdu),
+    [
+      {
+        events: [
+          intent,
+          written,
+          rx(10, 0, 15, wire(transport, "response", responsePdu)),
+        ],
+        next: "11",
+      },
+    ],
+    {
+      params: {
+        retryLimit: 2,
+        responseTimeoutMs: 1666,
+        lateResponseWaitMs: 3000,
+      },
+    },
+  );
+  assert.equal(result.outcome, "matched");
+});
+
 test("invalid retry plans fail before acquiring a lease or writing", async (t) => {
   const write = { functionCode: 6, address: 1, value: 9 };
   for (const [label, transport, request, params, message] of [
@@ -581,6 +608,13 @@ test("invalid retry plans fail before acquiring a lease or writing", async (t) =
       wire("tcp", "request", readPdu),
       { retryLimit: 3 },
       /retryLimit/,
+    ],
+    [
+      "one millisecond over the two-retry limit",
+      "rtu",
+      wire("rtu", "request", readPdu),
+      { retryLimit: 2, responseTimeoutMs: 1667, lateResponseWaitMs: 3000 },
+      /lease budget/,
     ],
     [
       "lease cannot cover attempts",

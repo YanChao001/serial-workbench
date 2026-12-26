@@ -244,6 +244,11 @@ export function parseModbusTimeline(value: unknown, target: Target) {
       attempts.length
   )
     return invalid();
+  const { retryStopped } = value;
+  if (retryStopped === "partial_frame" || retryStopped === "lease_budget") {
+    if (settled !== "response_timeout" || latest?.response) return invalid();
+    return { attempts, turnaroundMs: undefined, retryStopped } as const;
+  }
   return { attempts, turnaroundMs: undefined };
 }
 
