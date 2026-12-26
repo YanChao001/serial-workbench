@@ -219,8 +219,16 @@ for (const scenario of [
               });
               return result;
             }
-            if (scenario === "wide" && command === "choose_file_resource") {
-              if (picks === 2) return null;
+            if (
+              (scenario === "wide" || scenario === "narrow") &&
+              command === "choose_file_resource"
+            ) {
+              if (picks === 2) {
+                await new Promise<void>((resolve) => {
+                  Reflect.set(fixture, "finishPick", resolve);
+                });
+                return null;
+              }
               if (picks === 5)
                 return {
                   reference: {
@@ -234,7 +242,10 @@ for (const scenario of [
                 };
               if (picks === 3)
                 throw {
-                  code: "ACCESS_DENIED",
+                  code:
+                    scenario === "narrow"
+                      ? "PERMISSION_DENIED"
+                      : "ACCESS_DENIED",
                   message: "Fixture denied the replacement file",
                   retryable: false,
                 };
@@ -463,12 +474,33 @@ for (const scenario of [
       });
       await expect(filename).toHaveValue(file.name);
       await expect(choose).toBeFocused();
-      if (scenario === "wide") {
-        await choose.click();
+      if (scenario === "wide" || chinese) {
+        await choose.press("Enter");
+        await expect(choose).toBeDisabled();
+        await expect(choose).toBeFocused({ timeout: 1500 });
+        await expect(review).toBeDisabled();
+        const waiting = panel.getByText(
+          label("正在选择固件…", "Choosing firmware…"),
+        );
+        await expect(waiting).toBeVisible();
+        await page.keyboard.press("Enter");
+        await finishPending("finishPick");
+        await expect(waiting).toHaveCount(0);
         await expect(filename).toHaveValue(file.name);
         await expect(review).toBeEnabled();
-        await choose.click();
-        await expect(panel.getByRole("alert")).toContainText("ACCESS_DENIED");
+        await expect(choose).toBeFocused();
+        await choose.press("Enter");
+        const alert = panel.getByRole("alert");
+        await expect(alert).toContainText(
+          label("PERMISSION_DENIED", "ACCESS_DENIED"),
+        );
+        await expect(alert).toContainText(
+          label(
+            "检查当前窗口的文件访问权限",
+            "Choose a readable firmware file",
+          ),
+        );
+        await expect(choose).toBeFocused();
         await expect(review).toBeDisabled();
         await expect(filename).toHaveValue("");
         expect(
@@ -480,7 +512,16 @@ for (const scenario of [
         await expect(filename).toHaveValue(file.name);
         await expect(panel.getByRole("alert")).toHaveCount(0);
         await choose.click();
-        await expect(panel.getByRole("alert")).toContainText("HOST_MISMATCH");
+        await expect(alert).toContainText("HOST_MISMATCH");
+        await expect(alert).toContainText(
+          label(
+            "请在目标主机上重新选择固件",
+            "Choose firmware on the target host",
+          ),
+        );
+        await panel.screenshot({
+          path: info.outputPath("firmware-file-host.png"),
+        });
         await expect(review).toBeDisabled();
         await expect(filename).toHaveValue("");
         await choose.click();

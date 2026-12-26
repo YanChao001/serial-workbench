@@ -2571,7 +2571,15 @@ export const en = {
   "workbench.firmware.refreshTools": "Refresh flash tools",
   "workbench.firmware.refresh": "Refresh",
   "workbench.firmware.listFailed": "Could not load flash tools.",
-  "workbench.firmware.fileFailed": "Could not choose firmware.",
+  "workbench.firmware.filePicking": "Choosing firmware…",
+  "workbench.firmware.fileHostMismatch":
+    "The file is from another host. Choose firmware on the target host.",
+  "workbench.firmware.filePermission":
+    "Cannot choose firmware. Check file access permissions for this window.",
+  "workbench.firmware.fileAccess":
+    "Access denied. Choose a readable firmware file.",
+  "workbench.firmware.fileFailed":
+    "Could not choose firmware. Select the file again.",
   "workbench.firmware.invalidRange":
     "Choose an offset aligned to a {size}-byte sector and a nonempty image that fits the tool range.",
   "workbench.firmware.review": "Review flash",
