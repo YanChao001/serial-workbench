@@ -1,4 +1,6 @@
-import { useState, type FormEvent } from "react";
+import { useId, useRef, useState, type FormEvent } from "react";
+import { guardActionEnter } from "@/commands/guard-action-enter";
+import { pasteSeparatedLines } from "./single-line-paste";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -76,7 +78,7 @@ type Result = {
 };
 
 function boundedInteger(input: string, min: number, max: number) {
-  if (!/^\d{1,5}$/.test(input)) return undefined;
+  if (!/^\d+$/.test(input)) return undefined;
   const value = Number(input);
   return value >= min && value <= max ? value : undefined;
 }
@@ -93,6 +95,8 @@ export function FramingAnomaliesTool({
   format: FieldDefinitionFormat;
 }) {
   const { t } = useI18n();
+  const id = useId();
+  const sequenceInput = useRef<HTMLInputElement>(null);
   const [sequenceField, setSequenceField] = useState("");
   const [missingLimit, setMissingLimit] = useState("16");
   const [timeout, setTimeoutMs] = useState("");
@@ -107,9 +111,73 @@ export function FramingAnomaliesTool({
   const timeoutMs = boundedInteger(timeout, 1, 60_000);
   const missing = boundedInteger(missingLimit, 0, 65_535);
   const field = sequenceField.trim();
-  const valid =
-    (!timeout || timeoutMs !== undefined) && (!field || missing !== undefined);
+  const sequenceIssue =
+    field.length > 64
+      ? t("workbench.anomalies.longSequence")
+      : (field && !definition.trim()) || current?.error === "sequenceField"
+        ? t("workbench.anomalies.invalidSequence")
+        : undefined;
+  const missingIssue =
+    field && missing === undefined
+      ? t("workbench.integerRange", { min: 0, max: 65535 })
+      : undefined;
+  const timeoutIssue =
+    timeout && timeoutMs === undefined
+      ? t("workbench.integerRange", { min: 1, max: 60000 })
+      : undefined;
+  const valid = !sequenceIssue && !missingIssue && !timeoutIssue;
   const enabled = Boolean(definition.trim() || timeout || repeatBytes);
+
+  function ruleInput(
+    name: "sequence" | "missingLimit" | "timeoutLimit",
+    value: string,
+    change: (value: string) => void,
+    issue?: string,
+  ) {
+    const inputId = id + "-" + name;
+    const sequence = name === "sequence";
+    const update = (next: string) => {
+      change(next);
+      setResult(undefined);
+    };
+    return (
+      <div
+        className={
+          sequence
+            ? "col-span-full row-span-3 grid min-w-0 grid-rows-subgrid gap-1 @2xl:col-span-1"
+            : "row-span-3 grid min-w-0 grid-rows-subgrid gap-1"
+        }
+      >
+        <label className="self-end" htmlFor={inputId}>
+          {t(`workbench.anomalies.${name}`)}
+        </label>
+        <Input
+          ref={sequence ? sequenceInput : undefined}
+          id={inputId}
+          className="font-mono"
+          autoComplete="off"
+          spellCheck={false}
+          inputMode={sequence ? "text" : "numeric"}
+          disabled={name === "missingLimit" && !field}
+          value={value}
+          aria-invalid={!!issue}
+          aria-describedby={issue ? inputId + "-error" : undefined}
+          onPaste={(event) => pasteSeparatedLines(event, update)}
+          onKeyDown={guardActionEnter}
+          onChange={(event) => update(event.currentTarget.value)}
+        />
+        {issue && (
+          <p
+            role="alert"
+            className="text-xs text-destructive wrap-anywhere"
+            id={inputId + "-error"}
+          >
+            {issue}
+          </p>
+        )}
+      </div>
+    );
+  }
 
   function run(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -134,6 +202,7 @@ export function FramingAnomaliesTool({
           )
         ) {
           setResult({ ...snapshot, error: "sequenceField" });
+          sequenceInput.current?.focus();
           return;
         }
       }
@@ -152,104 +221,85 @@ export function FramingAnomaliesTool({
   }
 
   return (
-    <details className="rounded-md border px-3 py-2 text-sm">
+    <details className="@container min-w-0 rounded-md border px-3 py-2 text-sm">
       <summary className="cursor-pointer font-medium">
         {t("workbench.anomalies.title")}
       </summary>
-      <form className="mt-3 space-y-2" onSubmit={run}>
-        <p className="text-muted-foreground">
+      <form className="mt-2 grid min-w-0 gap-2" onSubmit={run}>
+        <p className="text-xs text-muted-foreground">
           {t("workbench.anomalies.evidence")}
         </p>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-          <label className="grid gap-1">
-            {t("workbench.anomalies.sequence")}
-            <Input
-              value={sequenceField}
-              maxLength={64}
-              spellCheck={false}
-              onChange={(event) => {
-                setSequenceField(event.currentTarget.value);
-                setResult(undefined);
-              }}
-            />
-          </label>
-          <label className="grid gap-1">
-            {t("workbench.anomalies.missingLimit")}
-            <Input
-              type="number"
-              min={0}
-              max={65535}
-              value={missingLimit}
-              disabled={!field}
-              onChange={(event) => {
-                setMissingLimit(event.currentTarget.value);
-                setResult(undefined);
-              }}
-            />
-          </label>
-          <label className="grid gap-1">
-            {t("workbench.anomalies.timeoutLimit")}
-            <Input
-              type="number"
-              min={1}
-              max={60000}
-              value={timeout}
-              onChange={(event) => {
-                setTimeoutMs(event.currentTarget.value);
-                setResult(undefined);
-              }}
-            />
-          </label>
+        <div className="grid grid-cols-1 gap-x-2 gap-y-1 @2xs:grid-cols-2 @2xl:grid-cols-3">
+          {ruleInput(
+            "sequence",
+            sequenceField,
+            setSequenceField,
+            sequenceIssue,
+          )}
+          {ruleInput(
+            "missingLimit",
+            missingLimit,
+            setMissingLimit,
+            missingIssue,
+          )}
+          {ruleInput("timeoutLimit", timeout, setTimeoutMs, timeoutIssue)}
         </div>
-        <label className="flex items-center gap-2">
-          <Checkbox
-            checked={repeatBytes}
-            onCheckedChange={(checked) => {
-              setRepeatBytes(checked === true);
-              setResult(undefined);
-            }}
-          />
-          {t("workbench.anomalies.repeat")}
-        </label>
-        <Button type="submit" variant="outline" disabled={!valid || !enabled}>
-          {t("workbench.anomalies.inspect")}
-        </Button>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <label className="flex items-center gap-2">
+            <Checkbox
+              checked={repeatBytes}
+              onCheckedChange={(checked) => {
+                setRepeatBytes(checked === true);
+                setResult(undefined);
+              }}
+            />
+            {t("workbench.anomalies.repeat")}
+          </label>
+          <Button type="submit" variant="outline" disabled={!valid || !enabled}>
+            {t("workbench.anomalies.inspect")}
+          </Button>
+        </div>
       </form>
-      {current?.error ? (
-        <p className="mt-2 text-destructive" role="alert">
-          {current.error === "sequenceField"
-            ? t("workbench.anomalies.invalidSequence")
-            : t("workbench.fields.invalidDefinition", { path: current.error })}
+      {current?.error && current.error !== "sequenceField" ? (
+        <p className="mt-2 text-destructive wrap-anywhere" role="alert">
+          {t("workbench.fields.invalidDefinition", { path: current.error })}
         </p>
       ) : null}
       {current?.report ? (
         <div className="mt-2 space-y-2">
-          <p role="status">
-            {t("workbench.anomalies.summary", {
-              frames: current.report.frames,
-              findings: current.report.findings.length,
-            })}
-          </p>
-          {current.report.unverifiedFrames ? (
-            <p>
-              {t("workbench.anomalies.unverified", {
-                count: current.report.unverifiedFrames,
+          <div role="status" className="grid gap-1">
+            <p className="font-medium tabular-nums">
+              {t("workbench.anomalies.summary", {
+                frames: current.report.frames,
+                findings: current.report.findings.length,
               })}
             </p>
-          ) : null}
-          {current.report.unavailableTransitions ? (
-            <p>
-              {t("workbench.anomalies.gaps", {
-                count: current.report.unavailableTransitions,
-              })}
-            </p>
-          ) : null}
+            {current.report.unverifiedFrames ? (
+              <p>
+                {t("workbench.anomalies.unverified", {
+                  count: current.report.unverifiedFrames,
+                })}
+              </p>
+            ) : null}
+            {current.report.unavailableTransitions ? (
+              <p>
+                {t("workbench.anomalies.gaps", {
+                  count: current.report.unavailableTransitions,
+                })}
+              </p>
+            ) : null}
+          </div>
           {current.report.findings.length ? (
-            <ol className="max-h-64 list-disc space-y-2 overflow-auto pl-4 text-xs">
+            <ol className="max-h-64 divide-y overflow-auto text-xs">
               {current.report.findings.slice(0, 128).map((finding, index) => (
-                <li key={index}>
-                  <span>{describe(finding, t)}</span>
-                  <code className="block">
+                <li
+                  key={index}
+                  className="grid min-w-0 grid-cols-1 gap-1 py-2 wrap-anywhere @xl:grid-cols-[minmax(0,1fr)_auto] @xl:gap-x-3"
+                >
+                  <span className="font-medium" id={id + "-finding-" + index}>
+                    {describe(finding, t)}
+                  </span>
+                  <code className="text-muted-foreground">
                     {t("workbench.framing.range", { ...finding.frame })}
                   </code>
                   <code className="block break-all">
@@ -262,6 +312,13 @@ export function FramingAnomaliesTool({
                       type="button"
                       size="sm"
                       variant="outline"
+                      className="justify-self-start @xl:col-start-2 @xl:row-span-3 @xl:row-start-1 @xl:self-center"
+                      aria-label={
+                        t("workbench.learning.reveal") +
+                        " · " +
+                        t("workbench.framing.range", { ...finding.frame })
+                      }
+                      aria-describedby={id + "-finding-" + index}
                       onClick={() => {
                         const selection = current.report?.sourceFor(
                           finding.frame,

@@ -362,6 +362,26 @@ test("replay chart traces a compacted and filtered field to both original captur
   );
   await bus.screenshot({ path: info.outputPath("replay-bus-gaps.png") });
   await dialog.getByText("Bus load", { exact: true }).click();
+  const rules = dialog.getByText(en["workbench.anomalies.title"], {
+    exact: true,
+  });
+  await rules.click();
+  const anomalies = rules.locator("..");
+  await anomalies
+    .getByLabel(en["workbench.anomalies.sequence"])
+    .fill("voltage");
+  await anomalies
+    .getByRole("button", { name: en["workbench.anomalies.inspect"] })
+    .click();
+  await expect(anomalies.getByRole("status")).toContainText(
+    "Frames checked 46 · Findings 0",
+  );
+  await expect(anomalies.getByRole("status")).toContainText(
+    "Intervals skipped due to gaps in source data · 1",
+  );
+  await expect(anomalies.getByRole("listitem")).toHaveCount(0);
+  await anomalies.screenshot({ path: info.outputPath("anomaly-gaps.png") });
+  await rules.click();
   const drawn = chart.getByRole("img");
   await expect(drawn.locator("polyline")).toHaveCount(2);
   await chart.getByText("Statistics", { exact: true }).click();

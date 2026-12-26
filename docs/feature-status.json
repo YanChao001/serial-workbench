@@ -2506,7 +2506,10 @@
       "scopeNote": "",
       "software": {
         "status": "passed",
-        "evidence": ["https://github.com/YanChao001/serial-workbench/pull/647"]
+        "evidence": [
+          "https://github.com/YanChao001/serial-workbench/pull/647",
+          "https://github.com/YanChao001/serial-workbench/pull/1602"
+        ]
       },
       "hardware": {
         "status": "not-started",

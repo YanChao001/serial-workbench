@@ -4341,13 +4341,15 @@ export const en = {
   "workbench.anomalies.repeat": "Flag identical consecutive frames",
   "workbench.anomalies.inspect": "Check displayed frames",
   "workbench.anomalies.invalidSequence":
-    "Choose an integer or bit field from the definition.",
+    "Enter the ID of an integer or bit field from the definition above.",
+  "workbench.anomalies.longSequence":
+    "Sequence field IDs can contain up to 64 characters.",
   "workbench.anomalies.summary":
-    "{frames} frames checked · {findings} findings",
+    "Frames checked {frames} · Findings {findings}",
   "workbench.anomalies.unverified":
-    "Skipped {count} frames because the source bytes were missing or differed from the scan.",
+    "Frames skipped due to missing or mismatched source bytes · {count}",
   "workbench.anomalies.gaps":
-    "{count} intervals lacked continuous source evidence.",
+    "Intervals skipped due to gaps in source data · {count}",
   "workbench.anomalies.limited": "Showing the first 128 findings.",
   "workbench.anomalies.length": "Length {length} bytes · expected {expected}",
   "workbench.anomalies.checksum":
@@ -4356,7 +4358,7 @@ export const en = {
   "workbench.anomalies.duplicateBytes": "Identical consecutive frames",
   "workbench.anomalies.duplicateSequence": "Repeated sequence {sequence}",
   "workbench.anomalies.missing":
-    "{count} missing frames · expected sequence {expected} · received {actual}",
+    "Missing frames {count} · expected sequence {expected} · received {actual}",
   "workbench.anomalies.sequenceJump":
     "Sequence jump · expected {expected} · received {actual}",
   "workbench.anomalies.timeout":
