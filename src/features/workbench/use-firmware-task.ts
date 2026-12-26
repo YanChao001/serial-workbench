@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Operation, Target } from "@serial-workbench/contracts";
+import { matchesOperationUpdate, sameTarget } from "@/lib/host-target";
 import { isOperationActive } from "@/lib/operation-state";
 import { nativeErrorCode } from "@/lib/native-error";
 import {
@@ -26,7 +27,24 @@ type FirmwareJob = {
   error?: string;
   observationError?: string;
   cancelPending?: boolean;
+  cancelUnconfirmed?: boolean;
 };
+
+const firmwareActions = {
+  serial: "session.toolHandoff",
+  dfu: "usb.dfuFlash",
+  openocd: "debug.openOcdFlash",
+} as const;
+
+function matchesJob(job: FirmwareJob, operation: Operation) {
+  return (
+    operation.requestId === job.requestId &&
+    operation.actionId === firmwareActions[job.kind] &&
+    operation.executionHostId === job.target.hostId &&
+    sameTarget(operation.target, job.target) &&
+    (!job.operation || matchesOperationUpdate(operation, job.operation))
+  );
+}
 
 const refused = new Set([
   "INVALID_ARGUMENT",
@@ -70,9 +88,14 @@ export function useFirmwareTask(
   const change = useCallback((request: string, patch: Partial<FirmwareJob>) => {
     setJob((value) => {
       if (value?.requestId !== request || !running(value)) return value;
+      if (patch.operation && !matchesJob(value, patch.operation))
+        return { ...value, observationError: "INVALID_RESPONSE" };
       const updated = { ...value, ...patch };
+      if (patch.operation?.state === "cancel_requested")
+        updated.cancelUnconfirmed = false;
       if (patch.operation && !isOperationActive(patch.operation.state)) {
         updated.cancelPending = false;
+        updated.cancelUnconfirmed = false;
         updated.observationError = undefined;
       }
       return updated;
@@ -96,13 +119,13 @@ export function useFirmwareTask(
           observation.requestId,
         );
         if (stopped) return;
-        if (operation) {
-          change(observation.requestId, {
-            operation,
-            observationError: undefined,
-          });
-          if (!isOperationActive(operation.state)) return;
-        }
+        // 只有经校验的终态才能停止观察。更新生效后由 effect 清理下一轮计时。
+        change(
+          observation.requestId,
+          operation
+            ? { operation, observationError: undefined }
+            : { observationError: "NOT_FOUND" },
+        );
       } catch (error: unknown) {
         if (stopped) return;
         change(observation.requestId, {
@@ -182,13 +205,14 @@ export function useFirmwareTask(
       !current ||
       !running(current) ||
       !current.operation ||
+      current.operation.state === "cancel_requested" ||
       current.cancelPending ||
       canceling.current
     )
       return;
     const { requestId, generation, target } = current;
     canceling.current = requestId;
-    change(requestId, { cancelPending: true });
+    change(requestId, { cancelPending: true, cancelUnconfirmed: false });
     try {
       const operation = await hostFirmwareOperation(
         generation,
@@ -196,19 +220,18 @@ export function useFirmwareTask(
         requestId,
         true,
       );
-      if (!operation) {
+      // 取消接口可能返回发出取消请求前的快照，活动状态继续由轮询更新。
+      if (!operation || !matchesJob(current, operation)) {
         change(requestId, {
           cancelPending: false,
-          observationError: "NOT_FOUND",
+          cancelUnconfirmed: true,
+          observationError: operation ? "INVALID_RESPONSE" : "NOT_FOUND",
         });
       } else if (!isOperationActive(operation.state)) {
         change(requestId, { operation });
       }
-    } catch (error: unknown) {
-      change(requestId, {
-        cancelPending: false,
-        observationError: nativeErrorCode(error) ?? "INTERNAL",
-      });
+    } catch {
+      change(requestId, { cancelPending: false, cancelUnconfirmed: true });
     } finally {
       if (canceling.current === requestId) canceling.current = null;
     }

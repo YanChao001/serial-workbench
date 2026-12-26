@@ -5,7 +5,7 @@ import type {
   SerialToolRecipeSummary,
   Target,
 } from "@serial-workbench/contracts";
-import { guardActionEnter } from "@/commands/guard-action-enter";
+import { guardControlActivation } from "@/commands/guard-action-enter";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -105,7 +105,7 @@ export function FirmwareTool({
     openOcd?.writeVerified &&
     openOcd.deviceRevalidated;
   const progress =
-    operation?.progress?.unit === "percent"
+    !job?.observationError && operation?.progress?.unit === "percent"
       ? operation.progress.completed
       : undefined;
   const result =
@@ -133,7 +133,9 @@ export function FirmwareTool({
       ? t("workbench.firmware.cancelPending")
       : progress !== undefined
         ? t("workbench.firmware.progress", { percent: progress })
-        : t("workbench.firmware.preparing")
+        : job?.observationError
+          ? undefined
+          : t("workbench.firmware.preparing")
     : (unconfirmed ??
       (operation?.state === "cancelled"
         ? t("workbench.firmware.cancelled")
@@ -145,16 +147,30 @@ export function FirmwareTool({
   return (
     <section
       className="grid min-w-0 gap-3 @container"
+      onKeyDownCapture={guardControlActivation}
       aria-label={t("workbench.firmware.tab")}
     >
       {job && (
         <div className="grid min-w-0 gap-1 rounded-md border p-2">
-          <p className="wrap-anywhere text-muted-foreground">
-            {job.deviceName} · {job.fileName}
-          </p>
+          <div className="min-w-0 wrap-anywhere">
+            <p className="font-medium">
+              {job.kind === "serial"
+                ? t("workbench.replayTransmit.destination", {
+                    device: job.deviceName,
+                    session: job.target.sessionId ?? job.target.id,
+                    epoch: job.target.sessionEpoch ?? "—",
+                  })
+                : job.deviceName}
+            </p>
+            <p className="select-text text-muted-foreground">{job.fileName}</p>
+          </div>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="min-w-0" role="status" aria-live="polite">
-              {status}
+            <div
+              className="min-w-0 flex-1 basis-48 wrap-anywhere"
+              role="status"
+              aria-live="polite"
+            >
+              {status && <p>{status}</p>}
               {!unconfirmed && result?.reopened && (
                 <p>{t("workbench.firmware.returned")}</p>
               )}
@@ -193,6 +209,12 @@ export function FirmwareTool({
                   <code className="block text-xs wrap-anywhere">{error}</code>
                 )
               )}
+              {job.cancelUnconfirmed &&
+                operation?.state !== "cancel_requested" && (
+                  <p className="text-destructive">
+                    {t("workbench.firmware.cancelUnconfirmed")}
+                  </p>
+                )}
               {job.observationError && (
                 <p>{t("workbench.firmware.observeFailed")}</p>
               )}
@@ -366,7 +388,6 @@ function FirmwareForm({
       size="sm"
       aria-busy={loading}
       aria-disabled={loading}
-      onKeyDown={guardActionEnter}
       onClick={() => {
         if (loading) return;
         setLoading(true);

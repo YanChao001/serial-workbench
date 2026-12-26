@@ -60,6 +60,12 @@ node e2e/firmware-symbols-desktop.mjs
 
 **软件验收通过。** [四目标专项](https://github.com/YanChao001/serial-workbench/actions/runs/49979458877)使用提交 `35ed7317`。Windows x64、Ubuntu x64、macOS Intel 与 Apple Silicon 各通过 14 项 SDK 与解码测试、1 项隔离 Host 测试及 5 项浏览器测试。每个目标的构建版 Worker 均通过两组同版定位与错版拒绝检查，四份 `receipt.json` 的 SHA-256 均为 `70bda752ae979c937e8c2c224068d0d546f781e0146273da303998cc3f9f6eba`。本次使用无头 Chromium 和模拟回溯，未覆盖签名安装、原生 WebView 或真机。
 
+## 烧录运行与取消（AUTO-18／XFER-07）
+
+[#1507](https://github.com/YanChao001/serial-workbench/pull/1507) 用 `pnpm test src/features/workbench/use-firmware-task.test.tsx` 和 `pnpm test:ui e2e/browser/firmware.spec.ts e2e/browser/usb-dfu.spec.ts e2e/browser/openocd.spec.ts` 核对状态归属。模拟串口任务达到 50% 后暂时查不到记录，隐藏旧百分比和进度条，继续查询原请求。恢复查询只更新状态，不重新发起烧录。终态必须匹配请求、动作、主机、目标、操作编号及不倒退的版本。
+
+关闭再打开传输窗口后仍显示原串口、会话、代次和文件。长按 Enter 移焦不取消。取消回复丢失时，常规进度更新不会清除未确认提示。操作者可重试，已请求取消时禁止再次提交。取消和状态查询先后返回时以已核对的终态为准，保留工具退出未确认与设备仍被占用的区别。
+
 ## 烧录二次确认（XFER-07）
 
 [#1506](https://github.com/YanChao001/serial-workbench/pull/1506) 串口、USB DFU、OpenOCD 共用确认窗口。目标与影响放在标题下，工具、固件、文件大小和擦除范围分行。地址区间左闭右开，擦除字节按终点减起点显示。核对 BOSSA 模拟样例的 4 字节固件和 524288 字节擦除范围，避免把固件大小当作擦除量。串口额外显示会话和代次，USB 和调试探针保留路径、芯片及重号提示。

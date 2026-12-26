@@ -68,6 +68,53 @@ async function startFirmwareTask() {
   return { result, admitted, refresh };
 }
 
+it("does not settle a different request, target, operation or earlier revision under the running job", async () => {
+  const { result, admitted, refresh } = await startFirmwareTask();
+  const settled = { ...admitted, state: "succeeded" as const, revision: "3" };
+  const invalid = [
+    { ...settled, requestId: "foreign" },
+    { ...settled, executionHostId: "other" },
+    { ...settled, target: { ...admitted.target, sessionEpoch: "2" } },
+    { ...settled, actionId: "usb.dfuFlash" },
+    { ...settled, operationId: "other" },
+    { ...settled, revision: "0" },
+  ];
+  vi.mocked(hostFirmwareOperation).mockResolvedValueOnce(null);
+  for (const op of invalid)
+    vi.mocked(hostFirmwareOperation).mockResolvedValueOnce(op);
+  vi.mocked(hostFirmwareOperation).mockResolvedValueOnce(settled);
+  for (let i = 0; i <= invalid.length; i++) {
+    await act(() => vi.advanceTimersByTimeAsync(i === 0 ? 250 : 450));
+    expect(result.current.running).toBe(true);
+    expect(result.current.job?.operation).toEqual(admitted);
+    expect(result.current.job?.observationError).toBeTruthy();
+    expect(refresh).not.toHaveBeenCalled();
+  }
+  await act(() => vi.advanceTimersByTimeAsync(450));
+  expect(result.current.job?.operation).toEqual(settled);
+  expect(result.current.job?.observationError).toBeUndefined();
+  expect(refresh).toHaveBeenCalledTimes(1);
+  expect(hostStartFirmware).toHaveBeenCalledTimes(1);
+});
+
+it("keeps a failed cancellation distinct from live polling until the host confirms it", async () => {
+  const { result, admitted } = await startFirmwareTask();
+  const poll = vi.mocked(hostFirmwareOperation);
+  poll
+    .mockRejectedValueOnce({ code: "IPC_DISCONNECTED" })
+    .mockResolvedValueOnce(admitted)
+    .mockResolvedValueOnce({ ...admitted, state: "cancel_requested" });
+  await act(() => result.current.cancel());
+  await act(() => vi.advanceTimersByTimeAsync(250));
+  expect(result.current.job?.cancelUnconfirmed).toBe(true);
+  expect(result.current.job?.observationError).toBeUndefined();
+  expect(result.current.running).toBe(true);
+  await act(() => vi.advanceTimersByTimeAsync(450));
+  expect(result.current.job?.cancelUnconfirmed).toBeFalsy();
+  await act(() => result.current.cancel());
+  expect(poll).toHaveBeenCalledTimes(3);
+});
+
 it("uses the real terminal reply to cancel even while an older poll is in flight", async () => {
   const { result, admitted, refresh } = await startFirmwareTask();
   const oldPoll = deferred<Operation>();
