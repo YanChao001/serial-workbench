@@ -12,8 +12,8 @@
 
 **当前专注界面审查。** 功能补齐队列暂缓。逐项发现、修复、证据和平台待验范围统一维护在[界面审查进度](./ui-layout.md#界面审查进度)。同步核对仅命令可达的入口。
 
-- **最近完成**　[运行状态](./acceptance/display.md#状态栏与运行状态ux-06)、[设备时间轴](./acceptance/charts.md#多设备时间轴viz-15)、[故障向导](./acceptance/desktop.md#故障向导diag-02)、[诊断报告](./acceptance/desktop.md#桌面诊断包diag-06)、设置中的运行环境、[环回自检](./acceptance/desktop.md#环回自检diag-01line-15)、[串口网络桥](./acceptance/network.md#串口网络桥net-07)、[连接时序](./acceptance/connections.md#连接时序编排conn-10)、[会话模板](./acceptance/clients.md#会话模板sess-03)、[字符重映射](./acceptance/io.md#字符重映射line-10)和[工作台日志](./acceptance/desktop.md#通知与托盘ux-07)。
-- **下一项**　回扫发现[工作台工具](../src/features/workbench/workspace-layout.tsx)仍有入口仅被相邻流程覆盖。接下来核对断线前记录的会话代次、只读边界、分卷导出与焦点返回。继续交叉核对路由、命令与动态入口。实体接线留待专用设备可用后复验。
+- **最近完成**　[运行状态](./acceptance/display.md#状态栏与运行状态ux-06)、[设备时间轴](./acceptance/charts.md#多设备时间轴viz-15)、[故障向导](./acceptance/desktop.md#故障向导diag-02)、[诊断报告](./acceptance/desktop.md#桌面诊断包diag-06)、设置中的运行环境、[环回自检](./acceptance/desktop.md#环回自检diag-01line-15)、[串口网络桥](./acceptance/network.md#串口网络桥net-07)、[连接时序](./acceptance/connections.md#连接时序编排conn-10)、[会话模板](./acceptance/clients.md#会话模板sess-03)、[字符重映射](./acceptance/io.md#字符重映射line-10)、[工作台日志](./acceptance/desktop.md#通知与托盘ux-07)和[断线前记录](./acceptance/connections.md#自动重连conn-07)。
+- **下一项**　回扫发现[工作台工具](../src/features/workbench/workspace-layout.tsx)仍有入口仅被相邻流程覆盖。先查会话标注的共享和放弃草稿，再复验会话控制中的线路动作和清空队列。继续交叉核对路由、命令与动态入口。实体接线留待专用设备可用后复验。
 
 **下次联验。** [局域网共享](./acceptance/lan.md#配对浏览器与-lan)已通过受控双页和四目标双 Host 回环。获准初始化隔离测试身份后，在 Windows 原生双窗口中确认旧草稿不能恢复已撤权限或解除新配对，原会话仍可收发。[更新流程](./acceptance/release.md#更新与安装确认)已用受控测试核对启动时旧快照失效、窗口恢复与手动刷新共用读取、新操作独立刷新、安装前活动清单，以及处理草稿时会话换代或任务替换后的再次确认。用签名候选在多窗口推迟安装，确认会话不中断，再安装并重启复核状态。按[许可清单](./acceptance/release.md#许可清单sec-06)对照同次构建的 `dist/` 和安装包摘要，在安装版「关于」复核八份随包文件、前端依赖清单及导出原文。
 
