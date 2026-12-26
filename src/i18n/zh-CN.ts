@@ -1606,8 +1606,11 @@ export const zhCN = {
   "workbench.tools.off": "未置位",
   "workbench.tools.capacityMiB": "录制容量（MiB）",
   "workbench.tools.reserveMiB": "磁盘预留（MiB）",
-  "workbench.tools.invalidLimits":
-    "请输入整数 MiB：容量大于零、磁盘预留不小于零，换算字节不得超出 u64 范围。",
+  "workbench.tools.invalidCapacity":
+    "请输入 1 至 17592186044415 之间的整数 MiB。",
+  "workbench.tools.invalidReserve":
+    "请输入 0 至 17592186044415 之间的整数 MiB。",
+  "workbench.tools.selectExisting": "请选择已有的录制目录。",
   "workbench.tools.metadataSnapshot": "如果文件在录制前发生变化，请重新选择。",
   "workbench.metrics": "运行状态",
   "workbench.observedAt": "更新时间",

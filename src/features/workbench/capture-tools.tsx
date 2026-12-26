@@ -28,6 +28,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { OperationDetails } from "./operation-details";
 import type { OperationText } from "./operation-text";
 import { nativeErrorCode } from "@/lib/native-error";
+import { pasteSeparatedLines } from "./single-line-paste";
 import { parseU64, U64_MAX } from "@/lib/u64";
 import { WorkbenchNotice } from "./workbench-notice";
 import { WorkbenchFileField } from "./workbench-file-field";
@@ -49,6 +50,13 @@ import {
   type RedactionRuleDraft,
 } from "./capture-redaction-fields";
 import { useUnsavedWork } from "@/providers/unsaved-work";
+
+const mibBytes = 1048576n;
+function storageBytes(text: string, minimum: bigint) {
+  const mib = parseU64(text);
+  if (mib === undefined || mib < minimum || mib > U64_MAX / mibBytes) return;
+  return (mib * mibBytes).toString();
+}
 
 export type CaptureToolsLabels = Record<
   | "captureTools"
@@ -74,7 +82,9 @@ export type CaptureToolsLabels = Record<
   | "startCapture"
   | "capacityMiB"
   | "reserveMiB"
-  | "invalidLimits"
+  | "invalidCapacity"
+  | "invalidReserve"
+  | "selectExisting"
   | "metadataSnapshot"
   | "verify"
   | "recoveryPreview"
@@ -246,24 +256,31 @@ function CaptureToolsForm({
       writeMode: "create_new",
       replayMode: "original_timing",
       capacityMiB: (
-        BigInt(defaults.captureStorageLimits.capacityBytes) / 1048576n
+        BigInt(defaults.captureStorageLimits.capacityBytes) / mibBytes
       ).toString(),
       reserveMiB: (
-        BigInt(defaults.captureStorageLimits.reserveBytes) / 1048576n
+        BigInt(defaults.captureStorageLimits.reserveBytes) / mibBytes
       ).toString(),
     },
   );
   const action = useToolAction((reason) =>
     labels.operationText.failure(nativeErrorCode(reason)),
   );
+  function changeWriteMode(value: CaptureToolsDraft) {
+    // 新建用保存对话框，追加和覆盖共用已有目录选择器。
+    if (
+      (value.writeMode === "create_new") !==
+      (draft.writeMode === "create_new")
+    )
+      setTarget(undefined);
+    setDraft(value);
+    setConfirmed(false);
+  }
   useToolDraft(
     draft,
     labels.draft,
     labels.saveUnavailable,
-    (value) => {
-      setDraft(value);
-      setConfirmed(false);
-    },
+    changeWriteMode,
     onSaveDraft,
   );
   const currentVerification =
@@ -309,19 +326,46 @@ function CaptureToolsForm({
   const replacementReady =
     draft.writeMode !== "replace" || (metadata !== undefined && confirmed);
   const overflowPolicy: OverflowPolicy = "stop";
-  const storageLimits = useMemo<CaptureStorageLimits | undefined>(() => {
-    const capacity = parseU64(draft.capacityMiB),
-      reserve = parseU64(draft.reserveMiB);
-    if (capacity === undefined || capacity === 0n || reserve === undefined)
-      return;
-    const capacityBytes = capacity * 1048576n,
-      reserveBytes = reserve * 1048576n;
-    if (capacityBytes > U64_MAX || reserveBytes > U64_MAX) return;
-    return {
-      capacityBytes: capacityBytes.toString(),
-      reserveBytes: reserveBytes.toString(),
-    };
-  }, [draft.capacityMiB, draft.reserveMiB]);
+  const capacityBytes = storageBytes(draft.capacityMiB, 1n);
+  const reserveBytes = storageBytes(draft.reserveMiB, 0n);
+  const storageLimits = useMemo<CaptureStorageLimits | undefined>(
+    () =>
+      capacityBytes && reserveBytes
+        ? { capacityBytes, reserveBytes }
+        : undefined,
+    [capacityBytes, reserveBytes],
+  );
+  const storageIssues = {
+    capacityMiB: capacityBytes ? undefined : labels.invalidCapacity,
+    reserveMiB: reserveBytes ? undefined : labels.invalidReserve,
+  };
+  function setLimit(field: keyof typeof storageIssues, value: string) {
+    setDraft((current) => ({ ...current, [field]: value }));
+  }
+  const invalidLimit = !capacityBytes
+    ? labels.capacityMiB
+    : !reserveBytes
+      ? labels.reserveMiB
+      : undefined;
+  const writeModes = [
+    { value: "create_new", label: labels.createNew },
+    { value: "append", label: labels.append },
+    { value: "replace", label: labels.replace },
+  ] satisfies { value: CaptureWriteMode; label: string }[];
+  const destinationHint = !target
+    ? draft.writeMode === "create_new"
+      ? labels.selectTarget
+      : labels.selectExisting
+    : page === "advanced"
+      ? [
+          writeModes.find((item) => item.value === draft.writeMode)?.label,
+          target.name,
+        ].join(" · ")
+      : undefined;
+  const startHint =
+    page === "recording" && invalidLimit
+      ? labels.advanced + " · " + invalidLimit
+      : destinationHint;
   const expectedFingerprint =
     draft.writeMode === "replace" ? metadata?.fingerprint : undefined;
   const startParams = useMemo<CaptureStartParams | undefined>(
@@ -572,15 +616,10 @@ function CaptureToolsForm({
                   label={labels.writeMode}
                   value={draft.writeMode}
                   disabled={locked}
-                  onValueChange={(value) => {
-                    setDraft((current) => ({ ...current, writeMode: value }));
-                    setConfirmed(false);
-                  }}
-                  options={[
-                    { value: "create_new", label: labels.createNew },
-                    { value: "append", label: labels.append },
-                    { value: "replace", label: labels.replace },
-                  ]}
+                  onValueChange={(value) =>
+                    changeWriteMode({ ...draft, writeMode: value })
+                  }
+                  options={writeModes}
                 />
               </label>
               <WorkbenchFileField
@@ -603,20 +642,41 @@ function CaptureToolsForm({
               )}
 
               {draft.writeMode === "replace" && (
-                <>
-                  <p className="text-xs text-muted-foreground">
-                    {labels.metadataSnapshot}
-                  </p>
+                <div className="grid min-w-0 gap-1">
                   <label className="workbench-inline-check">
                     <input
                       type="checkbox"
                       disabled={!metadata}
                       checked={confirmed}
+                      aria-label={labels.confirmReplacement}
+                      aria-describedby={
+                        target
+                          ? rulesId + "-destination " + rulesId + "-snapshot"
+                          : undefined
+                      }
                       onChange={(event) => setConfirmed(event.target.checked)}
                     />
-                    {labels.confirmReplacement}
+                    <span className="shrink-0">
+                      {labels.confirmReplacement}
+                    </span>
+                    {target && (
+                      <bdi
+                        id={rulesId + "-destination"}
+                        className="font-mono wrap-anywhere"
+                      >
+                        {target.name}
+                      </bdi>
+                    )}
                   </label>
-                </>
+                  {target && (
+                    <p
+                      id={rulesId + "-snapshot"}
+                      className="text-xs text-muted-foreground wrap-anywhere"
+                    >
+                      {labels.metadataSnapshot}
+                    </p>
+                  )}
+                </div>
               )}
               {redacted && onRedactionPreview && (
                 <CaptureRedactionFields
@@ -936,22 +996,38 @@ function CaptureToolsForm({
                 <output>{labels.stop}</output>
               </div>
               {(["capacityMiB", "reserveMiB"] as const).map((field) => (
-                <label key={field}>
-                  <span>{labels[field]}</span>
+                <div key={field} className="workbench-form-row">
+                  <label htmlFor={rulesId + "-" + field}>{labels[field]}</label>
                   <Input
+                    id={rulesId + "-" + field}
                     inputMode="numeric"
                     value={draft[field]}
-                    aria-invalid={!storageLimits}
+                    aria-invalid={!!storageIssues[field]}
+                    aria-describedby={
+                      storageIssues[field]
+                        ? rulesId + "-" + field + "-issue"
+                        : undefined
+                    }
+                    onPaste={(event) =>
+                      pasteSeparatedLines(event, (value) =>
+                        setLimit(field, value),
+                      )
+                    }
                     onChange={(event) =>
-                      setDraft((current) => ({
-                        ...current,
-                        [field]: event.target.value,
-                      }))
+                      setLimit(field, event.currentTarget.value)
                     }
                   />
-                </label>
+                  {storageIssues[field] && (
+                    <p
+                      role="alert"
+                      id={rulesId + "-" + field + "-issue"}
+                      className="workbench-form-hint text-sm text-destructive wrap-anywhere"
+                    >
+                      {storageIssues[field]}
+                    </p>
+                  )}
+                </div>
               ))}
-              {!storageLimits && <p role="alert">{labels.invalidLimits}</p>}
             </div>
           </fieldset>
         </TabsContent>
@@ -989,8 +1065,18 @@ function CaptureToolsForm({
         ) : (
           <>
             {" "}
+            {startHint && (
+              <p
+                id={rulesId + "-start-hint"}
+                className="min-w-0 flex-1 basis-32 truncate text-sm text-muted-foreground"
+                title={startHint}
+              >
+                {startHint}
+              </p>
+            )}
             <Button
               size="sm"
+              aria-describedby={startHint ? rulesId + "-start-hint" : undefined}
               disabled={!startParams || !onStart || !canAct("capture.start")}
               onClick={() =>
                 void action.run(async (signal) => {
