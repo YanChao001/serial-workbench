@@ -258,6 +258,9 @@ it.each(["hide", "start", "timeout"] as const)(
       fireEvent.click(preview);
       fireEvent.click(preview);
       expect(preview).toHaveAttribute("aria-busy", "true");
+      expect(preview).toHaveAccessibleDescription(
+        en["workbench.alarm.previewPending"],
+      );
       expect(resume).toHaveBeenCalledTimes(1);
       if (reason === "hide") {
         hidden.mockReturnValue(true);
@@ -272,7 +275,7 @@ it.each(["hide", "start", "timeout"] as const)(
           vi.advanceTimersByTime(3000);
         });
         expect(
-          screen.getByText(en["workbench.alarm.soundUnavailable"]),
+          screen.getByText(en["workbench.alarm.previewFailed"]),
         ).toBeVisible();
         expect(preview).toHaveAttribute("aria-disabled", "false");
       }
@@ -310,9 +313,7 @@ it("keeps the alarm preference and threshold when a preview fails", () => {
   fireEvent.click(
     screen.getByRole("button", { name: en["workbench.alarm.preview"] }),
   );
-  expect(
-    screen.getByText(en["workbench.alarm.soundUnavailable"]),
-  ).toBeVisible();
+  expect(screen.getByText(en["workbench.alarm.previewFailed"])).toBeVisible();
   expect(sound).toBeChecked();
   expect(start).toBeEnabled();
   expect(

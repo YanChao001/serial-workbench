@@ -5184,7 +5184,11 @@ export const en = {
     "No notification sent within 5 seconds of the previous request.",
   "workbench.alarm.tray":
     "Tray notification and sound while hidden (once per 5 seconds)",
+  "workbench.alarm.enterLimit": "Enter a threshold",
   "workbench.alarm.preview": "Preview alarm tone",
+  "workbench.alarm.previewPending": "Previewing…",
+  "workbench.alarm.previewFailed":
+    "Preview failed. Check your audio output and try again.",
   "workbench.alarm.previewEnded":
     "Preview finished. If you heard nothing, check your audio output.",
   "workbench.alarm.sound": "Play a tone while visible (once per 5 seconds)",

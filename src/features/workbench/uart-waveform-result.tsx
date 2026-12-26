@@ -32,8 +32,6 @@ import {
 const points = ["A", "B", "C"] as const;
 type MarkerPoint = (typeof points)[number];
 const emptyTimes = { nsA: "", nsB: "", nsC: "" };
-const markerSelectClass =
-  "h-auto! py-1 text-left whitespace-normal wrap-anywhere *:data-[slot=select-value]:line-clamp-none";
 const markerDirections = [
   { value: "both", label: "RX + TX" },
   { value: "RX", label: "RX" },
@@ -561,7 +559,7 @@ export function UartWaveformResult({
           {eventOptions ? (
             <OptionsSelect
               id={label + "lookup"}
-              className={markerSelectClass}
+              multiline
               value={lookup}
               options={eventOptions}
               placeholder={t("workbench.uart.pickEvent")}
@@ -721,7 +719,7 @@ export function UartWaveformResult({
                   </label>
                   <OptionsSelect
                     id={label + field}
-                    className={markerSelectClass}
+                    multiline
                     value={selected[field]}
                     disabled={snapshot.length < 2 || !choices.length}
                     placeholder={t("workbench.uart.pickEvent")}

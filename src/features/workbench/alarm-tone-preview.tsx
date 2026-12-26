@@ -1,10 +1,11 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/providers/i18n";
 import { createAlarmTone } from "./alarm-tone";
 
 export function AlarmTonePreview() {
   const { t } = useI18n();
+  const feedbackId = useId();
   const [status, setStatus] = useState<"playing" | "ended" | "failed">();
   const cancel = useRef<(() => void) | undefined>(undefined);
   useLayoutEffect(() => () => cancel.current?.(), []);
@@ -44,17 +45,20 @@ export function AlarmTonePreview() {
         size="sm"
         variant="outline"
         aria-busy={status === "playing"}
+        aria-describedby={status ? feedbackId : undefined}
         aria-disabled={status === "playing"}
         onClick={preview}
       >
         {t("workbench.alarm.preview")}
       </Button>
-      <span aria-live="polite" className="text-xs text-muted-foreground">
-        {status === "ended"
-          ? t("workbench.alarm.previewEnded")
-          : status === "failed"
-            ? t("workbench.alarm.soundUnavailable")
-            : null}
+      <span
+        id={feedbackId}
+        aria-live="polite"
+        className="text-xs text-muted-foreground"
+      >
+        {status === "playing" && t("workbench.alarm.previewPending")}
+        {status === "ended" && t("workbench.alarm.previewEnded")}
+        {status === "failed" && t("workbench.alarm.previewFailed")}
       </span>
     </div>
   );

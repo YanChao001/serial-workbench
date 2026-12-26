@@ -2,20 +2,22 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { cpus, release } from "node:os";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { validateNodePackageManifest } from "../../packages/contracts/src/generated/validators.mjs";
 import type { RawEvent, Query } from "@serial-workbench/contracts";
 import { en } from "../../src/i18n/en";
 import { auditAccessibility } from "./accessibility";
 import { openVerifiedFrame } from "./verified-frame.fixture";
-import { seedWorkbenchFixture } from "./workbench.fixture";
+import {
+  publishSessionChange,
+  seedWorkbenchFixture,
+} from "./workbench.fixture";
 import { workbenchStreamItems } from "./workbench-stream.fixture";
 
-test("live field chart shows a gap and a paused cursor in a narrow Chinese dark view", async ({
-  page,
-}, info) => {
+async function openChineseChart(page: Page, watchSessionChanges = false) {
   const { dialog, rx } = await openVerifiedFrame(page, [0, 24], {
     fixedOnly: true,
+    watchSessionChanges,
     language: "zh",
     theme: "dark",
   });
@@ -39,6 +41,100 @@ test("live field chart shows a gap and a paused cursor in a narrow Chinese dark 
   const summary = page.getByText("实时字段图表", { exact: true });
   await summary.click();
   const chart = dialog.locator("details").filter({ has: summary }).last();
+  return { dialog, chart, summary, rx, field };
+}
+
+test("alarm preview stays separate from sampling and releases a waiting device when the session changes", async ({
+  page,
+}, info) => {
+  const { dialog, chart, field } = await openChineseChart(page, true);
+  const audio = await page.evaluateHandle(() => {
+    let opens = 0,
+      closes = 0;
+    let refuse!: () => void;
+    class SilentOutput {
+      state = "suspended";
+      resume() {
+        opens++;
+        return new Promise<void>((_, reject) => {
+          refuse = () => reject(new Error("Audio output unavailable"));
+        });
+      }
+      close() {
+        closes++;
+        return Promise.resolve();
+      }
+    }
+    Object.defineProperty(window, "AudioContext", { value: SilentOutput });
+    return { refuse: () => refuse(), counts: () => [opens, closes] };
+  });
+  await chart.getByRole("checkbox", { name: "阈值报警" }).check();
+  const limit = chart.getByRole("spinbutton", { name: "报警上限 (V)" });
+  const start = chart.getByRole("button", { name: "开始采样" });
+  await expect(start).toBeDisabled();
+  await expect(limit).not.toHaveAttribute("aria-invalid", "true");
+  await expect(limit).toHaveAttribute("aria-required", "true");
+  await expect(limit).toHaveAttribute("placeholder", "请输入阈值");
+  await expect(chart.getByRole("alert")).toHaveCount(0);
+  const channel = chart.getByRole("combobox", { name: "监测字段" });
+  const value = channel.locator('[data-slot="select-value"]');
+  await expect(value).toHaveText(field);
+  const fits = (node: Element) =>
+    node.scrollWidth <= node.clientWidth + 1 &&
+    node.scrollHeight <= node.clientHeight + 1;
+  await expect.poll(() => value.evaluate(fits)).toBe(true);
+  await channel.press("Enter");
+  const option = page.getByRole("option", { name: field, exact: true });
+  await expect(option).toBeVisible();
+  await expect.poll(() => option.evaluate(fits)).toBe(true);
+  await page.screenshot({ path: info.outputPath("preview-channel.png") });
+  await page.keyboard.press("Escape");
+  await expect(channel).toBeFocused();
+  await limit.scrollIntoViewIfNeeded();
+  await dialog.screenshot({ path: info.outputPath("preview-first.png") });
+  const preview = chart.getByRole("button", { name: "试听报警音" });
+  await preview.press("Enter");
+  await expect(preview).toHaveAttribute("aria-busy", "true");
+  await preview.press("Enter");
+  await dialog.screenshot({ path: info.outputPath("preview-wait.png") });
+  await expect(preview).toHaveAccessibleDescription(/正在试听/);
+  expect(await audio.evaluate((state) => state.counts())).toEqual([1, 0]);
+  await audio.evaluate((state) => state.refuse());
+  await expect(preview).toHaveAttribute("aria-busy", "false");
+  await expect(preview).toBeFocused();
+  await dialog.screenshot({ path: info.outputPath("preview-denied.png") });
+  await expect(preview).toHaveAccessibleDescription(/试听失败/);
+  await expect(chart.getByText(/报警事件仍会记录/)).toHaveCount(0);
+  await expect(start).toBeDisabled();
+  await expect(
+    chart.getByRole("checkbox", { name: /窗口可见时播放/ }),
+  ).not.toBeChecked();
+  await limit.fill("20");
+  await expect(start).toBeEnabled();
+  await limit.fill("");
+  await expect(limit).toHaveAttribute("aria-invalid", "true");
+  await expect(start).toBeDisabled();
+  await limit.fill("20");
+  await preview.press("Enter");
+  expect(await audio.evaluate((state) => state.counts())).toEqual([2, 1]);
+  await publishSessionChange(page, 2, { sessionEpoch: "2" });
+  await expect
+    .poll(() => audio.evaluate((state) => state.counts()), { timeout: 2000 })
+    .toEqual([2, 2]);
+  await audio.evaluate((state) => state.refuse());
+  await expect(preview).toHaveCount(0);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+  expect(
+    await page.evaluate(() => window.workbenchFixture.backgroundRuleAlerts),
+  ).toEqual([]);
+});
+
+test("live field chart shows a gap and a paused cursor in a narrow Chinese dark view", async ({
+  page,
+}, info) => {
+  const { dialog, chart, summary, rx, field } = await openChineseChart(page);
   await page.evaluate(() => {
     window.workbenchFixture.automationCursorPosition = "3";
   });
@@ -807,6 +903,9 @@ test("live field chart rolls two million-point channels under an independent Raw
     await previewTone.press("Enter");
     const ended = chart.getByText(en["workbench.alarm.previewEnded"]);
     await expect(ended).toBeVisible();
+    await expect(previewTone).toHaveAccessibleDescription(
+      en["workbench.alarm.previewEnded"],
+    );
     await expect(previewTone).toBeFocused();
     await ended.scrollIntoViewIfNeeded();
     await page.screenshot({ path: info.outputPath("alarm-preview.png") });
@@ -910,6 +1009,8 @@ test("live field chart rolls two million-point channels under an independent Raw
         name: limit + " (mA)",
       });
       await expect(currentLimit).toHaveValue("");
+      await expect(currentLimit).not.toHaveAttribute("aria-invalid", "true");
+      await expect(chart.getByRole("alert")).toHaveCount(0);
       await expect(
         chart.getByRole("spinbutton", { name: "Hysteresis (mA)" }),
       ).toHaveValue("0");
