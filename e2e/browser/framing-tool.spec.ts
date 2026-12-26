@@ -3557,6 +3557,122 @@ for (const { width, height, language, theme, t } of [
   });
 }
 
+test("CRC inputs retain pasted data, locate bad HEX and keep sample focus at 420px", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 420, height: 520 });
+  await seedWorkbenchFixture(page, { language: "zh", theme: "dark" });
+  await page.goto("./#/");
+  await page
+    .getByRole("button", { name: zhCN["workbench.tools.more"] })
+    .click();
+  await page
+    .getByRole("menuitem", { name: zhCN["workbench.tools.framing"] })
+    .click();
+  const dialog = page.getByRole("dialog", {
+    name: zhCN["workbench.tools.framing"],
+  });
+  await dialog.getByText("CRC 识别", { exact: true }).click();
+  const first = dialog.getByRole("group", { name: "样本 1", exact: true });
+  const second = dialog.getByRole("group", { name: "样本 2", exact: true });
+  const bytes = first.getByRole("textbox", { name: "参与计算的字节" });
+  const checksum = first.getByRole("textbox", { name: "校验字节" });
+  const submit = dialog.getByRole("button", { name: "查找 CRC 候选" });
+  const add = dialog.getByRole("button", { name: "添加样本" });
+  const remove = dialog.getByRole("button", { name: "移除样本 2" });
+  const header = "31 32 33 34 35 36 37 38 39";
+  const long = "37 4B".padEnd(12) + "G";
+  await bytes.fill(header);
+  await checksum.focus();
+  await page.keyboard.insertText(long);
+  await submit.click();
+  await dialog.screenshot({ path: info.outputPath("crc-invalid.png") });
+  await expect(checksum).toHaveValue(long);
+  const match = dialog.getByRole("row", { name: /CRC-16\/MODBUS/ });
+  await expect(match).toHaveCount(0);
+  await expect(checksum).toBeFocused();
+  await expect(checksum).toHaveAccessibleDescription(
+    /样本 1 · 校验字节.*十六进制/,
+  );
+  const selection = (element: Element) => {
+    if (!(
+      element instanceof HTMLInputElement ||
+      element instanceof HTMLTextAreaElement
+    ))
+      throw new Error("Expected an editor");
+    return element.value.slice(
+      element.selectionStart ?? 0,
+      element.selectionEnd ?? 0,
+    );
+  };
+  expect(await checksum.evaluate(selection)).toBe("G");
+  await pasteLines(checksum, "3\r\n7 4B");
+  await expect(checksum).toHaveValue("3 7 4B");
+  await checksum.press("Enter");
+  await expect(match).toHaveCount(0);
+  expect(await checksum.evaluate(selection)).toBe("3");
+  await pasteLines(checksum, "37\n4B");
+  await expect(checksum).toHaveValue("37 4B");
+  await submit.press("Enter");
+  await expect(match).toBeVisible();
+  await match.scrollIntoViewIfNeeded();
+  await dialog.screenshot({ path: info.outputPath("crc-candidates.png") });
+  expect(
+    await match.evaluate(
+      (node) =>
+        node.closest("table")!.scrollWidth <=
+        node.closest("details")!.clientWidth,
+    ),
+  ).toBe(true);
+  await auditAccessibility(page, info, "crc-narrow");
+  await add.press("Enter");
+  const next = second.getByRole("textbox", { name: "参与计算的字节" });
+  await expect(next).toBeFocused();
+  await expect(match).toHaveCount(0);
+  await next.fill("A?");
+  await submit.click();
+  await expect(next).toBeFocused();
+  await expect(next).toHaveAccessibleDescription(/样本 2 · 参与计算的字节/);
+  expect(await next.evaluate(selection)).toBe("?");
+  await dialog.screenshot({ path: info.outputPath("crc-bad-byte.png") });
+  const over = "41 ".repeat(4096) + "42";
+  await next.selectText();
+  await page.keyboard.insertText(over);
+  await expect(next).toHaveValue(over);
+  await submit.click();
+  await expect(next).toBeFocused();
+  await expect(next).toHaveAccessibleDescription(/4096/);
+  await next.fill("01 03 00 00 00 0A");
+  const other = second.getByRole("textbox", { name: "校验字节" });
+  await other.fill("CD");
+  await submit.click();
+  await expect(other).toBeFocused();
+  await expect(other).toHaveAccessibleDescription(/样本 2 · 校验字节.*长度/);
+  await repeatEnterAfterTab(page, other, remove);
+  await expect(second).toBeVisible();
+  await remove.press("Enter");
+  await expect(bytes).toBeFocused();
+  await expect(checksum).toHaveValue("37 4B");
+  await expect(dialog.getByRole("alert")).toHaveCount(0);
+  await bytes.fill("00");
+  await checksum.fill("00");
+  await checksum.press("Enter");
+  const candidates = dialog.getByRole("table", { name: "CRC 候选" });
+  await expect(candidates).toBeVisible();
+  expect(await candidates.getByRole("row").count()).toBeGreaterThan(2);
+  await expect(dialog.getByRole("status")).toContainText("请添加不同报文");
+  await candidates.getByRole("row").nth(2).scrollIntoViewIfNeeded();
+  await dialog.screenshot({ path: info.outputPath("crc-multiple.png") });
+  await bytes.fill("0".repeat(16385));
+  await expect(candidates).toHaveCount(0);
+  await submit.click();
+  await expect(bytes).toHaveAccessibleDescription(/16384/);
+  expect(await bytes.evaluate(selection)).toBe("0");
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
 test("CRC recognition asks for independent samples and validates the wire byte order", async ({
   page,
 }) => {

@@ -4577,8 +4577,9 @@ export const zhCN = {
   "workbench.crc.add": "添加样本",
   "workbench.crc.remove": "移除样本",
   "workbench.crc.removeSample": "移除样本 {index}",
+  "workbench.crc.byteLimit": "请输入 1 至 {limit} 字节。",
   "workbench.crc.invalid":
-    "请检查 {path}，填写完整的 HEX 字节并保持校验位宽一致。",
+    "请输入 1 至 4 字节，长度须符合所选位宽，并与其他样本的校验长度一致。",
   "workbench.crc.matched": "目录中有一个候选与全部样本相符。",
   "workbench.crc.moreSamples":
     "请添加不同报文以缩小候选范围，报文长度也可不同。",

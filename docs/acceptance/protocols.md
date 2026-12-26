@@ -193,6 +193,8 @@ Windows 本机的隔离 HTTPS 用例安装了签发工具输出的原始 ZIP，�
 
 添加 `01 03 00 00 00 0A` 与 `C5 CD`，核对同一目录候选与两条报文相符，多项式、初始值、输入与输出反射、末异或可读。切换为大端后核对没有匹配。另用 `00` 与 `00` 在 8 位目录核对多个候选可见。目录的范围由 104 个已列出模型定义。 [CRC 参数与金样](https://reveng.sourceforge.io/crc-catalogue/all.htm)
 
+[#1597](https://github.com/YanChao001/serial-workbench/pull/1597) 在[分帧回归](../../e2e/browser/framing-tool.spec.ts)中检查 420 像素宽窗。校验框保留第 13 个字符并选中非法的 `G`，跨行的两个半字节不能拼接。报文超过 4096 字节或单个输入超过 16384 个字符时保留原文并定位。增删样本后焦点移到新行或相邻行，按住 Enter 切到移除按钮不会误删。候选表保留三列，修改输入后清空旧结果。全过程发送零字节。
+
 `swb.reference.fields.identifyCrc` 以目标会话为范围。输入 `samples` 中每项含 `bytesBase64` 与 `checksumBase64`，最多 16 项，每项覆盖字节最多 4096。可传 `width` 与 `order`。核对未授权拒绝、获准后读取实际结果引用、不同样本数、候选参数和补样本提示。运行 `node --test scripts/crc-recognition.test.mjs scripts/protocol-field-actions.test.mjs` 和上述分帧浏览器、原生启动用例。
 
 ## 总线负载（VIZ-10）
