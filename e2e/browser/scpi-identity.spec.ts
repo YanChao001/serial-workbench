@@ -1,5 +1,6 @@
 /// <reference lib="dom" />
 import { createHash } from "node:crypto";
+import { pasteLines } from "./automation-hex";
 import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import { validateNodePackageManifest } from "../../packages/contracts/src/generated/validators.mjs";
@@ -36,7 +37,7 @@ for (const { command, prefix, suffix, labels, expected } of [
     "SCPI diagnostics inspect recorded " +
       command.trim() +
       " without transmitting",
-    async ({ page }) => {
+    async ({ page }, info) => {
       const manifest: unknown = JSON.parse(
         readFileSync(
           new URL(
@@ -183,6 +184,24 @@ for (const { command, prefix, suffix, labels, expected } of [
       const latest = dialog.getByRole("button", {
         name: "Latest matching query",
       });
+      const tooLong = "184467440737095516151";
+      const read = dialog.getByRole("button", { name: "Read reply" });
+      await query.focus();
+      await page.keyboard.insertText(tooLong);
+      await dialog
+        .getByText(title, { exact: true })
+        .locator("..")
+        .screenshot({ path: info.outputPath("query-limit.png") });
+      await expect(query).toHaveValue(tooLong);
+      await expect(query).toHaveAccessibleDescription(
+        en["workbench.eventInvalid"],
+      );
+      await expect(read).toBeDisabled();
+      await pasteLines(query, "1\n8");
+      await expect(query).toHaveValue("1 8");
+      await expect(read).toBeDisabled();
+      await query.fill("08");
+      await expect(read).toBeDisabled();
       await query.fill("99");
       await latest.click();
       await expect(query).toHaveValue("");
@@ -220,7 +239,17 @@ for (const { command, prefix, suffix, labels, expected } of [
         await latest.click();
         await expect(query).toHaveValue("8", { timeout: 500 });
       }).toPass({ timeout: 5000 });
-      await dialog.getByRole("button", { name: "Read reply" }).click();
+      await expect(read).toBeEnabled();
+      await query.dispatchEvent("compositionstart", { data: "" });
+      await query.press("Enter");
+      await query.dispatchEvent("compositionend", { data: "" });
+      await page.keyboard.down("Enter");
+      try {
+        await expect(dialog.getByText(expected, { exact: true })).toBeVisible();
+        await page.keyboard.down("Enter");
+      } finally {
+        await page.keyboard.up("Enter");
+      }
       for (const value of [...labels, expected])
         await expect(dialog.getByText(value, { exact: true })).toBeVisible();
       await expect(dialog.getByText(/RX #9\u2013#10/)).toBeVisible();
@@ -229,6 +258,10 @@ for (const { command, prefix, suffix, labels, expected } of [
           (element) => element.scrollWidth - element.clientWidth,
         ),
       ).toBeLessThanOrEqual(1);
+      await dialog
+        .getByText(title, { exact: true })
+        .locator("..")
+        .screenshot({ path: info.outputPath("scpi-reply.png") });
       await query.fill("11");
       await expect(dialog.getByText(expected, { exact: true })).toHaveCount(0);
       const result = await page.evaluate(

@@ -2858,7 +2858,7 @@ export const zhCN = {
   "scriptEditor.onError": "错误",
   "scriptEditor.eventStart": "起始事件序号",
   "scriptEditor.insertEvents": "插入事件处理",
-  "scriptEditor.eventInvalid":
+  "workbench.eventInvalid":
     "请输入 1 至 18446744073709551615 的整数，不加前导零。",
   "scriptEditor.eventHint":
     "模板不发送数据。最多记录 32 条日志，选中的连接、接收和发送事件合计达 32 次或流结束时停止。始终处理错误。",

@@ -1,4 +1,6 @@
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
+import { guardActionEnter } from "@/commands/guard-action-enter";
+import { pasteSeparatedLines } from "./single-line-paste";
 import {
   ContractValidationError,
   type Target,
@@ -118,10 +120,13 @@ export function RecordedReply({
   const { t } = useI18n();
   const description = descriptions[actionId];
   const [start, setStart] = useState("");
+  const id = useId();
+  const valid = Boolean(parseU64(start));
+  const invalid = !!start && !valid;
   const [open, setOpen] = useState(false);
   const inputs = useMemo(
     () =>
-      open && parseU64(start)
+      open && valid
         ? [
             {
               actionId,
@@ -130,12 +135,16 @@ export function RecordedReply({
             },
           ]
         : [],
-    [open, start, target, configurationRevision, actionId],
+    [open, valid, start, target, configurationRevision, actionId],
   );
   const [check] = useObservedActions(inputs, access.watchActions);
   const allowed = check?.result?.allowed === true && !check.error;
   const [missing, setMissing] = useState(false);
   const scpi = actionId !== atStateAction;
+  function update(value: string) {
+    setMissing(false);
+    setStart(value);
+  }
   function latest() {
     for (let i = items.length - 1; i >= 0; i--) {
       const item = items[i];
@@ -143,6 +152,8 @@ export function RecordedReply({
         item?.kind === "source" &&
         item.event.kind === "tx" &&
         item.event.payload.outcome === "accepted" &&
+        item.event.payload.sessionId === item.event.sessionId &&
+        item.event.payload.sessionEpoch === item.event.sessionEpoch &&
         sameSessionIdentity(item.event, target) &&
         item.event.instanceEpoch === instanceEpoch &&
         item.event.configurationRevision === configurationRevision
@@ -150,12 +161,7 @@ export function RecordedReply({
         if (scpi) {
           const encoded = item.event.payload.bytesBase64;
           // The longest supported query fits in 24 bytes. Skip bulk sends without decoding.
-          if (
-            encoded.length > 32 ||
-            item.event.payload.sessionId !== item.event.sessionId ||
-            item.event.payload.sessionEpoch !== item.event.sessionEpoch
-          )
-            continue;
+          if (encoded.length > 32) continue;
           const query = scpiQuery(atob(encoded));
           if (
             !query ||
@@ -163,62 +169,79 @@ export function RecordedReply({
           )
             continue;
         }
-        setMissing(false);
-        setStart(item.event.eventSeq);
+        update(item.event.eventSeq);
         return;
       }
     }
-    if (scpi) setStart("");
+    setStart("");
     setMissing(true);
   }
   return (
     <details
-      className="min-w-0 space-y-2 text-sm"
+      className="@container min-w-0 text-sm"
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
       <summary className="cursor-pointer">{t(description.title)}</summary>
-      <p className="text-muted-foreground">{t(description.help)}</p>
-      <div className="flex flex-wrap items-end gap-2">
-        <label className="grid min-w-0 flex-1 gap-1">
-          {t("workbench.scpi.start")}
+      <form
+        className="grid min-w-0 grid-cols-1 items-end gap-2 px-3 pb-3 pt-2 @2xs:grid-cols-[auto_1fr] @lg:grid-cols-[minmax(0,1fr)_auto_auto]"
+        onSubmit={(event) => event.preventDefault()}
+      >
+        <p className="col-span-full text-xs wrap-anywhere">
+          {t(description.help)}
+        </p>
+        <div className="col-span-full grid min-w-0 gap-1 @lg:col-span-1">
+          <label htmlFor={id}>{t("workbench.scpi.start")}</label>
           <Input
+            id={id}
+            className="font-mono"
             value={start}
             inputMode="numeric"
-            maxLength={20}
-            onChange={(event) => {
-              setMissing(false);
-              setStart(event.target.value);
-            }}
-            aria-invalid={!!start && !parseU64(start)}
+            autoComplete="off"
+            onChange={(event) => update(event.currentTarget.value)}
+            onPaste={(event) => pasteSeparatedLines(event, update)}
+            onKeyDown={guardActionEnter}
+            aria-invalid={invalid}
+            aria-describedby={invalid || missing ? id + "-issue" : undefined}
           />
-        </label>
+        </div>
         <Button type="button" variant="outline" size="sm" onClick={latest}>
           {t(scpi ? "workbench.scpi.latestQuery" : "workbench.scpi.latest")}
         </Button>
-      </div>
-      {missing && (
-        <p role="status">
-          {t(scpi ? "workbench.scpi.noQuery" : "workbench.scpi.missing")}
-        </p>
-      )}
-      {inputs[0] && (allowed || check?.renewing) ? (
-        <Reply
-          key={start}
-          actionId={actionId}
-          input={inputs[0]}
-          access={access}
-          allowed={allowed}
-        />
-      ) : (
-        <>
-          <Button type="button" disabled>
-            {t("workbench.scpi.read")}
-          </Button>
-          {inputs[0] && check && (
-            <p role="status">{t("workbench.scpi.denied")}</p>
-          )}
-        </>
-      )}
+        {inputs[0] && (allowed || check?.renewing) ? (
+          <Reply
+            key={start}
+            actionId={actionId}
+            input={inputs[0]}
+            access={access}
+            allowed={allowed}
+          />
+        ) : (
+          <>
+            <Button type="submit" size="sm" disabled>
+              {t("workbench.scpi.read")}
+            </Button>
+            {inputs[0] && check && (
+              <p className="col-span-full" role="status">
+                {t("workbench.scpi.denied")}
+              </p>
+            )}
+          </>
+        )}
+        {invalid && (
+          <div
+            className="col-span-full text-xs text-destructive wrap-anywhere"
+            id={id + "-issue"}
+            role="alert"
+          >
+            {t("workbench.eventInvalid")}
+          </div>
+        )}
+        {missing && (
+          <p className="col-span-full text-xs" id={id + "-issue"} role="status">
+            {t(scpi ? "workbench.scpi.noQuery" : "workbench.scpi.missing")}
+          </p>
+        )}
+      </form>
     </details>
   );
 }
@@ -261,22 +284,32 @@ function Reply({
   return (
     <>
       <Button
-        type="button"
+        type="submit"
+        size="sm"
         aria-disabled={!allowed || action.busy}
         onClick={inspect}
       >
         {action.busy ? t("common.loading") : t("workbench.scpi.read")}
       </Button>
-      {action.error && <p role="alert">{action.error}</p>}
+      {action.error && (
+        <div
+          className="col-span-full text-destructive wrap-anywhere"
+          role="alert"
+        >
+          {action.error}
+        </div>
+      )}
       {allowed && result === null && (
-        <p role="status">{t(descriptions[actionId].unavailable)}</p>
+        <p className="col-span-full" role="status">
+          {t(descriptions[actionId].unavailable)}
+        </p>
       )}
       {allowed &&
         result &&
         (Array.isArray(result) ? (
           <AtStateReplay steps={result} />
         ) : (
-          <div className="space-y-2">
+          <div className="col-span-full min-w-0 space-y-2 tabular-nums">
             <p role="status">
               {t("workbench.scpi.source", {
                 first: result.first,
