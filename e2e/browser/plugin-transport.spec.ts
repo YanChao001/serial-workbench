@@ -2164,6 +2164,21 @@ test("the wide RFC 2217 form keeps the negotiated line settings in the session r
   const connect = dialog.getByRole("button", { name: "Connect", exact: true });
   await expect(address).toBeFocused();
   await expect(baud).toHaveValue("115200");
+  await address.fill("serial-gateway.local:2218");
+  await port.fill("2217");
+  await connect.click();
+  expect(
+    await page.evaluate(() => window.workbenchFixture.connectRequests),
+  ).toEqual([]);
+  await expect(address).toBeFocused();
+  await expect(address).toHaveAccessibleDescription(
+    en["tcpConnection.invalidRemoteAddress"],
+  );
+  await address.fill("fe80::1%2");
+  await expect(connect).toHaveAccessibleDescription(
+    "[fe80::1%2]:2217 · 115200 bit/s · 8N1",
+  );
+  await port.clear();
   await address.fill("serial-gateway.local");
   await connect.click();
   await expect(port).toBeFocused();
@@ -2218,6 +2233,9 @@ test("the wide RFC 2217 form keeps the negotiated line settings in the session r
       connectBox!.height,
     ]).size,
   ).toBe(1);
+  await expect(connect).toHaveAccessibleDescription(
+    "serial-gateway.local:2217 · 230400 bit/s · 5N1.5",
+  );
   await dialog.screenshot({ path: info.outputPath("rfc2217-wide.png") });
   await connect.click();
   await expect(dialog).toBeHidden();
@@ -2378,8 +2396,30 @@ test("the short Chinese RFC 2217 form keeps one retry message and the connection
   await expect(baud).toHaveValue("57600");
   await expect(connect).toBeEnabled();
   await dialog.screenshot({ path: info.outputPath("rfc2217-narrow.png") });
+  await baud.fill("9600");
+  await expect(alert).toHaveCount(0);
+  await expect(connect).toHaveAccessibleDescription(
+    host + ":2217 · 9600 bit/s · 8N1",
+  );
+  await baud.fill("57600");
+  await expect(alert).toHaveCount(0);
+  await page.setViewportSize({ width: 360, height: 300 });
+  await address.focus();
+  const target = host + ":2217 · 57600 bit/s · 8N1";
+  await expect(connect).toHaveAccessibleDescription(target);
+  await expect(dialog.getByText(target, { exact: true })).toBeInViewport({
+    ratio: 1,
+  });
+  await expect(connect).toBeInViewport({ ratio: 1 });
+  await page.screenshot({ path: info.outputPath("rfc2217-short.png") });
+  await auditAccessibility(page, info, "rfc2217-short");
+  expect(
+    await page.evaluate(() => window.workbenchFixture.connectRequests),
+  ).toHaveLength(1);
   await connect.click();
   await expect(dialog.getByRole("alert")).toHaveText(message);
+  await expect(alert).toBeInViewport({ ratio: 1 });
+  await expect(connect).toBeInViewport({ ratio: 1 });
   await expect
     .poll(() =>
       page.evaluate(() => window.workbenchFixture.connectRequests.length),

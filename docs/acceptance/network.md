@@ -248,6 +248,12 @@ cargo run --locked -p serial-workbench-host --example sign_reference_rfc2217 -- 
 
 首方 `swb.builtin.rfc2217` 0.1.2 随 Host 登记。工作台从设备下拉选择「RFC 2217 远程串口」，输入远端地址、端口与波特率。展开线路设置以修改串口格式、流控和控制线。在实际宽窄窗口核对输入高度、字段对齐、短窗滚动、错误全文和焦点。选用硬件流控时，RTS 由对端流控接管，表单保留切换前的手动选项。Host 使用同次已确认的波特率、数据位、校验位、停止位和流控构建会话，调用方设置的本地等待和退避时间继续生效。签名场景故意提交不同的会话线路参数，通过 `session.get` 核对实际协商值。主按钮显示协商等待，失败保留草稿供重试。
 
+**网关与线路确认。** [#1587](https://github.com/YanChao001/serial-workbench/pull/1587) 在[受控表单](../../e2e/browser/plugin-transport.spec.ts)核对。
+
+- 远端地址填 `serial-gateway.local:2218`，端口另填 `2217`。原表单会同时提交两份端口。现在回焦地址，零请求。改为 `fe80::1%2`，预览显示 `[fe80::1%2]:2217`、波特率和 `8N1`。
+- 选择 1.5 停止位，收起线路设置再提交。未切到 5 数据位时展开并回焦停止位。改成 5 数据位后预览显示 `5N1.5`。选 RTS/CTS 后保留 DTR，提交省略手动 RTS，会话控制区显示占用原因。
+- 模拟请求 57600、对端回报 9600。只显示一条不一致提示。改为 9600 再改回 57600，旧错误不再出现，仍只有一次请求。360 × 300 中文短窗聚焦长网关地址，预览与连接按钮可见。手动重试后才出现第二次请求并显示新回报，取消放弃回到连接栏。
+
 ```sh
 cargo test --locked -p serial-workbench-host --lib native_node_bundled_protocol_registers_on_first_start_and_restart -- --ignored --nocapture
 node --test scripts/rfc2217.test.mjs scripts/reference-transport.test.mjs scripts/components-build.test.mjs

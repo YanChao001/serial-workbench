@@ -4,13 +4,12 @@ import type {
   SerialConfiguration,
 } from "@serial-workbench/contracts";
 import { OptionsSelect } from "@/components/options-select";
-import { ConnectionForm } from "./connection-form";
-import { Button } from "@/components/ui/button";
-import { DialogClose } from "@/components/ui/dialog";
+import { ConnectionActions, ConnectionForm } from "./connection-form";
+import { formatSocketAddress } from "./socket-address";
 import { Input } from "@/components/ui/input";
 import { useI18n } from "@/providers/i18n";
 import { useUnsavedWork } from "@/providers/unsaved-work";
-import { tcpHostPattern } from "../../../packages/plugin-sdk/examples/reference-transport/tcp-endpoint";
+import { parseTcpPort, validTcpHost } from "./tcp-port";
 
 export type Rfc2217SerialConfiguration = Pick<
   SerialConfiguration,
@@ -123,10 +122,10 @@ export function Rfc2217ConnectionParameters({
       : initial,
   );
   const [draft, setDraft] = useState(baseline);
-  const [attempted, setAttempted] = useState(false);
+  const [attempted, setAttempted] = useState<"invalid" | "submitted">();
   const host = draft.host.trim();
-  const hostValid = tcpHostPattern.test(host);
-  const portValid = positiveInteger(draft.port, 65_535);
+  const hostValid = validTcpHost(host, "client");
+  const port = parseTcpPort(draft.port);
   const baudValid = positiveInteger(draft.baudRate, 0xffff_ffff);
   const stopValid = draft.stopBits !== "1.5" || draft.dataBits === "5";
   const hardwareFlow = draft.flowControl === "hardware";
@@ -146,6 +145,21 @@ export function Rfc2217ConnectionParameters({
   const lineSummary =
     draft.dataBits + draft.parity.charAt(0).toUpperCase() + draft.stopBits;
 
+  const preview =
+    hostValid &&
+    port !== undefined &&
+    baudValid &&
+    stopValid &&
+    draft.flowControl
+      ? [
+          formatSocketAddress(host, port),
+          t("rfc2217Connection.baudReading", {
+            value: String(Number(draft.baudRate)),
+          }),
+          lineSummary,
+        ].join(" · ")
+      : undefined;
+
   useUnsavedWork({
     id,
     label: t("rfc2217Connection.title"),
@@ -156,7 +170,7 @@ export function Rfc2217ConnectionParameters({
     retainAfterUnmount: false,
     discard: () => {
       setDraft(baseline);
-      setAttempted(false);
+      setAttempted(undefined);
     },
   });
 
@@ -164,13 +178,14 @@ export function Rfc2217ConnectionParameters({
     key: Key,
     value: Rfc2217Draft[Key],
   ) {
+    if (attempted === "submitted") setAttempted(undefined);
     setDraft((current) => ({ ...current, [key]: value }));
   }
 
   function submit() {
-    setAttempted(true);
+    setAttempted(preview ? "submitted" : "invalid");
     if (!hostValid) addressInput.current?.focus();
-    else if (!portValid) portInput.current?.focus();
+    else if (port === undefined) portInput.current?.focus();
     else if (!baudValid) baudInput.current?.focus();
     else if (!stopValid) {
       if (lineSettings.current) lineSettings.current.open = true;
@@ -182,7 +197,7 @@ export function Rfc2217ConnectionParameters({
       onSubmit(
         {
           host,
-          port: Number(draft.port),
+          port,
           baudRate: Number(draft.baudRate),
           dataBits: Number(draft.dataBits),
           parity: draft.parity,
@@ -214,7 +229,7 @@ export function Rfc2217ConnectionParameters({
     {
       key: "port",
       label: t("tcpConnection.port"),
-      valid: portValid,
+      valid: port !== undefined,
       message: t("tcpConnection.invalidPort"),
       ref: portInput,
     },
@@ -229,7 +244,7 @@ export function Rfc2217ConnectionParameters({
 
   return (
     <ConnectionForm
-      className="workbench-network-connection"
+      className="workbench-network-connection workbench-rfc2217-connection"
       busy={opening}
       onSubmit={submit}
     >
@@ -237,7 +252,7 @@ export function Rfc2217ConnectionParameters({
         <div className="grid min-w-0 items-start gap-3 @sm/workbench-tool:grid-cols-[minmax(0,1fr)_9rem]">
           {connectionFields.map(({ key, label, valid, message, ref }) => {
             const fieldId = id + "-" + key;
-            const invalid = attempted && !valid;
+            const invalid = attempted === "invalid" && !valid;
             return (
               <Field
                 key={key}
@@ -385,27 +400,14 @@ export function Rfc2217ConnectionParameters({
         </details>
       </div>
 
-      <div className="grid min-w-0 gap-2">
-        {error && (
-          <p role="alert" className="text-sm text-destructive wrap-anywhere">
-            {error}
-          </p>
+      <ConnectionActions
+        opening={opening}
+        endpoint={preview}
+        error={attempted === "submitted" ? error : undefined}
+        button={t(
+          opening ? "rfc2217Connection.negotiating" : "tcpConnection.connect",
         )}
-        <div className="workbench-tool-footer flex-wrap">
-          <DialogClose asChild>
-            <Button type="button" variant="outline" disabled={opening}>
-              {t("common.cancel")}
-            </Button>
-          </DialogClose>
-          <Button type="submit" aria-disabled={opening}>
-            {t(
-              opening
-                ? "rfc2217Connection.negotiating"
-                : "tcpConnection.connect",
-            )}
-          </Button>
-        </div>
-      </div>
+      />
     </ConnectionForm>
   );
 }
