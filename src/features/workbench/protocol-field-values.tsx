@@ -234,7 +234,8 @@ export function ProtocolFieldValues({
           </label>
           <output
             id={id + "-generated"}
-            className="wrap-anywhere rounded-md border p-2 font-mono text-xs"
+            tabIndex={0}
+            className="max-h-32 overflow-auto wrap-anywhere rounded-md border p-2 font-mono text-xs"
           >
             {preview.hex}
           </output>

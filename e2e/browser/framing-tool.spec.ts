@@ -4413,7 +4413,9 @@ test("the workbench scans only visible receive data through the Host action and 
   await expect(field).toBeFocused();
   await field.press("Enter");
   await expect(field).toHaveAttribute("aria-pressed", "true");
-  await expect(byteMap.getByText("33.5 mV · Ping")).toBeVisible();
+  await expect(byteMap.getByText("Original bytes [7, 9)")).toBeVisible();
+  await expect(byteMap.getByText("33.5 mV")).toBeVisible();
+  await expect(byteMap.getByText("Ping", { exact: true })).toBeVisible();
   await expect(byteMap.getByText("Bytes [7, 8)")).toBeVisible();
   await byteMap
     .getByRole("combobox", { name: en["workbench.fields.byteRole"] })
@@ -4472,6 +4474,20 @@ test("the workbench scans only visible receive data through the Host action and 
   ).toHaveText("42 0A");
   await expect(reading).toContainText("34 mV");
   await expect(reading).toContainText("Bytes [0, 1)");
+  await expect(rawBytes).toHaveCount(0);
+  await expect(byteMap.getByText("Generated frame bytes [0, 2)")).toBeVisible();
+  await expect(
+    byteMap.getByRole("region", {
+      name: en["workbench.fields.generatedSource"],
+    }),
+  ).toHaveText("42 0A");
+  await expect(field).toHaveAttribute("aria-pressed", "true");
+  await expect(field).toHaveAccessibleDescription(/34 mV.*Bytes \[0, 1\).*42/);
+  await expect(byteMap.getByText("Ping")).toHaveCount(0);
+  await value.fill("35");
+  await expect(rawBytes).toHaveText("41 0A");
+  await expect(byteMap.getByText("Original bytes [7, 9)")).toBeVisible();
+  await expect(byteMap.getByText("34 mV")).toHaveCount(0);
   await dialog
     .getByRole("button", { name: en["workbench.fields.resetValues"] })
     .click();

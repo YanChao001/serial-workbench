@@ -85,7 +85,7 @@ Windows x64 无头 Chromium 用基线 `5fafacd9` 复现右侧读流撤权时，�
 
 ## 帧字段定义与报文构造（PROTO-02、PROTO-05、PROTO-07、PROTO-19）
 
-在原始或构造字节区按左右键，按偏移逐项查看字段。共用起点的位字段按定义顺序查看，跳过未分类字节，到边界停住。长帧应在字节区内显示目标，焦点留在原处。Tab 仍可进入字段按钮。用 `pnpm test protocol-byte-map` 和 `pnpm test:ui e2e/browser/framing-tool.spec.ts -g "scans only visible"` 复验（UX-02）。
+在原始或构造字节区按左右键，按偏移逐项查看字段。共用起点的位字段按定义顺序查看，跳过未分类字节，到边界停住。长帧应在字节区内显示目标。点击字节后再按方向键，焦点回到字节区。用字段按钮定位时焦点留在按钮上。Tab 仍可进入字段按钮。用 `pnpm test protocol-byte-map` 和 `pnpm test:ui e2e/browser/framing-tool.spec.ts -g "scans only visible"` 复验（UX-02）。
 
 在分帧结果选择一帧，然后选择 JSON 或 YAML，填写版本为字符串 `"1"` 的定义。`byteLength` 是整帧字节数。每个字段用 `id`、`kind`、`byteOffset` 和宽度或校验算法描述。字节偏移位于帧内，结果显示折算后的半开原始字节范围和实际 HEX。十进制比例 `scale` 与偏移 `bias` 使用字符串，枚举 `labels` 以原始整数为键，可选 `unit`。整数和位域使用指定端序与符号位。校验字段以 `coverageStart` 和 `coverageEnd` 选定计算区间。
 

@@ -206,7 +206,6 @@ export default function ProtocolFieldPreview({
     chartSelection?.format === format
       ? chartSelection
       : undefined;
-  const origin = current?.readings && frame ? BigInt(frame.byteStart) : 0n;
   const issue = current?.error ?? fileDefinitionIssue;
   const [invalidChart, setInvalidChart] = useState<WorkspaceChartBinding>();
   const loadedChart =
@@ -933,8 +932,12 @@ export default function ProtocolFieldPreview({
                   </td>
                   <td className="p-1 wrap-anywhere">
                     {t("workbench.fields.byteRange", {
-                      start: (origin + BigInt(reading.bytes.start)).toString(),
-                      end: (origin + BigInt(reading.bytes.end)).toString(),
+                      start: (
+                        previewOrigin + BigInt(reading.bytes.start)
+                      ).toString(),
+                      end: (
+                        previewOrigin + BigInt(reading.bytes.end)
+                      ).toString(),
                     })}
                     {reading.bits ? (
                       <div>{t("workbench.fields.bitRange", reading.bits)}</div>
