@@ -311,6 +311,19 @@ export function useFirmwareFile(generation: string, hostId: string) {
   return { file, picking, pickError, pick, reset };
 }
 
+function fileSelectionError(t: Translate, code: string) {
+  switch (code) {
+    case "HOST_MISMATCH":
+      return t("workbench.firmware.fileHostMismatch");
+    case "PERMISSION_DENIED":
+      return t("workbench.firmware.filePermission");
+    case "ACCESS_DENIED":
+      return t("workbench.firmware.fileAccess");
+    default:
+      return t("workbench.firmware.fileFailed");
+  }
+}
+
 export function FirmwareFilePicker({
   t,
   file,
@@ -324,12 +337,13 @@ export function FirmwareFilePicker({
         label={t("workbench.firmware.fileLabel")}
         actionLabel={t("workbench.firmware.file")}
         filename={file?.name}
-        disabled={picking}
+        ariaDisabled={picking}
         onChoose={() => void pick()}
       />
+      {picking && <p role="status">{t("workbench.firmware.filePicking")}</p>}
       {pickError && (
-        <p role="alert">
-          {t("workbench.firmware.fileFailed")} <code>{pickError}</code>
+        <p role="alert" className="wrap-anywhere">
+          {fileSelectionError(t, pickError)} <code>{pickError}</code>
         </p>
       )}
     </div>
