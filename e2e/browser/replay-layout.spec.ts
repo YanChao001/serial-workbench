@@ -520,7 +520,9 @@ test("replay chart traces a compacted and filtered field to both original captur
   });
   await expect(xy.locator("polyline")).toHaveCount(1);
   await expect(xy.locator("circle")).toHaveCount(32);
-  await expect(chart.getByText(/32 same-frame pairs/)).toBeVisible();
+  await expect(xy).toHaveAccessibleDescription(
+    /32 same-frame pairs · X 7.5 – 45 V · Y 0/,
+  );
   await csv.click();
   await expect(chart.getByText("Field chart CSV saved.")).toBeVisible();
   const filteredRows = (await exported())?.content.trimEnd().split("\r\n");
@@ -534,20 +536,37 @@ test("replay chart traces a compacted and filtered field to both original captur
   );
   const stagedAxes = chart.getByRole("region", { name: "Cross-source XY" });
   await stagedAxes.getByRole("button", { name: "Stage as X" }).click();
-  await expect(stagedAxes.getByText("X · voltage · 32 samples")).toBeVisible();
+  await expect(
+    stagedAxes.getByText("X · voltage (V) · 32 samples"),
+  ).toBeVisible();
+  await expect(stagedAxes.getByText("Frames 15–46")).toBeVisible();
+  await expect(stagedAxes.getByText(/Replay chart-replay @/)).toBeVisible();
+  await expect(
+    stagedAxes.getByText(/recorded-port.*capture-clock/),
+  ).toBeVisible();
   const xField = chart.getByRole("combobox", {
     name: en["workbench.fieldChart.xField"],
   });
   await xField.click();
   await page.getByRole("option", { name: "channel", exact: true }).click();
+  await stagedAxes.getByRole("button", { name: "Replace X" }).click();
+  await expect(stagedAxes.getByText("X · channel · 32 samples")).toBeVisible();
   await stagedAxes.getByRole("button", { name: "Stage as Y" }).click();
   await expect(stagedAxes.getByText("Y · channel · 32 samples")).toBeVisible();
   await xField.click();
   await page.getByRole("option", { name: "voltage (V)", exact: true }).click();
+  await stagedAxes.getByRole("button", { name: "Replace X" }).click();
+  await expect(
+    stagedAxes.getByText("X · voltage (V) · 32 samples"),
+  ).toBeVisible();
+  await expect(stagedAxes.getByText("Y · channel · 32 samples")).toBeVisible();
   const openXy = stagedAxes.getByRole("button", {
     name: "Open cross-source XY",
   });
   await expect(openXy).toBeEnabled();
+  await stagedAxes.screenshot({ path: info.outputPath("xy-staged.png") });
+  await xy.evaluate((node) => node.scrollIntoView({ block: "center" }));
+  await dialog.screenshot({ path: info.outputPath("xy-same.png") });
   await openXy.click();
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(dialog).toBeVisible();
@@ -663,6 +682,7 @@ test("replay chart traces a compacted and filtered field to both original captur
   await expect(replay.getByLabel("Selected source bytes")).toHaveCount(0);
   await page.goto("./#/plugins?analysis=xy");
   const analysis = page.getByRole("region", { name: "Cross-source XY" });
+  await expect(analysis.getByText(/Replay chart-replay @/)).toHaveCount(2);
   await analysis.getByRole("button", { name: "Load staged channels" }).click();
   const input = JSON.parse(
     await analysis
@@ -670,6 +690,8 @@ test("replay chart traces a compacted and filtered field to both original captur
       .inputValue(),
   );
   expect(input.x.sourceId).toBe("voltage");
+  expect(input.x).not.toHaveProperty("owner");
+  expect(input.x).not.toHaveProperty("unit");
   expect(input.y.sourceId).toBe("channel");
   expect(input.x.clockId).toBe(input.y.clockId);
   expect(input.anchors).toBeUndefined();
@@ -691,6 +713,7 @@ test("replay chart traces a compacted and filtered field to both original captur
     name: "Load staged channels",
   });
   await expect(loadStaged).toHaveCount(0);
+  await expect(analysis.getByText(/Replay chart-replay @/)).toHaveCount(0);
   await page.evaluate(() => {
     window.workbenchFixture.deniedReplayReads.length = 0;
   });

@@ -3,6 +3,8 @@ export const maxCapturedXySamples = 128;
 
 export type CapturedXyChannel = {
   field: string;
+  unit?: string;
+  owner: { kind: "live" | "replay"; id: string; epoch: string };
   host: string;
   instance: string;
   session?: string;

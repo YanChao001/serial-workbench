@@ -478,7 +478,9 @@ export function FieldChart({
                 start={start}
                 selected={selected}
                 xField={channel.id}
+                xUnit={channel.unit}
                 yField={paired.id}
+                yUnit={paired.unit}
                 connect={mode === "xy"}
                 onSelect={select}
               />

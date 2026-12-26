@@ -28,6 +28,12 @@ export function chartGapPath(
   return markers;
 }
 
+export function xyAxis(values: readonly number[], first: number, last: number) {
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  return { min, max, position: fieldAxis(min, max, first, last) };
+}
+
 export function fieldAxis(
   low: number,
   high: number,

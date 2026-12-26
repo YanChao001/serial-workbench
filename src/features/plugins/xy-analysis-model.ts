@@ -153,7 +153,7 @@ function match(value: unknown): Match {
   };
 }
 
-export function parseXyReport(value: unknown) {
+function readXyReport(value: unknown) {
   const data = object(value);
   if (
     !Array.isArray(data.pairs) ||
@@ -187,11 +187,59 @@ export function parseXyReport(value: unknown) {
   };
 }
 
-export type XyReport = ReturnType<typeof parseXyReport>;
+export type XyReport = ReturnType<typeof readXyReport>;
 export type XyPair = XyReport["pairs"][number];
 
 export function parseXyInput(text: string) {
   return parseAnalysisInput(text, maxAnalysisInput);
+}
+
+// 文件校验只证明传输完整。展示来源前还要核对坐标轴、锚点和报告引用的原样本。
+export function parseXyReport(
+  value: unknown,
+  params: NonNullable<ReturnType<typeof parseXyInput>>,
+) {
+  const report = readXyReport(value);
+  function series(axis: "x" | "y") {
+    const { sourceId, clockId, samples } = object(params[axis]);
+    if (
+      sourceId !== report[axis].sourceId ||
+      clockId !== report[axis].clockId ||
+      !Array.isArray(samples)
+    )
+      invalidReport();
+    return samples as unknown[];
+  }
+  function check(values: unknown[], point: Sample) {
+    const sample = object(values[point.index]);
+    if (sample.monoNs !== point.time || sample.value !== point.value)
+      invalidReport();
+  }
+  const x = series("x");
+  const y = series("y");
+  const anchors = params.anchors ?? [];
+  if (
+    x.length !== report.pairs.length ||
+    !Array.isArray(anchors) ||
+    anchors.length !== report.anchors.length
+  )
+    invalidReport();
+  for (const [i, anchor] of report.anchors.entries()) {
+    const raw = object(anchors[i]);
+    if (anchor.x !== raw.xMonoNs || anchor.y !== raw.yMonoNs) invalidReport();
+  }
+  for (const pair of report.pairs) {
+    check(x, pair.x);
+    const match = pair.y;
+    if (match.status === "exact") check(y, match.sample);
+    else {
+      if (match.status === "interpolated" && params.method !== "linear")
+        invalidReport();
+      if (match.before) check(y, match.before);
+      if (match.after) check(y, match.after);
+    }
+  }
+  return report;
 }
 
 export async function runXyAnalysis(
@@ -210,5 +258,6 @@ export async function runXyAnalysis(
       params,
       signal,
     ),
+    params,
   );
 }

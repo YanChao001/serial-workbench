@@ -1,7 +1,7 @@
 import { selectPlotPoint } from "@/lib/chart-selection";
-import { useMemo } from "react";
+import { useId, useMemo } from "react";
 import { useI18n } from "@/providers/i18n";
-import { fieldAxis, fieldChartNumbers } from "./field-chart-scale";
+import { xyAxis, fieldChartNumbers } from "./field-chart-scale";
 import { fieldChartPairs, type FieldChartFrame } from "./field-chart-model";
 
 const left = 24;
@@ -9,18 +9,14 @@ const right = 620;
 const top = 16;
 const bottom = 150;
 
-function axis(values: number[], first: number, last: number) {
-  const min = Math.min(...values);
-  const max = Math.max(...values);
-  return { min, max, position: fieldAxis(min, max, first, last) };
-}
-
 export function FieldXyPlot({
   entries,
   start,
   selected,
   xField,
+  xUnit,
   yField,
+  yUnit,
   connect,
   onSelect,
 }: {
@@ -28,36 +24,43 @@ export function FieldXyPlot({
   start: number;
   selected: number;
   xField: string;
+  xUnit?: string;
   yField: string;
+  yUnit?: string;
   connect: boolean;
   onSelect: (frameIndex: number) => void;
 }) {
   const { t, language } = useI18n();
   const { reading } = useMemo(() => fieldChartNumbers(language), [language]);
-  const segments = fieldChartPairs(entries, start, xField, yField);
-  const points = segments.flat();
-  if (!points.length) return <p>{t("workbench.fieldChart.noPairs")}</p>;
-  const x = axis(
-    points.map((point) => point.x),
-    left,
-    right,
-  );
-  const y = axis(
-    points.map((point) => point.y),
-    bottom,
-    top,
-  );
-  const positioned = segments.map((segment) =>
-    segment.map((point) => ({
-      index: point.index,
-      x: x.position(point.x),
-      y: y.position(point.y),
-    })),
-  );
-  const plotPoints = positioned.flat();
+  const caption = useId();
+  const graph = useMemo(() => {
+    const segments = fieldChartPairs(entries, start, xField, yField);
+    const points = segments.flat();
+    if (!points.length) return;
+    const x = xyAxis(
+      points.map((point) => point.x),
+      left,
+      right,
+    );
+    const y = xyAxis(
+      points.map((point) => point.y),
+      bottom,
+      top,
+    );
+    const positioned = segments.map((segment) =>
+      segment.map((point) => ({
+        index: point.index,
+        x: x.position(point.x),
+        y: y.position(point.y),
+      })),
+    );
+    return { positioned, plotPoints: positioned.flat(), x, y };
+  }, [entries, start, xField, yField]);
+  if (!graph) return <p>{t("workbench.fieldChart.noPairs")}</p>;
+  const { positioned, plotPoints, x, y } = graph;
   const active = plotPoints.find((point) => point.index === selected);
-  const extent = (min: number, max: number) =>
-    `${reading(min)} – ${reading(max)}`;
+  const extent = (min: number, max: number, unit?: string) =>
+    `${min === max ? reading(min) : reading(min) + " – " + reading(max)}${unit ? " " + unit : ""}`;
 
   return (
     <>
@@ -69,6 +72,8 @@ export function FieldXyPlot({
             : "workbench.fieldChart.scatterLabel",
           { x: xField, y: yField },
         )}
+        aria-describedby={caption}
+        cursor="crosshair"
         viewBox="0 0 640 166"
         data-surface="artwork"
         className="w-full rounded border text-primary"
@@ -107,11 +112,14 @@ export function FieldXyPlot({
           />
         ))}
       </svg>
-      <p className="wrap-anywhere text-muted-foreground">
+      <p
+        id={caption}
+        className="wrap-anywhere text-xs text-muted-foreground tabular-nums"
+      >
         {t("workbench.fieldChart.pairExtents", {
-          x: extent(x.min, x.max),
-          y: extent(y.min, y.max),
-          count: points.length,
+          x: extent(x.min, x.max, xUnit),
+          y: extent(y.min, y.max, yUnit),
+          count: plotPoints.length,
         })}
       </p>
     </>
