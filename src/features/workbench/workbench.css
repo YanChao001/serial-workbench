@@ -1410,6 +1410,39 @@
 .workbench-operations > ul > li {
   padding-inline: 0.375rem;
 }
+/* 由未筛选的列表长度确定高度。查找和清空时，输入框留在原位。 */
+.workbench-dialog[data-workbench-size]:has(.workbench-tasks-filterable) {
+  --workbench-dialog-height: 24rem;
+}
+.workbench-dialog[data-workbench-size]:has(
+    .workbench-tasks-filterable > ul > li:nth-child(4)
+  ) {
+  --workbench-dialog-height: 36rem;
+}
+.workbench-dialog-body:has(> .workbench-tasks-filterable) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.workbench-operations.workbench-tasks-filterable {
+  min-height: 0;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.workbench-tasks-filterable > ul {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+.workbench-tasks-filterable > ul > li[hidden] {
+  display: none;
+}
+.workbench-operations[data-panel-id="tasks"] > ul > li {
+  gap: 0.375rem;
+}
+.workbench-operations[data-panel-id="tasks"]
+  > ul
+  > li:nth-last-child(1 of :not([hidden])),
 .workbench-operations > ul > li:last-child {
   border-bottom: 0;
 }
@@ -1431,7 +1464,7 @@
   grid-column: 3;
   grid-row: 1;
 }
-.workbench-operation-heading > span:nth-child(2) {
+.workbench-operation-heading > span:nth-child(2):not([role="status"]) {
   color: var(--muted-foreground);
 }
 .workbench-form-fields > label:not(:where(.workbench-inline-check)),

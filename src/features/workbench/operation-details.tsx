@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 import type { Operation, OperationSummary } from "@serial-workbench/contracts";
 import { Info } from "lucide-react";
 import {
@@ -13,12 +13,16 @@ import { WorkbenchIconButton } from "./workbench-icon-button";
 export function OperationDetails({
   operation,
   observedOperation,
+  triggerRef,
+  describedBy,
   label,
   text,
   children,
 }: {
   operation: Operation | OperationSummary;
   observedOperation?: Operation;
+  triggerRef?: Ref<HTMLButtonElement>;
+  describedBy?: string;
   label: string;
   text: OperationText;
   children?: ReactNode;
@@ -44,7 +48,11 @@ export function OperationDetails({
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <WorkbenchIconButton label={label}>
+        <WorkbenchIconButton
+          label={label}
+          ref={triggerRef}
+          aria-describedby={describedBy}
+        >
           <Info aria-hidden="true" />
         </WorkbenchIconButton>
       </PopoverTrigger>

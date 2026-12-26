@@ -24,6 +24,9 @@ export type TransferProgressLabels = Record<
 export type OperationText = {
   actions: Record<string, string>;
   states: Record<OperationState, string>;
+  filterTasks: string;
+  noMatchingTasks: string;
+  taskCount: (shown: number, total: number, active: number) => string;
   taskTarget: (target: Operation["target"], device?: string) => string;
   otherAction: string;
   thisClient: string;
@@ -152,6 +155,10 @@ export function operationText(
     },
     states: operationStateText(t),
     otherAction: t("workbench.tools.operation"),
+    filterTasks: t("workbench.operation.filterTasks"),
+    noMatchingTasks: t("workbench.operation.noMatchingTasks"),
+    taskCount: (shown, total, active) =>
+      t("workbench.operation.taskCount", { shown, total, active }),
     taskTarget: (target, device) => {
       const session =
         target.sessionId ?? (target.kind === "session" ? target.id : undefined);

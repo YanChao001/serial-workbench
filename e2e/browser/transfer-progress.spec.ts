@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
-import type { SessionSnapshot } from "@serial-workbench/contracts";
-import { session } from "../../src/features/workbench/test-fixtures";
+import type { Operation, SessionSnapshot } from "@serial-workbench/contracts";
+import { operation, session } from "../../src/features/workbench/test-fixtures";
+import { auditAccessibility } from "./accessibility";
 import { repeatEnterAfterTab } from "./keyboard";
 import { holdWorkbenchChunk } from "./hold-workbench-chunk";
 import { openProtocolTransfer, transferFile } from "./file-transfer.fixture";
@@ -249,6 +250,165 @@ test("a closed TX gate blocks file sends despite existing authorization", async 
   ).toHaveLength(0);
 });
 
+async function showTasks(page: Page, zh: boolean) {
+  await page
+    .getByRole("button", {
+      name: zh ? "工作区菜单" : "Workspace menu",
+      exact: true,
+    })
+    .press("ArrowDown");
+  await page
+    .getByRole("menuitem", { name: zh ? "任务" : "Tasks", exact: true })
+    .click();
+  return page.getByRole("dialog", {
+    name: zh ? "任务" : "Tasks",
+    exact: true,
+  });
+}
+
+function verification(
+  index: number,
+  state: Operation["state"],
+  revision = 1,
+): Operation {
+  const hostId = "workbench-gui-host";
+  return {
+    ...operation("receipt-" + index),
+    executionHostId: hostId,
+    requestId: "00000000-0000-4000-8000-" + String(index).padStart(12, "0"),
+    target: { kind: "file", hostId, id: "sample-" + index + "-bin" },
+    owner: { kind: "host", id: hostId },
+    actionId: "capture.verify",
+    executionMode: "independent",
+    acceptedAt: new Date(
+      Date.UTC(2026, 11, 24, 12, 30, 15, index * 10),
+    ).toISOString(),
+    state,
+    revision: String(revision),
+    progress: {
+      completed: state === "succeeded" ? "100" : String(revision * 10),
+      total: "100",
+      unit: "bytes",
+    },
+  };
+}
+async function publishTasks(page: Page, operations: Operation[]) {
+  expect(
+    await page.evaluate(
+      (ops) => window.workbenchFixture.emitPeerOperations(JSON.parse(ops)),
+      JSON.stringify(operations),
+    ),
+  ).toBeGreaterThan(0);
+}
+
+for (const zh of [true, false]) {
+  test(`task list keeps the selected operation stable during progress (${zh ? "zh" : "en"})`, async ({
+    page,
+  }, info) => {
+    await page.setViewportSize({ width: zh ? 360 : 960, height: 620 });
+    await seedWorkbenchFixture(page, {
+      language: zh ? "zh" : "en",
+      theme: zh ? "dark" : "light",
+      transferSource: transferFile("fixed-source", "payload.bin", "10"),
+    });
+    await page.goto("./#/");
+    await page
+      .getByRole("button", {
+        name: (zh ? "打开" : "Open") + " Virtual serial",
+        exact: true,
+      })
+      .click();
+    await expect(
+      page.getByRole("tab", { name: "Virtual serial", exact: true }),
+    ).toBeVisible();
+    const tasks = await showTasks(page, zh);
+    const rows = tasks.getByRole("listitem");
+    await expect(tasks).toBeVisible();
+    await expect(rows).toHaveCount(0);
+    await tasks.screenshot({ path: info.outputPath("empty.png") });
+    await publishTasks(page, [
+      verification(1, "succeeded"),
+      verification(2, "running"),
+      verification(3, "running"),
+    ]);
+    await expect(rows).toHaveCount(3);
+    await publishTasks(
+      page,
+      Array.from({ length: 10 }, (_, i) => verification(4 + i, "succeeded")),
+    );
+    await expect(rows).toHaveCount(13);
+    const filter = tasks.getByRole("searchbox");
+    await expect(filter).toBeVisible();
+    await expect(rows.nth(0)).toContainText("sample-3-bin");
+    await expect(rows.nth(1)).toContainText("sample-2-bin");
+    await expect(rows.nth(2)).toContainText("sample-13-bin");
+    await tasks.screenshot({ path: info.outputPath("tasks.png") });
+    const current = rows.filter({ hasText: "sample-3-bin" });
+    const trigger = current.getByRole("button").first();
+    await expect(trigger).toHaveAccessibleDescription(/sample-3-bin/);
+    await filter.press("ArrowDown");
+    await expect(trigger).toBeFocused();
+    await trigger.press("Enter");
+    const detail = page.getByRole("dialog", {
+      name: zh ? "查看详情" : "View details",
+      exact: true,
+    });
+    await expect(detail).toContainText("sample-3-bin");
+    await page.screenshot({ path: info.outputPath("task-popover.png") });
+    const ordinal = () =>
+      current.evaluate((node) =>
+        Array.from(node.parentElement!.children).indexOf(node),
+      );
+    const before = await ordinal();
+    await publishTasks(page, [verification(3, "running", 2)]);
+    await expect(current).toContainText("20 B");
+    await expect(detail).toContainText("20 B");
+    await expect(detail).toBeInViewport();
+    await page.screenshot({ path: info.outputPath("progress.png") });
+    await page.keyboard.press("Escape");
+    await expect(trigger).toBeFocused();
+    expect(await ordinal()).toBe(before);
+    expect(before).toBe(0);
+    await expect(trigger).toBeInViewport();
+    await trigger.press("Enter");
+    await publishTasks(page, [verification(3, "succeeded", 3)]);
+    await expect(detail).toContainText("100 B");
+    await expect(detail).toBeInViewport();
+    await page.keyboard.press("Escape");
+    await expect(trigger).toBeFocused();
+    await expect(trigger).toBeInViewport();
+    expect(await ordinal()).toBe(0);
+    await filter.focus();
+    await expect(rows.first()).toContainText("sample-2-bin");
+    const filterTop = () =>
+      filter.evaluate((element) => element.getBoundingClientRect().top);
+    const top = await filterTop();
+    await filter.fill("SAMPLE-13-BIN");
+    await expect(rows).toHaveCount(1);
+    await expect(rows.first()).toContainText("sample-13-bin");
+    expect(await filterTop()).toBeCloseTo(top, 0);
+    await tasks.screenshot({ path: info.outputPath("matched.png") });
+    await filter.fill("no-match");
+    await expect(rows).toHaveCount(0);
+    await expect(tasks).toContainText(
+      zh ? "没有匹配的任务" : "No matching tasks",
+    );
+    expect(await filterTop()).toBeCloseTo(top, 0);
+    await filter.press("Escape");
+    await expect(filter).toBeFocused();
+    await expect(rows).toHaveCount(13);
+    await expect
+      .poll(() => tasks.evaluate((node) => node.scrollWidth - node.clientWidth))
+      .toBeLessThanOrEqual(1);
+    await auditAccessibility(page, info, "task-list");
+    expect(
+      await page.evaluate(() => window.workbenchFixture.invocations),
+    ).toEqual([]);
+    await filter.press("Escape");
+    await expect(tasks).toBeHidden();
+  });
+}
+
 for (const zh of [false, true]) {
   test(`task cancellation requires a fresh press and follows settlement in ${zh ? "Chinese" : "English"}`, async ({
     page,
@@ -275,19 +435,7 @@ for (const zh of [false, true]) {
       .getByRole("button", { name: zh ? "放弃并继续" : "Discard and continue" })
       .click();
     await expect(dialog).toBeHidden();
-    await page
-      .getByRole("button", {
-        name: zh ? "工作区菜单" : "Workspace menu",
-        exact: true,
-      })
-      .press("ArrowDown");
-    await page
-      .getByRole("menuitem", { name: zh ? "任务" : "Tasks", exact: true })
-      .click();
-    const tasks = page.getByRole("dialog", {
-      name: zh ? "任务" : "Tasks",
-      exact: true,
-    });
+    const tasks = await showTasks(page, zh);
     const cancel = tasks.getByRole("button", {
       name: zh ? "取消" : "Cancel",
       exact: true,
