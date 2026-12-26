@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent } from "react";
+import { useId, useMemo, useState, type FormEvent } from "react";
 import definition from "../../../resources/examples/workbench/modbus-server.json";
 import { formatHex, parseHex } from "@serial-workbench/host-client";
 import {
@@ -14,6 +14,8 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useI18n } from "@/providers/i18n";
 import { useUnsavedWork } from "@/providers/unsaved-work";
+import { changedDraft, ProtocolDraftButton } from "./protocol-draft-button";
+import { useDraftInput } from "./use-draft-input";
 import type { HostContextValue } from "@/providers/host-context";
 import { readVerifiedFile } from "@/lib/host-reader";
 import { nativeErrorText } from "@/lib/native-error";
@@ -53,6 +55,7 @@ export type ModbusSlaveAccess = Pick<
   available: boolean;
   cancel?: (operation: Operation, signal?: AbortSignal) => Promise<void>;
 };
+const exampleDefinition = JSON.stringify(definition, null, 2);
 const initial: Draft = {
   transport: "rtu",
   routing: "gateway",
@@ -111,18 +114,19 @@ export default function ModbusServerTool({
     if (patch.definition !== undefined) setModel(undefined);
   }
 
-  function example() {
+  const modelEditor = useDraftInput();
+  const requestEditor = useDraftInput();
+  const sample = useMemo(() => {
     const { unitId } = definition;
     const packet = {
       unitId,
       ...(draft.transport === "tcp" ? { transactionId: 1 } : {}),
       pdu: { functionCode: 6, address: 1, value: 258 },
     };
-    change({
-      definition: JSON.stringify(definition, null, 2),
-      request: formatHex(encodeModbusFrame(draft.transport, "request", packet)),
-    });
-  }
+    return formatHex(encodeModbusFrame(draft.transport, "request", packet));
+  }, [draft.transport]);
+  const changesExample =
+    draft.definition !== exampleDefinition || draft.request !== sample;
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -295,6 +299,7 @@ export default function ModbusServerTool({
           <label className="grid gap-1.5 text-sm" htmlFor={id + "-model"}>
             {t("workbench.modbusServer.model")}
             <Textarea
+              ref={modelEditor}
               id={id + "-model"}
               value={draft.definition}
               maxLength={modbusServerLimits.definition}
@@ -312,6 +317,7 @@ export default function ModbusServerTool({
           <label className="grid gap-1.5 text-sm" htmlFor={id + "-request"}>
             {t("workbench.modbus.requestFrame")}
             <Textarea
+              ref={requestEditor}
               id={id + "-request"}
               value={draft.request}
               maxLength={modbusFrameLimits.ascii * 3}
@@ -345,22 +351,39 @@ export default function ModbusServerTool({
             >
               {t("workbench.modbusServer.run")}
             </Button>
-            <Button type="button" variant="outline" onClick={example}>
-              {t("workbench.modbusServer.example")}
-            </Button>
-            {model ? (
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => {
+            <ProtocolDraftButton
+              label={t("workbench.modbusServer.example")}
+              affected={[
+                changedDraft(
+                  t("workbench.modbusServer.model"),
+                  draft.definition,
+                  exampleDefinition,
+                ),
+                changedDraft(
+                  t("workbench.modbus.requestFrame"),
+                  draft.request,
+                  sample,
+                ),
+                !!model &&
+                  changesExample &&
+                  t("workbench.modbusServer.current"),
+              ]}
+              onApply={() => {
+                if (changesExample)
+                  change({ definition: exampleDefinition, request: sample });
+              }}
+            />
+            {model && (
+              <ProtocolDraftButton
+                label={t("workbench.modbusServer.reset")}
+                destination={modelEditor}
+                affected={[t("workbench.modbusServer.current")]}
+                onApply={() => {
                   setModel(undefined);
-                  setResult(undefined);
-                  setIssue(undefined);
+                  change({});
                 }}
-              >
-                {t("workbench.modbusServer.reset")}
-              </Button>
-            ) : null}
+              />
+            )}
           </div>
         </fieldset>
       </form>

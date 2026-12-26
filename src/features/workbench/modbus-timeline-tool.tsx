@@ -16,6 +16,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { bytesToBase64 } from "@/lib/base64";
 import { useI18n } from "@/providers/i18n";
 import { useUnsavedWork } from "@/providers/unsaved-work";
+import { changedDraft, ProtocolDraftButton } from "./protocol-draft-button";
+import { useDraftInput } from "./use-draft-input";
 import {
   decodeModbusFrame,
   encodeModbusFrame,
@@ -174,7 +176,7 @@ export default function ModbusTimelineTool({
 }) {
   const { t } = useI18n();
   const id = useId();
-  const input = useRef<HTMLTextAreaElement>(null);
+  const input = useDraftInput(access.available);
   const [transport, setTransport] = useState<ModbusTransport>("rtu");
   const [routing, setRouting] = useState<"gateway" | "direct">("gateway");
   const [request, setRequest] = useState("");
@@ -234,9 +236,8 @@ export default function ModbusTimelineTool({
     },
   });
 
-  function useExample() {
-    setIssue(false);
-    setRequest(
+  const example = useMemo(
+    () =>
       formatHex(
         encodeModbusFrame(transport, "request", {
           unitId: 1,
@@ -244,8 +245,8 @@ export default function ModbusTimelineTool({
           pdu: { functionCode: 3, address: 0, quantity: 1 },
         }),
       ),
-    );
-  }
+    [transport],
+  );
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -455,9 +456,23 @@ export default function ModbusTimelineTool({
               <Button onKeyDown={guardActionEnter} type="submit">
                 {t("workbench.timeline.send")}
               </Button>
-              <Button type="button" variant="outline" onClick={useExample}>
-                {t("workbench.modbus.example")}
-              </Button>
+              <ProtocolDraftButton
+                label={t("workbench.modbus.example")}
+                affected={[
+                  changedDraft(
+                    t("workbench.modbus.requestFrame"),
+                    request,
+                    example,
+                  ),
+                ]}
+                onApply={() => {
+                  if (request !== example) {
+                    setIssue(false);
+                    action.clearError();
+                    setRequest(example);
+                  }
+                }}
+              />
             </div>
           </fieldset>
           {action.busy ? (

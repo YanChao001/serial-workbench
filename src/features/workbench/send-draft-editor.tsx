@@ -18,6 +18,7 @@ import {
 } from "@/commands/shortcuts";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { useDraftInput } from "./use-draft-input";
 import { CLIENT_DRAFT_MAX_BYTES } from "@/lib/client-settings";
 import {
   editMultilineDraft,
@@ -67,100 +68,6 @@ function restoreSelection(
   input.setSelectionRange(selection.start, selection.end, selection.direction);
 }
 
-function guardDraftInput(input: HTMLTextAreaElement) {
-  const controller = new AbortController();
-  const options = { signal: controller.signal };
-  let active = false;
-  // 快捷键可在文档层才消费 Enter。只有此编辑器真的换行，才能延续长按。
-  let repeatingLineBreak = false;
-  input.addEventListener(
-    "blur",
-    () => {
-      if (input.ownerDocument.activeElement !== input) active = false;
-      repeatingLineBreak = false;
-    },
-    options,
-  );
-  input.addEventListener(
-    "input",
-    (event) => {
-      repeatingLineBreak =
-        !active &&
-        event instanceof InputEvent &&
-        !event.isComposing &&
-        event.inputType === "insertLineBreak";
-    },
-    options,
-  );
-  // X11 上系统热键收起 Fcitx 候选时，WebKitGTK 可能补送更早的按键并重复提交拼写。
-  // 只在第二次写入前取消，保留原生撤销。
-  let commit: { time: number; text: string; caret: number } | undefined;
-  let replay = false;
-  input.addEventListener(
-    "compositionstart",
-    () => {
-      active = true;
-      repeatingLineBreak = false;
-      commit = undefined;
-    },
-    options,
-  );
-  input.addEventListener(
-    "compositionend",
-    (event) => {
-      const caret = input.selectionStart;
-      commit =
-        active &&
-        event.data &&
-        caret === input.selectionEnd &&
-        input.value.slice(caret - event.data.length, caret) === event.data
-          ? { time: event.timeStamp, text: event.data, caret }
-          : undefined;
-      active = false;
-      replay = false;
-    },
-    options,
-  );
-  input.addEventListener(
-    "keydown",
-    (event) => {
-      if (event.key === "Enter") {
-        if (!event.repeat) repeatingLineBreak = false;
-        if (
-          (active || (event.repeat && !repeatingLineBreak)) &&
-          !event.isComposing &&
-          event.keyCode !== 229
-        )
-          event.preventDefault();
-      }
-      replay =
-        !!commit &&
-        event.key === "Unidentified" &&
-        event.timeStamp <= commit.time;
-      if (!replay) commit = undefined;
-    },
-    options,
-  );
-  input.addEventListener(
-    "beforeinput",
-    (event) => {
-      if (
-        replay &&
-        commit &&
-        event.isComposing &&
-        event.inputType === "insertFromComposition" &&
-        event.data === commit.text &&
-        input.selectionStart === commit.caret &&
-        input.selectionEnd === commit.caret
-      )
-        event.preventDefault();
-      commit = undefined;
-    },
-    options,
-  );
-  return () => controller.abort();
-}
-
 export function SendDraftEditor({
   value,
   onValueChange,
@@ -174,7 +81,7 @@ export function SendDraftEditor({
   maxLength,
   ...props
 }: DraftEditorProps) {
-  const input = useRef<HTMLTextAreaElement>(null);
+  const input = useDraftInput();
   const gutter = useRef<HTMLPreElement>(null);
   const backdrop = useRef<HTMLPreElement>(null);
   const displayed = useRef<string | undefined>(undefined);
@@ -192,12 +99,8 @@ export function SendDraftEditor({
       if (typeof providedRef === "function") return providedRef(element);
       if (providedRef) providedRef.current = element;
     },
-    [providedRef],
+    [input, providedRef],
   );
-
-  useLayoutEffect(() => {
-    if (input.current) return guardDraftInput(input.current);
-  }, []);
 
   // 相邻的 CRLF 和 LF 在屏幕上都是空行，单靠前后缀无法确定删掉的是哪一行。
   useLayoutEffect(() => {
@@ -211,7 +114,7 @@ export function SendDraftEditor({
       target.removeEventListener("beforeinput", remember);
       beforeInput.current = undefined;
     };
-  }, [preserveBreaks]);
+  }, [input, preserveBreaks]);
 
   function publish(next: string) {
     if (displayed.current === next) return;
@@ -283,7 +186,7 @@ export function SendDraftEditor({
       history.current = { undo: [], redo: [] };
     }
     syncScroll(target);
-  }, [grammar, syncScroll, value]);
+  }, [grammar, input, syncScroll, value]);
 
   function perform(command: Command) {
     const target = input.current;
