@@ -1,5 +1,6 @@
 import { useId, useState, type ReactNode } from "react";
 import { HexInputError, parseHex } from "@serial-workbench/host-client";
+import { guardControlActivation } from "@/commands/guard-action-enter";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { useI18n } from "@/providers/i18n";
@@ -14,11 +15,10 @@ export function HexSampleTool<Result>({
   title,
   inputLabel,
   help,
-  parseLabel,
-  exampleLabel,
-  sample,
+  actions,
+  example,
+  settings,
   limit,
-  decode,
   describe,
   children,
 }: {
@@ -26,11 +26,10 @@ export function HexSampleTool<Result>({
   title: string;
   inputLabel: string;
   help: string;
-  parseLabel: string;
-  exampleLabel: string;
-  sample: string;
+  actions: readonly { label: string; run: (bytes: Uint8Array) => Result }[];
+  example?: { label: string; text: string };
+  settings?: (clearResult: () => void) => ReactNode;
   limit: number;
-  decode: (bytes: Uint8Array) => Result;
   describe: (error: unknown) => { offset: number; message: string } | undefined;
   children: (
     result: Result,
@@ -43,10 +42,22 @@ export function HexSampleTool<Result>({
   const input = useDraftInput();
   const [text, setText] = useState("");
   const [result, setResult] = useState<Result>();
-  const [issue, setIssue] = useState<string>();
-  function change(value: string) {
+  const [issue, setIssue] = useState<
+    { limit: number } | { hex: true } | { cause: unknown }
+  >();
+  const message =
+    issue &&
+    ("limit" in issue
+      ? t("workbench.escape.textLimit", { textLimit: issue.limit })
+      : "hex" in issue
+        ? t("workbench.escape.hex")
+        : describe(issue.cause)?.message);
+  function clearResult() {
     setResult(undefined);
     setIssue(undefined);
+  }
+  function change(value: string) {
+    clearResult();
     setText(value);
   }
   useUnsavedWork({
@@ -60,35 +71,42 @@ export function HexSampleTool<Result>({
     input.current?.focus();
     input.current?.setSelectionRange(start, end);
   }
-  function parse() {
-    setIssue(undefined);
-    setResult(undefined);
+  function parse(run: (bytes: Uint8Array) => Result) {
+    clearResult();
     if (text.length > textLimit) {
-      setIssue(t("workbench.escape.textLimit", { textLimit }));
+      setIssue({ limit: textLimit });
+      locate(textLimit, text.length);
       return;
     }
     try {
-      setResult(decode(parseHex(text)));
+      setResult(run(parseHex(text)));
     } catch (error) {
       if (error instanceof HexInputError) {
         locate(error.start, error.end);
-        setIssue(t("workbench.escape.hex"));
+        setIssue({ hex: true });
       } else {
         const problem = describe(error);
         if (!problem) throw error;
         locate(...byteSpan(text, problem.offset, problem.offset + 1));
-        setIssue(problem.message);
+        setIssue({ cause: error });
       }
     }
   }
   return (
-    <div className="mt-2 space-y-2 text-sm">
-      <FrameSamplePicker
-        frames={frames}
-        limit={limit}
-        text={text}
-        change={change}
-      />
+    <div
+      className="@container mt-2 min-w-0 space-y-2 text-sm"
+      onKeyDownCapture={guardControlActivation}
+    >
+      <div className="flex flex-wrap items-end gap-2 empty:hidden">
+        {settings?.(clearResult)}
+        <FrameSamplePicker
+          frames={frames}
+          limit={limit}
+          text={text}
+          change={change}
+          input={input}
+        />
+      </div>
       <label className="grid gap-1">
         {inputLabel}
         <Textarea
@@ -106,21 +124,32 @@ export function HexSampleTool<Result>({
       </p>
       {issue && (
         <p role="alert" id={id + "-error"} className="text-xs text-destructive">
-          {issue}
+          {message}
         </p>
       )}
       <div className="flex flex-wrap gap-2">
-        <Button type="button" size="sm" onClick={parse}>
-          {parseLabel}
-        </Button>
-        <ProtocolDraftButton
-          size="sm"
-          label={exampleLabel}
-          affected={[changedDraft(inputLabel, text, sample)]}
-          onApply={() => {
-            if (text !== sample) change(sample);
-          }}
-        />
+        {actions.map(({ label, run }, index) => (
+          <Button
+            key={label}
+            type="button"
+            size="sm"
+            variant={index === 0 ? "default" : "outline"}
+            onClick={() => parse(run)}
+          >
+            {label}
+          </Button>
+        ))}
+        {example && (
+          <ProtocolDraftButton
+            size="sm"
+            label={example.label}
+            affected={[changedDraft(inputLabel, text, example.text)]}
+            destination={input}
+            onApply={() => {
+              if (text !== example.text) change(example.text);
+            }}
+          />
+        )}
       </div>
 
       {result !== undefined &&

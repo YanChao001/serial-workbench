@@ -9,7 +9,13 @@ import { createHash } from "node:crypto";
 import { repeatEnterAfterTab } from "./keyboard";
 import { holdWorkbenchChunk } from "./hold-workbench-chunk";
 import { readFileSync } from "node:fs";
-import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import {
+  expect,
+  test,
+  type Locator,
+  type Page,
+  type TestInfo,
+} from "@playwright/test";
 import type { Operation, StreamItem } from "@serial-workbench/contracts";
 import { builtinAutomation } from "./json-fixtures";
 import {
@@ -855,6 +861,11 @@ test("long framing results keep a summary and render only the requested preview 
   const importFrame = dialog.getByRole("combobox", {
     name: en["workbench.escape.sample"],
   });
+  await importFrame.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("listbox")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(importFrame).toBeFocused();
   await importFrame.click();
   await page
     .getByRole("option", {
@@ -866,6 +877,9 @@ test("long framing results keep a summary and render only the requested preview 
     name: en["workbench.escape.input"],
   });
   await expect(escapedInput).toHaveValue("DE AD");
+  await expect(escapedInput).toBeFocused();
+  await expect(escapedInput).toBeInViewport();
+  await dialog.screenshot({ path: info.outputPath("slip-import.png") });
   await expect(importFrame).toBeDisabled();
   await end.fill("0");
   await expect(importFrame).toHaveCount(0);
@@ -4370,7 +4384,8 @@ test("Modbus simulator retains a successful write across requests and resets to 
 
 test("SLIP and DLE escape binary samples offline and locate bad escapes", async ({
   page,
-}) => {
+}, info) => {
+  await page.setViewportSize({ width: 420, height: 548 });
   await seedWorkbenchFixture(page, { language: "en" });
   await page.goto("./#/");
   await page.getByRole("button", { name: en["workbench.tools.more"] }).click();
@@ -4410,9 +4425,12 @@ test("SLIP and DLE escape binary samples offline and locate bad escapes", async 
     .getByRole("option", { name: "#2 · Bytes [3, 7)", exact: true })
     .click();
   await expect(output).toHaveValue("C0 02");
-  await dialog
-    .getByRole("button", { name: en["workbench.escape.locate"] })
-    .click();
+  await holdEnter(
+    page,
+    dialog.getByRole("button", { name: en["workbench.escape.locate"] }),
+  );
+  await dialog.screenshot({ path: info.outputPath("slip-locate.png") });
+  await expect(input).toHaveValue("C0 01 C0\nDBDC 02 C0");
   expect(
     await input.evaluate((field: HTMLTextAreaElement) =>
       field.value.slice(field.selectionStart, field.selectionEnd),
@@ -4437,6 +4455,29 @@ test("SLIP and DLE escape binary samples offline and locate bad escapes", async 
   await decode.click();
   await expect(output).toHaveValue("41 10");
   await expect(dialog.getByRole("alert")).toHaveCount(0);
+  await input.fill("10 02 41 10 10 10 00");
+  await holdEnter(page, decode);
+  await expect(input).toHaveValue("10 02 41 10 10 10 00");
+  await expect(input).toHaveAccessibleDescription(/6/);
+  await input.fill("10 02 41 10");
+  await decode.click();
+  await expect(input).toHaveAccessibleDescription(/4/);
+  await expect(output).toHaveCount(0);
+  await input.fill("10 02 " + "10 10 ".repeat(4096) + "10 03");
+  await decode.click();
+  await expect(output).toHaveValue("10 ".repeat(4095) + "10");
+  await input.fill("0".repeat(65537));
+  await decode.click();
+  await expect(input).toHaveAccessibleDescription(/65536/);
+  await expect(input).toBeFocused();
+  expect(
+    await input.evaluate((field: HTMLTextAreaElement) => [
+      field.selectionStart,
+      field.selectionEnd,
+    ]),
+  ).toEqual([65536, 65537]);
+  await expect(output).toHaveCount(0);
+  await auditAccessibility(page, info, "slip");
   expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
     [],
   );
@@ -4532,6 +4573,23 @@ async function cancelSampleReplacement(
   );
 }
 
+async function checkSampleTable(table: Locator) {
+  const metrics = await table.evaluate((node) => {
+    const wrap = node.parentElement!;
+    const head = node.querySelector("thead")!;
+    return {
+      overflow: wrap.scrollWidth - wrap.clientWidth,
+      top: head.getBoundingClientRect().top - wrap.getBoundingClientRect().top,
+      cells: [...node.querySelectorAll("td,th,button")].filter(
+        (cell) => cell.scrollWidth > cell.clientWidth + 1,
+      ).length,
+    };
+  });
+  expect(metrics.overflow).toBeLessThanOrEqual(1);
+  expect(metrics.top).toBeGreaterThanOrEqual(-1);
+  expect(metrics.cells).toBe(0);
+}
+
 async function openChannelFrame(page: Page, protocol: "DMX512" | "S.Bus") {
   const dialog = await openProtocolCatalog(page);
   await dialog
@@ -4574,7 +4632,8 @@ async function openChannelFrame(page: Page, protocol: "DMX512" | "S.Bus") {
 
 test("DMX512 locates a data slot without counting the start code as a channel", async ({
   page,
-}) => {
+}, info) => {
+  await page.setViewportSize({ width: 420, height: 548 });
   const { dialog, input, rows, decode, reject } = await openChannelFrame(
     page,
     "DMX512",
@@ -4593,7 +4652,12 @@ test("DMX512 locates a data slot without counting the start code as a channel", 
     .click();
   await page.getByRole("option", { name: "481–512" }).click();
   await expect(rows.last().locator("td").first()).toHaveText("512");
-  await rows.last().getByRole("button").click();
+  await rows.last().scrollIntoViewIfNeeded();
+  await dialog.screenshot({ path: info.outputPath("dmx-end.png") });
+  await checkSampleTable(
+    dialog.getByRole("table", { name: en["workbench.channels.results"] }),
+  );
+  await holdEnter(page, rows.last().getByRole("button"));
   expect(
     await input.evaluate((field: HTMLTextAreaElement) =>
       field.value.slice(field.selectionStart, field.selectionEnd),
@@ -4616,7 +4680,8 @@ test("DMX512 locates a data slot without counting the start code as a channel", 
 
 test("S.Bus shows analog and digital channels with frame loss and failsafe flags", async ({
   page,
-}) => {
+}, info) => {
+  await page.setViewportSize({ width: 420, height: 548 });
   const { dialog, input, rows, decode, reject } = await openChannelFrame(
     page,
     "S.Bus",
@@ -4642,12 +4707,28 @@ test("S.Bus shows analog and digital channels with frame loss and failsafe flags
   await expect(
     dialog.getByText(en["workbench.channels.failsafe"]),
   ).toBeVisible();
+  await rows.first().scrollIntoViewIfNeeded();
+  await dialog.screenshot({ path: info.outputPath("sbus-start.png") });
+  await checkSampleTable(
+    dialog.getByRole("table", { name: en["workbench.channels.results"] }),
+  );
+  await holdEnter(page, rows.last().getByRole("button"));
+  await expect(input).toHaveValue(frame);
+  expect(
+    await input.evaluate((field: HTMLTextAreaElement) =>
+      field.value.slice(field.selectionStart, field.selectionEnd),
+    ),
+  ).toBe("0D");
   await reject(frame.slice(0, -3));
+  await reject(frame.padEnd(100) + "Z");
+  await expect(input).toHaveAccessibleDescription(/100/);
+  await expect(input).toBeFocused();
 });
 
 test("MIDI 1.0 preserves running status across real-time bytes and rejects truncated SysEx", async ({
   page,
-}) => {
+}, info) => {
+  await page.setViewportSize({ width: 420, height: 548 });
   const dialog = await openProtocolCatalog(page);
   await dialog
     .getByRole("searchbox", { name: en["workbench.catalog.search"] })
@@ -4672,6 +4753,7 @@ test("MIDI 1.0 preserves running status across real-time bytes and rejects trunc
     .getByRole("button", { name: en["workbench.midi.example"] })
     .click();
   await expect(input).toHaveValue("90 3C F8 64 3C 00 E0 00 40");
+  await expect(input).toBeFocused();
   await expect(
     dialog.getByRole("textbox", { name: en["workbench.catalog.preview"] }),
   ).toHaveValue(await input.inputValue());
@@ -4685,7 +4767,10 @@ test("MIDI 1.0 preserves running status across real-time bytes and rejects trunc
   await expect(rows.nth(3)).toContainText(en["workbench.midi.pitch"]);
   await expect(rows.nth(3).getByRole("cell").last()).toHaveText("0");
   await expect(rows.nth(1).getByRole("cell").last()).toHaveText("60 · 100");
-  await rows.nth(1).getByRole("button").click();
+  await rows.nth(2).scrollIntoViewIfNeeded();
+  await dialog.screenshot({ path: info.outputPath("midi-table.png") });
+  await checkSampleTable(results);
+  await holdEnter(page, rows.nth(1).getByRole("button"));
   await expect(input).toBeFocused();
   expect(
     await input.evaluate((field: HTMLTextAreaElement) =>
@@ -4693,6 +4778,39 @@ test("MIDI 1.0 preserves running status across real-time bytes and rejects trunc
     ),
   ).toBe("90 3C F8 64");
 
+  const stream = "F0 " + "01 ".repeat(16127) + "F7 " + "F8 ".repeat(255);
+  await input.fill(stream);
+  await parse.click();
+  await expect(rows).toHaveCount(256);
+  const data = rows.first().getByRole("button", { name: "16127 B" });
+  await holdEnter(page, data);
+  await expect(data).toHaveAttribute("aria-expanded", "true");
+  const payload = results.getByRole("textbox", { name: /System exclusive/ });
+  await expect(payload).not.toBeEditable();
+  await expect(payload).toHaveValue("01 ".repeat(16126) + "01");
+  await payload.scrollIntoViewIfNeeded();
+  expect(
+    await payload.evaluate(
+      (node) =>
+        node.clientWidth > node.closest("table")!.clientWidth * 0.9 &&
+        node.clientHeight < 192 &&
+        node.scrollHeight > node.clientHeight,
+    ),
+  ).toBe(true);
+  await dialog.screenshot({ path: info.outputPath("midi-sysex.png") });
+  await checkSampleTable(results);
+  await data.click();
+  await expect(payload).toHaveCount(0);
+  await rows.last().scrollIntoViewIfNeeded();
+  await dialog.screenshot({ path: info.outputPath("midi-end.png") });
+  await checkSampleTable(results);
+  await holdEnter(page, rows.last().getByRole("button"));
+  await expect(input).toHaveValue(stream);
+  expect(
+    await input.evaluate((field: HTMLTextAreaElement) =>
+      field.value.slice(field.selectionStart, field.selectionEnd),
+    ),
+  ).toBe("F8");
   await input.fill("F0 01 F8");
   await parse.click();
   await cancelSampleReplacement(
@@ -4703,6 +4821,54 @@ test("MIDI 1.0 preserves running status across real-time bytes and rejects trunc
   await expect(input).toHaveValue("F0 01 F8");
   await expect(dialog.getByRole("alert")).toBeVisible();
   await expect(results).toHaveCount(0);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
+test("DMX512 and S.Bus keep separate samples when switching tools in a dark narrow dialog", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 420, height: 548 });
+  await seedWorkbenchFixture(page, { language: "zh", theme: "dark" });
+  await page.goto("./#/");
+  await page
+    .getByRole("button", { name: zhCN["workbench.tools.more"] })
+    .click();
+  await page
+    .getByRole("menuitem", { name: zhCN["workbench.tools.framing"] })
+    .click();
+  const dialog = page.getByRole("dialog", {
+    name: zhCN["workbench.tools.framing"],
+  });
+  const dmx = dialog.locator('[data-protocol-tool="dmx"]');
+  const sbus = dialog.locator('[data-protocol-tool="sbus"]');
+  const label = zhCN["workbench.channels.input"];
+  const sample = dmx.getByRole("textbox", { name: label });
+  await dmx.locator("summary").click();
+  await sample.fill("00 AA BB CC");
+  await dmx
+    .getByRole("button", { name: zhCN["workbench.channels.parse"] })
+    .click();
+  await dmx.locator("summary").click();
+  await sbus.locator("summary").click();
+  await sbus
+    .getByRole("button", { name: zhCN["workbench.channels.example"] })
+    .click();
+  await expect(sbus.getByRole("textbox", { name: label })).toBeFocused();
+  await sbus
+    .getByRole("button", { name: zhCN["workbench.channels.parse"] })
+    .click();
+  const table = sbus.getByRole("table");
+  await checkSampleTable(table);
+  await table.getByRole("columnheader").first().scrollIntoViewIfNeeded();
+  await dialog.screenshot({ path: info.outputPath("sbus-zh.png") });
+  await sbus.locator("summary").click();
+  await dmx.locator("summary").click();
+  await expect(sample).toHaveValue("00 AA BB CC");
+  await expect(dmx.locator("tbody tr")).toHaveCount(3);
+  await checkSampleTable(dmx.getByRole("table"));
+  await auditAccessibility(page, info, "channel-samples");
   expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
     [],
   );
