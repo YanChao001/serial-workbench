@@ -3511,7 +3511,7 @@ export const zhCN = {
   "ruleTrigger.notify": "通知",
   "ruleTrigger.send": "串口发送",
   "ruleTrigger.action": "授权 Host 动作",
-  "ruleTrigger.submitting": "正在向 Host 提交规则…",
+  "ruleTrigger.submitting": "正在等待规则启动回执…",
   "ruleTrigger.preflightStopped": "规则已在派发前停止。",
   "ruleTrigger.stopQueued": "已记录停止请求，正在等待 Host 操作回执…",
   "ruleTrigger.preparing": "正在准备接收范围…",

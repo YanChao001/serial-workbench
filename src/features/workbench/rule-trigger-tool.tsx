@@ -161,7 +161,11 @@ export function RuleTriggerTool({
   const [backgroundAlert, setBackgroundAlert] = useState(false);
   const [saved, setSaved] = useState("");
   const [saving, setSaving] = useState(false);
-  const [starting, setStarting] = useState<ArmRequest["phase"]>();
+  const [arming, setArming] = useState<{
+    phase: ArmRequest["phase"];
+    previousId?: string;
+  }>();
+  const starting = arming?.phase;
   const [stopQueued, setStopQueued] = useState(false);
   const admitted = useRef<string | undefined>(undefined);
   const [selected, setSelected] = useState<Operation | undefined>(() => {
@@ -199,7 +203,7 @@ export function RuleTriggerTool({
     if (current?.phase !== "preparing") return false;
     request.current = null;
     current.controller.abort();
-    setStarting(undefined);
+    setArming(undefined);
     return true;
   }, []);
   const interrupt = useCallback(() => {
@@ -280,14 +284,22 @@ export function RuleTriggerTool({
         ) ?? watched)
       : undefined;
   const matched = watched && tasks?.matches.get(watched.operationId);
-  const finished =
-    matched?.result ??
-    (result?.id === watched?.operationId ? result : undefined);
+  // 准备时不混入上次回执。提交后任务流可能先于请求答复到达，保留新任务的进度与终态。
+  const receipt =
+    !arming ||
+    (arming.phase === "submitting" &&
+      watched?.operationId !== arming.previousId)
+      ? watched
+      : undefined;
+  const finished = receipt
+    ? (matched?.result ??
+      (result?.id === receipt.operationId ? result : undefined))
+    : undefined;
   const matchSource =
     finished && "report" in finished && "source" in finished.report
       ? finished.report.source
       : undefined;
-  const refreshing = watched !== undefined && !finished;
+  const refreshing = receipt !== undefined && !finished;
   const busy =
     starting !== undefined ||
     refreshing ||
@@ -306,8 +318,8 @@ export function RuleTriggerTool({
   }
   const observedId = watched?.operationId;
   const alertStatus =
-    access && watched
-      ? observations?.backgroundAlert(access, watched)
+    access && receipt
+      ? observations?.backgroundAlert(access, receipt)
       : undefined;
   const latest = useRef({ access, watched });
   latest.current = { access, watched };
@@ -378,7 +390,8 @@ export function RuleTriggerTool({
     stopRequest.current = null;
     setInterrupted(false);
     focusStatus.current = true;
-    setStarting("preparing");
+    const previousId = watched?.operationId;
+    setArming({ phase: "preparing", previousId });
     setStopQueued(false);
     setNotice(undefined);
     setCancelling(undefined);
@@ -401,7 +414,7 @@ export function RuleTriggerTool({
       const input = await access.prepare(definition, signal, actionId);
       signal.throwIfAborted();
       current.phase = "submitting";
-      setStarting("submitting");
+      setArming({ phase: "submitting", previousId });
       const operation = await access.invoke(input);
       if (
         operation.actionId !== actionId ||
@@ -435,7 +448,7 @@ export function RuleTriggerTool({
       if (request.current === current) {
         request.current = null;
         if (!signal.aborted) {
-          setStarting(undefined);
+          setArming(undefined);
           setStopQueued(false);
         }
       }
@@ -514,6 +527,19 @@ export function RuleTriggerTool({
   const destination = access ?? (monitor?.actionId ? monitor : undefined);
   const statusRegion = useRef<HTMLDivElement>(null);
   const focusStatus = useRef(false);
+  const destinationId = id + "-destination";
+  // 限制变化再恢复时，不让松手命中已恢复可用的新动作。
+  const bindArm = useCallback(
+    (button: HTMLButtonElement | null) => {
+      if (!button) return;
+      return () => {
+        if (button.matches(":active")) setInterrupted(true);
+        if (button.ownerDocument.activeElement === button)
+          button.ownerDocument.getElementById(destinationId)?.focus();
+      };
+    },
+    [destinationId],
+  );
   useLayoutEffect(() => {
     if (!focusStatus.current) return;
     focusStatus.current = false;
@@ -551,7 +577,7 @@ export function RuleTriggerTool({
       onKeyDownCapture={guardControlActivation}
     >
       <ScheduleDestination
-        id={id + "-destination"}
+        id={destinationId}
         access={destination}
         restriction={restriction}
         changed={interrupted}
@@ -767,9 +793,9 @@ export function RuleTriggerTool({
               )}
             </p>
           ) : null}
-          {watched ? (
+          {receipt ? (
             <p id={id + "-task"}>
-              {t("repeatSend.task", { id: watched.operationId })}
+              {t("repeatSend.task", { id: receipt.operationId })}
             </p>
           ) : null}
           {finished && "stopped" in finished ? (
@@ -826,7 +852,14 @@ export function RuleTriggerTool({
               <Button
                 type="button"
                 size="sm"
-                aria-describedby={id + "-destination"}
+                key={JSON.stringify([
+                  actionId,
+                  restriction,
+                  access?.session.revision,
+                  access?.session.configurationRevision,
+                ])}
+                ref={bindArm}
+                aria-describedby={destinationId}
                 onClick={() => void arm()}
                 disabled={
                   !access ||

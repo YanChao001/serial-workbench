@@ -649,7 +649,12 @@ test("a delayed stop reply cannot block stopping a newer rule", async ({
   page,
 }) => {
   await seedWorkbenchFixture(page, {
-    automation: { action, state: "held", delayFirstCancellationReply: true },
+    automation: {
+      action,
+      state: "held",
+      delayFirstCancellationReply: true,
+      delayAutomationCheck: 2,
+    },
   });
   const dialog = await openRule(page);
   const arm = dialog.getByRole("button", { name: "Arm rule", exact: true });
@@ -667,6 +672,24 @@ test("a delayed stop reply cannot block stopping a newer rule", async ({
   );
   await expect(status).toContainText("Host confirmed that the task stopped.");
   await arm.click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.workbenchFixture.automationCheckHeld),
+    )
+    .toBe(true);
+  try {
+    await expect(status).toContainText(en["ruleTrigger.preparing"]);
+    await dialog.screenshot({
+      path: test.info().outputPath("second-check.png"),
+    });
+    await expect(status).toBeFocused();
+    await expect(stop).toBeEnabled();
+    await expect(status).not.toContainText("fixture-rule");
+    await expect(status).not.toContainText(en["repeatSend.cancelled"]);
+    expect(await invocations(page)).toHaveLength(1);
+  } finally {
+    await page.evaluate(() => window.workbenchFixture.releaseAutomationCheck());
+  }
   await expect(status).toContainText("fixture-rule-2");
   await stop.click();
   await waitForAutomationCancellation(page, "fixture-rule-2");
@@ -805,6 +828,63 @@ test("rule drops a delayed check before asking to discard the draft", async ({
   expect(await invocations(page)).toHaveLength(1);
 });
 
+for (const input of ["pointer", "Space"] as const) {
+  test(`an auto-reply press expires when the write gate closes and reopens (${input})`, async ({
+    page,
+  }, info) => {
+    await page.setViewportSize({ width: 430, height: 580 });
+    await seedWorkbenchFixture(page, {
+      theme: "dark",
+      watchSessionChanges: true,
+      automation: { action, state: "held" },
+    });
+    const dialog = await openConnectedRuleMenu(page);
+    await dialog
+      .getByRole("button", { name: en["ruleTrigger.responseExample"] })
+      .click();
+    const arm = dialog.getByRole("button", { name: "Arm rule", exact: true });
+    const draft = dialog.getByRole("textbox", {
+      name: en["ruleTrigger.definition"],
+    });
+    const definition = await draft.inputValue();
+    if (input === "Space") {
+      await arm.focus();
+      await page.keyboard.down("Space");
+    } else {
+      await arm.hover();
+      await page.mouse.down();
+    }
+    try {
+      await publishSessionChange(page, 2, { txGate: "configuration_pending" });
+      await expect(arm).toBeDisabled();
+      await publishSessionChange(page, 3);
+      await expect(arm).toBeEnabled();
+      if (input === "pointer") await arm.hover();
+    } finally {
+      if (input === "Space") await page.keyboard.up("Space");
+      else await page.mouse.up();
+    }
+    await dialog.screenshot({
+      path: info.outputPath("auto-reply-released.png"),
+    });
+    await expect(dialog.getByRole("status")).toHaveText(
+      en["repeatSend.changed"],
+    );
+    expect(await invocations(page)).toEqual([]);
+    await expect(draft).toHaveValue(definition);
+    await expect(dialog.locator('[id$="-destination"]')).toBeFocused();
+    await expect(arm).toBeEnabled();
+    await arm.press("Enter");
+    await expect(dialog.getByRole("status")).toContainText(
+      en["ruleTrigger.armed"],
+    );
+    expect(await invocations(page)).toHaveLength(1);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+  });
+}
+
 test("rule blocks pending configuration and still stops an admitted auto-reply in read-only", async ({
   page,
 }, info) => {
@@ -825,6 +905,7 @@ test("rule blocks pending configuration and still stops an admitted auto-reply i
     .click();
   const draft = await editor.inputValue();
   const arm = dialog.getByRole("button", { name: "Arm rule", exact: true });
+  await arm.focus();
   await publishSessionChange(page, 2, { txGate: "configuration_pending" });
 
   const destination = dialog.getByText(
@@ -839,8 +920,13 @@ test("rule blocks pending configuration and still stops an admitted auto-reply i
   await expect(arm).toHaveAccessibleDescription(
     /Virtual serial · device.*Connection parameters need confirmation/,
   );
+  await expect(dialog.getByText(en["repeatSend.changed"])).toHaveCount(0);
+  await expect(dialog.locator('[id$="-destination"]')).toBeFocused();
   await dialog.screenshot({ path: info.outputPath("rule-restricted.png") });
+  await editor.focus();
   await publishSessionChange(page, 3);
+  await expect(editor).toBeFocused();
+  await expect(dialog.getByText(en["repeatSend.changed"])).toHaveCount(0);
   await expect(arm).toHaveAccessibleDescription(
     "Destination Virtual serial · device · session generation 1",
   );
@@ -1906,6 +1992,8 @@ test("a late admission receipt preserves the verified result already seen in the
   await expect(status).toContainText(
     "Rule matched and returned a notification.",
   );
+  await expect(status).toContainText(en["ruleTrigger.submitting"]);
+  await dialog.screenshot({ path: test.info().outputPath("early-result.png") });
   const alerts = () =>
     page.evaluate(() => window.workbenchFixture.backgroundRuleAlerts);
   expect(await alerts()).toEqual([]);
@@ -1913,6 +2001,7 @@ test("a late admission receipt preserves the verified result already seen in the
     window.workbenchFixture.releaseAutomationRuleReply(),
   );
   await expect(arm).toBeEnabled();
+  await expect(status).not.toContainText(en["ruleTrigger.submitting"]);
   await expect(status).toContainText("[2, 8)");
   await expect(status).toContainText(
     en["ruleTrigger.backgroundAlert.windowVisible"],
