@@ -234,6 +234,91 @@ async function openDeviceFiles(
   return { dialog, tool, destination };
 }
 
+async function visibleModes(tabs: Locator) {
+  return tabs.evaluateAll((nodes) => {
+    const list = nodes[0]!.closest('[role="tablist"]')!.getBoundingClientRect();
+    return nodes.flatMap((tab) => {
+      const rect = tab.getBoundingClientRect();
+      const text = document.createRange();
+      text.selectNodeContents(tab);
+      const name = text.getBoundingClientRect();
+      return rect.left >= list.left &&
+        rect.right <= list.right &&
+        name.left >= list.left + 1 &&
+        name.right <= list.right - 1
+        ? [tab.textContent]
+        : [];
+    });
+  });
+}
+
+test("transfer tabs scroll without changing the active task or its draft", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 375, height: 640 });
+  const { dialog, tool } = await openDeviceFiles(page, "zh");
+  const tabs = dialog
+    .getByRole("tablist", { name: "传输方式" })
+    .getByRole("tab");
+  const selected = tabs.filter({ hasText: "设备文件" });
+  const earlier = dialog.getByRole("button", { name: "向左查看传输方式" });
+  const later = dialog.getByRole("button", { name: "向右查看传输方式" });
+  const path = tool.getByRole("textbox", { name: "设备路径" });
+  await path.fill("/flash/data");
+  await expect(selected).toBeInViewport({ ratio: 0.99 });
+  await expect(earlier).toBeEnabled({ timeout: 3000 });
+  await dialog.screenshot({
+    path: info.outputPath("transfer-modes-device.png"),
+  });
+  const names = await tabs.allTextContents();
+  async function scrollToEdge(button: Locator, target: string) {
+    const seen = new Set(await visibleModes(tabs));
+    for (let i = 0; i < names.length && !seen.has(target); i++) {
+      await button.click();
+      await expect
+        .poll(async () =>
+          (await visibleModes(tabs)).some((name) => !seen.has(name)),
+        )
+        .toBe(true);
+      for (const name of await visibleModes(tabs)) seen.add(name);
+    }
+    await expect(button).toBeDisabled();
+    return [...seen];
+  }
+  await scrollToEdge(earlier, "直接发送");
+  await expect(tabs.first()).toBeInViewport({ ratio: 0.99 });
+  await expect(selected).toHaveAttribute("aria-selected", "true");
+  await expect(path).toBeFocused();
+  await dialog.screenshot({
+    path: info.outputPath("transfer-modes-first.png"),
+  });
+  expect(await scrollToEdge(later, "固件")).toEqual(names);
+  await expect.poll(() => visibleModes(tabs)).toContain("固件");
+  await expect(path).toHaveValue("/flash/data");
+  await expect(path).toBeFocused();
+  await selected.press("Home");
+  await expect(tabs.first()).toBeFocused();
+  await expect(tabs.first()).toBeInViewport({ ratio: 0.99 });
+  await tabs.first().press("End");
+  await expect(tabs.last()).toBeFocused();
+  await expect.poll(() => visibleModes(tabs)).toContain("固件");
+  await selected.click();
+  await expect(path).toHaveValue("/flash/data");
+  await page.setViewportSize({ width: 320, height: 610 });
+  await expect(selected).toBeInViewport({ ratio: 0.99 });
+  await selected.press("Home");
+  await expect(earlier).toBeDisabled();
+  expect(await scrollToEdge(later, "固件")).toEqual(names);
+  await page.setViewportSize({ width: 1240, height: 790 });
+  await expect(earlier).toHaveCount(0);
+  await expect(later).toHaveCount(0);
+  await expect(tabs.first()).toBeInViewport({ ratio: 0.99 });
+  await expect.poll(() => visibleModes(tabs)).toContain("固件");
+  expect(
+    await page.evaluate(() => window.workbenchFixture.invocations),
+  ).toEqual([]);
+});
+
 test("device files list is an explicit, scoped action in the wide workbench", async ({
   page,
 }, testInfo) => {

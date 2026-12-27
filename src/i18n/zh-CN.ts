@@ -2363,6 +2363,8 @@ export const zhCN = {
   "workbench.tools.editedWhileSaving": "仍有新改动需要保存",
   "workbench.tools.transferOptions": "文件传输选项",
   "workbench.xmodem.modes": "传输方式",
+  "workbench.xmodem.scrollLeft": "向左查看传输方式",
+  "workbench.xmodem.scrollRight": "向右查看传输方式",
   "workbench.xmodem.raw": "直接发送",
   "workbench.readback.tab": "校验",
   "workbench.readback.verify": "开始校验",
