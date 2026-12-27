@@ -1,3 +1,4 @@
+import { pasteLines } from "./automation-hex";
 import { expect, test, type Page } from "@playwright/test";
 import { auditAccessibility } from "./accessibility";
 import { repeatEnterAfterTab } from "./keyboard";
@@ -135,11 +136,26 @@ test("editing the monitored rule invalidates the prior frame boundary confirmati
   await expect(boundary).not.toBeChecked();
   await expect(start).toBeDisabled();
   await boundary.check();
+  await pasteLines(count, "1\n2");
+  await expect(count).toHaveAttribute("aria-invalid", "true");
+  await expect(start).toBeDisabled();
+  await expect(boundary).not.toBeChecked();
+  await count.fill("2");
+  await limit.selectText();
+  await page.keyboard.insertText("-1.25");
+  await expect(limit).toHaveValue("-1.25");
+  await pasteLines(limit, "1 2");
+  await expect(limit).toHaveAttribute("aria-invalid", "true");
+  await expect(limit).toHaveAccessibleDescription(/numeric threshold/);
+  await limit.fill("10");
+  await boundary.check();
   await count.fill("10001");
   await expect(boundary).not.toBeChecked();
   await expect(start).toBeDisabled();
   await dialog.screenshot({ path: info.outputPath("monitor-invalid.png") });
-  await expect(count).toHaveAccessibleDescription(/10,000/);
+  await expect(count).toHaveAccessibleDescription(
+    "Enter a whole number from 1 to 10,000.",
+  );
   await expect(count).toHaveAttribute("aria-invalid", "true");
   await expect(hysteresis).not.toHaveAttribute("aria-invalid", "true");
   await count.fill("2");

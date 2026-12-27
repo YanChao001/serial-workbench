@@ -1,4 +1,4 @@
-import { rejectLongHex } from "./automation-hex";
+import { pasteLines, rejectLongHex } from "./automation-hex";
 import { repeatEnterAfterTab } from "./keyboard";
 import { expect, test, type Page } from "@playwright/test";
 import {
@@ -159,6 +159,25 @@ test("scheduled send identifies invalid numbers even with a broken frame or hidd
   await send.fill("AA");
   await period.fill("100");
   await rounds.fill("2");
+  await expect(run).toBeEnabled();
+  await rounds.selectText();
+  await page.keyboard.insertText("1\n2");
+  await dialog.screenshot({
+    path: info.outputPath("repeat-separated-number.png"),
+  });
+  await expect(run).toBeDisabled({ timeout: 1200 });
+  await expect(rounds).toHaveAccessibleDescription(/1.*64/);
+  for (const bad of ["1 2", "1A2", "12ms", "1,2"]) {
+    await rounds.fill("2");
+    await pasteLines(rounds, bad);
+    await expect(rounds).toHaveValue("");
+    await expect(run).toBeDisabled();
+  }
+  await rounds.fill("2");
+  await rounds.press("ArrowUp");
+  await expect(rounds).toHaveValue("3");
+  await rounds.press("ArrowDown");
+  await expect(rounds).toHaveValue("2");
   await expect(run).toBeEnabled();
   const advanced = dialog.getByText("Delay, jitter and receive conditions", {
     exact: true,

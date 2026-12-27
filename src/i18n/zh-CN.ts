@@ -4735,6 +4735,9 @@ export const zhCN = {
   "workbench.alarm.recoveryBoundary": "恢复条件 {comparison} {value}",
   "workbench.alarm.missingField":
     "请重新勾选通道 {field}，或改选监测字段并核对阈值。",
+  "workbench.alarm.invalidLimit": "请输入数值阈值。",
+  "workbench.alarm.invalidHysteresis": "滞回值不能小于 0。",
+  "workbench.alarm.invalidSamples": "请输入 1 至 10,000 的整数。",
   "workbench.alarm.invalid":
     "请选择字段，填写阈值、非负滞回值和 1 至 10,000 的整数样本数。",
   "workbench.alarm.coalesced": "同批多次报警，仅最后一次参与通知判断。",

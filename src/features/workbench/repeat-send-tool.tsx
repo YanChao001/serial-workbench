@@ -12,7 +12,7 @@ import {
   guardControlActivation,
 } from "@/commands/guard-action-enter";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { NumericDraftInput } from "./numeric-draft-input";
 import { AutomationHexInput } from "./automation-hex-input";
 import { nativeErrorCode, nativeErrorText } from "@/lib/native-error";
 import {
@@ -158,9 +158,9 @@ export function RepeatSendTool({
     return (
       <div className="grid min-w-0 content-start gap-1 text-sm">
         <label htmlFor={id}>{t(label)}</label>
-        <Input
+        <NumericDraftInput
           id={id}
-          type="number"
+
           min={min}
           max={max}
           step={1}
@@ -168,7 +168,7 @@ export function RepeatSendTool({
           aria-invalid={error || undefined}
           aria-describedby={error ? id + "-error" : undefined}
           disabled={busy}
-          onChange={(event) => set(field, event.currentTarget.value)}
+          onValueChange={(value) => set(field, value)}
         />
         {error && (
           <p

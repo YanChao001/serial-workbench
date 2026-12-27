@@ -1,3 +1,4 @@
+import { pasteLines } from "./automation-hex";
 import { expect, test, type Page } from "@playwright/test";
 import { repeatEnterAfterTab } from "./keyboard";
 import {
@@ -189,6 +190,11 @@ test("offline response faults preview the selected case without dispatching the 
   ).toContainText("Sensor");
   await expect(preview).toContainText("+0 ms · A4 01 02 00 A6");
   const bit = preview.getByRole("spinbutton", { name: /Bit \(/ });
+  await pasteLines(bit, "0\n1");
+  await expect(bit).toHaveAccessibleDescription(/whole numbers/);
+  await expect(
+    preview.getByRole("button", { name: "Export fault sample" }),
+  ).toHaveCount(0);
   await bit.fill("8");
   await expect(preview.getByRole("alert")).toBeVisible();
   await expect(

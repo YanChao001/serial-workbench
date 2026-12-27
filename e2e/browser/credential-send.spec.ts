@@ -1,3 +1,4 @@
+import { pasteLines } from "./automation-hex";
 import { auditAccessibility } from "./accessibility";
 import { repeatEnterAfterTab } from "./keyboard";
 import { expect, test } from "@playwright/test";
@@ -37,6 +38,10 @@ test("credential review keeps the whole pasted value and cancels an unsent confi
   await expect(name).toHaveAccessibleDescription(/1–64/);
   await expect(review).toBeDisabled();
   await name.fill(prefix);
+  await pasteLines(timeout, "5\n00");
+  await expect(timeout).toHaveValue("5 00");
+  await expect(timeout).toHaveAccessibleDescription(/5000/);
+  await expect(review).toBeDisabled();
   await timeout.fill("50000");
   await expect(timeout).toHaveValue("50000");
   await expect(timeout).toHaveAccessibleDescription(/5000/);
