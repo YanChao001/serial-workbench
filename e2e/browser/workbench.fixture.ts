@@ -604,6 +604,7 @@ export async function seedWorkbenchFixture(
     watchDeviceDirectory = false,
     existingSessionEpoch,
     watchSessionChanges = existingSessionEpoch !== undefined,
+    watchOperations = false,
     plugin,
     pendingTakeover,
     activities,
@@ -677,12 +678,12 @@ export async function seedWorkbenchFixture(
     watchDeviceDirectory?: boolean;
     existingSessionEpoch?: string;
     watchSessionChanges?: boolean;
+    watchOperations?: boolean;
     pendingTakeover?: BrowserTakeoverRequest;
     activities?: ActivitySummary[];
     lanOwner?: { hostId: string; address: string; observedMonoNs?: string };
     nodeThemes?: FixtureNodeThemes;
     framing?: {
-      peerOperations?: boolean;
       action: ActionSpec;
       additionalActions?: ActionSpec[];
       page: FileReadResult;
@@ -948,7 +949,7 @@ export async function seedWorkbenchFixture(
             : []),
           ...(replayScope ||
           peerReceipt ||
-          framing?.peerOperations ||
+          watchOperations ||
           sendHistory ||
           transferSource ||
           plugin ||
@@ -1068,6 +1069,7 @@ export async function seedWorkbenchFixture(
     windowGeometry: geometry,
     existingSessionEpoch,
     watchSessionChanges,
+    watchOperations,
     openedSession: {
       ...fixtureSession,
       sessionEpoch: existingSessionEpoch ?? fixtureSession.sessionEpoch,
@@ -1139,6 +1141,7 @@ export async function seedWorkbenchFixture(
       windowGeometry,
       existingSessionEpoch,
       watchSessionChanges,
+      watchOperations,
       openedSession,
       secondSession,
       observationProfile,
@@ -6951,7 +6954,7 @@ export async function seedWorkbenchFixture(
                 if (
                   scopeId === "host.operations" &&
                   (peerReceipt ||
-                    framing?.peerOperations ||
+                    watchOperations ||
                     transferSource ||
                     (automation?.connectionReport &&
                       automation.state === "held") ||

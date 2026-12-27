@@ -1585,7 +1585,7 @@ export const zhCN = {
   "lanRecording.open": "打开录制",
   "lanRecording.empty": "这台电脑尚未共享录制。",
   "lanRecording.loading": "正在加载共享录制…",
-  "lanRecording.versionChanged": "录制版本已变化，请选择可用版本。",
+  "lanRecording.versionChanged": "此版本已不可用，请选择其他版本或「不共享」。",
   "lanAccess.bindFailed": "无法监听此地址。请核对本机 IP 和端口是否可用。",
   "lanAccess.peerConflict":
     "此配对信息与现有记录冲突。请从对端重新复制并核对。",
