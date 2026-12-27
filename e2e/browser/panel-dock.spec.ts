@@ -59,6 +59,51 @@ async function expectNoSend(page: Page) {
   );
 }
 
+test("a short stack keeps the receive toolbar above the draft and both keyboard targets usable", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 410, height: 258 });
+  await seedWorkbenchFixture(page, {
+    language: "en",
+    theme: "dark",
+    motion: "reduced",
+  });
+  await page.goto("./#/");
+  const draft = page.getByRole("textbox", { name: "Send draft", exact: true });
+  const receive = page.locator(".workbench-receive-toolbar");
+  const frame = page.locator(".workbench-receive-frame");
+  const send = page.locator(".workbench-compose-toolbar");
+  const panels = page.locator(".workbench-panels");
+  const dock = await panels.getAttribute("data-send-dock");
+  await expect(receive).toBeVisible();
+  await expect(draft).toBeEditable();
+  await page.screenshot({ path: info.outputPath("short-receive.png") });
+  const rx = (await receive.boundingBox())!;
+  const tx = (await send.boundingBox())!;
+  const view = (await frame.boundingBox())!;
+  expect(tx.y).toBeGreaterThanOrEqual(rx.y + rx.height);
+  expect(view.height).toBeGreaterThanOrEqual(32);
+  expect(tx.y).toBeGreaterThanOrEqual(view.y + view.height);
+  await draft.focus();
+  await page.keyboard.type("KEEP");
+  await expect(draft).toBeInViewport({ ratio: 1 });
+  await page.screenshot({ path: info.outputPath("short-draft.png") });
+  const encoding = receive.getByRole("combobox");
+  await encoding.focus();
+  await expect(encoding).toBeInViewport({ ratio: 1 });
+  await encoding.press("ArrowDown");
+  await page.keyboard.press("Escape");
+  await expect(encoding).toBeFocused();
+  await page.setViewportSize({ width: 1120, height: 744 });
+  await expect
+    .poll(() => panels.evaluate((el) => el.scrollHeight - el.clientHeight))
+    .toBeLessThanOrEqual(1);
+  await expect(panels).toHaveAttribute("data-send-dock", dock!);
+  await expect(draft).toHaveValue("KEEP");
+  await expect(draft).toBeInViewport({ ratio: 1 });
+  await expectNoSend(page);
+});
+
 test("held activation stops at the panel handle, menu and restore button", async ({
   page,
 }, info) => {

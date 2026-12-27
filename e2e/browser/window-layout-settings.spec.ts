@@ -26,8 +26,10 @@ async function layout(page: Page, width = 173, language: "en" | "zh" = "en") {
   };
 }
 
-async function checkSwitchRows(page: Page) {
-  for (const id of ["menuBar", "sidebarCollapsed", "autostart", "background"]) {
+async function checkSwitchRows(page: Page, environment: "desktop" | "browser") {
+  const ids = ["menuBar", "sidebarCollapsed"];
+  if (environment === "desktop") ids.push("autostart", "background");
+  for (const id of ids) {
     const row = page.locator("#settings-" + id);
     await expect(row.getByRole("switch")).toBeAttached();
     const aligned = await row.evaluate((el) => {
@@ -114,7 +116,7 @@ for (const language of ["en", "zh"] as const) {
     await page.screenshot({
       path: info.outputPath("layout-narrow-" + language + ".png"),
     });
-    await checkSwitchRows(page);
+    await checkSwitchRows(page, "desktop");
     await expect(slider).toBeInViewport({ ratio: 0.98, timeout: 2000 });
     const actual = await sidebar.evaluate(
       (el) => el.getBoundingClientRect().width,
@@ -153,7 +155,11 @@ for (const language of ["en", "zh"] as const) {
     await page.setViewportSize({ width: 390, height: 610 });
     const { sidebar, slider, collapse } = await layout(page, 360, language);
     await expect(sidebar).toBeHidden();
-    await checkSwitchRows(page);
+    await checkSwitchRows(page, "browser");
+    const desktop = page.locator("#settings-desktop");
+    const t = language === "zh" ? zhCN : en;
+    await expect(desktop).toHaveAccessibleDescription(t["desktop.browserOnly"]);
+    await expect(desktop.getByRole("switch")).toHaveCount(0);
     const reason = language === "en" ? /wider/i : /加宽/;
     await expect(slider).toHaveAccessibleDescription(reason, { timeout: 2000 });
     await expect(collapse).toHaveAccessibleDescription(reason);

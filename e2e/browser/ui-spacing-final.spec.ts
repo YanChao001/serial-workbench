@@ -684,7 +684,11 @@ test("title and workbench menus fit their contents and keep actions reachable", 
   await expect(finalEncoding).toBeFocused();
   await expect(finalEncoding).toBeInViewport({ ratio: 1 });
   await page.screenshot({ path: info.outputPath("options-compact.png") });
-  await finalEncoding.press("Escape");
+  await finalEncoding.press("Home");
+  const firstEncoding = list.getByRole("option").first();
+  await expect(firstEncoding).toBeFocused();
+  await expect(firstEncoding).toBeInViewport({ ratio: 1 });
+  await firstEncoding.press("Escape");
   await expect(encoding).toBeFocused();
 });
 

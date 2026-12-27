@@ -293,6 +293,7 @@
   position: static;
 }
 .workbench-panels {
+  container: workbench-panels / size;
   --workbench-stack-sides: 1;
   display: flex;
   flex-direction: column;
@@ -464,7 +465,7 @@
   position: relative;
   grid-template-columns: minmax(0, 1fr);
   flex: 1;
-  min-height: 0;
+  min-height: calc(2rem + var(--workbench-stat-height));
   min-width: 0;
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto;
@@ -892,11 +893,14 @@
   flex-shrink: 0;
   flex-wrap: wrap;
 }
-/* 搜索结果和搜索栏同时可见。高度不足时允许滚动到发送区。 */
-.workbench-panels:has(.workbench-stream-search) {
+/* 工具栏换行后保留接收区，短窗可滚动到另一面板。 */
+.workbench-panels:has(.workbench-receive-toolbar, .workbench-stream-search) {
   overflow-y: auto;
 }
-:is(.workbench-editor, .workbench-stream):has(.workbench-stream-search) {
+:is(.workbench-editor, .workbench-stream):has(
+  .workbench-receive-toolbar,
+  .workbench-stream-search
+) {
   min-height: min-content;
 }
 .workbench-stream-search ~ .workbench-receive-frame {
@@ -1039,8 +1043,10 @@
   height: calc(
     var(--workbench-panel-height, 0px) - var(--workbench-panel-overhead, 0px)
   );
-  min-height: 5.5rem;
-  max-height: clamp(5.5rem, 35dvh, 12rem);
+  /* 短窗按收发区余量临时收紧，不覆盖手调或保存的高度。 */
+  --draft-min-height: clamp(5rem, 27cqh, 5.5rem);
+  min-height: var(--draft-min-height);
+  max-height: clamp(var(--draft-min-height), min(35dvh, 40cqh), 12rem);
   resize: vertical;
   overflow: hidden;
   flex: 1;
