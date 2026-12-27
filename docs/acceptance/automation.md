@@ -133,7 +133,7 @@ cargo test --locked -p serial-workbench-cli --test commands headless_offline_ --
 
 [#1702](https://github.com/YanChao001/serial-workbench/pull/1702) 用 `pnpm test:ui e2e/browser/rule-trigger.spec.ts --grep "auto-reply press expires|rule blocks pending configuration|a delayed stop reply|a late admission receipt|stopping while the rule|a stop during admission"` 复验[自动应答](#自动应答proto-14)。在 430 × 580 深色窗按住鼠标或空格，让配置进入待确认再恢复。松手零调用，草稿保留，目标处提示未提交。仅聚焦不误报，编辑中的焦点不被抢走。重新按 Enter 只武装一次，未匹配时零写入。
 
-第一次停止已获终态但取消请求的答复仍在路上时，延迟第二次武装的权限检查。准备期间焦点在状态区，停止可用，上次任务号和停止回执隐藏。接纳后只停止第二个任务，旧答复不结束当前等待。 另让任务流先返回经核实的命中结果，延迟启动答复。等待启动回执时，新任务的编号与命中结果应及时可见。答复到达后清除等待提示、保留来源区间，后台提醒只记一次。
+第一次停止已获终态但取消请求的答复仍在路上时，延迟第二次武装的权限检查。准备期间焦点在状态区，停止可用，上次任务号和停止回执隐藏。接纳后只停止第二个任务，旧答复不结束当前等待。另让任务流先返回经核实的命中结果，延迟启动答复。等待启动回执时，新任务的编号与命中结果应及时可见。答复到达后清除等待提示、保留来源区间，后台提醒只记一次。
 
 [#1648](https://github.com/YanChao001/serial-workbench/pull/1648) [深色自动应答回归](../../e2e/browser/rule-trigger.spec.ts)核对同名设备的标识、实际会话和代次。检查武装按钮的辅助说明，配置确认后只保留当前目标。匹配后切只读，窗口从 430 × 580 缩到 375 × 420，滚动编辑区仍能看到目标、命中状态、任务号和停止按钮。用 Enter 请求停止后聚焦状态，收到终态前只显示等待。编辑和预览独立滚动，命令序列与规则共用[状态栏](../../src/features/workbench/schedule-status.tsx)。
 
@@ -242,6 +242,8 @@ cargo test --locked -p serial-workbench-cli --test commands headless_offline_ --
 [四目标专项](https://github.com/YanChao001/serial-workbench/actions/runs/49988217051)在 `9e092b2b` 上通过。Windows x64、Linux x64、macOS Intel 和 Apple Silicon 各通过 34 个 Node 测试、1 个隔离 Host 测试和 21 个浏览器测试。各目标撤权后关闭 Host 回读均只有一行。结合上述条件匹配、去重、防循环、发送、通知及授权命令验证，AUTO-07 软件验收通过。实机和发行包另验。
 
 ## 日历定时任务（AUTO-08）
+
+[#1703](https://github.com/YanChao001/serial-workbench/pull/1703) 在 430 × 580 中文深色窗按[定时发送的复验步骤](./io.md#定时与循环发送io-09)操作「启用计划」。松开时零提交、零写入，目标处提示未提交，带 UTC 偏移的时间和 `AA 55` 保留。重新按回车只启用一次。模拟唯一时隙已结算、任务终态尚未收到，状态显示计划已生效，停止按钮可见。请求停止后先显示等待，收到终态后才确认停止，取消只提交一次。
 
 **时间输入。** [#1527](https://github.com/YanChao001/serial-workbench/pull/1527) 将合法时间以空格补至 35 字符后追加无效尾部，核对完整值保留、字段解释 UTC 偏移、旧预览撤下且不能启用。cron 模式对 160 字符表达式、100 字符时区重复尾部检查，叠加不存在的日期及超出上限的次数。每项错误关联本字段。修正后恢复预览与启用，编辑和预览全程零提交。
 

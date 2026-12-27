@@ -392,6 +392,8 @@
 | P0     | 连接栏 → 停止重连、复核绑定与恢复连接访问          | [#1700](https://github.com/YanChao001/serial-workbench/pull/1700) 按住停止按钮时设备恢复，松手曾关闭新会话。旧菜单还会沿用替换设备。已验[重连状态、操作失效、重新选择与焦点](./acceptance/connections.md#自动重连conn-07)。                                                                                                                               |
 | P0     | 工作区 → 连接与脚本 → 同端口换板                   | [#1701](https://github.com/YanChao001/serial-workbench/pull/1701) 松手曾打开替换设备，同编号换板也未取消脚本授权等待。已验[零误连、焦点与参数保留、重选目标](./acceptance/clients.md#工作区打开与恢复sess-02)。                                                                                                                                           |
 | P0     | 规则触发 → 武装自动应答、停止后重新启动            | [#1702](https://github.com/YanChao001/serial-workbench/pull/1702) 写入限制解除后松手曾启动自动应答，准备新任务时还会显示上次停止回执。已验[鼠标、空格、未提交提示和停止目标](./acceptance/automation.md#规则触发auto-07)。                                                                                                                                |
+| P0     | 定时发送 → 开始定时发送                            | [#1703](https://github.com/YanChao001/serial-workbench/pull/1703) 写入限制解除后松手会意外启动循环。已验[按压中断、保留周期与发送内容、重新确认](./acceptance/io.md#定时与循环发送io-09)。                                                                                                                                                                |
+| P0     | 日历定时任务 → 启用计划与停止                      | [#1703](https://github.com/YanChao001/serial-workbench/pull/1703) 解除限制后松手会启用计划，全部时隙结算后仍提示等待执行。已验[时间保留、停止终态和焦点](./acceptance/automation.md#日历定时任务auto-08)。                                                                                                                                                |
 
 ### 跨界面复验
 
