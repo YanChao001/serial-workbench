@@ -370,6 +370,8 @@
 | P0     | 工作台 → 保存布局时再次调宽                        | [#1679](https://github.com/YanChao001/serial-workbench/pull/1679) 原来旧回执会把 216 px 改回 184 px。按工作区保留后一次修改，已验[停靠、焦点、二次保存及重载](./acceptance/desktop.md#菜单与侧栏布局)。                                                                                                                                                   |
 | P1     | 设置 → 窗口与工作区 → 侧栏宽度                     | [#1680](https://github.com/YanChao001/serial-workbench/pull/1680) 原来拖动 10 步就写入 11 次，Esc 无法还原。改为拖动预览，已验[取消零写入、松手一次与键盘定位](./acceptance/desktop.md#菜单与侧栏布局)。                                                                                                                                                  |
 | P1     | 设置 → 壁纸可见度 → 拖动和切页                     | [#1681](https://github.com/YanChao001/serial-workbench/pull/1681) 曾把 20% 到 90% 的 8 个档位逐次写入共享设置。已验[本窗实时预览、Esc 与切页取消、松手单次保存](./acceptance/desktop.md#配色导入与导出ux-03)。                                                                                                                                            |
+| P1     | 快速操作 → 菜单栏与侧栏                            | [#1682](https://github.com/YanChao001/serial-workbench/pull/1682) 两项「显示菜单栏」曾分别打开设置和隐藏菜单。已验[定位与直接执行](./acceptance/desktop.md#菜单与侧栏布局)分名、旧搜索词、回焦及零误写。                                                                                                                                                  |
+| P1     | 设置 → 登录时启动 → 后台运行帮助                   | [#1682](https://github.com/YanChao001/serial-workbench/pull/1682) Tab 自动滚动曾关闭刚打开的帮助。已验[屏外移入、Esc 与后续滚动](./acceptance/desktop.md#通知与托盘ux-07)。复查登录启动读取失败、重试、缓存返回和托盘不可用，未见新问题。                                                                                                                 |
 
 ### 跨界面复验
 

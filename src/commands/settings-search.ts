@@ -8,6 +8,8 @@ export type SettingsSearchEntry = {
   id: SettingsEntryId;
   anchor: string;
   labelKey: DictKey;
+  /** 快速操作中另有同名即时命令时，区分设置跳转。 */
+  commandLabelKey?: DictKey;
   descriptionKey?: DictKey;
   browserDescriptionKey?: DictKey;
   searchKeys?: readonly DictKey[];
@@ -195,6 +197,7 @@ export const SETTINGS_SEARCH_ENTRIES: readonly SettingsSearchEntry[] = [
     id: "menuBar",
     anchor: "settings-menuBar",
     labelKey: "settings.menuBar",
+    commandLabelKey: "commands.menuBarSettings",
     descriptionKey: "settings.menuBarHint",
     keywords: ["menu", "titlebar", "菜单", "标题栏"],
   },
@@ -208,6 +211,7 @@ export const SETTINGS_SEARCH_ENTRIES: readonly SettingsSearchEntry[] = [
     id: "sidebarCollapsed",
     anchor: "settings-sidebarCollapsed",
     labelKey: "settings.sidebarCollapsed",
+    commandLabelKey: "commands.sidebarSettings",
     keywords: ["collapse sidebar", "expand sidebar", "折叠侧栏", "展开侧栏"],
   },
   {

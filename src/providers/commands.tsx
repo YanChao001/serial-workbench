@@ -135,11 +135,13 @@ export function CommandsProvider({ children }: { children: ReactNode }) {
       },
       ...SETTINGS_SEARCH_ENTRIES.map((entry) => ({
         id: `settings:${entry.id}`,
-        labelKey: entry.labelKey,
+        labelKey: entry.commandLabelKey ?? entry.labelKey,
         group: "settings" as const,
         icon: SETTINGS_ICONS[entry.id],
         keywords: [...entry.keywords],
-        keywordKeys: entry.searchKeys,
+        keywordKeys: entry.commandLabelKey
+          ? [entry.labelKey, ...(entry.searchKeys ?? [])]
+          : entry.searchKeys,
         available: entry.desktopOnly ? isTauri : undefined,
         run: () => navigate(settingsLocation(entry.id)),
       })),
@@ -157,7 +159,11 @@ export function CommandsProvider({ children }: { children: ReactNode }) {
       },
       {
         id: "toggle-sidebar",
-        labelKey: "layout.toggleSidebar",
+        labelKey: settings.sidebarCollapsed
+          ? "layout.expandSidebar"
+          : "layout.collapseSidebar",
+        keywordKeys: ["layout.toggleSidebar"],
+        selectionScope: String(settings.sidebarCollapsed),
         group: "appearance",
         icon: PanelLeftIcon,
         shortcuts: [{ key: "b", primary: true }],
@@ -166,7 +172,8 @@ export function CommandsProvider({ children }: { children: ReactNode }) {
       },
       {
         id: "toggle-menu",
-        labelKey: "title.toggleMenu",
+        labelKey: settings.menuBar ? "title.hideMenu" : "title.toggleMenu",
+        selectionScope: String(settings.menuBar),
         group: "appearance",
         icon: PanelTopIcon,
         run: () => update({ menuBar: !settings.menuBar }),

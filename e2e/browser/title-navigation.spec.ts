@@ -147,6 +147,98 @@ test("title theme toggles once for one held key and resizing leaves draft focus 
   );
 });
 
+for (const language of ["en", "zh"] as const) {
+  test(`Quick actions distinguishes menu layout commands from settings (${language})`, async ({
+    page,
+  }, info) => {
+    const zh = language === "zh";
+    const t = zh ? zhCN : en;
+    await resize(page, zh ? 410 : 1050);
+    await seedWorkbenchFixture(page, {
+      language,
+      theme: zh ? "light" : "dark",
+      sidebarCollapsed: false,
+      motion: "reduced",
+    });
+    await page.goto("./#/");
+    const bar = page.locator(".app-title-bar");
+    const menus = bar.getByRole("navigation");
+    const quick = bar.getByRole("button", { name: t["commands.open"] });
+    const dialog = page.getByRole("dialog", { name: t["commands.title"] });
+    const search = dialog.getByRole("combobox");
+    const options = dialog.getByRole("option");
+    const find = async (term: string) => {
+      await quick.press("Enter");
+      await expect(search).toBeFocused();
+      await search.fill(term);
+      await expect(options.first()).toBeVisible();
+    };
+    await expect(menus).toBeVisible();
+    await find(zh ? "菜单栏" : "menu bar");
+    await dialog.screenshot({
+      path: info.outputPath("menu-" + language + ".png"),
+    });
+    await expect(options).toHaveText([
+      t["commands.menuBarSettings"],
+      t["title.hideMenu"],
+    ]);
+    const execute = async (label: string) => {
+      await search.fill(label);
+      await expect(options).toHaveCount(1);
+      await expect(options).toHaveAttribute("aria-selected", "true");
+      await search.press("Enter");
+      await expect(dialog).toBeHidden();
+    };
+    await execute(t["title.hideMenu"]);
+    await expect(menus).toHaveCount(0);
+    await expect(quick).toBeFocused();
+    await find(t["title.toggleMenu"]);
+    await execute(t["title.toggleMenu"]);
+    await expect(menus).toBeVisible();
+    await expect(page).toHaveURL(/#\/$/);
+    const barToggle = page
+      .locator("#app-sidebar")
+      .getByRole("button", { name: t["layout.collapseSidebar"], exact: true });
+    await expect(barToggle).toBeVisible();
+    await find(t["layout.toggleSidebar"]);
+    await expect(options).toContainText([t["layout.collapseSidebar"]]);
+    await execute(t["layout.collapseSidebar"]);
+    await expect(barToggle).toBeHidden();
+    await find(t["layout.expandSidebar"]);
+    await execute(t["layout.expandSidebar"]);
+    await expect(barToggle).toBeVisible();
+    const clientLayout = () =>
+      page.evaluate(() =>
+        window.workbenchFixture.clientStateWrites.map(({ preferences }) => [
+          preferences.menuBar,
+          preferences.sidebarCollapsed,
+        ]),
+      );
+    const expected = [
+      [false, false],
+      [true, false],
+      [true, true],
+      [true, false],
+    ];
+    await expect.poll(clientLayout).toEqual(expected);
+    for (const [label, id] of [
+      [t["commands.menuBarSettings"], "menuBar"],
+      [t["commands.sidebarSettings"], "sidebarCollapsed"],
+    ] as const) {
+      await find(label);
+      await execute(label);
+      await expect(page.locator("#settings-" + id)).toBeFocused();
+    }
+    expect(await clientLayout()).toEqual(expected);
+    expect(
+      await page.evaluate(() => [
+        window.workbenchFixture.settingsWrites,
+        window.workbenchFixture.sentBytes,
+      ]),
+    ).toEqual([[], []]);
+  });
+}
+
 test("hiding the menu bar leaves a reachable keyboard path to Quick actions", async ({
   page,
 }) => {

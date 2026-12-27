@@ -17,7 +17,7 @@ for (const saved of [true, false]) {
       trayAvailable: false,
       sharedSettings: { runInBackground: saved },
     });
-    await page.goto("./#/settings?section=background");
+    await page.goto("./#/settings?focus=background");
     const row = page.locator("#settings-background");
     const toggle = row.getByRole("switch", { name: t["desktop.background"] });
     await expect(
@@ -157,15 +157,55 @@ for (const action of ["close", "quit"] as const) {
   });
 }
 
+test("Tab reveals tray help after the browser scrolls, Escape and later scrolling dismiss it", async ({
+  page,
+}, info) => {
+  await seedWorkbenchFixture(page, { language: "en", motion: "reduced" });
+  await page.goto("./#/settings");
+  const help = page.locator("#settings-background").getByRole("button");
+  const launch = page.locator("#settings-autostart").getByRole("switch");
+  const tip = page.getByRole("tooltip");
+  await expect(launch).toBeEnabled();
+  await expect(help).toBeVisible();
+  await launch.evaluate((el) => {
+    const main = el.closest("main")!;
+    main.scrollTop +=
+      el.getBoundingClientRect().bottom -
+      main.getBoundingClientRect().bottom +
+      6;
+    el.focus({ preventScroll: true });
+  });
+  await expect(help).not.toBeInViewport();
+  await page.keyboard.press("Tab");
+  await expect(help).toBeFocused();
+  await expect(tip).toContainText(en["desktop.backgroundDescription"]);
+  await page.screenshot({ path: info.outputPath("tab-help.png") });
+  await page.keyboard.press("Escape");
+  await expect(tip).toHaveCount(0);
+  await expect(help).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Tab");
+  await expect(tip).toBeVisible();
+  await page.locator("main").evaluate((el) => {
+    el.scrollTop -= 48;
+  });
+  await expect(tip).toHaveCount(0);
+  expect(
+    await page.evaluate(() => window.workbenchFixture.settingsWrites),
+  ).toEqual([]);
+});
+
 test("available tray exposes hide and quit instructions and ignores held Enter", async ({
   page,
 }) => {
   await seedWorkbenchFixture(page, { language: "en" });
-  await page.goto("./#/settings?section=background");
+  await page.goto("./#/settings?focus=background");
   const row = page.locator("#settings-background");
   const toggle = row.getByRole("switch");
   await expect(toggle).toBeEnabled();
-  await row.getByRole("button").focus();
+  await expect(row).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(row.getByRole("button")).toBeFocused();
   await expect(page.getByRole("tooltip")).toContainText(
     en["desktop.backgroundDescription"],
   );
