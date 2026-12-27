@@ -417,6 +417,7 @@
 | P1     | 连接栏 → 设备列表 → 收藏与最近连接                 | [#1717](https://github.com/YanChao001/serial-workbench/pull/1717) 相同线路摘要下，旧焦点可选入后台更新的等待时间。已验[改名、改参、回滚、跳过失效项和重选](./acceptance/connections.md#收藏与最近连接conn-04)。                                                                                                                                           |
 | P0     | 双会话对比 → 交换、联动与权限变化                  | [#1718](https://github.com/YanChao001/serial-workbench/pull/1718) 按下后换代，松手会交换新会话。撤权后浏览中的行丢焦。已验[同侧回焦、换代与正常接收](./acceptance/protocols.md#双会话对比disp-17)。                                                                                                                                                       |
 | P0     | 连接栏 → 打开端口与关闭模拟对端                    | [#1719](https://github.com/YanChao001/serial-workbench/pull/1719) 按住打开时设备目录短暂失效，或按住关闭时用 F8 切到另一录制对端，松手都曾作用于恢复后的目标。现在目标或可用性改变就取消原按压。见[目录恢复](./acceptance/connections.md#串口热插拔conn-02)和[对端切换](./acceptance/replay.md#录制交互模拟log-09)。                                      |
+| P0     | 双会话对比 → 设备时间轴 → 固定、缺口与本机监听     | [#1720](https://github.com/YanChao001/serial-workbench/pull/1720) 按住期间新增接收记录曾改写固定目标，新缺口可把取消固定变为跳转。现在按下时记住记录键和动作。远端读流重建不打断本机监听，实际换代取消旧按压。见[时间轴交互与回焦](./acceptance/charts.md#多设备时间轴viz-15)。                                                                           |
 
 ### 跨界面复验
 
