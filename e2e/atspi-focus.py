@@ -139,9 +139,19 @@ def main(pid, key, expected, message):
                     result["readings"] = sum(len(re.findall(r"Frame \d+", s)) for s in spoken)
                     # 由桌面用例写完收据后统一断言，保留同一候选的双窗口结果。
                     log.seek(offset)
+                    # Orca 可以合并相邻的排队事件。分开记录收到、实际处理和朗读的次数。
+                    value_events = [
+                        line for line in log
+                        if b"object:property-change:accessible-value" in line
+                        and b"Frame cursor" in line
+                    ]
+                    result["queuedValueEvents"] = sum(
+                        b"Queueing object:property-change:accessible-value" in line
+                        for line in value_events
+                    )
                     result["valueEvents"] = sum(
                         b"OBJECT EVENT: object:property-change:accessible-value" in line
-                        and b"Frame cursor" in line for line in log
+                        for line in value_events
                     )
                     if result["readings"] != 1:
                         result["utterances"] = spoken

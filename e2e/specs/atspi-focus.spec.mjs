@@ -177,6 +177,16 @@ describe("Linux native accessibility", () => {
         2,
       ),
     );
+    // 先保留整轮原始证据。Tab 仅移焦，其余按键均实际切换到不同帧。
+    for (const { key, domBatches, changes } of chart.moves) {
+      if (key === "Tab") continue;
+      assert.equal(domBatches, 1, `Expected one cursor update on ${key}`);
+      assert.deepEqual(
+        changes.map(([name]) => name).sort(),
+        ["aria-valuenow", "aria-valuetext"],
+        `Expected one numeric and one spoken value change on ${key}`,
+      );
+    }
     const repeated = chart.moves.filter((move) => move.readings !== 1);
     assert.deepEqual(repeated, [], "Expected one spoken chart reading per key");
   });

@@ -50,7 +50,9 @@ export function chartSpeech(deviceId, drive) {
       await browser.execute(
         (node) => {
           const changes = [];
+          let batches = 0;
           const observer = new MutationObserver((records) => {
+            batches++;
             for (const record of records) {
               changes.push([
                 record.attributeName,
@@ -66,19 +68,22 @@ export function chartSpeech(deviceId, drive) {
           window.finishCursorObservation = () => {
             observer.disconnect();
             delete window.finishCursorObservation;
-            return changes;
+            return { changes, batches };
           };
         },
         await slider(),
       );
-      let control, changes;
+      let control, observation;
       try {
         control = await drive(key, "Frame cursor", reading(frame));
       } finally {
-        changes = await browser.execute(() => window.finishCursorObservation());
-        if (!control) console.error("Missing cursor speech", key, changes);
+        observation = await browser.execute(() =>
+          window.finishCursorObservation(),
+        );
+        if (!control) console.error("Missing cursor speech", key, observation);
       }
-      control.changes = changes;
+      control.changes = observation.changes;
+      control.domBatches = observation.batches;
       if (control.readings !== 1)
         console.error("Orca cursor", JSON.stringify(control));
       assert.equal(control.role, "slider");
