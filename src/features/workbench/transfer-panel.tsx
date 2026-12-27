@@ -74,7 +74,7 @@ function transferLabels(t: Translate): TransferOptionsLabels {
     invalidRange: t("workbench.tools.invalidRange"),
     pacing: (chunks, delayMs) =>
       t("workbench.tools.pacing", { chunks, delayMs }),
-    invalidTransferOptions: t("workbench.tools.invalidTransferOptions"),
+    integerRange: (min, max) => t("workbench.integerRange", { min, max }),
     browserFile: {
       unavailable: t("workbench.tools.browserFile.unavailable"),
       invalidFile: t("workbench.tools.browserFile.invalidFile"),

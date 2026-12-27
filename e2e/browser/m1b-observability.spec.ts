@@ -1,4 +1,5 @@
 /// <reference lib="dom" />
+import { pasteLines } from "./automation-hex";
 import { writeFile } from "node:fs/promises";
 import {
   expect,
@@ -2350,6 +2351,14 @@ test("capture limits send exact MiB bytes and replacement requires confirmation"
     )
     .toBe("captureTarget");
   await dialog.getByRole("tab", { name: "Advanced", exact: true }).click();
+  for (const input of [capacity, reserve]) {
+    const original = await input.inputValue();
+    await pasteLines(input, "1\n2");
+    await expect(input).toHaveValue("1 2");
+    await expect(input).toHaveAttribute("aria-invalid", "true");
+    await expect(begin).toBeDisabled();
+    await input.fill(original);
+  }
   await capacity.fill("2.5");
   await expect(capacity).toHaveAttribute("aria-invalid", "true");
   await expect(reserve).toHaveAttribute("aria-invalid", "false");

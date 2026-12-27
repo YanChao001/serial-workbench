@@ -2950,8 +2950,7 @@ export const en = {
   "workbench.tools.invalidRange": "Select at least one byte within the file.",
   "workbench.tools.pacing":
     "Chunks: {chunks} · Estimated pacing delay: {delayMs} ms (excludes I/O)",
-  "workbench.tools.invalidTransferOptions":
-    "Check Advanced settings. Chunk size 1–16384 bytes, rate 1–16777216 B/s, interval 0–2147483647 ms, write wait 1–2147483647 ms.",
+
   "workbench.tools.browserFile.unavailable":
     "Browser file sending requires permission to write to this session.",
   "workbench.tools.browserFile.invalidFile":

@@ -1,3 +1,4 @@
+import { pasteLines } from "./automation-hex";
 import { expect, test, type Page } from "@playwright/test";
 import type { Operation, SessionSnapshot } from "@serial-workbench/contracts";
 import { operation, session } from "../../src/features/workbench/test-fixtures";
@@ -66,6 +67,32 @@ test("file pacing previews partial chunks and rejects Host limits before sending
     { ratio: 1 },
   );
   const field = (name: string) => dialog.getByLabel(name, { exact: true });
+  for (const label of [
+    "Byte offset",
+    "Length (bytes)",
+    "Chunk size (bytes)",
+    "Bytes per second",
+    "Chunk interval (ms)",
+    "Write wait (ms)",
+  ]) {
+    const input = field(label);
+    const original = await input.inputValue();
+    await pasteLines(input, "1\r\n0");
+    await expect(input).toHaveValue("1 0");
+    await expect(input).toHaveAttribute("aria-invalid", "true");
+    await expect(input).toHaveAccessibleDescription(
+      /(?:within the file|integer from)/,
+    );
+    await expect(send).toBeDisabled();
+    await expect(dialog.getByText(/Estimated pacing delay/)).toHaveCount(0);
+    await input.press("Enter");
+    if (label === "Chunk size (bytes)")
+      await dialog.screenshot({
+        path: test.info().outputPath("raw-invalid-chunk.png"),
+      });
+    await input.fill(original);
+    await expect(send).toBeEnabled();
+  }
   for (const [label, max, desired] of [
     ["Chunk size (bytes)", 16384, "4"],
     ["Bytes per second", 16777216, "8"],
@@ -73,6 +100,9 @@ test("file pacing previews partial chunks and rejects Host limits before sending
     ["Write wait (ms)", 2147483647, "1000"],
   ] as const) {
     await field(label).fill(String(max + 1));
+    await expect(field(label)).toHaveAccessibleDescription(
+      new RegExp(String(max)),
+    );
     await expect(field(label)).toHaveAttribute("aria-invalid", "true");
     await expect(send).toBeDisabled();
     await expect(dialog.getByText(/Estimated pacing delay/)).toHaveCount(0);
