@@ -2,6 +2,7 @@ import {
   useEffect,
   useEffectEvent,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -354,11 +355,28 @@ function ScriptSession({
               (debugSource && !debuggerState.observed))
           ? t("scriptDebug.starting")
           : undefined;
-  function restoreDebugFocus() {
+  // 子区卸载时仍拿到旧快照。等本轮提交后，再按最新运行状态交接焦点。
+  const focusFromPause = useRef<"details" | "actions" | null>(null);
+  useLayoutEffect(() => {
+    const from = focusFromPause.current;
+    focusFromPause.current = null;
+    if (!from || pause) return;
+    const status = statusField.current;
+    if (
+      !status ||
+      status.ownerDocument.activeElement !== status.ownerDocument.body
+    )
+      return;
     const stop = stopButton.current;
-    if (stop && !stop.disabled) stop.focus({ preventScroll: true });
-    else statusField.current?.focus({ preventScroll: true });
-  }
+    if (
+      from === "actions" &&
+      debuggerState.snapshot?.phase === "running" &&
+      stop &&
+      !stop.disabled
+    )
+      stop.focus({ preventScroll: true });
+    else status.focus({ preventScroll: true });
+  }, [pause, debuggerState.snapshot?.phase]);
   const reference =
     !active && operation?.result?.kind === "reference"
       ? operation.result.value.resultRef
@@ -648,7 +666,9 @@ function ScriptSession({
           <ScriptDebugDetails
             variablesWatch={debuggerState}
             pause={pause}
-            restoreFocus={restoreDebugFocus}
+            restoreFocus={() => {
+              focusFromPause.current = "details";
+            }}
             disabled={debugDisabled}
             failure={debuggerState.failure}
             send={debuggerState.send}
@@ -717,7 +737,9 @@ function ScriptSession({
             pause={pause}
             disabled={debugDisabled}
             send={debuggerState.send}
-            restoreFocus={restoreDebugFocus}
+            restoreFocus={() => {
+              focusFromPause.current = "actions";
+            }}
           />
         )}
         {active && cancel && (

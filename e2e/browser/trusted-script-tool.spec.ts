@@ -969,7 +969,8 @@ test("narrow debugger reopens the owned pause and drops revoked and post-stop va
   await filter.fill("x".repeat(97));
   await expect(variables).toContainText("96");
   await expect(variables.getByRole("checkbox")).toHaveCount(0);
-
+  await expect(filter).toBeFocused();
+  await filter.press("End");
   await page.evaluate(() => {
     window.workbenchFixture.debugDenied = true;
   });
@@ -978,6 +979,18 @@ test("narrow debugger reopens the owned pause and drops revoked and post-stop va
     "此脚本调试会话已不可用。",
   );
   await expect(dialog.getByRole("group", { name: "调试控制" })).toBeHidden();
+  const status = dialog.getByRole("status");
+  await expect(status).toBeFocused({ timeout: 1500 });
+  await dialog.screenshot({ path: info.outputPath("debug-lost.png") });
+  await page.keyboard.press("Space");
+  await page.keyboard.press("Enter");
+  await expect(status).toHaveText("此脚本调试会话已不可用。", {
+    timeout: 1500,
+  });
+  expect(await scriptCancellations(page)).toEqual([]);
+  const stop = dialog.getByRole("button", { name: "停止", exact: true });
+  await page.keyboard.press("Tab");
+  await expect(stop).toBeFocused();
   await page.evaluate(() => {
     window.workbenchFixture.debugDenied = false;
   });
@@ -985,6 +998,7 @@ test("narrow debugger reopens the owned pause and drops revoked and post-stop va
   await expect(filter).toHaveValue("");
   await expect(countWatch).not.toBeChecked();
   await expect(watched).toBeHidden();
+  await expect(stop).toBeFocused();
 
   await page.evaluate(() => {
     window.workbenchFixture.holdNextDebugRead = true;
@@ -997,6 +1011,9 @@ test("narrow debugger reopens the owned pause and drops revoked and post-stop va
   });
   await dialog.getByRole("button", { name: "继续", exact: true }).click();
   await expect(variables).toBeHidden();
+  await expect(status).toBeFocused({ timeout: 1500 });
+  await page.keyboard.press("Enter");
+  expect(await scriptCancellations(page)).toEqual([]);
   await page.evaluate(() => {
     const fixture = window.workbenchFixture;
     fixture.debugDenied = false;
@@ -1011,7 +1028,6 @@ test("narrow debugger reopens the owned pause and drops revoked and post-stop va
   await expect(variables).toContainText("14");
   await expect(dialog.getByRole("alert")).toBeHidden();
 
-  const stop = dialog.getByRole("button", { name: "停止", exact: true });
   await variables.scrollIntoViewIfNeeded();
   await expect(variables).toBeInViewport();
   await expect(stop).toBeInViewport();
