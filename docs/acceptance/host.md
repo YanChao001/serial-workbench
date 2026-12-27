@@ -61,6 +61,11 @@ Ubuntu 手动 CI 在联网安装/构建后运行 `scripts/test-host-offline.mjs`
 
 #### 日志诊断（FUT-02）
 
+[#1696](https://github.com/YanChao001/serial-workbench/pull/1696) 用 `pnpm test:ui e2e/browser/capture-tail.spec.ts --grep "recording diagnosis retains|log diagnosis" --workers=2` 核对录制样本。
+
+- 中英文大字号输入保留 4097 个 UTF-16 代码单元并显示上限，缩至 4096 可核对。JSON 语法错误和本地引用不符均不发起重读。核对时标明等待，焦点留在按钮，重复按键只读一次。390 × 360 下用 Shift+Tab 聚焦正文，按 End 检查最后一步。
+- 工作区未固定版本时按已读版本重查。错版回执允许按原样本重试，指纹变化撤下建议。挂起回复后关闭再打开，旧结果不得填回新窗口。脱敏样本在撤权后不得重现。
+
 - [MCP stdio](../../crates/mcp/tests/stdio_roundtrip.rs) 在虚拟会话读取已发送的 Hello，按 TX 事件序号提交建议，核对回执、原作者和正文。撤销正文权限后再读批注，工具不可用且不附带数据。Host [事件留存测试](../../crates/host/src/stream/mod.rs) 覆盖过期、未来序号、代次变化和容量淘汰。
 - [浏览器](../../e2e/browser/receive-context.spec.ts) 用受控批注核对 RX 样本、找不到的事件、普通文本回退、定位及零发送。验证步骤只作文字展示。两段测试独立运行。
 - 已停止的录制使用 `sdk_stdio_file_content_is_scoped_and_rechecked_on_the_same_connection`，真实写入两条 RX，限读末条，核对授权前后、源指纹、记录序号和字节。另用 [Host 尾部测试](../../crates/host/tests/support/capture_tail.rs) 验证脱敏大记录只提供变换后的内容及撤权。

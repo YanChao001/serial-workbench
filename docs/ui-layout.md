@@ -385,6 +385,7 @@
 | P0     | 工作区菜单 → 局域网连接 → 重试与返回本机           | [#1693](https://github.com/YanChao001/serial-workbench/pull/1693) 断线后仍显示已连接，切换时关闭按钮无效，失败后失焦。已验[中英文窄窗、重选电脑、取消离开、保存草稿与过期切换](./acceptance/lan.md#共享设置与邀请复制)。                                                                                                                                  |
 | P0     | 工作区菜单、命令面板、打开回放 → 共享录制          | [#1694](https://github.com/YanChao001/serial-workbench/pull/1694) 重新读取曾丢焦，按住回车移焦后误打开新版本，长列表反向移焦时会看不到名称。已验[完整来源、刷新、版本、打开与回放、断线和晚结果](./acceptance/lan.md#固定版本录制共享)。                                                                                                                  |
 | P1     | 工作区、共享录制 → 只读录制标签与详情              | [#1695](https://github.com/YanChao001/serial-workbench/pull/1695) 关闭前一项会改变后续编号，同一录制的不同版本难以分辨，读取失败后仅剩空白。已验[标签与正文对应、键盘切换、版本核对、原目标重试、撤权和草稿](./acceptance/logging.md#只读录制标签与读取恢复)。                                                                                            |
+| P1     | 只读录制 → 日志诊断 → 核对样本                     | [#1696](https://github.com/YanChao001/serial-workbench/pull/1696) 等待时曾丢失键盘焦点，超限和样本不符难以区分。已验[输入边界、版本、重读、短窗键盘、关闭重开及撤权](./acceptance/host.md#日志诊断fut-02)。                                                                                                                                               |
 
 ### 跨界面复验
 
