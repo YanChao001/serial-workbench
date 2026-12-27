@@ -104,6 +104,8 @@ HTTP 监听器和配对浏览器 WebSocket 文件发送用例共用 [Virtual Ech
 
 ## 工作区打开与恢复（SESS-02）
 
+[#1651](https://github.com/YanChao001/serial-workbench/pull/1651) [连接与脚本](../../e2e/browser/workspace-workflow.spec.ts)在 420 × 650 窄窗核对同名设备、别名、长标识和同端口的设备与会话选项。按 Enter 连接后焦点留在当前行，Tab 进入下一台可连接设备。从 JSON 输入框长按 Enter 移到运行按钮不启动，重新按下一次只运行一次。[受控授权](../../src/features/workbench/workspace-startup.test.tsx)等待期间更换设备再切回，保留参数、清空目标，旧授权返回也不启动。目录增加同名设备只更新名称，过期后恢复需重新选择设备。
+
 [#1640](https://github.com/YanChao001/serial-workbench/pull/1640) [添加视图](../../e2e/browser/workspace-workflow.spec.ts)与连接栏共用[展开期间的身份核对](../../src/features/workbench/use-device-choices.ts)。用两个同名 COM5 核验来源和序列号。在第二项聚焦时替换同编号设备，旧选择不能添加，第一项仍可选。目录过期时暂停新增绑定。Esc 返回后重开，组字和长按回车不选择，独立确认后焦点回到「添加视图」。检查主动移焦、单项与多项绑定、实际保存的设备和序列号，确认没有连接或发送。
 
 [#1609](https://github.com/YanChao001/serial-workbench/pull/1609) [工作区与工具布局回归](../../e2e/browser/workbench-tools-layout.spec.ts)使用前 128 位相同的三个名称，分别另存、新建、重开。核对原名和每个后缀，窄窗收起可辨后缀、展开可读全名，取消与组字不写入。图表绑定区属于滚动正文，独立核对首屏入口和固定页脚。切换文件传输与录制页签时保持窗口和操作条位置，裸传高级页核对六项网格，其余表单按行核对。
@@ -120,7 +122,7 @@ HTTP 监听器和配对浏览器 WebSocket 文件发送用例共用 [Virtual Ech
 
 目录恢复用 `cargo test --locked -p serial-workbench-host --lib documents:: -- --test-threads=1` 复验。截断的 JSON 不应挡住其他工作区，未来格式中非文本名称可按未命名展示。核对重启和拒绝保存、导入后原件与修订不变。用含转义字符的长名称和无读取权限的工作区检查按实际响应字节分页，游标要前进，可见条目不得漏列或重复。单条超过响应预算时明确报告 `LIMIT_EXCEEDED`。
 
-[工作区重开](../../e2e/browser/workspace-workflow.spec.ts)使用两个不同设备的视图、各自的未发送草稿、非默认布局和脚本引用。重开时连接与脚本保持等待。在「连接与脚本」核对线路参数、共享会话、无法唯一匹配的端口，以及签名依赖缺失、变化或不可用的原因。
+[工作区重开](../../e2e/browser/workspace-workflow.spec.ts)使用多个视图、同名设备、不同视图的未发送草稿、非默认布局和脚本引用。重开时连接与脚本保持等待。在「连接与脚本」核对线路参数、共享会话、无法唯一匹配的端口，以及签名依赖缺失、变化或不可用的原因。
 
 在[连接栏回归](../../e2e/browser/workbench.spec.ts)中展开侧栏，从 320 像素逐步放宽。连接前后均可看到设备、连接操作、保存与工作区菜单。用键盘取消选择、打开和关闭菜单不连接设备。显式连接一次后新建视图并切回，保留原稿且零发送。另查[同名设备切换](../../e2e/browser/connection-notice.spec.ts)的来源和[局域网断线](../../e2e/browser/lan-access.spec.ts)的重试入口。
 
