@@ -92,6 +92,10 @@ export function SendHistoryPanel({
   const { t } = useI18n();
   const destinationId = useId();
   const firstChoice = useRef<HTMLInputElement>(null);
+  const panel = useRef<HTMLElement>(null);
+  const reveal = useRef<{ id: string; trigger: HTMLButtonElement } | null>(
+    null,
+  );
   const [search, setSearch] = useState("");
   const [count, setCount] = useState(pageSize);
   const [selected, setSelected] = useState<string[]>([]);
@@ -160,6 +164,38 @@ export function SendHistoryPanel({
       ? visible[0]
       : visible.find((row) => selected.includes(row.operation.operationId));
   const unavailablePins = [...pinned].filter((id) => !retainedIds.has(id));
+
+  function focusSearch() {
+    panel.current
+      ?.querySelector<HTMLInputElement>('input[type="search"]')
+      ?.focus();
+  }
+
+  // 读取固定项可能晚到。只接替原按钮上的焦点，不打断用户在别处的操作。
+  useLayoutEffect(() => {
+    const request = reveal.current;
+    if (!request) return;
+    const { id, trigger } = request;
+    const index = visible.findIndex(
+      ({ operation }) => operation.operationId === id,
+    );
+    if (
+      index < 0 &&
+      trigger.isConnected &&
+      trigger === document.activeElement &&
+      !pinError
+    )
+      return;
+    reveal.current = null;
+    if (
+      trigger !== document.activeElement &&
+      (trigger.isConnected || document.activeElement !== document.body)
+    )
+      return;
+    const input = document.getElementById(destinationId + "-row-" + index);
+    if (input instanceof HTMLInputElement && !input.disabled) input.focus();
+    else focusSearch();
+  });
 
   function toggle(id: string) {
     setPreview(undefined);
@@ -243,6 +279,7 @@ export function SendHistoryPanel({
   if (revoked) return result;
   return (
     <section
+      ref={panel}
       className="grid gap-3"
       onKeyDown={(event) => {
         if (event.target instanceof HTMLButtonElement) guardActionEnter(event);
@@ -277,9 +314,11 @@ export function SendHistoryPanel({
       {matching.length > 0 && (
         <div className="max-h-72 overflow-auto">
           <ul className="divide-y">
-            {visible.map(({ operation, port }) => {
+            {visible.map(({ operation, port }, index) => {
               const id = operation.operationId;
-              const checked = selected.includes(id);
+              const order = selected.indexOf(id);
+              const checked = order !== -1;
+              const rowId = destinationId + "-row-" + index;
               return (
                 <li key={id} className="flex items-center gap-3 py-2">
                   <label className="flex min-w-0 flex-1 items-start gap-2">
@@ -289,6 +328,7 @@ export function SendHistoryPanel({
                           ? firstChoice
                           : undefined
                       }
+                      id={rowId}
                       type="checkbox"
                       className="mt-1"
                       checked={checked}
@@ -297,10 +337,23 @@ export function SendHistoryPanel({
                       }
                       onChange={() => toggle(id)}
                     />
-                    <span className="grid min-w-0 gap-1">
-                      <span className="break-all">
-                        {port ?? t("sendHistory.portUnavailable")} ·{" "}
-                        <time dateTime={operation.acceptedAt}>
+                    <span
+                      id={rowId + "-details"}
+                      className="grid min-w-0 gap-1"
+                    >
+                      <span className="flex flex-wrap items-baseline gap-x-2">
+                        {checked && (
+                          <span className="font-medium text-primary tabular-nums">
+                            {t("sendHistory.order", { number: order + 1 })}
+                          </span>
+                        )}
+                        <span className="wrap-anywhere">
+                          {port ?? t("sendHistory.portUnavailable")}
+                        </span>
+                        <time
+                          className="text-muted-foreground tabular-nums wrap-anywhere"
+                          dateTime={operation.acceptedAt}
+                        >
                           {operation.acceptedAt}
                         </time>
                       </span>
@@ -315,8 +368,12 @@ export function SendHistoryPanel({
                     size="sm"
                     variant="ghost"
                     aria-pressed={pinned.has(id)}
-                    disabled={!onPin || pinSaving || busy}
-                    onClick={() => onPin?.(id)}
+                    aria-describedby={rowId + "-details"}
+                    disabled={!onPin || busy}
+                    aria-disabled={pinSaving || undefined}
+                    onClick={() => {
+                      if (!pinSaving) onPin?.(id);
+                    }}
                   >
                     {t(
                       pinned.has(id) ? "sendHistory.unpin" : "sendHistory.pin",
@@ -330,7 +387,13 @@ export function SendHistoryPanel({
             <Button
               size="sm"
               variant="outline"
-              onClick={() => setCount(count + pageSize)}
+              onClick={(event) => {
+                reveal.current = {
+                  id: matching[count]!.operation.operationId,
+                  trigger: event.currentTarget,
+                };
+                setCount(count + pageSize);
+              }}
             >
               {t("sendHistory.more")}
             </Button>
@@ -345,20 +408,29 @@ export function SendHistoryPanel({
             })}
           </summary>
           <ul className="divide-y">
-            {unavailablePins.map((id) => (
+            {unavailablePins.map((id, index) => (
               <li
                 key={id}
                 className="flex items-center justify-between gap-2 py-1"
               >
-                <span className="mr-auto break-all font-mono text-sm">
+                <span
+                  id={destinationId + "-pin-" + index}
+                  className="mr-auto min-w-0 break-all font-mono text-sm"
+                >
                   {id}
                 </span>
                 {onRestorePin && (
                   <Button
                     size="sm"
                     variant="outline"
-                    disabled={!!readingPin || busy}
-                    onClick={() => onRestorePin(id)}
+                    disabled={busy}
+                    aria-disabled={!!readingPin || undefined}
+                    aria-describedby={destinationId + "-pin-" + index}
+                    onClick={(event) => {
+                      if (readingPin) return;
+                      reveal.current = { id, trigger: event.currentTarget };
+                      onRestorePin(id);
+                    }}
                   >
                     {t(
                       readingPin === id
@@ -370,8 +442,14 @@ export function SendHistoryPanel({
                 <Button
                   size="sm"
                   variant="ghost"
-                  disabled={!onPin || pinSaving || busy}
-                  onClick={() => onPin?.(id)}
+                  disabled={!onPin || busy}
+                  aria-disabled={pinSaving || undefined}
+                  aria-describedby={destinationId + "-pin-" + index}
+                  onClick={(event) => {
+                    if (pinSaving) return;
+                    reveal.current = { id, trigger: event.currentTarget };
+                    onPin?.(id);
+                  }}
                 >
                   {t("sendHistory.unpin")}
                 </Button>
@@ -410,6 +488,8 @@ export function SendHistoryPanel({
           variant="ghost"
           disabled={busy || selected.length === 0}
           onClick={() => {
+            if (firstChoice.current) firstChoice.current.focus();
+            else focusSearch();
             setSelected([]);
             setPreview(undefined);
             setStatus(undefined);

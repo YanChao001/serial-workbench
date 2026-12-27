@@ -47,7 +47,15 @@ function result(id: string, bytesBase64: string, complete: boolean): Operation {
   });
 }
 
-function setup(rs485 = false) {
+function setup({
+  rs485 = false,
+  extraRows = 0,
+  restore,
+}: {
+  rs485?: boolean;
+  extraRows?: number;
+  restore?: (id: string) => void;
+} = {}) {
   const read = vi.fn<OperationInputReader>(async (id) => ({
     kind: "tx",
     value: {
@@ -92,8 +100,12 @@ function setup(rs485 = false) {
         rows={[
           { operation: tx("old-first"), port: "COM9" },
           { operation: tx("old-second"), port: "COM5" },
-        ].slice(0, retained ? 2 : 1)}
-        pinned={new Set()}
+          ...Array.from({ length: extraRows }, (_, i) => ({
+            operation: tx("item-" + (i + 3)),
+          })),
+        ].slice(0, retained ? 2 + extraRows : 1)}
+        pinned={new Set(restore ? ["old-second"] : [])}
+        onRestorePin={restore}
         turnaround={{ enabled: rs485 }}
         onPin={vi.fn()}
         destination={
@@ -106,7 +118,7 @@ function setup(rs485 = false) {
       />
     </I18nContext.Provider>
   );
-  const { rerender } = render(panel(true));
+  const { rerender } = render(panel(true, !restore));
   const update = (writable: boolean, retained = true) =>
     rerender(panel(writable, retained));
   return {
@@ -118,6 +130,39 @@ function setup(rs485 = false) {
     user: userEvent.setup(),
   };
 }
+
+it("keeps the checked order across Show more and focuses the first extra row", async () => {
+  const { user, read, send } = setup({ extraRows: 40 });
+  const first = screen.getByRole("checkbox", { name: /old-first/ });
+  await user.click(first);
+  await user.click(screen.getByRole("button", { name: "Show more" }));
+  const next = screen.getByRole("checkbox", { name: /item-41/ });
+  expect(next).toHaveFocus();
+  await user.keyboard(" ");
+  expect(next).toHaveAccessibleName(/Resend #2/);
+  expect(first).toHaveAccessibleName(/Resend #1/);
+  expect(read).not.toHaveBeenCalled();
+  expect(send).not.toHaveBeenCalled();
+});
+
+it("leaves focus on the filter if a pinned send arrives after the user moved on", async () => {
+  const restore = vi.fn();
+  const { user, update, read, send } = setup({ restore });
+  await user.click(screen.getByText("Pins outside visible history (1)"));
+  const button = screen.getByRole("button", { name: "Read pinned record" });
+  expect(button).toHaveAccessibleDescription("old-second");
+  await user.click(button);
+  expect(restore).toHaveBeenCalledWith("old-second");
+  const filter = screen.getByRole("searchbox");
+  await user.click(filter);
+  update(true);
+  expect(
+    screen.getByRole("checkbox", { name: /old-second/ }),
+  ).not.toBeChecked();
+  expect(filter).toHaveFocus();
+  expect(read).not.toHaveBeenCalled();
+  expect(send).not.toHaveBeenCalled();
+});
 
 async function startPreview(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole("checkbox", { name: /old-first/ }));
@@ -134,7 +179,7 @@ async function preview(user: ReturnType<typeof userEvent.setup>) {
 afterEach(cleanup);
 
 it("keeps multi-entry previews readable but only resends single entries with manual RTS", async () => {
-  const { user, send } = setup(true);
+  const { user, send } = setup({ rs485: true });
   const submit = await preview(user);
   expect(screen.getByText("00 FF")).toBeVisible();
   expect(screen.getByText("41 00")).toBeVisible();
