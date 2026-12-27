@@ -75,6 +75,7 @@ type Editor =
   | { kind: "command"; value: CommandDraft; revision: string; isNew: boolean };
 
 type LibraryFocus =
+  | "filter"
   | "editor"
   | "new-group"
   | "new-command"
@@ -145,32 +146,43 @@ function commandPage(
   };
 }
 
-function pageButtons<Item>(
-  page: Page<Item> | undefined,
-  go: (cursors: Page<Item>["cursors"]) => void,
+function pageSteps(page: Page<unknown> | undefined) {
+  if (!page) return;
+  const { next, cursors } = page;
+  if (!next && cursors.length <= 1) return;
+  return {
+    number: cursors.length,
+    previous: cursors.length > 1 ? () => cursors.slice(0, -1) : undefined,
+    next: next ? () => [...cursors, next] : undefined,
+  };
+}
+
+function pageButtons(
+  steps: ReturnType<typeof pageSteps>,
+  go: (cursors: Page<unknown>["cursors"]) => void,
   label: string,
   previous: string,
   next: string,
 ) {
-  if (!page || (!page.next && page.cursors.length <= 1)) return null;
+  if (!steps) return null;
   return (
     <nav aria-label={label} className="flex flex-wrap items-center gap-2">
       <Button
         type="button"
         size="sm"
         variant="outline"
-        disabled={page.cursors.length <= 1}
-        onClick={() => go(page.cursors.slice(0, -1))}
+        disabled={!steps.previous}
+        onClick={() => steps.previous && go(steps.previous())}
       >
         {previous}
       </Button>
-      <span className="text-sm tabular-nums">{page.cursors.length}</span>
+      <span className="text-sm tabular-nums">{steps.number}</span>
       <Button
         type="button"
         size="sm"
         variant="outline"
-        disabled={!page.next}
-        onClick={() => go([...page.cursors, page.next])}
+        disabled={!steps.next}
+        onClick={() => steps.next && go(steps.next())}
       >
         {next}
       </Button>
@@ -262,6 +274,15 @@ export default function CommandLibraryPanel({
       (active !== document.body && active !== dialog && active !== request.from)
     )
       return;
+    if (
+      request.target === "filter" &&
+      request.from instanceof HTMLInputElement &&
+      request.from.isConnected &&
+      !request.from.disabled
+    ) {
+      request.from.focus({ preventScroll: true });
+      return;
+    }
     const controls = Array.from(
       panel.current?.querySelectorAll<HTMLElement>("[data-library-focus]") ??
         [],
@@ -370,14 +391,16 @@ export default function CommandLibraryPanel({
   function browseCommands(
     selected: CommandGroup,
     cursors: Page<CommandSummary>["cursors"],
+    focus?: LibraryFocus,
   ) {
     if (revision === undefined) return;
     restoreFocus(
-      picked
-        ? "destination"
-        : selected.id === group?.id
-          ? "commands"
-          : `group:${selected.id}`,
+      focus ??
+        (picked
+          ? "destination"
+          : selected.id === group?.id
+            ? "commands"
+            : `group:${selected.id}`),
     );
     void run(async (signal) => {
       const page = await fetchCommands(selected, revision, cursors, signal);
@@ -601,6 +624,7 @@ export default function CommandLibraryPanel({
   });
 
   // 移动时显示全部落点。取消后恢复原筛选和焦点。
+  const commandPages = pageSteps(commands);
   const filter = picked ? "" : query.trim().toLowerCase();
   const visibleCommands = filter
     ? commands?.items.filter(
@@ -637,6 +661,14 @@ export default function CommandLibraryPanel({
             label={t("commandLibrary.filterPage")}
             query={picked ? "" : query}
             onQueryChange={setQuery}
+            onPage={
+              group && commandPages && !picked
+                ? (direction) => {
+                    const cursors = commandPages[direction]?.();
+                    if (cursors) browseCommands(group, cursors, "filter");
+                  }
+                : undefined
+            }
             disabled={busy || !commands?.items.length || !!picked}
             result={firstResult}
           />
@@ -771,7 +803,7 @@ export default function CommandLibraryPanel({
                 ))}
               </ul>
               {pageButtons(
-                groups,
+                pageSteps(groups),
                 browseGroups,
                 t("commandLibrary.groups"),
                 t("commandLibrary.previous"),
@@ -859,6 +891,11 @@ export default function CommandLibraryPanel({
                       ? "commandLibrary.noMatch"
                       : "commandLibrary.noCommands",
                   )}
+                  {filter && commandPages && (
+                    <span className="mt-1 block">
+                      {t("commandLibrary.filterPaging")}
+                    </span>
+                  )}
                 </p>
               )}
               <ul>
@@ -938,7 +975,7 @@ export default function CommandLibraryPanel({
                 ))}
               </ul>
               {pageButtons(
-                commands,
+                commandPages,
                 (cursors) => group && browseCommands(group, cursors),
                 t("commandLibrary.commands"),
                 t("commandLibrary.previous"),

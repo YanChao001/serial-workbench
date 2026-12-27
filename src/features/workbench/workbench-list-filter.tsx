@@ -29,6 +29,7 @@ export function WorkbenchListFilter({
   placeholder = label,
   query,
   onQueryChange,
+  onPage,
   result,
   disabled,
 }: {
@@ -37,6 +38,7 @@ export function WorkbenchListFilter({
   placeholder?: string;
   query: string;
   onQueryChange: (query: string) => void;
+  onPage?: (direction: "previous" | "next") => void;
   result: RefObject<HTMLButtonElement | HTMLInputElement | null>;
   disabled?: boolean;
 }) {
@@ -50,6 +52,7 @@ export function WorkbenchListFilter({
       className={className}
       disabled={disabled}
       aria-label={label}
+      aria-keyshortcuts={onPage ? "PageUp PageDown" : undefined}
       placeholder={placeholder}
       value={preedit ?? query}
       onCompositionStart={() => setPreedit(query)}
@@ -64,6 +67,16 @@ export function WorkbenchListFilter({
       }}
       onKeyDown={(event) => {
         if (composing) return;
+        if (
+          onPage &&
+          (event.key === "PageUp" || event.key === "PageDown") &&
+          plainNavigation(event)
+        ) {
+          event.preventDefault();
+          if (!event.repeat)
+            onPage(event.key === "PageUp" ? "previous" : "next");
+          return;
+        }
         if (
           event.key === "ArrowDown" &&
           plainNavigation(event) &&

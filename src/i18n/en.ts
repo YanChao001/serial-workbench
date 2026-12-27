@@ -6257,6 +6257,8 @@ export const en = {
   "commandLibrary.addGroup": "New group",
   "commandLibrary.editGroup": "Edit group",
   "commandLibrary.filterPage": "Filter this page by name or note",
+  "commandLibrary.filterPaging":
+    "Press Page Up or Page Down in the filter to change pages.",
   "commandLibrary.noMatch": "No matching commands on this page.",
   "commandLibrary.chooseGroup": "Select a group to view its commands.",
   "commandLibrary.noGroups": "No groups yet",
