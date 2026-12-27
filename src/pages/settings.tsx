@@ -112,7 +112,6 @@ function AppearanceOptions<T extends string>({
         type="single"
         aria-label={label}
         value={value}
-        onKeyDownCapture={guardControlActivation}
         onValueChange={(raw) => {
           const next = options.find((item) => item === raw);
           if (next && next !== value) onChange(next);

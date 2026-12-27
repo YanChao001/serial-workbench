@@ -793,6 +793,8 @@ for (const sample of [
     await receive.getByRole("radio").first().press("ArrowRight");
     await expect(hex).toBeFocused();
     await expect(hex).toHaveCSS("outline-style", "solid");
+    await receive.screenshot({ path: info.outputPath("segmented-focus.png") });
+    await expect(hex).toHaveCSS("outline-offset", "-3px");
     await hex.press("Space");
     await expect(hex).toBeChecked();
     await expect(receive).toHaveCSS("height", "24px");
@@ -821,6 +823,7 @@ for (const sample of [
     });
     await expect(market).toBeFocused();
     await expect(market).toHaveAttribute("aria-selected", "true");
+    await expect(market).toHaveCSS("outline-offset", "-3px");
 
     await page.goto("./#/settings");
     const fontSize = page.locator(
@@ -847,5 +850,15 @@ for (const sample of [
       ]);
     const selectedFont = fontSize.locator('[data-state="on"]');
     await expect(selectedFont).toHaveCSS("forced-color-adjust", "none");
+    await page.keyboard.press("Tab");
+    await selectedFont.focus();
+    await expect(selectedFont).toHaveCSS("outline-offset", "-3px");
+    await expect(selectedFont).toHaveCSS(
+      "outline-color",
+      await selectedFont.evaluate((node) => getComputedStyle(node).color),
+    );
+    await fontSize.screenshot({
+      path: info.outputPath("segmented-contrast.png"),
+    });
   });
 }
