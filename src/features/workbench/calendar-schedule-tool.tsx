@@ -631,6 +631,7 @@ export function CalendarScheduleTool({
         </ScheduleStatus>
         <div className="flex min-w-0 flex-wrap items-start justify-end gap-2 [&>button]:h-auto [&>button]:min-h-(--control-height) [&>button]:max-w-full [&>button]:py-1 [&>button]:whitespace-normal">
           <ScheduleStartButton
+            inputs={[draft]}
             access={access}
             actionId={actionId}
             restriction={restriction}

@@ -766,6 +766,7 @@ function TestSuitePanel({
         </p>
         <div className="flex min-w-0 flex-wrap justify-end gap-2">
           <ScheduleStartButton
+            inputs={[definition, simulate]}
             size="default"
             access={access}
             actionId={actionId}

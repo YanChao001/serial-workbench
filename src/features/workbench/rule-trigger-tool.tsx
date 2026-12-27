@@ -214,7 +214,6 @@ export function RuleTriggerTool({
   }, [abortPreparation]);
 
   function setDefinition(value: string) {
-    setInterrupted(false);
     setDraft(value);
     setBackgroundAlert(false);
   }
@@ -316,6 +315,7 @@ export function RuleTriggerTool({
   function loadExample(value: string) {
     if (hasDefinition || busy || saving) return;
     setDefinition(value);
+    setInterrupted(false);
     setNotice(undefined);
     editor.current?.focus();
   }
@@ -841,6 +841,7 @@ export function RuleTriggerTool({
                 )}
               </Button>
               <ScheduleStartButton
+                inputs={[definition, enableBackgroundAlert && backgroundAlert]}
                 access={access}
                 actionId={actionId}
                 restriction={restriction}

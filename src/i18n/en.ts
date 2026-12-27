@@ -4261,7 +4261,7 @@ export const en = {
   "repeatSend.localDraft":
     "Local draft only. The running task’s settings were not restored.",
   "repeatSend.changed":
-    "Nothing was submitted. Check the target and permissions before restarting.",
+    "Nothing was submitted. Check the target, content and permissions before restarting.",
   "repeatSend.start": "Start scheduled send",
   "repeatSend.cancel": "Stop scheduled send",
   "repeatSend.submitting": "Submitting the schedule to Host…",

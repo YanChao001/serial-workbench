@@ -1608,6 +1608,7 @@ export function CommandSequenceTool({
             </Button>
           ) : (
             <ScheduleStartButton
+              inputs={[definition, values, currentFiles, credentialNames]}
               ref={startButton}
               access={access}
               actionId={actionId}
