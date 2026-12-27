@@ -409,6 +409,7 @@
 | P0     | 发送区 → 凭据发送 → 上次发送回执                   | [#1709](https://github.com/YanChao001/serial-workbench/pull/1709) 首次写入后丢回执，返回再确认生成新请求并写入两次。已验[查询与重试分开、只读复查、录制归属](./acceptance/automation.md#系统密钥槽的录制和重绑)。                                                                                                                                         |
 | P1     | 命令库 → 按名称或备注筛选 → 跨页编辑               | [#1710](https://github.com/YanChao001/serial-workbench/pull/1710) 修改第二页条目后清空筛选并跳回首页，键盘焦点落到组标题。已验[原位保存、改名、双层分页及回焦](./acceptance/io.md#命令库变量与行尾io-05io-07)。                                                                                                                                           |
 | P0     | 命令库 → 保存或删除遇到其他窗口更新                | [#1711](https://github.com/YanChao001/serial-workbench/pull/1711) 重载只更新目录，旧稿仍允许保存并反复冲突。已验[撤销保留、拒读恢复、取消确认、无改稿重载和零误写](./acceptance/io.md#命令库编辑冲突)。                                                                                                                                                   |
+| P1     | 会话标签 → 选视图 → 次窗与双会话对比               | [#1712](https://github.com/YanChao001/serial-workbench/pull/1712) 同前缀的工位尾号被截掉，只有重名编号可见。已验[首尾辨认、选项换行、并排对齐与次窗草稿隔离](./acceptance/clients.md#会话标签sess-04)。                                                                                                                                                   |
 
 ### 跨界面复验
 

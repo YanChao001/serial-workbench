@@ -1,5 +1,6 @@
 import { session } from "../../src/features/workbench/test-fixtures";
 import { expect, test, type Page } from "@playwright/test";
+import { tailVisible } from "./visible-label";
 import { expectReceiveFollowing } from "./receive-view";
 import { workbenchStreamItems } from "./workbench-stream.fixture";
 import {
@@ -604,7 +605,12 @@ for (const mode of ["menu", "stale", "left", "right"] as const) {
     async ({ page, context }) => {
       const other = await context.newPage();
       await seedWorkbenchFixture(page, {});
+      const destinationName =
+        mode === "menu"
+          ? "Laboratory Serial Adapter - Measurement Station A017"
+          : "Virtual serial";
       await seedWorkbenchFixture(other, {
+        device: { ...fixtureDevice, systemName: destinationName },
         currentPage: "settings",
         existingSessionEpoch: stale ? "2" : "1",
       });
@@ -724,7 +730,7 @@ for (const mode of ["menu", "stale", "left", "right"] as const) {
           },
         ]);
       const destination = other.getByRole("tab", {
-        name: "Virtual serial",
+        name: destinationName,
         exact: true,
       });
       const failure = page.getByText(
@@ -735,6 +741,8 @@ for (const mode of ["menu", "stale", "left", "right"] as const) {
         await expect(destination).toHaveCount(0);
       } else {
         await expect(destination).toHaveAttribute("aria-selected", "true");
+        if (mode === "menu")
+          expect(await tailVisible(destination, "A017")).toBe(true);
         await expect(
           destination.locator('[data-session-state="connected"]'),
         ).toBeVisible();

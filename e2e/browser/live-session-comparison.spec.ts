@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { StreamItem } from "../../packages/contracts/src/index";
 import { session } from "../../src/features/workbench/test-fixtures";
 import { zhCN } from "../../src/i18n/zh-CN";
+import { expectVisibleValue } from "./visible-label";
 import { auditAccessibility } from "./accessibility";
 import { seedWorkbenchFixture } from "./workbench.fixture";
 
@@ -85,7 +86,12 @@ async function appendRecords(
   ).toEqual([1, 1]);
 }
 
-async function openSessions(page: Page, zh: boolean, initialCount: number) {
+async function openSessions(
+  page: Page,
+  zh: boolean,
+  initialCount: number,
+  peerName = "Peer serial",
+) {
   await page.setViewportSize({ width: 1240, height: 760 });
   await seedWorkbenchFixture(page, {
     language: zh ? "zh" : "en",
@@ -93,7 +99,7 @@ async function openSessions(page: Page, zh: boolean, initialCount: number) {
     secondDevice: {
       deviceId: "peer-device",
       hostId,
-      systemName: "Peer serial",
+      systemName: peerName,
       fingerprint: { transport: "virtual", evidence: "unreliable" },
       capabilities: session().capabilities,
     },
@@ -111,10 +117,10 @@ async function openSessions(page: Page, zh: boolean, initialCount: number) {
       exact: true,
     })
     .click();
-  await page.getByRole("option", { name: "Peer serial", exact: true }).click();
+  await page.getByRole("option", { name: peerName, exact: true }).click();
   await page
     .getByRole("button", {
-      name: zh ? "打开 Peer serial" : "Open Peer serial",
+      name: (zh ? "打开 " : "Open ") + peerName,
       exact: true,
     })
     .click();
@@ -198,8 +204,13 @@ test("receive retention previews trimming in another session before committing",
   );
 });
 
-async function openComparison(page: Page, zh = false, initialCount = 76) {
-  await openSessions(page, zh, initialCount);
+async function openComparison(
+  page: Page,
+  zh = false,
+  initialCount = 76,
+  peerName?: string,
+) {
+  await openSessions(page, zh, initialCount, peerName);
 
   const menu = page.getByRole("button", {
     name: zh ? zhCN["workbench.tools.more"] : "Workspace menu",
@@ -214,6 +225,55 @@ async function openComparison(page: Page, zh = false, initialCount = 76) {
   return { menu, dialog };
 }
 
+for (const zh of [true, false]) {
+  test(
+    "long session names stay identifiable when swapping live panes (" +
+      (zh ? "zh" : "en") +
+      ")",
+    async ({ page }, info) => {
+      const name = zh
+        ? "东车间温度采集控制器串口调试工位-备用接收设备-A018"
+        : "ProductionLineTemperatureController-SecondaryReceiveStation-A018";
+      const { dialog } = await openComparison(page, zh, 2, name);
+      await page.setViewportSize({ width: 700, height: 680 });
+      const left = dialog.getByRole("combobox", {
+        name: zh ? zhCN["liveCompare.left"] : "Session A",
+        exact: true,
+      });
+      const right = dialog.getByRole("combobox", {
+        name: zh ? zhCN["liveCompare.right"] : "Session B",
+        exact: true,
+      });
+      const swap = dialog.getByRole("button", {
+        name: zh ? zhCN["liveCompare.swap"] : "Swap sessions",
+      });
+      await expect(left).toContainText(name);
+      await dialog.screenshot({ path: info.outputPath("compare-wide.png") });
+      await expectVisibleValue(left, name);
+      expect((await left.boundingBox())!.height).toBeGreaterThan(
+        (await right.boundingBox())!.height,
+      );
+      const logs = dialog.locator("[data-compare-side]");
+      await expect(logs).toHaveCount(2);
+      expect(
+        await logs.evaluateAll(([a, b]) =>
+          Math.abs(
+            a!.getBoundingClientRect().top - b!.getBoundingClientRect().top,
+          ),
+        ),
+      ).toBeLessThanOrEqual(1);
+      await page.setViewportSize({ width: 420, height: 560 });
+      await swap.press("Space");
+      await expect(swap).toBeFocused();
+      await expect(left).toContainText("Virtual serial");
+      await expectVisibleValue(right, name);
+      await dialog.screenshot({ path: info.outputPath("compare-narrow.png") });
+      expect(
+        await page.evaluate(() => window.workbenchFixture.sentBytes),
+      ).toEqual([]);
+    },
+  );
+}
 test("live comparison keeps long logs traversable and reveals details in a short window", async ({
   page,
 }, info) => {

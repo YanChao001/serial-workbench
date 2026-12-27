@@ -1,3 +1,4 @@
+import { CompactLabel } from "@/components/compact-label";
 import { guardActionEnter, guardDragKey } from "@/commands/guard-action-enter";
 import { isContextMenuShortcut, isImeKey } from "@/commands/shortcuts";
 import { DEFAULT_CUSTOM_ACCENT } from "@/lib/accent-colors";
@@ -384,7 +385,7 @@ export function SessionTabs({
       >
         {tabs.map((tab, index) => {
           const label = names.get(tab.id);
-          // 同名视图靠末尾编号区分。标签过窄时先截短名称。
+          // 工位尾号与同名视图编号分别保留。只读录制的序号在中间，沿用完整标签。
           const suffix = label?.match(/ \(\d+\)$/u)?.[0];
           const connection = status(tab);
           const capture = tab.captureRef;
@@ -522,7 +523,13 @@ export function SessionTabs({
                 ))}
               {tab.view?.pinned && <PinIcon aria-hidden="true" />}
               <span className="min-w-0 truncate">
-                {suffix ? label?.slice(0, -suffix.length) : label}
+                {capture || !label ? (
+                  label
+                ) : (
+                  <CompactLabel
+                    name={suffix ? label.slice(0, -suffix.length) : label}
+                  />
+                )}
               </span>
               {suffix && <span className="shrink-0">{suffix}</span>}
               {capture?.revision && (

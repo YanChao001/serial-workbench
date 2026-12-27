@@ -229,6 +229,7 @@ export default function LiveSessionComparison({
                 picker: (
                   <OptionsSelect
                     label={label}
+                    multiline
                     placeholder={t("liveCompare.choose")}
                     disabled={choices.every(
                       (choice) => choice.value === selection[other],

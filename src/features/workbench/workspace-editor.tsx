@@ -38,6 +38,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Checkbox } from "@/components/ui/checkbox";
+import { OptionsSelect } from "@/components/options-select";
 import { ColorPicker } from "@/components/color-picker";
 import { HelpTooltip } from "@/components/help-tooltip";
 import {
@@ -1116,24 +1117,14 @@ function WorkspaceEditorDraft({
                 <div className="workbench-workspace-view-selector">
                   {view && (
                     <>
-                      <Select
-                        value={view?.id ?? ""}
+                      <OptionsSelect
+                        label={labels.views ?? labels.viewName}
+                        value={view.id}
                         onValueChange={selectView}
                         disabled={locked}
-                      >
-                        <SelectTrigger
-                          aria-label={labels.views ?? labels.viewName}
-                        >
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {viewChoices.map((item) => (
-                            <SelectItem key={item.value} value={item.value}>
-                              {item.label}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
+                        options={viewChoices}
+                        multiline
+                      />
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
                           <WorkbenchIconButton

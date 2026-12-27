@@ -206,6 +206,8 @@ Windows 另用[固定 Node 测试](../../crates/host/src/node_actions/activation
 
 ## 会话标签（SESS-04）
 
+[#1712](https://github.com/YanChao001/serial-workbench/pull/1712) [工作区](../../e2e/browser/workspace-workflow.spec.ts)并排显示置顶的 A017 与两个同名前缀的 A018。修复前 1360 px 下只看到名称开头和重名编号，420 px 下中文选择框也遮住尾号。中英两组复验标签保留尾号及 `(2)`，键盘改选 `(1)` 后焦点回到选择框，零连接、零发送。[次窗](../../e2e/browser/session-window.spec.ts)从设置页接收会话，核对本窗长设备名、独立草稿及零重复连接。[双会话对比](../../e2e/browser/live-session-comparison.spec.ts)在 700 px 下仅一侧折行，两列首条记录齐平。缩至 420 px 后用空格交换，长名完整，焦点保留，零发送。
+
 [#1667](https://github.com/YanChao001/serial-workbench/pull/1667) 用[窗口回归](../../e2e/browser/session-window.spec.ts)打开四个同名虚拟视图，在第四份草稿中选中 `AT+VIEW=4` 的末位。原来从 1400 缩到 720 像素时活动标签完全不可见。现在往返调整至 420–960 像素，选中标签与 `(4)` 完整可见，完整名称仍可读取，草稿焦点与选区保持。展开侧栏后当前视图仍可辨认，Home / End 能聚焦并显示首末标签，全程零发送、零关闭。
 
 [#1649](https://github.com/YanChao001/serial-workbench/pull/1649) [默认标签](../../src/features/workbench/workspace-layout.test.tsx)在同名设备出现时补充来源，目录重排和当前设备暂时缺失都保留原标签和草稿。恢复唯一名称后省略来源。用户命名的视图沿用原名。对照[发送历史](./io.md#发送历史io-06)和[终端确认](./io.md#大块粘贴与粘贴保护)核对目标。

@@ -1,4 +1,5 @@
 /// <reference lib="dom" />
+import { expectVisibleValue, tailVisible } from "./visible-label";
 import { pasteLines } from "./automation-hex";
 import { en } from "../../src/i18n/en";
 import { zhCN } from "../../src/i18n/zh-CN";
@@ -1425,6 +1426,93 @@ async function saveWorkspace(page: Page) {
   });
   await save.click();
   await expect(save).toBeDisabled();
+}
+
+for (const language of ["en", "zh"] as const) {
+  test(`long session names keep station IDs visible across tabs and view choices (${language})`, async ({
+    page,
+  }, info) => {
+    const zh = language === "zh";
+    const t = zh ? zhCN : en;
+    const workspace = preset("Stations");
+    const prefix = zh
+      ? "东车间温度采集控制器串口调试工位-"
+      : "Production line temperature controller - Station ";
+    const first = workspace.views[0]!;
+    first.name = prefix + "A017";
+    first.pinned = true;
+    workspace.views.push(
+      { ...first, id: "probe", name: prefix + "A018", pinned: false },
+      { ...first, id: "monitor", name: prefix + "A018", pinned: false },
+    );
+    await page.setViewportSize({ width: 1360, height: 730 });
+    await seedWorkbenchFixture(page, {
+      workspace,
+      language,
+      theme: zh ? "dark" : "light",
+      sidebarCollapsed: true,
+    });
+    await page.goto("./#/");
+    const strip = page.getByRole("tablist");
+    const tabs = strip.getByRole("tab");
+    await expect(tabs).toHaveCount(3);
+    const pinned = tabs.first();
+    const last = tabs.last();
+    await expect(pinned).toHaveAccessibleName(
+      t["workbench.pinned"] + " " + first.name,
+    );
+    await expect(last).toHaveAccessibleName(prefix + "A018 (2)");
+    await last.press("End");
+    await expect(last).toHaveAttribute("aria-selected", "true");
+    await strip.screenshot({
+      path: info.outputPath("station-strip-" + language + ".png"),
+    });
+    expect.soft(await tailVisible(pinned, "A017")).toBe(true);
+    expect.soft(await tailVisible(last, "A018")).toBe(true);
+    await page.setViewportSize({ width: zh ? 420 : 680, height: 740 });
+    await expect(last).toBeInViewport({ ratio: 1 });
+    await expect(last.getByText("(2)", { exact: true })).toBeInViewport({
+      ratio: 1,
+    });
+    await strip.screenshot({
+      path: info.outputPath("station-compact-" + language + ".png"),
+    });
+    expect.soft(await tailVisible(last, "A018")).toBe(true);
+    const title = t["workbench.tools.workspace"];
+    await page.getByRole("button", { name: title, exact: true }).click();
+    const editor = page.getByRole("dialog", { name: title, exact: true });
+    const views = editor.getByRole("combobox", {
+      name: t["workbench.tools.views"],
+      exact: true,
+    });
+    await views.scrollIntoViewIfNeeded();
+    await views.screenshot({
+      path: info.outputPath("station-picker-" + language + ".png"),
+    });
+    await expectVisibleValue(views, prefix + "A018 (2)");
+    await views.press("Enter");
+    const option = page.getByRole("option", {
+      name: prefix + "A018 (1)",
+      exact: true,
+    });
+    await expect(option).toBeVisible();
+    await page.getByRole("listbox").screenshot({
+      path: info.outputPath("station-options-" + language + ".png"),
+    });
+    expect.soft(await tailVisible(option, "A018")).toBe(true);
+    await option.press("Enter");
+    await expect(views).toContainText("A018 (1)");
+    await expect(views).toBeFocused();
+    await expectVisibleValue(views, prefix + "A018 (1)");
+    await page.keyboard.press("Escape");
+    await expect(editor).toBeHidden();
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.connectCalls),
+    ).toEqual([]);
+  });
 }
 
 test("pinning a renamed view preserves its active panel and restores tab order when unpinned", async ({
