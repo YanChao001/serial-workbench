@@ -211,10 +211,14 @@ export function WorkbenchTools({
   }, [captureEligible, hostId, kind, id, sessionId, sessionEpoch]);
   const { attachmentKey, requireAllowed, invoke, watchActions } =
     useWorkbenchToolAccess(host);
-  const { label: sourceName } = useToolDevice(
+  const idleDevice =
+    tool === "parameters" && !context.session
+      ? context.connectionDevice
+      : undefined;
+  const { device: sourceDevice, label: sourceName } = useToolDevice(
     host,
-    hostId,
-    context.session?.deviceId,
+    idleDevice?.hostId ?? hostId,
+    idleDevice?.deviceId ?? context.session?.deviceId,
   );
   const documentKey = JSON.stringify([
     attachmentKey,
@@ -419,16 +423,17 @@ export function WorkbenchTools({
   }
   if (tool === "controls" && !context.session) return null;
   if (tool === "parameters" || tool === "controls") {
-    const portName =
-      context.session &&
-      context.connectionDevice?.deviceId === context.session.deviceId &&
-      context.connectionDevice.hostId === context.target?.hostId
-        ? context.connectionDevice.systemName
-        : undefined;
+    const portName = sourceName;
+    const summaryDevice = context.session ? sourceDevice : idleDevice;
     return (
       <>
         {(context.session || context.connectionDevice) && (
           <div className="mb-2 max-h-[24dvh] shrink-0 overflow-y-auto text-xs wrap-anywhere">
+            {idleDevice && (
+              <bdi className="font-medium select-text">
+                {portName || idleDevice.deviceId}
+              </bdi>
+            )}
             {context.session && (
               <div className="flex flex-wrap items-baseline gap-x-3">
                 <bdi className="font-medium select-text">
@@ -441,17 +446,16 @@ export function WorkbenchTools({
                   )}
               </div>
             )}
-            {context.connectionDevice &&
-              (!context.session || (tool === "controls" && portName)) && (
-                <p className="text-muted-foreground">
-                  {connectionSummary(
-                    context.connectionDevice,
-                    context.session,
-                    context.configuration,
-                    t,
-                  )}
-                </p>
-              )}
+            {summaryDevice && (!context.session || tool === "controls") && (
+              <p className="text-muted-foreground">
+                {connectionSummary(
+                  summaryDevice,
+                  context.session,
+                  context.configuration,
+                  t,
+                )}
+              </p>
+            )}
           </div>
         )}
         {context.session ? (
@@ -461,7 +465,7 @@ export function WorkbenchTools({
               tool === "parameters" &&
               connection &&
               !context.isReplay &&
-              hasSerialSettings(context.connectionDevice) &&
+              hasSerialSettings(sourceDevice) &&
               catalog.some(
                 (spec) =>
                   spec.actionId === baudTrialAction &&

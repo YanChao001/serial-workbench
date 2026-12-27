@@ -1770,6 +1770,7 @@ export const zhCN = {
   "workbench.tools.pendingConfigurationHint":
     "发送已暂停。请核对各项参数后重新应用完整配置。全部确认后才能发送。",
   "workbench.tools.resetConfiguration": "还原参数",
+  "workbench.tools.otherConfigurationDrafts": "以下设备还有未应用的参数",
   "workbench.tools.configurationBaseline": "尚未应用 · 还原值",
   "workbench.tools.invalidBaud": "请输入正整数，开头不能为 0。",
   "workbench.tools.baudTooLarge": "波特率过大，请调低数值。",

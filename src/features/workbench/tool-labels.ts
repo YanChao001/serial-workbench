@@ -29,6 +29,7 @@ export function workbenchToolLabels(t: Translate) {
     cancelConfiguration: t("workbench.tools.cancelConfiguration"),
     pendingConfigurationHint: t("workbench.tools.pendingConfigurationHint"),
     resetConfiguration: t("workbench.tools.resetConfiguration"),
+    otherConfigurationDrafts: t("workbench.tools.otherConfigurationDrafts"),
     configurationBaseline: t("workbench.tools.configurationBaseline"),
     baudTooLarge: t("workbench.tools.baudTooLarge"),
     invalidBaud: t("workbench.tools.invalidBaud"),

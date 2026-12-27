@@ -82,6 +82,7 @@ export type SessionControlsLabels = Record<
   | "cancelConfiguration"
   | "pendingConfigurationHint"
   | "configurationBaseline"
+  | "otherConfigurationDrafts"
   | "invalidBaud"
   | "baudTooLarge"
   | "resetConfiguration"
@@ -235,14 +236,120 @@ type ControlAction =
   | { actionId: "tx.drain"; params: DrainParams }
   | { actionId: "tx.waitBoundary"; params: WaitBoundaryParams };
 
+type ActiveControls = SessionControlsProps & { session: SessionSnapshot };
+type Configuration = SessionSnapshot["configuration"];
+type ConfigurationEdit = {
+  draft: Configuration;
+  submitted: Configuration;
+  snapshot: Configuration;
+};
+
 export function SessionControls(props: SessionControlsProps) {
-  return props.session ? (
-    <ControlsForm
-      key={`${props.mode ?? "parameters"}:${props.contextKey}:${props.target?.hostId}:${props.session.sessionId}:${props.session.sessionEpoch}`}
+  const { session } = props;
+  return session ? (
+    <SessionForm
+      key={JSON.stringify([
+        props.mode ?? "parameters",
+        props.contextKey,
+        props.target?.hostId,
+        session.sessionId,
+        session.sessionEpoch,
+      ])}
       {...props}
-      session={props.session}
+      session={session}
     />
   ) : null;
+}
+
+function initialEdit(snapshot: Configuration): ConfigurationEdit {
+  return { draft: snapshot, submitted: snapshot, snapshot };
+}
+
+// 同一会话换设备时，仅保留各自的参数编辑。确认、观察和在途回调都随设备卸载。
+function SessionForm(props: ActiveControls) {
+  const { session, labels } = props;
+  const { deviceId, configuration } = session;
+  const initialState = () => ({
+    deviceId,
+    edit: initialEdit(configuration),
+    other: new Map<string, ConfigurationEdit>(),
+  });
+  const [state, setState] = useState(initialState);
+  const { edit, other } = state;
+  const [trialBusy, setTrialBusy] = useState(false);
+  const leased =
+    session.lease?.state === "active" || session.lease?.state === "revoking";
+  const trialHeld =
+    trialBusy || (leased && session.lease?.kind === "configuration_trial");
+  function update(change: (current: ConfigurationEdit) => ConfigurationEdit) {
+    setState((current) =>
+      current.deviceId === deviceId
+        ? { ...current, edit: change(current.edit) }
+        : current,
+    );
+  }
+  const dirty = !sameSerialConfiguration(edit.draft, edit.submitted);
+  if (state.deviceId !== deviceId) {
+    const remaining = new Map(other);
+    if (dirty) remaining.set(state.deviceId, edit);
+    remaining.delete(deviceId);
+    setState({
+      deviceId,
+      edit: other.get(deviceId) ?? initialEdit(configuration),
+      other: remaining,
+    });
+  } else if (
+    !trialHeld &&
+    !sameSerialConfiguration(configuration, edit.snapshot)
+  ) {
+    // 其他视图也能改参数。只让未编辑的字段跟随最新确认值。
+    update(({ draft, submitted }) => {
+      const next = { ...configuration };
+      for (const field of CONFIG_FIELDS)
+        if (draft[field] !== submitted[field])
+          Object.assign(next, { [field]: draft[field] });
+      return { ...initialEdit(configuration), draft: next };
+    });
+  }
+  const otherDevices = [...other.keys()];
+  const dirtyDevices = dirty ? [...otherDevices, deviceId] : otherDevices;
+  useUnsavedWork({
+    id: `session-configuration-${session.sessionId}-${session.sessionEpoch}`,
+    label: otherDevices.length
+      ? [labels.configuration, ...dirtyDevices].join(" · ")
+      : labels.configuration,
+    dirty: props.mode !== "controls" && dirtyDevices.length > 0,
+    discard: () => setState(initialState()),
+  });
+  return (
+    <>
+      {otherDevices.length > 0 && (
+        <p
+          className="mb-2 max-h-[12dvh] shrink-0 overflow-y-auto text-xs wrap-anywhere"
+          role="status"
+        >
+          {labels.otherConfigurationDrafts}{" "}
+          <bdi>{otherDevices.join(" · ")}</bdi>
+        </p>
+      )}
+      <ControlsForm
+        {...props}
+        key={deviceId}
+        draft={edit.draft}
+        submitted={edit.submitted}
+        setDraft={(draft) => update((current) => ({ ...current, draft }))}
+        setSubmitted={(confirm) =>
+          update((current) => ({
+            ...current,
+            submitted: confirm(current.submitted),
+          }))
+        }
+        leased={leased}
+        trialHeld={trialHeld}
+        setTrialBusy={setTrialBusy}
+      />
+    </>
+  );
 }
 
 function DurationField({
@@ -287,6 +394,13 @@ function DurationField({
 }
 
 function ControlsForm({
+  draft,
+  submitted,
+  setDraft,
+  setSubmitted,
+  leased,
+  trialHeld,
+  setTrialBusy,
   baudTrial,
   mode = "parameters",
   portName,
@@ -305,7 +419,15 @@ function ControlsForm({
   writeWaitMode,
   onWriteWaitModeChange,
   writeWaitLabels,
-}: SessionControlsProps & { session: SessionSnapshot }) {
+}: ActiveControls & {
+  draft: Configuration;
+  submitted: Configuration;
+  setDraft: (draft: Configuration) => void;
+  setSubmitted: (confirm: (previous: Configuration) => Configuration) => void;
+  leased: boolean;
+  trialHeld: boolean;
+  setTrialBusy: (busy: boolean) => void;
+}) {
   const id = useId();
   const lastField = useRef<HTMLElement | null>(null);
   const [lastReceipt, setLastReceipt] = useState<Operation>();
@@ -313,29 +435,6 @@ function ControlsForm({
   useLayoutEffect(() => {
     configurationRevision.current = session.configurationRevision;
   }, [session.configurationRevision]);
-  const [draft, setDraft] = useState(session.configuration);
-  const [submitted, setSubmitted] = useState(session.configuration);
-  const [lastConfiguration, setLastConfiguration] = useState(
-    session.configuration,
-  );
-  const [trialBusy, setTrialBusy] = useState(false);
-  const leased =
-    session.lease?.state === "active" || session.lease?.state === "revoking";
-  const trialHeld =
-    trialBusy || (leased && session.lease?.kind === "configuration_trial");
-  if (
-    !trialHeld &&
-    !sameSerialConfiguration(session.configuration, lastConfiguration)
-  ) {
-    // 同一会话可由其他视图配置，只让未编辑的字段跟随最新确认值。
-    const next = { ...session.configuration };
-    for (const field of CONFIG_FIELDS)
-      if (draft[field] !== submitted[field])
-        Object.assign(next, { [field]: draft[field] });
-    setDraft(next);
-    setSubmitted(session.configuration);
-    setLastConfiguration(session.configuration);
-  }
   const [breakDuration, setBreakDuration] = useState("100");
   const [customWriteWait, setWriteWait] = useState<string>();
   const writeWait = customWriteWait ?? session.configuration.writeWaitMs;
@@ -364,7 +463,7 @@ function ControlsForm({
   const failureIndex = useRef(0);
   const pending = useRef<AbortController | null>(null);
   const mounted = useRef(false);
-  useEffect(() => {
+  useLayoutEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
@@ -837,12 +936,6 @@ function ControlsForm({
         });
     });
   }
-  useUnsavedWork({
-    id: `session-configuration-${session.sessionId}-${session.sessionEpoch}`,
-    label: labels.configuration,
-    dirty: mode === "parameters" && dirty,
-    discard: () => setDraft(submitted),
-  });
   // 历史回执继续可读；只有本次用户请求的失败属于当前故障。
   const fault = error;
   const waiting =

@@ -11,6 +11,7 @@ import {
 import AxeBuilder from "@axe-core/playwright";
 import type { FileMetadata } from "@serial-workbench/contracts";
 import {
+  fixtureDevice,
   seedWorkbenchFixture,
   observations,
   publishSessionChange,
@@ -696,6 +697,143 @@ test("purging queues preserves the receipt tab when a late result arrives", asyn
         ).length,
     ),
   ).toBe(1);
+});
+
+test("idle parameters identify twin devices before opening a port", async ({
+  page,
+}, info) => {
+  await seedWorkbenchFixture(page, {
+    language: "zh",
+    theme: "dark",
+    secondDevice: { ...fixtureDevice, deviceId: "peer" },
+  });
+  await page.goto("./#/");
+  const trigger = page.getByRole("button", {
+    name: zhCN["workbench.tools.parameters"],
+    exact: true,
+  });
+  await trigger.click();
+  const panel = page.getByRole("dialog", {
+    name: zhCN["workbench.tools.parameters"],
+    exact: true,
+  });
+  await expect(panel).toContainText("Virtual serial · device");
+  await page.setViewportSize({ width: 380, height: 465 });
+  await expect(
+    panel.getByText("Virtual serial · device", { exact: true }),
+  ).toBeInViewport({ ratio: 1 });
+  await panel.screenshot({ path: info.outputPath("parameters-idle-zh.png") });
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+  expect(
+    await page.evaluate(() =>
+      window.workbenchFixture.invocations.filter(
+        (c) =>
+          c.actionId === "session.open" || c.actionId === "session.configure",
+      ),
+    ),
+  ).toEqual([]);
+});
+
+async function openTwinSession(page: Page) {
+  await seedWorkbenchFixture(page, {
+    observations,
+    watchSessionChanges: true,
+    secondDevice: { ...fixtureDevice, deviceId: "peer" },
+  });
+  await page.goto("./#/");
+  await page
+    .getByRole("button", { name: "Open Virtual serial · device", exact: true })
+    .click();
+  await expect(
+    page.getByRole("tab", { name: "Virtual serial · device", selected: true }),
+  ).toBeVisible();
+}
+
+test("twin devices invalidate queue review even when the session number and epoch stay the same", async ({
+  page,
+}, info) => {
+  await openTwinSession(page);
+  const panel = await openTool(page, "Control lines and receipts");
+  await page.setViewportSize({ width: 420, height: 540 });
+  const purge = panel.getByRole("button", {
+    name: "Purge queues",
+    exact: true,
+  });
+  await expect(purge).toBeEnabled();
+  await panel.screenshot({ path: info.outputPath("controls-twin.png") });
+  await expect(panel).toContainText("Virtual serial · device");
+  await purge.click();
+  const review = page.getByRole("dialog", { name: "Purge queued data?" });
+  await expect(
+    review.getByRole("button", { name: "Cancel", exact: true }),
+  ).toBeFocused();
+  await review.screenshot({ path: info.outputPath("purge-twin.png") });
+  await expect(review).toContainText("Virtual serial · device");
+  await publishSessionChange(page, 2, { deviceId: "peer" });
+  await expect(review).toBeHidden();
+  await expect(panel).toContainText("Virtual serial · peer");
+  await expect
+    .poll(() => panel.evaluate((el) => el.contains(document.activeElement)))
+    .toBe(true);
+  await publishSessionChange(page, 3);
+  await expect(panel).toContainText("Virtual serial · device");
+  await expect(review).toBeHidden();
+  expect(
+    await page.evaluate(() =>
+      window.workbenchFixture.invocations.filter(
+        (c) => c.actionId === "session.purge",
+      ),
+    ),
+  ).toEqual([]);
+});
+
+test("twin devices keep unsaved serial settings with their own target", async ({
+  page,
+}, info) => {
+  await openTwinSession(page);
+  const panel = await openTool(page, "Connection parameters");
+  const baud = panel.getByRole("combobox", { name: "Baud rate" });
+  await baud.fill("57600");
+  await expect(
+    panel.getByRole("button", { name: "Apply configuration" }),
+  ).toBeEnabled();
+  await panel.screenshot({ path: info.outputPath("parameters-twin.png") });
+  await expect(panel).toContainText("Virtual serial · device");
+  await publishSessionChange(page, 2, { deviceId: "peer" });
+  await expect(panel).toContainText("Virtual serial · peer");
+  await expect(baud).toHaveValue("115200");
+  await expect(
+    panel.getByRole("button", { name: "Apply configuration" }),
+  ).toBeDisabled();
+  await expect(
+    panel.getByText("Unapplied changes on other devices: device"),
+  ).toBeVisible();
+  await panel.screenshot({ path: info.outputPath("parameters-other.png") });
+  await expect
+    .poll(() => panel.evaluate((el) => el.contains(document.activeElement)))
+    .toBe(true);
+  await page.keyboard.press("Escape");
+  const review = page.getByRole("dialog", {
+    name: en["lifecycle.title"],
+    exact: true,
+  });
+  await expect(review).toContainText("Connection configuration · device");
+  await expect(
+    review.getByRole("button", { name: "Cancel", exact: true }),
+  ).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(review).toBeHidden();
+  await publishSessionChange(page, 3);
+  await expect(panel).toContainText("Virtual serial · device");
+  await expect(baud).toHaveValue("57600");
+  expect(
+    await page.evaluate(() =>
+      window.workbenchFixture.invocations.filter(
+        (c) => c.actionId === "session.configure",
+      ),
+    ),
+  ).toEqual([]);
 });
 
 test("purging queues binds confirmation to the selected port, scope and revision", async ({

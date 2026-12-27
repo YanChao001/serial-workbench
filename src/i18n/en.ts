@@ -1945,6 +1945,8 @@ export const en = {
   "workbench.tools.pendingConfigurationHint":
     "Sending is paused until all settings are confirmed. Review and reapply the full configuration.",
   "workbench.tools.resetConfiguration": "Reset configuration",
+  "workbench.tools.otherConfigurationDrafts":
+    "Unapplied changes on other devices:",
   "workbench.tools.configurationBaseline": "Unapplied · Reset to",
   "workbench.tools.invalidBaud":
     "Enter a positive integer without leading zeros.",
