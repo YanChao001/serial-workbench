@@ -74,6 +74,8 @@
 
 ## 端口枚举与友好名（CONN-01）
 
+[#1620](https://github.com/YanChao001/serial-workbench/pull/1620) 在[设备选择和无线菜单](../../e2e/browser/connection-notice.spec.ts)中让主动枚举持续被拒绝。只读重试用尽后，菜单内说明仍显示上次列表及本地化原因，不重复弹出通知。[连接日志](../../src/pages/overview.test.tsx)只记一次，不展示原始错误。Esc 返回触发按钮，权限恢复后重开清除提示。若先关闭再收到失败，通知不抢当前草稿焦点。已连接和未连接视图均保留草稿，不新增连接或发送。真正丢失连接按[服务断开](../../e2e/browser/host-unavailable.spec.ts)另验。
+
 用[设备库用例](../../e2e/browser/workbench-tool-layout.spec.ts)在 420 像素中文和 1240 像素英文窗口切换同序列号设备。核对端口按钮和来源可见，缺失的厂商和驱动不沿用前一设备，展开长路径不撑宽工具窗，关闭身份详情返回原按钮。查看和切换期间不发起连接。
 
 在目标系统运行 `cargo test --locked -p serial-workbench-host --test serial_backend`。用两只同型号适配器核对 Host 只读枚举，并在配对的工作台分别选中两个端口，比较端口名、友好名称、制造商和驱动。Windows 以 `Win32_PnPEntity` 的端口名称、制造商及按设备实例连接的 `Win32_PnPSignedDriver` 提供商与版本作为独立来源。Linux 按 tty 对应的 sysfs 和 USB 祖先取值。驱动名取自 `driver` 链接，仅在同一驱动的 `module/version` 有值时追加版本，缺失时只显示名称。`srcversion`、内核版本和固件版本不作替代。macOS 读取 IOKit 注册表。

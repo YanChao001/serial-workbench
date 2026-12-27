@@ -3,7 +3,176 @@ import { expect, test } from "@playwright/test";
 import { fixtureDevice, seedWorkbenchFixture } from "./workbench.fixture";
 import { zhCN } from "../../src/i18n/zh-CN";
 import { en } from "../../src/i18n/en";
+import { auditAccessibility } from "./accessibility";
 import { workbenchStreamItems } from "./workbench-stream.fixture";
+
+for (const wireless of [false, true]) {
+  test(`device discovery denied in the ${wireless ? "wireless menu" : "port list"} keeps the current draft`, async ({
+    page,
+  }, info) => {
+    const t = wireless ? zhCN : en;
+    await page.setViewportSize({ width: wireless ? 820 : 390, height: 620 });
+    await seedWorkbenchFixture(page, {
+      language: wireless ? "zh" : "en",
+      theme: wireless ? "dark" : "light",
+      sidebarCollapsed: true,
+      secondDevice: {
+        ...fixtureDevice,
+        deviceId: "mapped",
+        systemName: "COM11",
+        fingerprint: { transport: "serial", evidence: "unreliable" },
+      },
+    });
+    await page.goto("./#/");
+    if (!wireless)
+      await page
+        .getByRole("button", {
+          name: `${t["workbench.open"]} Virtual serial`,
+          exact: true,
+        })
+        .click();
+    const draft = page.getByRole("textbox", {
+      name: t["workbench.draft"],
+      exact: true,
+    });
+    await draft.fill("CURRENT EDIT");
+    await page.evaluate(() => {
+      window.workbenchFixture.deviceRefreshError = {
+        code: "PERMISSION_DENIED",
+        message: "EXPLICIT_FIXTURE_SECRET",
+        retryable: false,
+      };
+    });
+    const trigger = wireless
+      ? page.getByRole("button", {
+          name: t["workbench.tools.more"],
+          exact: true,
+        })
+      : page.getByRole("combobox", {
+          name: t["workbench.tools.chooseDevice"],
+          exact: true,
+        });
+    async function open() {
+      await trigger.press(wireless ? "ArrowDown" : "Enter");
+      if (wireless)
+        await page
+          .getByRole("menuitem", {
+            name: t["workbench.wireless.title"],
+            exact: true,
+          })
+          .press("ArrowRight");
+    }
+    await open();
+    const list = page
+      .getByRole(wireless ? "menu" : "listbox")
+      .filter({ hasText: "COM11" })
+      .last();
+    await expect(list).toBeVisible();
+    const alert = list.getByText(t["nativeError.permissionDenied"], {
+      exact: true,
+    });
+    await expect(list).toHaveAccessibleDescription(
+      `${t["workbench.deviceRefreshFailed"]} ${t["nativeError.permissionDenied"]}`,
+    );
+    await expect(alert).toBeInViewport({ ratio: 1 });
+    await expect(page.locator("body")).not.toContainText(
+      /EXPLICIT_FIXTURE_SECRET|PERMISSION_DENIED/,
+    );
+    await expect(page.locator("[data-sonner-toast] [role=alert]")).toHaveCount(
+      0,
+    );
+    await page.screenshot({
+      path: info.outputPath(wireless ? "refresh-zh.png" : "refresh-en.png"),
+      animations: "disabled",
+    });
+    await auditAccessibility(page, info, "device-refresh");
+    async function close() {
+      if (wireless) await page.keyboard.press("ArrowLeft");
+      await page.keyboard.press("Escape");
+      await expect(trigger).toBeFocused();
+    }
+    await close();
+    await expect(draft).toHaveValue("CURRENT EDIT");
+    const send = page.getByRole("button", {
+      name: t["workbench.send"],
+      exact: true,
+    });
+    if (wireless) await expect(send).toBeDisabled();
+    else await expect(send).toBeEnabled();
+    await page.evaluate(() => {
+      delete window.workbenchFixture.deviceRefreshError;
+    });
+    await open();
+    await expect(list).toBeVisible();
+    await expect(alert).toHaveCount(0);
+    await expect(list).not.toHaveAttribute("aria-describedby");
+    await close();
+    expect(
+      await page.evaluate(() => window.workbenchFixture.connectCalls),
+    ).toEqual(wireless ? [] : ["device"]);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+    // 一轮受限只读查询含两次权限恢复，重新打开后一次成功。
+    expect(
+      await page.evaluate(() =>
+        window.workbenchFixture.hostQueries.filter(
+          (id) => id === "device.refresh",
+        ),
+      ),
+    ).toHaveLength(4);
+  });
+}
+
+test("a late device refresh failure keeps focus outside the dismissed picker", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, {});
+  await page.goto("./#/");
+  const picker = page.getByRole("combobox", {
+    name: "Choose device",
+    exact: true,
+  });
+  await expect(picker).toBeEnabled();
+  await page.evaluate(() => {
+    const fixture = window.workbenchFixture;
+    fixture.deviceRefreshError = {
+      code: "HOST_BUSY",
+      message: "PRIVATE_REFRESH_REASON",
+      retryable: true,
+    };
+    fixture.deviceRefreshGate = new Promise<void>((resolve) => {
+      fixture.releaseDeviceRefresh = resolve;
+    });
+  });
+  await picker.press("Enter");
+  await expect(page.getByRole("listbox")).toBeVisible();
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        window.workbenchFixture.hostQueries.includes("device.refresh"),
+      ),
+    )
+    .toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(picker).toBeFocused();
+  const draft = page.getByRole("textbox", { name: "Send draft", exact: true });
+  await draft.fill("KEEP");
+  await page.evaluate(() => window.workbenchFixture.releaseDeviceRefresh?.());
+  const alert = page.getByRole("alert");
+  await expect(alert).toContainText(en["workbench.deviceRefreshFailed"]);
+  await expect(alert).toContainText(en["nativeError.hostBusy"]);
+  await expect(alert).not.toContainText("PRIVATE_REFRESH_REASON");
+  await expect(page.getByRole("listbox")).toHaveCount(0);
+  await expect(draft).toBeFocused();
+  await expect(draft).toHaveValue("KEEP");
+  expect(
+    await page.evaluate(() => window.workbenchFixture.connectCalls),
+  ).toEqual([]);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
 
 for (const sample of [
   {

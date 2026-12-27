@@ -320,7 +320,7 @@ export function createHostWorkspace(
     pendingStreamViews.clear();
     state = { ...state, streams };
   };
-  const report = (error: unknown) => {
+  const report = (error: unknown, errorSource?: HostState["errorSource"]) => {
     reportClientError(
       error instanceof HostProjectionError ? error.cause : error,
       "Host workspace",
@@ -330,6 +330,7 @@ export function createHostWorkspace(
     if (!lifetime.signal.aborted)
       change({
         error: error instanceof Error ? error : new Error(String(error)),
+        errorSource,
       });
   };
   function sessionTarget(
@@ -1561,19 +1562,20 @@ export function createHostWorkspace(
     // 元数据刷新是一次新的明确尝试；自动投影重建沿用 owner 的剩余预算。
     projectionFailures = 0;
     failedProjectionScopes.clear();
+    let readingDevices = false;
     const pending = (async () => {
       await catalogListener;
       await refreshCatalog(cause);
+      readingDevices = enumerateDevices && !connection.lanRoute;
       const devices = await connection.client.query(
         connection.buildQuery(
-          enumerateDevices && !connection.lanRoute
-            ? "device.refresh"
-            : "device.list",
+          readingDevices ? "device.refresh" : "device.list",
           connection.hostTarget,
         ),
         lifetime.signal,
       );
       if (devices.kind !== "devices") throw new ContractValidationError();
+      readingDevices = false;
       // 远端先识别已共享的会话。仅共享会话时，打开视图不能落到新开设备。
       if (connection.lanRoute) await syncProjections();
       else if (!state.workspace)
@@ -1585,10 +1587,10 @@ export function createHostWorkspace(
         status: "ready",
       });
       if (!connection.lanRoute) await syncProjections();
-      change({ status: "ready", error: null });
+      change({ status: "ready", error: null, errorSource: undefined });
     })()
       .catch((error: unknown) => {
-        report(error);
+        report(error, readingDevices ? "deviceRefresh" : undefined);
         if (error instanceof HostProjectionError) change({ status: "ready" });
         else if (state.status === "connecting") change({ status: "error" });
         throw error;

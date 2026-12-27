@@ -794,9 +794,13 @@ it("keeps a connected session and device facts when explicit enumeration fails",
     const after = workspace.getSnapshot().state;
     expect(after.status).toBe("ready");
     expect(after.error).toBe(failure);
+    expect(after.errorSource).toBe("deviceRefresh");
     expect(after.sessions).toBe(before.sessions);
     expect(after.devices).toBe(before.devices);
     expect(connectDevice).toHaveBeenCalledOnce();
+    await workspace.refresh();
+    expect(workspace.getSnapshot().state.error).toBeNull();
+    expect(workspace.getSnapshot().state.errorSource).toBeUndefined();
   } finally {
     workspace.dispose();
   }

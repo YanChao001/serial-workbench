@@ -309,6 +309,7 @@ export type WorkbenchFixture = {
   debugDenied: boolean;
   deviceRefreshGate?: Promise<void>;
   nextDeviceRefresh?: DeviceDescriptor[];
+  deviceRefreshError?: HostError;
   releaseDeviceRefresh?: () => void;
   debugAck?: Promise<void>;
   releaseDebugAck?: () => void;
@@ -6885,6 +6886,8 @@ export async function seedWorkbenchFixture(
               }
               if (query.actionId === "device.refresh") {
                 if (fixture.deviceRefreshGate) await fixture.deviceRefreshGate;
+                if (fixture.deviceRefreshError)
+                  return { ok: false, error: fixture.deviceRefreshError };
                 if (fixture.nextDeviceRefresh) {
                   hostQueryResults["device.list"].value = {
                     devices: fixture.nextDeviceRefresh,

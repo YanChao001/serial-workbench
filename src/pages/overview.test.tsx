@@ -1079,21 +1079,21 @@ describe("Serial Workbench 首页", () => {
 
   it("keeps device-picker refresh failures localized, records their code and preserves the connected draft", async () => {
     const host = readyHost();
-    host.refresh = vi.fn().mockRejectedValue(
-      new HostRequestError({
-        code: "PERMISSION_DENIED",
-        message:
-          "cargo run --secret=EXPLICIT_FIXTURE_SECRET C:/private/fixture-user",
-        retryable: false,
-      }),
-    );
-    render(
+    const failure = new HostRequestError({
+      code: "PERMISSION_DENIED",
+      message:
+        "cargo run --secret=EXPLICIT_FIXTURE_SECRET C:/private/fixture-user",
+      retryable: false,
+    });
+    host.refresh = vi.fn().mockRejectedValue(failure);
+    const view = (value: HostContextValue) => (
       <I18nContext value={i18n}>
-        <HostContext value={host}>
+        <HostContext value={value}>
           <Overview />
         </HostContext>
-      </I18nContext>,
+      </I18nContext>
     );
+    const { rerender } = render(view(host));
     await connectVirtualSerial();
     fireEvent.change(screen.getByRole("textbox", { name: "Send draft" }), {
       target: { value: "CURRENT EDIT" },
@@ -1101,16 +1101,34 @@ describe("Serial Workbench 首页", () => {
     fireEvent.keyDown(screen.getByRole("combobox", { name: "Choose device" }), {
       key: "Enter",
     });
-    const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent(en["nativeError.permissionDenied"]);
-    expect(alert).not.toHaveTextContent("PERMISSION_DENIED");
+    expect(host.refresh).toHaveBeenCalledWith({ enumerateDevices: true });
+    // 控制器同时发布保留连接的设备目录错误。
+    rerender(
+      view({
+        ...host,
+        state: { ...host.state, error: failure, errorSource: "deviceRefresh" },
+      }),
+    );
+    const list = screen.getByRole("listbox");
+    expect(list).toHaveAttribute("aria-live", "polite");
+    expect(list).toHaveAccessibleDescription(
+      `${en["workbench.deviceRefreshFailed"]} ${en["nativeError.permissionDenied"]}`,
+    );
+    expect(list).not.toHaveTextContent("PERMISSION_DENIED");
     expect(getUserLog()).toContainEqual(
       expect.objectContaining({
+        module: "connection",
+        count: 1,
+        context: en["workbench.deviceRefreshFailed"],
         code: "PERMISSION_DENIED",
         message: en["nativeError.permissionDenied"],
       }),
     );
     fireEvent.keyDown(screen.getByRole("listbox"), { key: "Escape" });
+    expect(
+      getUserLog().filter((entry) => entry.code === "PERMISSION_DENIED"),
+    ).toHaveLength(1);
+    expect(host.send).not.toHaveBeenCalled();
     expect(
       screen.queryByText(/EXPLICIT_FIXTURE_SECRET|cargo run|C:\/private/),
     ).not.toBeInTheDocument();

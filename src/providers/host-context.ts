@@ -127,6 +127,8 @@ export type HostActionAvailability = {
 export type HostState = {
   status: "preview" | "connecting" | "ready" | "error";
   error: Error | null;
+  /** 仅标记主动刷新设备目录本身的错误，不把后续会话同步失败归给设备。 */
+  errorSource?: "deviceRefresh";
   devices: DeviceDescriptor[];
   devicesStale: boolean;
   catalog: readonly ActionSpec[];
