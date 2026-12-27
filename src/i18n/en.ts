@@ -1151,13 +1151,19 @@ export const en = {
   "workbench.captureFirstRecord": "First displayed record",
   "workbench.captureDiagnosis": "Log diagnosis",
   "workbench.diagnosisImportHint":
-    "Paste the assistant’s JSON. Verify the sample against the current recording before reviewing the suggested checks.",
+    "Paste the assistant’s JSON to verify the sample and view suggestions.",
   "workbench.diagnosisJson": "Diagnosis JSON",
   "workbench.diagnosisVerify": "Verify sample",
+  "workbench.diagnosisInvalidJson":
+    "Invalid JSON. Check quotes, commas and brackets.",
+  "workbench.diagnosisTooLong":
+    "Use at most {max} UTF-16 code units, including spaces and line breaks.",
+  "workbench.diagnosisChanged":
+    "The sample changed on reread. Reopen the recording and obtain a matching diagnosis.",
   "workbench.diagnosisMismatch":
     "Check the diagnosis format, recording, fingerprint and record number. Only inline RX, TX and redacted text are supported.",
   "workbench.diagnosisReadError":
-    "Cannot reread the recording. Check access and reopen it.",
+    "Cannot reread the recording. Check access and verify the sample again.",
   "workbench.diagnosisPartial":
     "Recording incomplete or discontinuous. Missing data cannot establish device loss.",
   "workbench.captureTail": "Recording",
