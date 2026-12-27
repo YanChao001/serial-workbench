@@ -11,7 +11,7 @@ import {
 } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { SingleTokenInput } from "./single-token-input";
 import { ChartFrameJump, ChartWindowInput } from "./chart-window-input";
 import { useI18n } from "@/providers/i18n";
 import { FieldGapMarkers, FieldTraceCaption } from "./field-trace-caption";
@@ -131,7 +131,7 @@ export function ReplayRangeChart({
       <form className="mt-3 flex flex-wrap items-end gap-2" onSubmit={scan}>
         <label className="grid gap-1 text-sm">
           {t("workbench.fieldChart.rangeCount", { max: format.format(limit) })}
-          <Input
+          <SingleTokenInput
             className="w-40"
             inputMode="numeric"
             aria-invalid={invalid}
@@ -140,7 +140,7 @@ export function ReplayRangeChart({
             }
             value={count}
             disabled={loading}
-            onChange={(event) => setCount(event.currentTarget.value)}
+            onValueChange={setCount}
           />
         </label>
         <Button

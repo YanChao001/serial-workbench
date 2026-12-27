@@ -670,6 +670,14 @@ test("a restored view keeps its chart and columns when the framing plugin is mis
     exact: true,
   });
   await editor.getByText("Field table columns", { exact: true }).click();
+  const width = editor.getByRole("textbox", { name: "Field width (px)" });
+  await pasteLines(width, "1\n68");
+  await expect(width).toHaveValue("1 68");
+  await expect(width).toHaveAttribute("aria-invalid", "true");
+  await expect(
+    editor.getByRole("button", { name: "Save", exact: true }),
+  ).toBeDisabled();
+  await width.fill("168");
   await expect(
     editor.getByRole("textbox", { name: "Field width (px)" }),
   ).toHaveValue("168");

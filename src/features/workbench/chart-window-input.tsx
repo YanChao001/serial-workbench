@@ -3,7 +3,8 @@ import { guardActionEnter } from "@/commands/guard-action-enter";
 import { isImeKey, isInitialShortcutPress } from "@/commands/shortcuts";
 import { useI18n } from "@/providers/i18n";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { SingleTokenInput } from "./single-token-input";
+import { NumericDraftInput } from "./numeric-draft-input";
 
 export function ChartFrameJump({
   first,
@@ -33,14 +34,14 @@ export function ChartFrameJump({
     <div className="flex min-w-0 flex-wrap items-center gap-1">
       <label className="flex min-w-0 items-center gap-2">
         {t("workbench.fieldChart.frameNumber")}
-        <Input
+        <SingleTokenInput
           ref={input}
           className="w-28 tabular-nums"
           inputMode="numeric"
           value={draft}
           aria-invalid={invalid}
           aria-describedby={invalid ? hint : undefined}
-          onChange={(event) => setDraft(event.currentTarget.value)}
+          onValueChange={setDraft}
           onKeyDown={(event) => {
             if (event.key !== "Enter" || isImeKey(event.nativeEvent)) return;
             event.preventDefault();
@@ -93,21 +94,28 @@ export function ChartWindowInput({
   className: string;
   onSelect: (value: number) => void;
 }) {
+  const { t } = useI18n();
   const [draft, setDraft] = useState<string>();
+  function valid(text: string) {
+    const n = Number(text);
+    return !!text && Number.isInteger(n) && n >= min && n <= max;
+  }
+  const invalid = !disabled && draft !== undefined && !valid(draft);
   return (
-    <Input
+    <NumericDraftInput
       id={id}
       className={className}
-      type="number"
       min={min}
       max={max}
-      value={disabled ? value : (draft ?? value)}
+      value={String(disabled ? value : (draft ?? value))}
+      aria-invalid={invalid || undefined}
+      aria-description={
+        invalid ? t("workbench.integerRange", { min, max }) : undefined
+      }
       disabled={disabled}
-      onChange={(event) => {
-        const { value: text, valueAsNumber: next } = event.currentTarget;
+      onValueChange={(text) => {
         setDraft(text);
-        if (Number.isInteger(next) && next >= min && next <= max)
-          onSelect(next);
+        if (valid(text)) onSelect(Number(text));
       }}
       onBlur={() => setDraft(undefined)}
       onKeyDown={(event) => {

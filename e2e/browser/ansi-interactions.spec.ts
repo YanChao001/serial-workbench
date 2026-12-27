@@ -1,4 +1,5 @@
 /// <reference lib="dom" />
+import { pasteLines } from "./automation-hex";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { checkDisplayScale } from "./display-scale";
 import { spawnSync } from "node:child_process";
@@ -1859,6 +1860,10 @@ test("ANSI history jumps across retained lines and keeps receiving while frozen"
   await summary.click();
   const limit = history.getByRole("spinbutton", { name: "Scrollback limit" });
   const apply = history.getByRole("button", { name: "Apply limit" });
+  await pasteLines(limit, "1\n2");
+  await expect(apply).toBeDisabled();
+  await expect(limit).toHaveAttribute("aria-invalid", "true");
+  await expect(summary).toContainText("3,000");
   await limit.fill("50001");
   await expect(apply).toBeDisabled();
   await limit.fill("12500");
@@ -1883,6 +1888,11 @@ test("ANSI history jumps across retained lines and keeps receiving while frozen"
   }
   await expect(ansi.rows).toContainText("L12000");
   const line = history.getByRole("spinbutton", { name: "Retained line" });
+  await pasteLines(line, "1\n2");
+  await expect(line).toHaveAttribute("aria-invalid", "true");
+  await expect(
+    history.getByRole("button", { name: "Jump", exact: true }),
+  ).toBeDisabled();
   await line.fill("6001");
   await history.getByRole("button", { name: "Jump", exact: true }).click();
   await expect(ansi.rows).toContainText("L06001");

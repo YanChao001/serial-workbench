@@ -133,6 +133,8 @@ Linux 同一用例通过 [PTY 夹具](../../scripts/fixtures/ansi-size-peer.py)�
 
 ## ANSI 历史与搜索（TERM-15、TERM-16）
 
+[#1615](https://github.com/YanChao001/serial-workbench/pull/1615) [历史设置](../../e2e/browser/ansi-interactions.spec.ts)粘贴分行数字后不能应用上限或跳行，原值仍有效。[原事件定位](../../e2e/browser/receive-context.spec.ts)同样保留分隔，回车提示位置无效。
+
 [浏览器验收](https://github.com/YanChao001/serial-workbench/pull/657)用 `pnpm test:ui e2e/browser/ansi-interactions.spec.ts --workers=1 -g "ANSI history|ANSI screen search"`。
 
 - **回滚。** 上限默认 3,000 行，允许 0 到 50,000。设为 12,500 后接收 12,000 行，分别跳到第 6,001 行、首行和末尾。冻结期间继续接收，恢复后显示新增行。搜索首行后把上限降到 10，核对淘汰提示、旧结果失效和重新搜索无匹配。切换备用屏幕检查当前范围。刷新后恢复上限，新会话不带入旧屏幕。磁盘录制从录制列表单独打开。

@@ -1,3 +1,4 @@
+import { pasteLines } from "./automation-hex";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
@@ -499,6 +500,8 @@ test("imports measured CSV and shows overlapping RX and TX on the same source ti
     name: en["workbench.uart.exportAlignment"],
   });
   await expect(exportAlignment).toHaveCount(0);
+  await pasteLines(field("Serial ns B"), "90071992\n55240993");
+  await expect(field("Serial ns B")).toHaveValue("90071992 55240993");
   await field("Serial ns B").fill("9007199255240993");
   await expect(exportAlignment).toBeEnabled();
   await expect(rx.locator("summary").first()).toContainText(
@@ -517,6 +520,10 @@ test("imports measured CSV and shows overlapping RX and TX on the same source ti
   const location = dialog
     .getByRole("status")
     .filter({ hasText: "Estimated tick" });
+  await pasteLines(lookup, "1\n2");
+  await expect(lookup).toHaveValue("1 2");
+  await expect(lookup).toHaveAccessibleDescription(/between A and B/);
+  await expect(location).toHaveCount(0);
   await lookup.fill("9007199254961993");
   await lookup.press("Enter");
   await expect(lookup).toBeFocused();

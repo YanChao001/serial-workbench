@@ -216,6 +216,8 @@ Host 软件验收应核对一致修订、篡改与未来版本、源访问受限
 
 ## 会话模板（SESS-03）
 
+[#1615](https://github.com/YanChao001/serial-workbench/pull/1615) [Arduino 示例](../../e2e/browser/session-templates.spec.ts)在端口旁保留 TCP 预填操作。分行端口禁用预填并关联原因，不生成可复制的错误命令。更正后只带入目标，不自动连接或发送。
+
 [#1552](https://github.com/YanChao001/serial-workbench/pull/1552) 在[会话模板测试](../../src/features/workbench/session-template-tool.test.tsx)中延迟确认。确认期间更换设备、同名端口指纹变化、打开资格中断、实际提交的等待参数改变或关闭面板，旧点击失效，即使恢复原值也需重新操作。模板已覆盖的波特率变化不影响确认。连续点击只请求一次确认，按住 Enter 移焦不连接。[工作区测试](../../src/features/workbench/workspace-layout.test.tsx)另核对模板和连接序列在重绑前、确认后、指纹再次变化时的可用状态。
 
 从[受控示例](../../e2e/browser/session-templates.spec.ts)核对模板用途和线路。打开前显示沿用的读取等待、写入等待及重连间隔。设备名紧邻「按模板打开」，按钮的辅助说明关联目标和参数。已有会话时宽窗并排对照线路，窄窗纵排，参数不同提示先关闭当前连接。

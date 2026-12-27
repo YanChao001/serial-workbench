@@ -2,7 +2,7 @@ import { useId, useRef, useState } from "react";
 import { guardActionEnter } from "@/commands/guard-action-enter";
 import { isInitialShortcutPress } from "@/commands/shortcuts";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { NumericDraftInput } from "./numeric-draft-input";
 import { Label } from "@/components/ui/label";
 import { MAX_ANSI_SCROLLBACK_LINES } from "@/lib/client-settings";
 import type { AnsiHistorySnapshot } from "./ansi-history";
@@ -39,9 +39,9 @@ export function AnsiHistoryControls({
   const id = useId();
   const live = useSessionAnnouncement();
   const summary = useRef<HTMLElement>(null);
-  const [lineInput, setLineInput] = useState("");
+  const [lineInput, setLineInput] = useState<string>();
   const [limitInput, setLimitInput] = useState<string>();
-  const line = wholeNumber(lineInput);
+  const line = wholeNumber(lineInput ?? "");
   const proposedLimit = wholeNumber(limitInput ?? String(limit));
   const canJump =
     snapshot && line !== undefined && line >= 1 && line <= snapshot.retained;
@@ -114,17 +114,16 @@ export function AnsiHistoryControls({
               }}
             >
               <Label htmlFor={id + "-line"}>{labels.ansiScrollbackLine}</Label>
-              <Input
+              <NumericDraftInput
                 className="w-24"
                 id={id + "-line"}
-                type="number"
                 min={1}
                 max={snapshot.retained}
                 step={1}
                 aria-describedby={id + "-range"}
-                aria-invalid={!!lineInput && !canJump}
-                value={lineInput}
-                onChange={(event) => setLineInput(event.target.value)}
+                aria-invalid={lineInput !== undefined && !canJump}
+                value={lineInput ?? ""}
+                onValueChange={setLineInput}
               />
               <Button
                 type="submit"
@@ -151,17 +150,16 @@ export function AnsiHistoryControls({
               <Label htmlFor={id + "-limit"}>
                 {labels.ansiScrollbackLimit}
               </Label>
-              <Input
+              <NumericDraftInput
                 className="w-24"
                 id={id + "-limit"}
-                type="number"
                 min={0}
                 max={MAX_ANSI_SCROLLBACK_LINES}
                 step={1}
                 aria-invalid={!validLimit}
                 aria-describedby={id + "-hint"}
                 value={limitInput ?? String(limit)}
-                onChange={(event) => setLimitInput(event.target.value)}
+                onValueChange={setLimitInput}
               />
               <Button
                 type="submit"
