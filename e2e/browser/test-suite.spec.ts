@@ -744,6 +744,43 @@ for (const input of ["pointer", "Space"] as const) {
   });
 }
 
+test("suite preserves its draft and explains an interrupted press across reconfiguration", async ({
+  page,
+}, info) => {
+  await seedWorkbenchFixture(page, {
+    watchSessionChanges: true,
+    automation: { action, state: "ready", sequenceSuiteOutcomes: ["passed"] },
+  });
+  const dialog = await openSuite(page);
+  const editor = dialog.getByRole("textbox", {
+    name: "Test suite definition (JSON)",
+  });
+  const run = dialog.getByRole("button", { name: "Run suite", exact: true });
+  const draft = singleCaseSuite("Loopback");
+  await editor.fill(draft);
+  const original = await run.getAttribute("aria-describedby");
+  await run.hover();
+  await page.mouse.down();
+  try {
+    await publishSessionChange(page, 2, { configurationRevision: "2" });
+    await expect
+      .poll(() => run.getAttribute("aria-describedby"))
+      .not.toBe(original);
+    await expect(run).toBeEnabled();
+    await run.hover();
+  } finally {
+    await page.mouse.up();
+  }
+  await dialog.screenshot({ path: info.outputPath("suite-reconfigured.png") });
+  expect(await suiteCalls(page)).toHaveLength(0);
+  await expect(editor).toHaveValue(draft);
+  await expect(dialog.getByRole("table", { name: "Case results" })).toHaveCount(
+    0,
+  );
+  await expect(dialog.locator('[id$="-destination"]')).toBeFocused();
+  await expect(run).toHaveAccessibleDescription(/Nothing was submitted/);
+});
+
 for (const closing of [true, false]) {
   test(`suite abandons queued cases on ${closing ? "dismissal" : "transient read-only"}`, async ({
     page,

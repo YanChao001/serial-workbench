@@ -136,6 +136,7 @@ type CredentialReview = {
   intent: Omit<LocalCredentialSequenceIntent, "startEventSeq">;
   port: string;
   packet?: LocalCredentialSequenceIntent;
+  dismissed?: boolean;
 };
 
 function sameCredentialDestination(a: Target, b: Target) {
@@ -362,7 +363,6 @@ export function CommandSequenceTool({
     setProvided(undefined);
     setSequenceFiles(undefined);
     setCredentialNames(new Map());
-    setCredentialReview(undefined);
   }
   const setDefinition = (value: string) => {
     resetInputBindings();
@@ -613,6 +613,11 @@ export function CommandSequenceTool({
   }, [onDraftRegistered]);
 
   function reviewCredentials() {
+    if (credentialReview?.packet) {
+      setPressInterrupted(false);
+      setCredentialReview({ ...credentialReview, dismissed: false });
+      return;
+    }
     if (
       !access ||
       restriction ||
@@ -756,7 +761,9 @@ export function CommandSequenceTool({
         target: access.target,
         assertions: review?.assertions ?? sequenceAssertions(plan ?? []),
       });
-      resetInputBindings();
+      // 重查期间编辑器可能已换成别的草稿，原回执不能清空新绑定。
+      if (!review?.packet) resetInputBindings();
+      setCredentialReview(undefined);
       setRun({ phase: "accepted", operation: accepted });
     } catch (error) {
       if (!signal.aborted) {
@@ -1505,9 +1512,11 @@ export function CommandSequenceTool({
           )}
           {run.phase === "failed" && (
             <p>
-              {run.cancelled
-                ? t("repeatSend.cancelled")
-                : nativeErrorText({ code: run.code }, t)}
+              {credentialReview?.packet
+                ? t("credential.admissionUnconfirmed")
+                : run.cancelled
+                  ? t("repeatSend.cancelled")
+                  : nativeErrorText({ code: run.code }, t)}
             </p>
           )}
           {run.phase === "finished" && (
@@ -1567,16 +1576,22 @@ export function CommandSequenceTool({
               destinationId={id + "-destination"}
               onInterrupt={() => setPressInterrupted(true)}
               disabled={
-                busy || !credentialsReady || !runtimeDefinition || !filesReady
+                busy ||
+                (!credentialReview?.packet &&
+                  (!credentialsReady || !runtimeDefinition || !filesReady))
               }
               onClick={() =>
-                requiresCredentialExecution ? reviewCredentials() : void start()
+                credentialReview?.packet || requiresCredentialExecution
+                  ? reviewCredentials()
+                  : void start()
               }
             >
               {t(
-                requiresCredentialExecution && credentialAccess
-                  ? "commandSequence.reviewCredentialRun"
-                  : "commandSequence.start",
+                credentialReview?.packet
+                  ? "commandSequence.checkSubmission"
+                  : requiresCredentialExecution && credentialAccess
+                    ? "commandSequence.reviewCredentialRun"
+                    : "commandSequence.start",
               )}
             </ScheduleStartButton>
           )}
@@ -1617,12 +1632,16 @@ export function CommandSequenceTool({
         </div>
       </div>
       <Dialog
-        open={!!credentialReview}
+        open={!!credentialReview && !credentialReview.dismissed}
         onOpenChange={(open) => {
-          if (!open && !busy) setCredentialReview(undefined);
+          if (open || busy) return;
+          // 退出未提交的确认可直接取消，回执未明时必须保留原请求号与提交内容。
+          setCredentialReview((review) =>
+            review?.packet ? { ...review, dismissed: true } : undefined,
+          );
         }}
       >
-        {credentialReview && (
+        {credentialReview && !credentialReview.dismissed && (
           <DialogContent
             className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg"
             initialFocusRef={credentialBack}

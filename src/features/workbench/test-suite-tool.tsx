@@ -140,7 +140,28 @@ const dataExample = JSON.stringify(
   2,
 );
 
-export function TestSuiteTool({
+type TestSuiteToolProps = TestSuiteWorkspace & {
+  access?: Access;
+  actionId?: SequenceActionId;
+  beforeReplace: () => Promise<boolean>;
+  scopeKey: string;
+  sessionKey: string;
+};
+
+export function TestSuiteTool(props: TestSuiteToolProps) {
+  // 同一会话重配时保留按压中断提示，执行与结果仍按配置版本隔离。
+  const [pressInterrupted, setPressInterrupted] = useState(false);
+  return (
+    <TestSuitePanel
+      key={props.scopeKey}
+      {...props}
+      pressInterrupted={pressInterrupted}
+      setPressInterrupted={setPressInterrupted}
+    />
+  );
+}
+
+function TestSuitePanel({
   access,
   actionId,
   beforeReplace,
@@ -152,12 +173,11 @@ export function TestSuiteTool({
   sessionKey,
   unresolvedSessions,
   onUnresolvedSessionsChange,
-}: TestSuiteWorkspace & {
-  access?: Access;
-  actionId?: SequenceActionId;
-  beforeReplace: () => Promise<boolean>;
-  scopeKey: string;
-  sessionKey: string;
+  pressInterrupted,
+  setPressInterrupted,
+}: TestSuiteToolProps & {
+  pressInterrupted: boolean;
+  setPressInterrupted: (value: boolean) => void;
 }) {
   const { t } = useI18n();
   const id = useId();
@@ -178,7 +198,6 @@ export function TestSuiteTool({
   const running = useRef<
     ReturnType<typeof runTestSuite<Operation>> | undefined
   >(undefined);
-  const [pressInterrupted, setPressInterrupted] = useState(false);
   const [interrupted, setInterrupted] = useState(false);
   const interrupt = useCallback(() => {
     if (!running.current) return;

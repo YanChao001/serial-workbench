@@ -582,6 +582,29 @@ test("requires both file and credential bindings and recovers the same confirmed
     await page.evaluate(() => window.workbenchFixture.credentialSequences),
   ).toHaveLength(2);
   await expect(back).toBeFocused();
+  await back.press("Enter");
+  await expect(confirm).toBeHidden();
+  const check = sequence.getByRole("button", {
+    name: "Check previous run receipt",
+  });
+  await expect(check).toBeFocused();
+  await expect(sequence.getByRole("status")).toContainText(
+    "Retry the original request",
+  );
+  await check.click();
+  await expect(retry).toBeEnabled();
+  await expect(back).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(check).toBeFocused();
+  await binding.fill("next-login");
+  await check.press("Enter");
+  await expect(
+    confirm.getByText("alternate-login", { exact: true }),
+  ).toBeVisible();
+  await expect(retry).toBeEnabled();
+  expect(
+    await page.evaluate(() => window.workbenchFixture.credentialSequenceWrites),
+  ).toHaveLength(1);
   await retry.click();
   await expect(confirm).toBeHidden();
   const calls = await page.evaluate(() => ({
@@ -605,6 +628,8 @@ test("requires both file and credential bindings and recovers the same confirmed
     ],
   });
   expect(calls.writes).toEqual([calls.intents[1]?.requestId]);
+  await expect(binding).toHaveValue("next-login");
+  await expect(review).toBeEnabled();
   expect(calls.genericCalls).toEqual([]);
   await expect(editor).toHaveValue(definition);
 });
