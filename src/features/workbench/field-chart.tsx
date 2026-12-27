@@ -5,6 +5,7 @@ import type { SessionSnapshot } from "@serial-workbench/contracts";
 import { OptionsSelect } from "@/components/options-select";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { useFormKeys } from "./use-form-keys";
 import { SingleTokenInput } from "./single-token-input";
 import { saveTextExport } from "@/lib/tauri";
 import { parseU64 } from "@/lib/u64";
@@ -84,6 +85,7 @@ export function FieldChart({
 }) {
   const { t, language } = useI18n();
   const id = useId();
+  const formKeys = useFormKeys();
   const [plot, setPlot] = useState<Plot>();
   const [compact, setCompact] = useState(false);
   const [mode, setMode] = useState<FieldChartMode>("trace");
@@ -712,6 +714,7 @@ export function FieldChart({
                 {t("workbench.fieldChart.locateByByte")}
               </summary>
               <form
+                {...formKeys}
                 className="mt-2 flex flex-wrap items-end gap-2"
                 onSubmit={locateSource}
               >

@@ -6,7 +6,7 @@ import {
 } from "./terminal-effects";
 import { auditAccessibility } from "./accessibility";
 import { pasteLines } from "./automation-hex";
-import { repeatEnterAfterTab } from "./keyboard";
+import { holdCompositionEnter, repeatEnterAfterTab } from "./keyboard";
 import { fieldDraftPrompt } from "../chart-draft-locators";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -440,7 +440,12 @@ test("replay chart traces a compacted and filtered field to both original captur
     chart.getByRole("button", { name: "Locate byte" }),
   ).toBeDisabled();
   await eventNumber.fill("52");
-  await chart.getByRole("button", { name: "Locate byte" }).click();
+  const cursor = chart.getByRole("slider", { name: "Frame cursor" });
+  const originalFrame = await cursor.getAttribute("aria-valuetext");
+  await holdCompositionEnter(page, byteOffset);
+  expect(await cursor.getAttribute("aria-valuetext")).toBe(originalFrame);
+  await expect(chart.getByRole("status")).not.toHaveText("Frame 33 · 16.5 V");
+  await byteOffset.press("Enter");
   await expect(chart.getByRole("status")).toHaveText("Frame 33 · 16.5 V");
   await expect(chart.getByRole("listitem")).toContainText("Capture record 40");
 
@@ -449,7 +454,6 @@ test("replay chart traces a compacted and filtered field to both original captur
   await expect(chart.getByText("Field chart CSV saved.")).toHaveCount(0);
   await expect(positions).toHaveText("1");
   await expect(missing).toHaveText("1 / 33 (3.03%)");
-  const cursor = chart.getByRole("slider", { name: "Frame cursor" });
   const line = chart.getByRole("img", { name: "Field value by frame order" });
   const position = { x: 3, y: 5 };
   await checkChartSelection(

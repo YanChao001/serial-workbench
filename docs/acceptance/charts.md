@@ -62,6 +62,8 @@ Windows 无头 Chromium 另验跨页淘汰、选区、微伏和中英切换。�
 
 ## 长录制字段图表（VIZ-02）
 
+[#1629](https://github.com/YanChao001/serial-workbench/pull/1629) [帧长分析和记录区间](../../e2e/browser/replay-range-chart.spec.ts)、[源字节定位](../../e2e/browser/replay-layout.spec.ts)与连接表单共用键盘处理。用回车确认候选词后继续按住，焦点留在输入框，不进入字段编辑、不读档扫描、不移动游标。松开后单独按回车或点击操作按钮才执行。仍按下方专项检查百万帧、缺口和原始字节。
+
 [#1615](https://github.com/YanChao001/serial-workbench/pull/1615) 在[百万帧录制](../../e2e/browser/replay-range-chart.spec.ts)和[实时图表](../../e2e/browser/live-field-chart.spec.ts)中向偏移、帧数、跳转和窗口起点粘贴分行数字。无效输入不更新当前范围，窗口起点回车或失焦后恢复。另查[插件采样](../../e2e/browser/chart-view.spec.ts)的起点与数量，以及[字段列宽](../../e2e/browser/workspace-configuration.spec.ts)出错后不能保存。
 
 在回放「浏览归档」，选定源和起始字节并扫描固定帧，填写字段定义后使用「绘制字段」。在「录制范围」选择帧数，从当前归档页向后读取，绘图区一次显示至多 4,096 个连续位置。游标显示该帧的原始记录序号和半开字节区间。每次最多请求 1,000,000 个固定位置且对应至多 64 MiB 的源字节范围，Worker 以每位置 25 字节的列缓冲保存数值、两端记录号和断点。归档读取代次、序号、内容权限和边界沿用回放权限。

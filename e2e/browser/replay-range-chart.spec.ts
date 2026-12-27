@@ -1,3 +1,4 @@
+import { holdCompositionEnter } from "./keyboard";
 import { pasteLines } from "./automation-hex";
 import { expect, test } from "@playwright/test";
 import { auditAccessibility } from "./accessibility";
@@ -163,7 +164,11 @@ test("recording range decodes a million paged frames and releases them on revoca
   await expect(width).toHaveAccessibleDescription(/4096 bytes/);
   await expect(analyze).toBeDisabled();
   await width.fill("2");
-  await analyze.click();
+  await holdCompositionEnter(page, width);
+  await expect(
+    dialog.getByRole("textbox", { name: "Field definition" }),
+  ).toHaveCount(0);
+  await width.press("Enter");
   await dialog.getByRole("textbox", { name: "Field definition" }).fill(
     JSON.stringify({
       version: "1",
@@ -206,7 +211,18 @@ test("recording range decodes a million paged frames and releases them on revoca
   await expect(countInput).toHaveAccessibleDescription(/1 to 1,000,000/);
   await expect(scan).toBeDisabled();
   await countInput.fill(String(count));
-
+  const archiveReads = () =>
+    page.evaluate(
+      () =>
+        window.workbenchFixture.queryInputs.filter(
+          ({ actionId, params }) =>
+            actionId === "replay.read" && params.archive !== undefined,
+        ).length,
+    );
+  const beforeScan = await archiveReads();
+  await holdCompositionEnter(page, countInput);
+  await expect(range.getByRole("status")).toBeEmpty();
+  expect(await archiveReads()).toBe(beforeScan);
   await scan.click();
   await expect(range.getByRole("status")).toHaveText(
     "999,999 valid points / 1,000,000 positions",
@@ -249,14 +265,6 @@ test("recording range decodes a million paged frames and releases them on revoca
   await expect(plotWindow).toHaveValue("1");
   await expect(plotWindow).toBeFocused();
 
-  const archiveReads = () =>
-    page.evaluate(
-      () =>
-        window.workbenchFixture.queryInputs.filter(
-          ({ actionId, params }) =>
-            actionId === "replay.read" && params.archive !== undefined,
-        ).length,
-    );
   const reads = await archiveReads();
   expect(reads).toBeGreaterThan(0);
   const frame = range.getByRole("textbox", { name: "Frame number" });

@@ -11,6 +11,7 @@ import {
 } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useFormKeys } from "./use-form-keys";
 import { SingleTokenInput } from "./single-token-input";
 import { ChartFrameJump, ChartWindowInput } from "./chart-window-input";
 import { useI18n } from "@/providers/i18n";
@@ -52,6 +53,7 @@ export function ReplayRangeChart({
 }) {
   const { t, language } = useI18n();
   const id = useId();
+  const formKeys = useFormKeys();
   const limit = replayChartFrameCapacity(input.width, BigInt(input.anchor));
   const [count, setCount] = useState(() => String(Math.min(limit, 32_768)));
   const [load, setLoad] = useState<LoadState>();
@@ -128,7 +130,11 @@ export function ReplayRangeChart({
       <summary className="cursor-pointer text-sm font-medium">
         {t("workbench.fieldChart.archiveRange")}
       </summary>
-      <form className="mt-3 flex flex-wrap items-end gap-2" onSubmit={scan}>
+      <form
+        {...formKeys}
+        className="mt-3 flex flex-wrap items-end gap-2"
+        onSubmit={scan}
+      >
         <label className="grid gap-1 text-sm">
           {t("workbench.fieldChart.rangeCount", { max: format.format(limit) })}
           <SingleTokenInput
