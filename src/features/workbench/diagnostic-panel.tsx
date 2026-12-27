@@ -14,6 +14,7 @@ import type {
 } from "@serial-workbench/contracts";
 import { useId, useMemo, useState, type ReactNode } from "react";
 import type { FramingSummary, SlaveSummary } from "./parser-summary";
+import { guardActionEnter } from "@/commands/guard-action-enter";
 import { OptionsSelect } from "@/components/options-select";
 import { useEncodingDetection } from "@/hooks/use-encoding-detection";
 import { ENCODING_NAMES } from "@/lib/text-encoding";
@@ -571,11 +572,13 @@ export function DiagnosticPanel({
         </div>
       )}
       {mode === "open" && !openError && <p>{labels.noOpenFailure}</p>}
-      {loading && <p role="status">{labels.encodingLoading}</p>}
-      {failed && <p role="alert">{labels.encodingLoadFailed}</p>}
-      {detection && (
-        <div className="grid gap-2">
-          <h3>{labels.encodingProblem}</h3>
+      {mode === "encoding" && (!session || streamPermissionDenied) && (
+        <p role="status">
+          {streamPermissionDenied ? labels.permissionDenied : labels.noSession}
+        </p>
+      )}
+      {sample !== undefined && session && !streamPermissionDenied && (
+        <div className="grid min-w-0 gap-2">
           <dl className="workbench-diagnostic-facts">
             {receiveEncoding !== undefined && (
               <div>
@@ -589,12 +592,16 @@ export function DiagnosticPanel({
             )}
             <div>
               <dt>{labels.sampleBytes}</dt>
-              <dd>{detection.sampleBytes}</dd>
+              <dd>{sample.length}</dd>
             </div>
             <div>
-              <dt>{labels.detectedEncoding}</dt>
+              <dt className="shrink-0">{labels.detectedEncoding}</dt>
               <dd>
-                {detection.reason === "pending" ? (
+                {loading ? (
+                  <span role="status">{labels.encodingLoading}</span>
+                ) : failed ? (
+                  <span role="alert">{labels.encodingLoadFailed}</span>
+                ) : !detection || detection.reason === "pending" ? (
                   labels.insufficient
                 ) : (
                   <>
@@ -618,15 +625,24 @@ export function DiagnosticPanel({
               </dd>
             </div>
           </dl>
-          <div className="workbench-toolbar">
+          <div className="workbench-toolbar flex-wrap">
             {onInspectBytes && (
-              <Button size="sm" variant="outline" onClick={onInspectBytes}>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onKeyDown={guardActionEnter}
+                onClick={onInspectBytes}
+              >
                 {labels.hex}
               </Button>
             )}
-            {detection.reason !== "pending" && onApplyEncoding && (
+            {detection && detection.reason !== "pending" && onApplyEncoding && (
               <Button
+                type="button"
                 size="sm"
+                className="h-auto min-h-6 max-w-full whitespace-normal wrap-anywhere"
+                onKeyDown={guardActionEnter}
                 onClick={() => onApplyEncoding(detection.encoding)}
               >
                 {labels.applyEncoding}

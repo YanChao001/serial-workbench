@@ -547,6 +547,7 @@ it("compares the receive encoding to matching RX evidence and applies only on re
       labels={labels}
       items={[previous, bytes]}
       session={session()}
+      onInspectBytes={vi.fn()}
       receiveEncoding="utf-8"
       onApplyEncoding={onApplyEncoding}
     />,
@@ -554,10 +555,46 @@ it("compares the receive encoding to matching RX evidence and applies only on re
   expect(screen.getByText("UTF-16 LE")).toBeInTheDocument();
   expect(screen.getByText("Byte-order mark")).toBeInTheDocument();
   expect(onApplyEncoding).not.toHaveBeenCalled();
-  await user.click(
-    screen.getByRole("button", { name: "Use encoding and view text" }),
-  );
+  for (const name of [labels.hex, labels.applyEncoding]) {
+    const button = screen.getByRole("button", { name });
+    expect(fireEvent.keyDown(button, { key: "Enter", repeat: true })).toBe(
+      false,
+    );
+    expect(fireEvent.keyDown(button, { key: "Enter", isComposing: true })).toBe(
+      false,
+    );
+  }
+  await user.click(screen.getByRole("button", { name: labels.applyEncoding }));
   expect(onApplyEncoding).toHaveBeenCalledExactlyOnceWith("utf-16le");
+  for (const revoked of [false, true]) {
+    view.rerender(
+      <DiagnosticPanel
+        labels={labels}
+        items={[bytes]}
+        session={revoked ? session() : { ...session(), sessionEpoch: "2" }}
+        streamError={
+          revoked
+            ? Object.assign(new Error(), { code: "PERMISSION_DENIED" })
+            : undefined
+        }
+        receiveEncoding="utf-8"
+        onInspectBytes={vi.fn()}
+        onApplyEncoding={onApplyEncoding}
+      />,
+    );
+    expect(screen.queryByText("UTF-16 LE")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: labels.applyEncoding }),
+    ).not.toBeInTheDocument();
+    if (revoked) {
+      expect(screen.getByText(labels.permissionDenied)).toBeInTheDocument();
+      expect(screen.queryByText(labels.sampleBytes)).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: labels.hex }),
+      ).not.toBeInTheDocument();
+    }
+  }
+  expect(onApplyEncoding).toHaveBeenCalledTimes(1);
 });
 
 it("keeps the latest reader gap distinct from retained counts and hides it outside the authorized session", async () => {
