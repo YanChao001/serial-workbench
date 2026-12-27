@@ -17,7 +17,10 @@ import type {
   Target,
 } from "@serial-workbench/contracts";
 import { confirmationKeys } from "@/commands/confirmation-keys";
-import { guardActionEnter } from "@/commands/guard-action-enter";
+import {
+  guardActionEnter,
+  guardControlActivation,
+} from "@/commands/guard-action-enter";
 import { isInitialShortcutPress } from "@/commands/shortcuts";
 import { deviceLabelsById } from "@/features/workbench/device-names";
 import { WorkbenchNotice } from "@/features/workbench/workbench-notice";
@@ -483,7 +486,11 @@ function LanAccessRow({
   const [recordingChoices, setRecordingChoices] = useState<
     ReadonlyMap<string, string>
   >(() => new Map());
-  const [pending, setPending] = useState(false);
+  const [operation, setOperation] = useState<
+    "read" | "change" | "listener" | null
+  >(null);
+  const pending = operation !== null;
+  const changingListener = operation === "listener";
   const [error, setError] = useState<unknown>(null);
   const [notice, setNotice] = useState<
     | "lanAccess.saved"
@@ -495,7 +502,8 @@ function LanAccessRow({
   const busy = useRef(false);
   const mounted = useRef(false);
   const [presenceStale, setPresenceStale] = useState(false);
-  const readRequest = useRef(0);
+  const readRequest = useRef<symbol | null>(null);
+  const listenerStatus = useRef<HTMLSpanElement>(null);
   const addressInput = useRef<HTMLInputElement>(null);
   const nextFocus = useRef<"peer" | "change" | "listener" | null>(null);
   const peerInput = useRef<HTMLInputElement>(null);
@@ -518,10 +526,17 @@ function LanAccessRow({
       )?.focus();
     }
   });
-  useEffect(() => {
+  useLayoutEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
+      // 初始读取尚无可编辑的配置。切页时丢弃旧查询，保留已接纳的配置操作。
+      if (readRequest.current) {
+        readRequest.current = null;
+        setOperation(null);
+        setOpen(false);
+        setError(null);
+      }
     };
   }, []);
   const peer = useMemo(() => readLanInvitation(peerText)?.peer, [peerText]);
@@ -560,7 +575,7 @@ function LanAccessRow({
     const target = {
       change: changePeer,
       peer: peerInput,
-      listener: listening ? title : addressInput,
+      listener: listening ? listenerStatus : addressInput,
     }[nextFocus.current];
     if (target.current) {
       target.current.focus();
@@ -618,15 +633,17 @@ function LanAccessRow({
 
   async function apply(
     work: (instance: string) => Promise<LanAccessResult>,
-    saved?: "shares" | "unpair",
+    kind?: "shares" | "unpair" | "listener",
   ) {
     if (!generation || busy.current) return;
     busy.current = true;
-    setPending(true);
+    const listener = kind === "listener";
+    const saved = kind === "shares" || kind === "unpair";
+    setOperation(listener ? "listener" : "change");
     setError(null);
     setNotice(undefined);
     try {
-      if (saved === "shares") {
+      if (kind === "shares") {
         const current = await hostLanAccess(generation, { kind: "status" });
         if (!mounted.current) return;
         if (changedSinceSelection(current)) {
@@ -637,7 +654,8 @@ function LanAccessRow({
         }
       }
       const next = await work(generation);
-      if (!mounted.current) return;
+      // 监听结果属于当前 Host 代次。缓存页恢复时应显示真实的启停结果。
+      if (!mounted.current && !listener) return;
       setAccess(next);
       setPresenceStale(false);
       // 启停监听也会返回最新配对，不能让未提交的选择继承其他窗口的新授权。
@@ -652,7 +670,10 @@ function LanAccessRow({
         setNotice("lanAccess.saved");
       }
     } catch (reason) {
-      if (!mounted.current) return;
+      if (!mounted.current) {
+        if (listener) setError(reason);
+        return;
+      }
       if (nativeErrorCode(reason) === "LAN_PAIRING_CHANGED") {
         pairingChanged();
         try {
@@ -670,8 +691,24 @@ function LanAccessRow({
       } else setError(reason);
     } finally {
       busy.current = false;
-      if (mounted.current) setPending(false);
+      setOperation(null);
     }
+  }
+
+  const invalidListener = !listening && (!address.trim() || !!addressIssue);
+  function changeListener(origin: HTMLButtonElement) {
+    if (pending || invalidListener) return;
+    void apply(async (instance) => {
+      const result = await hostLanAccess(
+        instance,
+        listening
+          ? { kind: "disable" }
+          : { kind: "enable", address: address.trim() },
+      );
+      if (mounted.current && document.activeElement === origin)
+        nextFocus.current = "listener";
+      return result;
+    }, "listener");
   }
 
   function controlClient(
@@ -737,8 +774,9 @@ function LanAccessRow({
   // 只读查询可以随弹窗关闭。实际配置变更仍由 apply 持有到回执返回。
   async function loadStatus(origin?: HTMLButtonElement) {
     if (!generation || busy.current || pending) return;
-    const request = ++readRequest.current;
-    setPending(true);
+    const request = Symbol();
+    readRequest.current = request;
+    setOperation("read");
     try {
       const current = await hostLanAccess(generation, { kind: "status" });
       if (!mounted.current || readRequest.current !== request) return;
@@ -750,7 +788,10 @@ function LanAccessRow({
     } catch (reason) {
       if (mounted.current && readRequest.current === request) setError(reason);
     } finally {
-      if (mounted.current && readRequest.current === request) setPending(false);
+      if (readRequest.current === request) {
+        readRequest.current = null;
+        setOperation(null);
+      }
     }
   }
 
@@ -759,8 +800,8 @@ function LanAccessRow({
     setOpen(next);
     if (next) void loadStatus();
     else {
-      readRequest.current++;
-      setPending(false);
+      readRequest.current = null;
+      setOperation(null);
       setError(null);
       setAccess(undefined);
       setPeerText("");
@@ -853,6 +894,21 @@ function LanAccessRow({
     }, "unpair");
   }
 
+  const listenerButton = (
+    <Button
+      variant={listening || changingListener ? "outline" : "default"}
+      className="aria-busy:cursor-wait aria-busy:opacity-100"
+      disabled={invalidListener || (pending && !changingListener)}
+      aria-busy={changingListener}
+      aria-disabled={changingListener || undefined}
+      onKeyDownCapture={guardControlActivation}
+      onClick={(event) => changeListener(event.currentTarget)}
+    >
+      {changingListener
+        ? t(listening ? "lanAccess.stopping" : "lanAccess.starting")
+        : t(listening ? "lanAccess.stop" : "lanAccess.start")}
+    </Button>
+  );
   return (
     <SettingRow
       id="settings-lan-access"
@@ -921,21 +977,15 @@ function LanAccessRow({
               <div className="grid gap-2">
                 {listening ? (
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="min-w-0 [overflow-wrap:anywhere]">
+                    <span
+                      ref={listenerStatus}
+                      tabIndex={-1}
+                      role="status"
+                      className="min-w-0 rounded-sm wrap-anywhere focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
                       {t("lanAccess.listening", { address: listening })}
                     </span>
-                    <Button
-                      variant="outline"
-                      disabled={pending}
-                      onKeyDown={guardActionEnter}
-                      onClick={() =>
-                        void apply((instance) =>
-                          hostLanAccess(instance, { kind: "disable" }),
-                        )
-                      }
-                    >
-                      {t("lanAccess.stop")}
-                    </Button>
+                    {listenerButton}
                   </div>
                 ) : (
                   <div className="grid gap-2">
@@ -956,20 +1006,7 @@ function LanAccessRow({
                         onValueChange={setAddress}
                         disabled={pending}
                       />
-                      <Button
-                        disabled={pending || !address.trim() || !!addressIssue}
-                        onKeyDown={guardActionEnter}
-                        onClick={() =>
-                          void apply((instance) =>
-                            hostLanAccess(instance, {
-                              kind: "enable",
-                              address: address.trim(),
-                            }),
-                          )
-                        }
-                      >
-                        {t("lanAccess.start")}
-                      </Button>
+                      {listenerButton}
                     </div>
                     {addressIssue && (
                       <p

@@ -137,6 +137,183 @@ for (const language of ["en", "zh"] as const) {
   });
 }
 
+async function delayListener(page: Page, fail = false) {
+  await page.evaluate((fail) => {
+    window.workbenchFixture.lanListenerGate = new Promise<void>(
+      (resolve, reject) =>
+        window.addEventListener(
+          "release-sharing",
+          () => (fail ? reject({ code: "HOST_BUSY" }) : resolve()),
+          { once: true },
+        ),
+    );
+  }, fail);
+}
+
+test("accepted LAN listener changes settle while settings are cached", async ({
+  page,
+}) => {
+  const { manage, panel, t } = await sharing(page, "zh");
+  const address = panel.getByLabel(t["lanAccess.address"]);
+  const stop = panel.getByRole("button", {
+    name: t["lanAccess.stop"],
+    exact: true,
+  });
+  const draft = page.getByRole("textbox", {
+    name: t["workbench.draft"],
+    exact: true,
+  });
+  await manage.click();
+  await address.fill("127.0.0.1:8022");
+  await delayListener(page);
+  await panel
+    .getByRole("button", { name: t["lanAccess.start"], exact: true })
+    .press("Enter");
+  await expect(panel.getByText(t["lanAccess.starting"])).toBeVisible();
+  await page.evaluate(() => {
+    location.hash = "#/";
+  });
+  await draft.fill("Retain draft");
+  await release(page);
+  await page.evaluate(() => {
+    location.hash = "#/settings?focus=lanAccess";
+  });
+  await expect(stop).toBeEnabled();
+  await expect(panel.getByText(/127\.0\.0\.1:8022/)).toBeVisible();
+  await stop.press("Enter");
+  await expect(address).toBeEnabled();
+  await page.keyboard.press("Escape");
+  await page.evaluate(() => {
+    location.hash = "#/";
+  });
+  await expect(draft).toHaveValue("Retain draft");
+  expect(
+    await page.evaluate(() =>
+      window.workbenchFixture.lanCommands.map((c) => c.kind),
+    ),
+  ).toEqual(["status", "enable", "disable"]);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
+test("leaving during the first LAN read discards the old display and refreshes on reopen", async ({
+  page,
+}) => {
+  const { manage, panel, t } = await sharing(page, "en");
+  await page.evaluate(() => {
+    window.workbenchFixture.lanStatusGate = new Promise<void>((resolve) =>
+      window.addEventListener("release-sharing", () => resolve(), {
+        once: true,
+      }),
+    );
+  });
+  await manage.click();
+  await expect(panel.getByText(t["lanAccess.loading"])).toBeVisible();
+  await page.evaluate(() => {
+    location.hash = "#/";
+  });
+  const draft = page.getByRole("textbox", {
+    name: t["workbench.draft"],
+    exact: true,
+  });
+  await draft.fill("not sent");
+  await page.evaluate(() => {
+    const f = window.workbenchFixture;
+    f.setLanStatus({
+      ...f.lanStatus(),
+      listener: { kind: "listening", address: "127.0.0.1:8022" },
+    });
+  });
+  await release(page);
+  await page.evaluate(() => {
+    location.hash = "#/settings?focus=lanAccess";
+  });
+  await expect(page.locator("#settings-lan-access")).toBeVisible();
+  await expect(panel).toBeHidden({ timeout: 1800 });
+  await manage.click();
+  await expect(panel.getByText(/127\.0\.0\.1:8022/)).toBeVisible();
+  await noWrites(page);
+});
+
+for (const language of ["zh", "en"] as const) {
+  test(`LAN listener focus follows only the current action (${language})`, async ({
+    page,
+  }, info) => {
+    const { manage, panel, t } = await sharing(page, language);
+    if (language === "en")
+      await page.setViewportSize({ width: 960, height: 730 });
+    await manage.click();
+    const address = panel.getByLabel(t["lanAccess.address"]);
+    const start = panel.getByRole("button", {
+      name: t["lanAccess.start"],
+      exact: true,
+    });
+    const stop = panel.getByRole("button", {
+      name: t["lanAccess.stop"],
+      exact: true,
+    });
+    const close = panel.getByRole("button", {
+      name: t["common.close"],
+      exact: true,
+    });
+    const starting = panel.getByRole("button", {
+      name: t["lanAccess.starting"],
+      exact: true,
+    });
+    const stopping = panel.getByRole("button", {
+      name: t["lanAccess.stopping"],
+      exact: true,
+    });
+    const listening = panel.getByText(/127\.0\.0\.1:8022/);
+    const calls = () =>
+      page.evaluate(() =>
+        window.workbenchFixture.lanCommands
+          .filter((c) => c.kind !== "status")
+          .map((c) => c.kind),
+      );
+    await address.fill("127.0.0.1:8022");
+    await delayListener(page);
+    await start.press("Enter");
+    await expect.poll(calls).toEqual(["enable"]);
+    await expect(starting).toBeFocused({ timeout: 1600 });
+    await expect(starting).toHaveAttribute("aria-busy", "true");
+    await expect(starting).toBeDisabled();
+    await expect(starting).toHaveCSS("opacity", "1");
+    await page.screenshot({
+      path: info.outputPath("starting-" + language + ".png"),
+    });
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Space");
+    await release(page);
+    await expect(listening).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(stop).toBeFocused();
+    await delayListener(page, true);
+    await stop.press("Enter");
+    await expect.poll(calls).toEqual(["enable", "disable"]);
+    await expect(stopping).toHaveAttribute("aria-busy", "true");
+    await expect(stopping).toBeDisabled();
+    await expect(stopping).toBeFocused();
+    await expect(stopping).toHaveCSS("opacity", "1");
+    await release(page);
+    await expect(stop).toBeEnabled();
+    await expect(stop).toBeFocused();
+    await expect(listening).toBeVisible();
+    await delayListener(page);
+    await stop.press("Space");
+    await expect.poll(calls).toEqual(["enable", "disable", "disable"]);
+    if (language === "en") await close.focus();
+    await release(page);
+    await expect(address).toBeEnabled();
+    await expect(language === "en" ? close : address).toBeFocused();
+    await expect(address).toHaveValue("127.0.0.1:8022");
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+  });
+}
+
 test("LAN initial read failure explains reload and restores keyboard focus", async ({
   page,
 }, info) => {
