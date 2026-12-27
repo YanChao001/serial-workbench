@@ -134,6 +134,8 @@ serial-workbench-cli --profile <绝对目录> revoke --params-json http-push-rev
 
 ### 配对浏览器
 
+[#1627](https://github.com/YanChao001/serial-workbench/pull/1627) [首次配对页](../../e2e/browser/browser-pairing.spec.ts)在工作台快捷键范围之外。用模拟回调检查 320 px 中文深色和 390 px 英文浅色，组字回车不提交，分行和超长输入保留原有分隔或后缀，格式问题回到输入框。等待时不能编辑或重复提交。主机暂不可用时保留焦点，松开再按才重试，收到无效码回执再提示重新获取。真实配对和撤权另见下方专项。
+
 **键盘退出插件。** 在终端正文或图表采样值控件按 Esc，确认只关闭当前视图，焦点回到打开入口，原会话、未发送草稿和采样保留。停止读取后对保留的表格再验一次。重复按键、修饰键、输入法组合和控件已处理的 Esc 不关闭视图。用 `plugin-view.spec.ts` 验证隔离帧，用 `browser-plugin-view.test.tsx` 核对来源、焦点与回收。
 
 配对浏览器定向验证先运行 `pnpm exec playwright install --only-shell chromium` 和 `pnpm e2e:build --with-node-runtime`。从 `src-tauri/target/e2e/build.json` 的 `components` 取同候选的 Host、CLI、MCP 路径，保留 Host 相邻的固定 Node 资源布局。该构建也为 macOS Host 设置匹配的运行时镜像。用当前构建生成的 `dist/`，运行 `node e2e/paired-browser.mjs <Host> <CLI> dist <新证据目录> <MCP>`。脚本包含签名规则、命令序列及首方 TCP 注册检查。脚本经本机继承管道启动独立 Host，显式授权临时浏览器身份。无头 Chromium 验证错码拒绝、虚拟串口回显、保存布局及刷新后的会话代次，CLI 对照工作区与共享设置。传入 MCP 程序时，同一场景用两组命名身份和两个窗口复验跟随范围、查询轮询、暂停及草稿保留。实际设备查询在草稿编辑期间等待，离开输入框后只在绑定窗口打开目录指定面板，查询轮询不重新打开。暂停期间从实际 MCP 发送并经 Virtual Echo 回显。浏览器发起接管后从 CLI 核对等待确认的客户端与串口。关闭请求窗口后核对清理及原写入权。失败时 WebSocket 诊断记录消息类型、动作和结果码。
