@@ -364,6 +364,7 @@
 | P0     | 插件市场 → 关闭详情后追踪安装                      | [#1673](https://github.com/YanChao001/serial-workbench/pull/1673) 退出详情再改搜会失去取消入口。已验[跨页签追踪原包、取消、终态和焦点](./acceptance/extensions.md#宿主市场目录与归档fut-07)。                                                                                                                                                             |
 | P1     | 设置 → 搜索与短窗定位                              | [#1674](https://github.com/YanChao001/serial-workbench/pull/1674) 多行预设居中后标题被裁掉。已查[中英文设置索引和窗口预设](./acceptance/desktop.md#可访问性矩阵ux-14)，定位、移焦和返回均不改尺寸。                                                                                                                                                       |
 | P0     | 设置 → 终端排版与自动保存                          | [#1675](https://github.com/YanChao001/serial-workbench/pull/1675) 粘贴混合字符会静默改写字号，非法字体列表可保存却无法预览。已验[输入、失焦、复原与步进](./acceptance/display.md#终端字体与-hex-对齐disp-16term-14)，无效草稿不写入。                                                                                                                     |
+| P1     | 设置 → 外观 → 插件主题                             | [#1676](https://github.com/YanChao001/serial-workbench/pull/1676) 按住回车移动选项会误保存，刷新替换控件会失焦，窄窗截断回退说明。已验[中英长名称、目录恢复与改用基础色](./acceptance/desktop.md#签名主题)。                                                                                                                                              |
 
 ### 跨界面复验
 

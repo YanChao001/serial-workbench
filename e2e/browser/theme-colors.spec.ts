@@ -121,6 +121,151 @@ async function primaryPixel(page: Page) {
   });
 }
 
+for (const language of ["en", "zh"] as const) {
+  test(
+    "plugin theme needs a new press and keeps its full label in " + language,
+    async ({ page }, info) => {
+      const zh = language === "zh";
+      const reference = {
+        packageId: "lab.bench",
+        themeId: "lab.bench.night",
+        archiveSha256: "d".repeat(64),
+      };
+      const theme = {
+        ...reference,
+        displayName: zh
+          ? "港口设备联合调试实验室夜间长时间观测配色方案"
+          : "Harbor diagnostic engineering laboratory – Night configuration",
+        accent: "#3456AB",
+      };
+      await page.setViewportSize({ width: 355, height: 620 });
+      await seedWorkbenchFixture(page, {
+        currentPage: "settings",
+        language,
+        theme: zh ? "light" : "dark",
+        sidebarCollapsed: true,
+        nodeThemes: [theme],
+        sharedSettings: { fontSize: "lg" },
+      });
+      await page.goto("./#/settings");
+      const picker = page.getByRole("combobox", {
+        name: zh ? "插件主题" : "Plugin theme",
+      });
+      const option = page.getByRole("option", { name: theme.displayName });
+      const writes = () =>
+        page.evaluate(() =>
+          window.workbenchFixture.settingsWrites.map((s) => s.nodeTheme),
+        );
+      const checkLabel = async (state: string) => {
+        await picker.scrollIntoViewIfNeeded();
+        await page.screenshot({
+          path: info.outputPath("plugin-" + state + "-" + language + ".png"),
+        });
+        await expectNoPageOverflow(page);
+        expect(
+          await picker.evaluate((trigger) =>
+            [trigger, ...trigger.querySelectorAll("span")].every(
+              (node) =>
+                node.scrollWidth <= node.clientWidth + 1 &&
+                node.scrollHeight <= node.clientHeight + 1,
+            ),
+          ),
+        ).toBe(true);
+      };
+      await picker.focus();
+      await page.keyboard.down("Enter");
+      await expect(page.getByRole("option").first()).toBeFocused();
+      await page.keyboard.press("End");
+      await expect(option).toBeFocused();
+      await page.keyboard.down("Enter");
+      await page.keyboard.up("Enter");
+      await expect(option).toBeFocused({ timeout: 1500 });
+      expect(await writes()).toEqual([]);
+      await page.keyboard.down("Enter");
+      await expect(picker).toBeFocused();
+      await page.keyboard.down("Enter");
+      await page.keyboard.up("Enter");
+      await expect(picker).toHaveAttribute("aria-expanded", "false");
+      await expect(picker).toHaveText(theme.displayName);
+      await expect.poll(writes).toEqual([reference]);
+      await checkLabel("long");
+      await page.evaluate(() => window.workbenchFixture.setNodeThemes([]));
+      await expect(picker).toHaveText(
+        zh
+          ? "插件主题不可用，正在使用基础主题色。"
+          : "Theme unavailable. Using base accent.",
+      );
+      await expect(picker).toBeFocused();
+      await checkLabel("withdraw");
+      await page.evaluate(
+        (theme) => window.workbenchFixture.setNodeThemes([theme]),
+        theme,
+      );
+      await expect(picker).toHaveText(theme.displayName);
+      expect(await writes()).toEqual([reference]);
+    },
+  );
+}
+
+test("plugin theme retry and fallback keep focus without interrupting another control", async ({
+  page,
+}) => {
+  const reference = {
+    packageId: "lab.bench",
+    themeId: "lab.bench.night",
+    archiveSha256: "d".repeat(64),
+  };
+  const theme = { ...reference, displayName: "Harbor", accent: "#3456AB" };
+  await seedWorkbenchFixture(page, {
+    currentPage: "settings",
+    nodeThemes: [theme],
+    sharedSettings: { nodeTheme: reference },
+  });
+  await page.goto("./#/settings");
+  const picker = page.getByRole("combobox", { name: "Plugin theme" });
+  const retry = page.getByRole("button", { name: "Retry theme list" });
+  const base = page.getByRole("button", { name: "Use base accent" });
+  const font = page.locator("#settings-font").getByRole("combobox");
+  const fail = () =>
+    page.evaluate(
+      (theme) => window.workbenchFixture.setNodeThemes([theme], true),
+      theme,
+    );
+  const writes = () =>
+    page.evaluate(() =>
+      window.workbenchFixture.settingsWrites.map((s) => s.nodeTheme ?? null),
+    );
+  await picker.focus();
+  await fail();
+  await expect(retry).toBeFocused({ timeout: 2000 });
+  await page.keyboard.down("Enter");
+  await expect(picker).toBeFocused({ timeout: 2000 });
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect(picker).toHaveAttribute("aria-expanded", "false");
+  await font.focus();
+  await fail();
+  await expect(base).toBeVisible();
+  await expect(font).toBeFocused();
+  await retry.focus();
+  await page.keyboard.down("Space");
+  await page.keyboard.press("Shift+Tab");
+  await expect(base).toBeFocused();
+  await page.keyboard.down("Space");
+  await page.keyboard.up("Space");
+  await expect(base).toBeFocused();
+  expect(await writes()).toEqual([]);
+  await base.press("Enter");
+  await expect(retry).toBeFocused({ timeout: 2000 });
+  await expect.poll(writes).toEqual([null]);
+  await retry.press("Enter");
+  await expect(picker).toHaveText("Use base accent");
+  await expect(picker).toBeFocused();
+  await page.evaluate(() => window.workbenchFixture.setNodeThemes([]));
+  await expect(page.locator("#settings-accent")).toBeFocused();
+  expect(await writes()).toEqual([null]);
+});
+
 test("same-name plugin themes keep the exact selection across reordering and withdrawal", async ({
   page,
 }, info) => {

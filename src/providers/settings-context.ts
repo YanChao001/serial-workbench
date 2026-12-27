@@ -21,7 +21,8 @@ export type SettingsContextValue = {
   media?: MediaPort;
   connections?: ConnectionPreferences;
   retryNodeThemes?: () => void;
-  nodeThemes?: readonly AvailableNodeTheme[];
+  // 未提供目录时隐藏，读取中为 null，空数组表示已确认没有可用主题。
+  nodeThemes?: readonly AvailableNodeTheme[] | null;
   /** 已提交的主题在当前目录中实际提供的颜色，可能与保存中的选择不同。 */
   nodeAccent?: string;
 };
