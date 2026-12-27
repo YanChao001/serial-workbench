@@ -1,7 +1,8 @@
 import type { SerialConfiguration } from "@serial-workbench/contracts";
-import { Input } from "@/components/ui/input";
+import { SingleTokenInput } from "./single-token-input";
 import { HelpTooltip } from "@/components/help-tooltip";
 import { OptionsSelect } from "@/components/options-select";
+import { pasteSeparatedLines } from "./single-line-paste";
 import { EditableCombobox } from "@/components/editable-combobox";
 import type { WriteWaitMode } from "@/lib/generated/bindings";
 import {
@@ -94,6 +95,9 @@ export function SerialConfigurationFields({
               aria-invalid={!validBaud}
               aria-describedby={baudError ? id + "-baud-error" : undefined}
               onValueChange={(next) => update("baudRate", next)}
+              onPaste={(event) =>
+                pasteSeparatedLines(event, (value) => update("baudRate", value))
+              }
             />
             {baudError && (
               <p
@@ -215,7 +219,7 @@ export function SerialConfigurationFields({
                     durationUnit ? "workbench-duration-control" : undefined
                   }
                 >
-                  <Input
+                  <SingleTokenInput
                     id={id + "-" + field}
                     inputMode="numeric"
                     value={value[field]}
@@ -229,7 +233,7 @@ export function SerialConfigurationFields({
                         .join(" ") || undefined
                     }
                     aria-invalid={!validDuration(value[field])}
-                    onChange={(event) => update(field, event.target.value)}
+                    onValueChange={(value) => update(field, value)}
                   />
                   {durationUnit && (
                     <span id={id + "-" + field + "-unit"}>{durationUnit}</span>

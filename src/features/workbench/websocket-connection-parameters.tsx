@@ -5,7 +5,7 @@ import { ConnectionActions, ConnectionForm } from "./connection-form";
 import { formatSocketAddress } from "./socket-address";
 import { Button } from "@/components/ui/button";
 import { WorkbenchFileField } from "./workbench-file-field";
-import { Input } from "@/components/ui/input";
+import { SingleTokenInput } from "./single-token-input";
 import type { SelectedFileResource } from "@/lib/tauri";
 import { useI18n } from "@/providers/i18n";
 import { useUnsavedWork } from "@/providers/unsaved-work";
@@ -238,20 +238,17 @@ export function WebsocketConnectionParameters({
     return (
       <div className="workbench-form-row min-w-0">
         <label htmlFor={inputId}>{label}</label>
-        <Input
+        <SingleTokenInput
           id={inputId}
           name={name}
           className="w-full font-mono tabular-nums"
-          autoComplete="off"
-          spellCheck={false}
           inputMode={name === "port" ? "numeric" : undefined}
           placeholder={placeholder}
           value={fields[name]}
           readOnly={busy}
           aria-invalid={failed || undefined}
           aria-describedby={failed || hint ? messageId : undefined}
-          onChange={(event) => {
-            const value = event.currentTarget.value;
+          onValueChange={(value) => {
             edited();
             setFields((current) => ({ ...current, [name]: value }));
           }}

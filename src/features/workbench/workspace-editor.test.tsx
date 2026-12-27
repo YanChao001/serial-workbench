@@ -168,6 +168,8 @@ const labels: WorkspaceEditorLabels = {
     initialDelay: "First delay (ms)",
     maxDelay: "Maximum delay (ms)",
     maxAttempts: "Maximum attempts",
+    invalidDelay: "Use a positive delay.",
+    invalidAttempts: "Use a positive attempt count.",
     delayOrder: "Maximum delay must be at least the first delay.",
     savedHint: "Applies when connecting with this saved configuration.",
   },

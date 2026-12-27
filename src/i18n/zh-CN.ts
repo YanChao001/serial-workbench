@@ -5547,6 +5547,7 @@ export const zhCN = {
   "workbench.reconnect.maxDelay": "最大间隔（ms）",
   "workbench.reconnect.maxAttempts": "最大重试次数",
   "workbench.reconnect.delayOrder": "最大间隔不能小于首次间隔。",
+  "workbench.reconnect.checkBinding": "请检查「{name}」的串口与重连设置。",
   "workbench.reconnect.savedHint": "使用此已保存配置连接时生效。",
   "workbench.guide.attemptingReconnect": "正在重新打开端口",
   "workbench.guide.reviewBindingHelp":

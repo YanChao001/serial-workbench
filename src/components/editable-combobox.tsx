@@ -13,7 +13,12 @@ import "@/styles/business-dropdowns.css";
 
 type EditableComboboxProps = Pick<
   ComponentProps<typeof Input>,
-  "id" | "disabled" | "aria-invalid" | "aria-describedby" | "inputMode"
+  | "id"
+  | "disabled"
+  | "aria-invalid"
+  | "aria-describedby"
+  | "inputMode"
+  | "onPaste"
 > & {
   value: string;
   onValueChange(value: string): void;

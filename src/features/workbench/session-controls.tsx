@@ -39,7 +39,7 @@ import type {
 } from "@/providers/host-context";
 import { useUnsavedWork } from "@/providers/unsaved-work";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { SingleTokenInput } from "./single-token-input";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { OptionsSelect } from "@/components/options-select";
 import { nativeErrorCode } from "@/lib/native-error";
@@ -264,13 +264,13 @@ function DurationField({
     <>
       <label>
         {label}
-        <Input
+        <SingleTokenInput
           disabled={disabled}
           inputMode="numeric"
           value={value}
           aria-invalid={invalid}
           aria-describedby={invalid ? id : undefined}
-          onChange={(event) => onChange(event.target.value)}
+          onValueChange={onChange}
         />
       </label>
       {invalid && (

@@ -2,7 +2,7 @@ import { useId, useRef, useState } from "react";
 import type { DriverRs485, SessionSnapshot } from "@serial-workbench/contracts";
 import { ArrowLeftRight } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
+import { SingleTokenInput } from "./single-token-input";
 import {
   Popover,
   PopoverContent,
@@ -179,7 +179,7 @@ export function useRs485(
                         {key === "beforeMs"
                           ? t("rs485.before")
                           : t("rs485.after")}
-                        <Input
+                        <SingleTokenInput
                           ref={key === invalidKey ? firstInvalid : undefined}
                           inputMode="numeric"
                           className="tabular-nums"
@@ -190,10 +190,10 @@ export function useRs485(
                           }
                           value={params[key]}
                           aria-invalid={!delay.test(params[key])}
-                          onChange={(event) =>
+                          onValueChange={(value) =>
                             setDraft({
                               ...draft,
-                              params: { ...params, [key]: event.target.value },
+                              params: { ...params, [key]: value },
                             })
                           }
                         />

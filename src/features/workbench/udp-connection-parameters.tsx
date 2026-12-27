@@ -4,7 +4,7 @@ import type { NodeRuntimePlatform } from "@/lib/generated/bindings";
 import { OptionsSelect } from "@/components/options-select";
 import { ConnectionForm, ConnectionActions } from "./connection-form";
 import { formatSocketAddress } from "./socket-address";
-import { Input } from "@/components/ui/input";
+import { SingleTokenInput } from "./single-token-input";
 import { useI18n } from "@/providers/i18n";
 import { useUnsavedWork } from "@/providers/unsaved-work";
 import {
@@ -143,12 +143,10 @@ export function UdpConnectionParameters({
         <label className="text-sm" htmlFor={inputId}>
           {label}
         </label>
-        <Input
+        <SingleTokenInput
           id={inputId}
           name={name}
           className="w-full font-mono tabular-nums"
-          autoComplete="off"
-          spellCheck={false}
           inputMode={options?.numeric ? "numeric" : undefined}
           value={fields[name]}
           placeholder={options?.placeholder}
@@ -161,8 +159,7 @@ export function UdpConnectionParameters({
                 ? inputId + "-hint"
                 : undefined
           }
-          onChange={(event) => {
-            const value = event.currentTarget.value;
+          onValueChange={(value) => {
             if (attempted === "submitted") setAttempted(undefined);
             setDrafts((current) => ({
               ...current,

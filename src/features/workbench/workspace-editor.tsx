@@ -78,9 +78,11 @@ import {
   type SerialConfigurationLabels,
 } from "./serial-configuration-fields";
 import {
+  reconnectErrors,
   WorkspaceReconnectSettings,
   type WorkspaceReconnectLabels,
 } from "./workspace-reconnect-settings";
+import { validSerialConfiguration } from "./serial-configuration";
 import { supportsAutomaticReconnect } from "./reconnect-status";
 import {
   Popover,
@@ -482,6 +484,13 @@ function WorkspaceEditorDraft({
     (item) => item.bindingId === view?.bindingId,
   );
   const bindingLabel = binding?.portName ?? bindingChoices[0]?.label;
+  const invalidBinding = draft.bindings.find(
+    (item) =>
+      !validSerialConfiguration(item.configuration) ||
+      (supportsAutomaticReconnect(item.fingerprint.transport) &&
+        Object.values(reconnectErrors(item, labels.reconnect)).some(Boolean)),
+  );
+  const invalidDraft = invalidColumns || !!invalidBinding;
   const dirty =
     invalidColumns || !sameWorkspace(draft, original.document.value);
   // 用户手动改回旧值时允许继续打字，退出已无修改的编辑器时才释放旧版本。
@@ -557,7 +566,8 @@ function WorkspaceEditorDraft({
     }
   }
   async function save(signal?: AbortSignal) {
-    if (!onSave || disabled) throw new Error(labels.unavailable);
+    if (!onSave || disabled || invalidDraft)
+      throw new Error(labels.unavailable);
     const snapshot = draft;
     const result = await request(
       (nextSignal) => onSave(original, snapshot, nextSignal),
@@ -771,7 +781,7 @@ function WorkspaceEditorDraft({
       : labels.title,
     dirty: dirty || hasImport,
     // 离开时的通用保存只能保存工作区草稿，导入必须在预览页单独确认。
-    save: hasImport || invalidColumns ? undefined : save,
+    save: hasImport || invalidDraft ? undefined : save,
     discard: () => {
       discard();
       cancelImport();
@@ -1289,6 +1299,11 @@ function WorkspaceEditorDraft({
                   value={binding.configuration}
                   labels={labels.configurationLabels}
                   showReconnectBackoff={false}
+                  validation={{
+                    baud: t("workbench.tools.invalidBaud"),
+                    baudTooLarge: t("workbench.tools.baudTooLarge"),
+                    duration: t("workbench.tools.invalidDuration"),
+                  }}
                   durationUnit={labels.durationUnit}
                   onChange={(value) => editConfiguration(value)}
                 />
@@ -1594,6 +1609,22 @@ function WorkspaceEditorDraft({
           </p>
         )}
       </div>
+      {!importOpen && invalidBinding && invalidBinding !== binding && (
+        <p
+          role="status"
+          className="max-h-20 overflow-y-auto text-xs text-destructive wrap-anywhere"
+        >
+          {t("workbench.reconnect.checkBinding", {
+            name:
+              byBinding.get(invalidBinding.bindingId) ??
+              bindingChoices.find(
+                (item) => item.value === invalidBinding.bindingId,
+              )?.label ??
+              invalidBinding.portName ??
+              invalidBinding.bindingId,
+          })}
+        </p>
+      )}
       <footer
         className="workbench-workspace-actions"
         onKeyDownCapture={guardControlActivation}
@@ -1772,10 +1803,10 @@ function WorkspaceEditorDraft({
                 <Undo2 aria-hidden="true" />
                 {labels.discard}
               </Button>
-              {saveAs?.(locked || invalidColumns)}
+              {saveAs?.(locked || invalidDraft)}
               <Button
                 size="sm"
-                disabled={locked || invalidColumns || !dirty || !onSave}
+                disabled={locked || invalidDraft || !dirty || !onSave}
                 onClick={() => void save().catch(() => {})}
               >
                 <Save aria-hidden="true" />

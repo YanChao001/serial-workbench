@@ -6108,6 +6108,8 @@ export const en = {
   "workbench.reconnect.maxAttempts": "Maximum attempts",
   "workbench.reconnect.delayOrder":
     "Maximum delay must be at least the first delay.",
+  "workbench.reconnect.checkBinding":
+    "Check serial and reconnect settings for {name}.",
   "workbench.reconnect.savedHint":
     "Applies when connecting with this saved configuration.",
   "workbench.guide.attemptingReconnect": "Reopening the port",
