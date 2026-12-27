@@ -229,6 +229,11 @@ test("receive row navigation targets the focused message despite a stale collaps
   });
   await expect(rows.last()).toBeFocused();
   await page.keyboard.press("Shift+F10");
+  await expect(menu).toBeVisible();
+  const bottom = await rows
+    .last()
+    .evaluate((row) => row.getBoundingClientRect().bottom);
+  expect((await menu.boundingBox())!.y).toBeGreaterThanOrEqual(bottom);
   await menu
     .getByRole("menuitem", { name: "Copy whole message as HEX" })
     .press("Enter");
@@ -293,6 +298,78 @@ test("short dark preview keeps a long target and dismisses without writing", asy
       ),
     ),
   ).toEqual([]);
+});
+
+test("Copy as backs out one level and retains the exact selected bytes", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 410, height: 520 });
+  const { log, menu, selectFirstTwo } = await receive(page, false, false, {
+    language: "zh",
+    theme: "dark",
+    port: "Bench",
+  });
+  await selectFirstTwo();
+  const bottom = await page.evaluate(
+    () => document.getSelection()!.getRangeAt(0).getBoundingClientRect().bottom,
+  );
+  await log.press("Shift+F10");
+  const copyAs = menu.getByRole("menuitem", { name: "复制为" });
+  const hex = page.getByRole("menuitem", { name: "HEX", exact: true });
+  await copyAs.press("ArrowRight");
+  await expect(hex).toBeVisible();
+  await page.screenshot({ path: info.outputPath("copy-menu-zh.png") });
+  expect((await menu.boundingBox())!.y).toBeGreaterThanOrEqual(bottom);
+  await page.keyboard.press("ArrowLeft");
+  await expect(copyAs).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(hex).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(hex).toHaveCount(0);
+  await expect(copyAs).toBeFocused();
+  await copyAs.dispatchEvent("keydown", { key: "Escape", repeat: true });
+  await expect(copyAs).toBeFocused();
+  await page.screenshot({ path: info.outputPath("copy-parent-zh.png") });
+  await page.keyboard.press("ArrowRight");
+  await expect(hex).toBeVisible();
+  await hex.focus();
+  await hex.dispatchEvent("keydown", { key: "Enter", repeat: true });
+  await hex.dispatchEvent("keydown", { key: "Escape", isComposing: true });
+  await expect(hex).toBeFocused();
+  expect(
+    await page.evaluate(() => window.workbenchFixture.copiedLanInfo),
+  ).toEqual([]);
+  await page.keyboard.press("Enter");
+  await expect(log).toBeFocused();
+  await expect
+    .poll(() => page.evaluate(() => window.workbenchFixture.copiedLanInfo))
+    .toEqual(["4F 4B"]);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
+test("revoking read access dismisses open copy choices without copying", async ({
+  page,
+}) => {
+  const { log, menu, selectFirstTwo } = await receive(page);
+  await selectFirstTwo();
+  await log.press("Shift+F10");
+  await menu.getByRole("menuitem", { name: "Copy as" }).press("ArrowRight");
+  const hex = page.getByRole("menuitem", { name: "HEX", exact: true });
+  await expect(hex).toBeVisible();
+  await hex.focus();
+  await revokeRead(page);
+  await expect(hex).toHaveCount(0);
+  await expect(menu).toHaveCount(0);
+  await expect(log).toBeFocused();
+  await page.screenshot({ path: test.info().outputPath("copy-revoked.png") });
+  expect(
+    await page.evaluate(() => window.workbenchFixture.copiedLanInfo),
+  ).toEqual([]);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
 });
 
 test("receive context copies, previews exact selected bytes, and locates the original bookmarked record", async ({
