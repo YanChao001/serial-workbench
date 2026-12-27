@@ -208,9 +208,11 @@ function PageEditor({
   const slot = selection?.slot;
   const [field, setField] = useState(fields[0] ?? "");
   const [kind, setKind] = useState<DashboardWidget["kind"]>("value");
-  const drag = useRef<{ pointer: number; widget: DashboardWidget } | null>(
-    null,
-  );
+  const drag = useRef<{
+    pointer: number;
+    widget: DashboardWidget;
+    button: HTMLButtonElement;
+  } | null>(null);
   const suppress = useRef(false);
   function destinationAt(x: number, y: number) {
     const hit = document.elementFromPoint(x, y);
@@ -219,10 +221,16 @@ function PageEditor({
       : undefined;
   }
   function cancelDrag() {
-    if (!drag.current) return;
+    const source = drag.current;
+    if (!source) return;
     suppress.current = true;
     drag.current = null;
+    if (source.button.hasPointerCapture(source.pointer))
+      source.button.releasePointerCapture(source.pointer);
     setOver(undefined);
+  }
+  function cancelPointer(event: React.PointerEvent<HTMLButtonElement>) {
+    if (event.pointerId === drag.current?.pointer) cancelDrag();
   }
   const [over, setOver] = useState<number>();
   useLayoutEffect(() => {
@@ -305,7 +313,7 @@ function PageEditor({
                 aria-label={widget ? undefined : label}
                 aria-pressed={i === target}
                 title={accessible}
-                className="h-auto min-h-10 min-w-0 flex-col gap-0 overflow-hidden px-1 aria-pressed:ring-1 aria-pressed:ring-primary data-[drop=true]:bg-primary/25 data-[occupied=true]:cursor-grab data-[occupied=true]:touch-none"
+                className="workbench-dashboard-cell relative h-auto min-h-10 min-w-0 flex-col gap-0 overflow-hidden px-1 aria-pressed:bg-primary/10 data-[drop=true]:bg-primary/25 data-[occupied=true]:cursor-grab data-[occupied=true]:touch-none"
                 data-drop={over === i}
                 data-occupied={!!widget}
                 onClick={(event) => {
@@ -347,8 +355,10 @@ function PageEditor({
                     event.button !== 0
                   )
                     return;
-                  drag.current = { pointer: event.pointerId, widget };
-                  event.currentTarget.setPointerCapture(event.pointerId);
+                  const button = event.currentTarget;
+                  button.focus({ preventScroll: true });
+                  button.setPointerCapture(event.pointerId);
+                  drag.current = { pointer: event.pointerId, widget, button };
                 }}
                 onPointerMove={(event) => {
                   if (drag.current?.pointer === event.pointerId)
@@ -366,8 +376,9 @@ function PageEditor({
                   if (destination !== undefined)
                     move(source.widget, destination);
                 }}
-                onLostPointerCapture={cancelDrag}
-                onPointerCancel={cancelDrag}
+                onBlur={cancelDrag}
+                onLostPointerCapture={cancelPointer}
+                onPointerCancel={cancelPointer}
               >
                 {widget ? (
                   <>

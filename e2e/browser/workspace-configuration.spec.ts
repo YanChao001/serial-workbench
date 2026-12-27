@@ -399,6 +399,64 @@ test("dashboard keyboard edits keep focus and never repeat page or widget change
   ).toEqual({ workspaceWrites: [], sentBytes: [] });
 });
 
+test("dashboard drag stops on Tab and cannot move a widget across pages", async ({
+  page,
+}, info) => {
+  const view = configuration.workspace.views[0]!;
+  await seedWorkbenchFixture(page, {
+    language: "en",
+    workspace: {
+      ...configuration.workspace,
+      views: [{ ...view, chart: { ...view.chart!, pages } }],
+    },
+  });
+  await page.goto("./#/");
+  await page.getByRole("button", { name: "Workspace", exact: true }).click();
+  const editor = page.getByRole("dialog", { name: "Workspace", exact: true });
+  const button = (name: string) =>
+    editor.getByRole("button", { name, exact: true });
+  await editor
+    .getByText("Live chart binding · current, voltage", { exact: true })
+    .click();
+  await editor
+    .getByText("Dashboard pages", { exact: true })
+    .evaluate((el) => el.scrollIntoView({ block: "start" }));
+  const cell = button("Cell 7 voltage Value");
+  const drop = button("Cell 2");
+  async function start() {
+    await cell.hover();
+    await page.mouse.down();
+    await drop.hover({ force: true });
+    await expect(drop).toHaveAttribute("data-drop", "true");
+  }
+  await start();
+  await page.keyboard.press("Tab");
+  await expect(button("Cell 8")).toBeFocused();
+  await expect(drop).toHaveAttribute("data-drop", "false");
+  await expect(button("Cell 1")).toHaveAttribute("aria-pressed", "true");
+  await page.screenshot({ path: info.outputPath("dashboard-tab.png") });
+  await page.mouse.up();
+  await expect(cell).toBeVisible();
+  await expect(button("Save")).toBeDisabled();
+  await expect(button("Cell 8")).toBeFocused();
+  await start();
+  await page.screenshot({ path: info.outputPath("dashboard-drop.png") });
+  await button("2 · Page 2").press("Enter");
+  await page.mouse.up();
+  await expect(button("Cell 1 current Trend")).toBeVisible();
+  await expect(editor.locator('[data-drop="true"]')).toHaveCount(0);
+  await button("1 · Supply").click();
+  await expect(cell).toBeVisible();
+  await cell.dragTo(drop);
+  await expect(button("Cell 2 voltage Value")).toBeFocused();
+  expect(
+    await page.evaluate(() => window.workbenchFixture.workspaceWrites),
+  ).toEqual([]);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
 test("dashboard pages retain bindings after dragging, keyboard movement and reloading", async ({
   page,
 }) => {

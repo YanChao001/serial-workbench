@@ -2069,6 +2069,18 @@
   margin-inline-end: -0.75rem;
   padding-inline-end: 0.75rem;
 }
+/* 当前编辑格、键盘焦点和拖放落点可能分处三格。焦点保留共享按钮的实线。 */
+.workbench-dashboard-cell[aria-pressed="true"]::after {
+  content: "";
+  position: absolute;
+  inset-inline: 25%;
+  inset-block-end: 0;
+  border-block-end: 2px solid var(--primary);
+}
+.workbench-dashboard-cell[data-drop="true"] {
+  outline: 2px dashed var(--ring);
+  outline-offset: -2px;
+}
 .workbench-workspace-editor {
   display: flex;
   flex-direction: column;
