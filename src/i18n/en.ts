@@ -219,8 +219,10 @@ export const en = {
   "plugins.windows.periodNs": "Sample period (ns)",
   "plugins.windows.nsHint": "Enter length and step in nanoseconds.",
   "plugins.windows.sampleHint": "Enter length and step in samples.",
-  "plugins.windows.invalidSettings":
-    "Enter a valid clock ID or a decimal integer in the allowed range.",
+  "plugins.windows.invalidClock":
+    "Use 1–64 characters. Start with an ASCII letter or digit, then use ASCII letters, digits, periods, underscores, colons or hyphens.",
+  "plugins.windows.invalidOrigin":
+    "Enter an integer from 0 to 18446744073709551615 without leading zeros.",
   "plugins.windows.run": "Calculate windows",
   "plugins.windows.example": "Load window example",
   "plugins.windows.running": "Calculating windows…",
@@ -291,8 +293,8 @@ export const en = {
   "workbench.fieldChart.xyReplaceY": "Replace Y",
   "workbench.fieldChart.xyExpired":
     "Source changed. Scan and plot the fields again.",
-  "plugins.xy.limit":
-    "Input exceeds {limit} characters. Shorten it before aligning.",
+  "plugins.analysis.limit":
+    "Input exceeds {limit} characters. Shorten it before running the analysis.",
   "plugins.xy.overlap":
     "{count} samples share this point. Select by X sample number.",
   "plugins.xy.legend":
@@ -3753,7 +3755,7 @@ export const en = {
   "ruleTrigger.atMost": "≤ At most",
   "ruleTrigger.chartThreshold": "Decoded threshold",
   "ruleTrigger.invalidThreshold":
-    "Enter a decimal with up to 18 fractional digits.",
+    "Enter a decimal with up to 141 integer digits and 18 fractional digits, without leading zeros.",
   "ruleTrigger.chartInvalid": "Check the saved field binding in the workspace.",
   "ruleTrigger.chartTooLong":
     "The rule is too long. Shorten the field definition.",

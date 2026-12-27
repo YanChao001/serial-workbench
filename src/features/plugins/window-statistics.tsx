@@ -2,9 +2,9 @@ import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import type { Target } from "@serial-workbench/contracts";
 import { OptionsSelect } from "@/components/options-select";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { SingleTokenInput } from "../workbench/single-token-input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
+import { AnalysisInput, maxGridLength } from "./analysis-input";
 import { parseU64 } from "@/lib/u64";
 import { useHost } from "@/providers/host-context";
 import { useI18n } from "@/providers/i18n";
@@ -23,7 +23,6 @@ import {
 } from "./windows-report";
 import { WindowsResult } from "./windows-result";
 
-const maxInputLength = 524288;
 type OptionField = Exclude<keyof Options, "kind">;
 type Props = { target: Target; archiveSha256: string };
 
@@ -62,7 +61,7 @@ function WindowStatistics({ target, archiveSha256 }: Props) {
     event.preventDefault();
     if (pending.current) return;
     clearReport();
-    const grid = parseAnalysisInput(text, maxInputLength);
+    const grid = parseAnalysisInput(text, maxGridLength);
     if (!grid) {
       setInputIssue("input");
       editor.current?.focus();
@@ -83,9 +82,13 @@ function WindowStatistics({ target, archiveSha256 }: Props) {
     });
     if (invalid) {
       setInputIssue(invalid);
-      optionsForm.current
-        ?.querySelector<HTMLInputElement>('[name="' + invalid + '"]')
-        ?.focus();
+      const field = optionsForm.current?.querySelector<HTMLInputElement>(
+        '[name="' + invalid + '"]',
+      );
+      field?.focus();
+      const limit = invalid === "clockId" ? 64 : 20;
+      if (field && field.value.length > limit)
+        field.setSelectionRange(limit, field.value.length);
       return;
     }
     const window: Record<string, string> = { kind, length, step };
@@ -122,19 +125,30 @@ function WindowStatistics({ target, archiveSha256 }: Props) {
         <Label htmlFor={control} className="leading-snug">
           {t(`plugins.windows.${field}`)}
         </Label>
-        <Input
+        <SingleTokenInput
           id={control}
           name={field}
           inputMode={field === "clockId" ? "text" : "numeric"}
-          spellCheck={false}
-          maxLength={field === "clockId" ? 64 : 20}
           value={options[field]}
           aria-invalid={issue || undefined}
-          aria-describedby={issue ? id + "-options-issue" : undefined}
-          onChange={(event) =>
-            replaceOptions({ [field]: event.currentTarget.value })
-          }
+          aria-describedby={issue ? control + "-error" : undefined}
+          onValueChange={(next) => replaceOptions({ [field]: next })}
         />
+        {issue && (
+          <p
+            id={control + "-error"}
+            role="alert"
+            className="text-sm text-destructive wrap-anywhere"
+          >
+            {t(
+              field === "clockId"
+                ? "plugins.windows.invalidClock"
+                : field === "originMonoNs"
+                  ? "plugins.windows.invalidOrigin"
+                  : "workbench.eventInvalid",
+            )}
+          </p>
+        )}
       </div>
     );
   }
@@ -152,7 +166,7 @@ function WindowStatistics({ target, archiveSha256 }: Props) {
           <div className="grid min-w-0 gap-4 @min-[48rem]/statistics:grid-cols-[minmax(0,1fr)_minmax(16rem,0.8fr)]">
             <div className="grid min-w-0 content-start gap-2">
               <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-                <Label htmlFor={id + "-samples"} className="leading-snug">
+                <Label htmlFor={id + "-input"} className="leading-snug">
                   {t("plugins.windows.input")}
                 </Label>
                 <Button
@@ -171,34 +185,18 @@ function WindowStatistics({ target, archiveSha256 }: Props) {
               <p id={id + "-help"} className="text-sm text-muted-foreground">
                 {t("plugins.windows.help")}
               </p>
-              <Textarea
-                id={id + "-samples"}
-                ref={editor}
+              <AnalysisInput
+                id={id}
+                editor={editor}
+                limit={maxGridLength}
                 disabled={busy}
-                spellCheck={false}
-                maxLength={maxInputLength}
+                invalid={inputIssue === "input"}
                 value={text}
-                className="min-h-36 min-w-0 font-mono text-xs"
-                aria-invalid={inputIssue === "input" || undefined}
-                aria-describedby={
-                  id +
-                  "-help" +
-                  (inputIssue === "input" ? " " + id + "-samples-issue" : "")
-                }
-                onChange={(event) => {
-                  set({ ...value, text: event.currentTarget.value });
+                onValueChange={(text) => {
+                  set({ ...value, text });
                   clearReport();
                 }}
               />
-              {inputIssue === "input" && (
-                <p
-                  id={id + "-samples-issue"}
-                  role="alert"
-                  className="text-sm text-destructive"
-                >
-                  {t("plugins.xy.invalid")}
-                </p>
-              )}
             </div>
             <fieldset
               ref={optionsForm}
@@ -222,7 +220,7 @@ function WindowStatistics({ target, archiveSha256 }: Props) {
                   onValueChange={(kind) => replaceOptions({ kind })}
                 />
               </div>
-              <div className="grid min-w-0 items-end gap-3 @min-[24rem]/statistics:grid-cols-[repeat(auto-fit,minmax(8rem,1fr))]">
+              <div className="grid min-w-0 items-start gap-3 @min-[24rem]/statistics:grid-cols-[repeat(auto-fit,minmax(8rem,1fr))]">
                 {option("length")}
                 {option("step")}
               </div>
@@ -240,19 +238,13 @@ function WindowStatistics({ target, archiveSha256 }: Props) {
                   {option("periodNs")}
                 </>
               )}
-              {inputIssue && inputIssue !== "input" && (
-                <p
-                  id={id + "-options-issue"}
-                  role="alert"
-                  className="text-sm text-destructive"
-                >
-                  {t("plugins.windows.invalidSettings")}
-                </p>
-              )}
             </fieldset>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <Button type="submit" disabled={busy || !text.trim()}>
+            <Button
+              type="submit"
+              disabled={busy || text.length > maxGridLength || !text.trim()}
+            >
               {t("plugins.windows.run")}
             </Button>
             {busy && (

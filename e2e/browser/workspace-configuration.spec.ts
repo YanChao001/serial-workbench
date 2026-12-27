@@ -1,4 +1,5 @@
 /// <reference lib="dom" />
+import { pasteLines } from "./automation-hex";
 import { expect, test } from "@playwright/test";
 import { auditAccessibility } from "./accessibility";
 import type {
@@ -117,6 +118,19 @@ test("workspace chart fields create a one-shot notification only after review", 
   const create = dialog.getByRole("button", {
     name: en["ruleTrigger.createNotification"],
   });
+  const edge = "-" + "1".repeat(141) + "." + "2".repeat(18);
+  await threshold.fill(edge + "3");
+  await dialog.screenshot({
+    path: info.outputPath("rule-threshold-invalid.png"),
+  });
+  await expect(create).toBeDisabled({ timeout: 1200 });
+  await expect(threshold).toHaveValue(edge + "3");
+  await expect(threshold).toHaveAccessibleDescription(/141.*18/);
+  await pasteLines(threshold, "1\n0");
+  await expect(threshold).toHaveValue("1 0");
+  await expect(create).toBeDisabled();
+  await threshold.fill(edge);
+  await expect(threshold).not.toHaveAttribute("aria-invalid", "true");
   await threshold.fill("NaN");
   await expect(create).toBeDisabled();
   await threshold.fill("10");

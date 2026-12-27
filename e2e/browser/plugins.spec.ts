@@ -1,3 +1,4 @@
+import { pasteLines } from "./automation-hex";
 import { en } from "../../src/i18n/en";
 import { auditAccessibility } from "./accessibility";
 import { createHash } from "node:crypto";
@@ -4213,6 +4214,22 @@ test("statistics drafts survive details closure and explicit runtime recovery", 
   ).toEqual([action.actionId]);
 });
 
+async function rejectLongGrid(field: Locator, run: Locator) {
+  const sample = await field.inputValue();
+  const tooLong = sample.padEnd(524288, " ") + "!";
+  await field.fill(tooLong);
+  expect((await field.inputValue()).length).toBe(tooLong.length);
+  await expect(field).toHaveAccessibleDescription(/524288/);
+  await expect(run).toBeDisabled();
+  await field.fill("[]");
+  await run.click();
+  await expect(field).toBeFocused();
+  await expect(field).toHaveAttribute("aria-invalid", "true");
+  await expect(field).not.toHaveAccessibleDescription(/524288/);
+  await field.fill(sample);
+  await expect(run).toBeEnabled();
+}
+
 test("professional XY preserves small changes above a large offset and rejects a report for another source", async ({
   page,
 }, info) => {
@@ -4506,6 +4523,10 @@ for (const { language, theme } of [
     const draft = panel.getByRole("textbox", {
       name: t("plugins.spectrum.input"),
     });
+    await rejectLongGrid(
+      draft,
+      panel.getByRole("button", { name: t("plugins.spectrum.run") }),
+    );
     const clock = "recorder-" + "0123456789".repeat(5);
     await draft.fill(
       (await draft.inputValue()).replace("example-clock", clock),
@@ -4756,6 +4777,7 @@ async function verifyWindowStatistics(
   });
   await example.click();
   const source = await sampleGrid.inputValue();
+  await rejectLongGrid(sampleGrid, run);
   await expectAnalysisLayout(panel, sampleGrid, settings, false);
   await expectAnalysisLayout(panel, example, sampleGrid, false);
   await panel.locator("form").screenshot({
@@ -4861,6 +4883,44 @@ async function verifyWindowStatistics(
       .getByRole("textbox", { name: t(`plugins.windows.${field}`) })
       .fill(time[field]);
   }
+  const clockId = settings.getByRole("textbox", {
+    name: t("plugins.windows.clockId"),
+  });
+  const originField = settings.getByRole("textbox", {
+    name: t("plugins.windows.originMonoNs"),
+  });
+  for (const [field, extra, original, limit] of [
+    [clockId, "X".repeat(65), time.clockId, 64],
+    [originField, time.originMonoNs + "9", time.originMonoNs, 20],
+  ] as const) {
+    await field.fill(extra);
+    await run.click();
+    await expect(field).toBeFocused();
+    await expect(field).toHaveValue(extra);
+    await expect(field).toHaveAttribute("aria-invalid", "true");
+    expect(
+      await field.evaluate((element: HTMLInputElement) => [
+        element.selectionStart,
+        element.selectionEnd,
+      ]),
+    ).toEqual([limit, limit + 1]);
+    await field.fill(original);
+  }
+  await pasteLines(step, "1\n2");
+  await run.click();
+  await expect(step).toBeFocused();
+  await expect(step).toHaveValue("1 2");
+  await expect(step).toHaveAccessibleDescription(/18446744073709551615/);
+  const message = panel.getByRole("alert");
+  await expect(message).toBeVisible();
+  const stepBox = await step.boundingBox();
+  const errorBox = await message.boundingBox();
+  if (!stepBox || !errorBox) throw new Error("Missing window setting error");
+  expect(errorBox.y - stepBox.y - stepBox.height).toBeLessThan(12);
+  await settings.screenshot({
+    path: testInfo.outputPath("statistics-invalid-step.png"),
+  });
+  await step.fill(time.step);
   const timedInput = { ...input, window: time };
   const timeReport = summarize(timedInput, new AbortController().signal);
   await page.evaluate(
@@ -4958,7 +5018,7 @@ async function verifyWindowStatistics(
   await expect(step).toBeFocused();
   await expect(step).toHaveAttribute("aria-invalid", "true");
   await expect(panel.getByRole("alert")).toHaveText(
-    t("plugins.windows.invalidSettings"),
+    t("workbench.eventInvalid"),
   );
   const calls = await page.evaluate(() =>
     window.workbenchFixture.invocations.filter(
