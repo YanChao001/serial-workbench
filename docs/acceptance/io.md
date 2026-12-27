@@ -207,6 +207,8 @@ IO-12 和 TERM-10 共用 Host 的 `transfer.paste`。在可写会话的接收区
 
 ## 发送与命令库的编辑撤销（UX-12）
 
+[#1666](https://github.com/YanChao001/serial-workbench/pull/1666) 在[同一会话的两个视图](../../e2e/browser/global-send.spec.ts)都输入 `AT`。第一份从末尾反选 `T`，第二份光标放在开头。切回后按 F6，第一份输入 `B` 得到 `AB`，第二份输入 `C` 得到 `CAT`。旧热键事件均不写入，新热键仅发一次 `CAT`。用[60 行草稿](../../e2e/browser/composer-input.spec.ts)检查切回前后的滚动位置、选区和方向。切换标签不抢焦点，F6 后键入只替换原行。另测[正文更新、清空与重新载入](../../src/features/workbench/draft-store.test.ts)，旧编辑器不能把坐标写到新正文。
+
 [#1609](https://github.com/YanChao001/serial-workbench/pull/1609) [发送编辑器](../../e2e/browser/mixed-send.spec.ts)粘贴超过保存限制的长行。继续增加缩进不得改变选区或正文。即使减一次缩进后仍超限，也能逐步缩短并撤销，还原完整内容。编辑期间零连接、零发送。
 
 发送区沿用多行编辑器的撤销与重做。在命令库打开一个命令或分组后，名称、备注、正文、发送格式、编码和行尾按编辑顺序进入当前草稿的撤销栈。保留原始输入，撤销、重做不完整的自定义 HEX 行尾时同时恢复校验文本和保存可用性。连续输入按同字段的短时编辑合并，切换控件、粘贴和修改选项保留独立步骤。
