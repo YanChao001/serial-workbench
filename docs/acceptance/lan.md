@@ -372,6 +372,8 @@ Windows 原生用例复用桌面 CI 的同源构建，在隔离桌面运行 `pnp
 
 ### 固定版本录制共享
 
+[#1694](https://github.com/YanChao001/serial-workbench/pull/1694) 运行 `pnpm test:ui e2e/browser/lan-access.spec.ts -g "LAN directory|workbench commands follow|desktop workbench opens shared recordings|desktop replays a fixed LAN"`。检查工作区菜单、命令面板和打开回放入口。中英文大字窄窗下核对主机、地址和只差末位的长录制 ID。延迟刷新后旧条目立即消失，重新读取按钮位置和焦点不变，回车或空格不重复查询。依次返回错误、空列表和正常条目，均可原位重试。按住回车跨过版本更新并移焦，不能打开或回放。32 条录制从末行反向移焦，名称和版本应与焦点一起可见。关闭重开后拦截异主机和过期结果，断线隐藏目录，撤权清除已显示的内容。
+
 [#1691](https://github.com/YanChao001/serial-workbench/pull/1691) 运行 `pnpm test:ui e2e/browser/lan-access.spec.ts -g "LAN scope"`。从已保存和刚勾选的录制许可分别切到「不共享」，再选「仅查看」，界面与请求都应不含录制许可。直接切换查看和操作权限时保留独立勾选。恢复原值后无保存按钮。提交前核对期间重开串口，不提交旧代授权。编辑或核对期间模拟录制从版本 2 更新到 3，原行显示失效版本和改选说明。取消该项或明确选择版本 3 后，检查请求只含预期授权，其他编辑保留。
 
 已封存录制可从 B 端本机控制的 `lan --params-json` 配置共享。将 B 的录制发布回执 `captureRef` 的 Host 和 ID 用作 `target`，设 `target.kind = "capture"`、`access = "readOnly"` 和 `captureRevision` 为回执的固定版本。提交的 `setShares` 同时保留该对端其余授权项。A 由获准客户端通过原 LAN 路由提交 `capture.verify`、`capture.tail` 或 `replay.open`，传完整固定引用。撤销录制共享后复查现有回放读者和录制引用，并对照 B 的独立本地会话。
