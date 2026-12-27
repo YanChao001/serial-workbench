@@ -1658,6 +1658,7 @@ export const zhCN = {
   "workbench.retryDrafts": "重试恢复草稿",
   "workbench.unboundDraft":
     "当前草稿尚未关联设备，连接后可保存窗口布局。草稿可单独保存。",
+  "workbench.presetChanged": "预设已变更，请重新展开列表核对。",
   "workbench.deviceChanged": "设备身份已变更，请重新展开列表核对后选择。",
   "workbench.bindingUnmatched": "未匹配",
   "workbench.bindingUnavailable":

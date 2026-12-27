@@ -414,6 +414,7 @@
 | P0     | 接收区 → 查找字节 → 组字、清屏与恢复               | [#1714](https://github.com/YanChao001/serial-workbench/pull/1714) 选字前或主动恢复后，未执行的查找冻结了接收画面。已验[候选取消、命中保留、编码切换和重新跟随](./acceptance/display.md#查找与过滤的录制一致性disp-12)。                                                                                                                                   |
 | P1     | 设备 → 最近连接、已保存与连接预设                  | [#1715](https://github.com/YanChao001/serial-workbench/pull/1715) 历史隐藏旧端口，已保存将改号误报为离线。同编号换板时还能选到旧预设。已验[原端口、身份匹配、位置候选与冲突](./acceptance/connections.md#收藏与最近连接conn-04)。                                                                                                                         |
 | P0     | 设备 → 已保存 → 切换绑定、退出和重试               | [#1716](https://github.com/YanChao001/serial-workbench/pull/1716) 切换后仍登记旧选择，取消后的错误会撤销新一轮确认。已验[保存、放弃、取消、按住切换与回执归属](./acceptance/connections.md#设备身份与重绑定conn-03conn-18)。                                                                                                                              |
+| P1     | 连接栏 → 设备列表 → 收藏与最近连接                 | [#1717](https://github.com/YanChao001/serial-workbench/pull/1717) 相同线路摘要下，旧焦点可选入后台更新的等待时间。已验[改名、改参、回滚、跳过失效项和重选](./acceptance/connections.md#收藏与最近连接conn-04)。                                                                                                                                           |
 
 ### 跨界面复验
 

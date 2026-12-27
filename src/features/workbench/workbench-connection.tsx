@@ -409,7 +409,9 @@ export function WorkbenchConnection({
   ) : null;
   const changedHint = choices.changed?.size ? (
     <p className="max-w-72 px-2 py-1 text-xs whitespace-normal">
-      {t("workbench.deviceChanged")}
+      {listOpen && choices.presetChanged
+        ? t("workbench.presetChanged")
+        : t("workbench.deviceChanged")}
     </p>
   ) : null;
   function chooseWireless(target: DeviceDescriptor) {

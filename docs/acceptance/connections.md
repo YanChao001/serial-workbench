@@ -142,6 +142,8 @@ Windows x64 使用真实配对浏览器与两只同型号 CH340。两端均无�
 
 ## 收藏与最近连接（CONN-04）
 
+[#1717](https://github.com/YanChao001/serial-workbench/pull/1717) [中英端口菜单](../../e2e/browser/workspace-workflow.spec.ts)再次展开后聚焦 COM7 的最近连接，保持 57600 / 8O2 不变，将写等待从 123 ms 刷新为 725 ms。该行保留焦点并禁用，按 Enter 不选择。End 定位普通端口，向上跳过失效行到收藏。Esc 后重新展开才能选入最新参数，仅明确打开时提交一次。[收藏回归](../../src/features/workbench/workspace-layout.test.tsx)覆盖仅改名、仅改等待和改后回滚。内容不变的刷新不阻断选择。
+
 [#1715](https://github.com/YanChao001/serial-workbench/pull/1715) [无头复验](../../e2e/browser/workspace-workflow.spec.ts)在中文深色窄窗和英文浅色宽窗中将 A 从 COM7 移到 COM9，B 占用 COM7。最近连接与已保存同时列出原端口和当前匹配。目录过期或两个候选序列号相同时撤下匹配。用受控目录让不同序列号的 B 沿用旧 ID，原绑定保留为不可选的未匹配项，只有普通 COM7 可选。按 Enter 后焦点回到端口框，打开请求、工作区写入和发送均为零。
 
 通过连接栏展开端口，核对当前工作区的「已保存」及当前 Host 的「最近连接」排在普通端口前。同端口用两个不同参数预设，分别选择保存项、最近项和普通端口。比较宽窗、窄窗中触发器和选择器边界。选择预设仅更新当前端口和参数，工作区修订及打开请求保持原样。刷新页面或重启 Host 后复读工作区收藏和最近连接。

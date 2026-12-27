@@ -599,13 +599,24 @@ test("wireless choices and the TCP form cannot follow a replacement under the sa
       [replacement, builtinTcp],
     ),
   ).toBe(1);
-  await expect(page.locator(".workbench-device-select")).toContainText(
-    en["workbench.bindingUnmatched"],
-  );
+  const picker = page.locator(".workbench-device-select");
+  await expect(picker).toContainText(en["workbench.bindingUnmatched"]);
+  await expect(picker).toBeFocused();
   await page.keyboard.press("Enter");
-  await expect
-    .poll(() => page.evaluate(() => window.workbenchFixture.connectRequests))
-    .toEqual([]);
+  const list = page.getByRole("listbox");
+  await expect(
+    list.getByRole("option", { name: "COM11", exact: true }),
+  ).toBeFocused();
+  await expect(
+    list.getByRole("option", { disabled: true, name: /COM11/ }),
+  ).toContainText(en["workbench.bindingUnmatched"]);
+  await page.keyboard.press("Escape");
+  await expect(list).toBeHidden();
+  await expect(picker).toBeFocused();
+  await expect(picker).toContainText(en["workbench.bindingUnmatched"]);
+  expect(
+    await page.evaluate(() => window.workbenchFixture.connectRequests),
+  ).toEqual([]);
   await openWirelessMenu(page);
   await page
     .getByRole("menuitem", { name: "TCP passthrough", exact: true })
