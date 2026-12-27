@@ -1102,6 +1102,7 @@ export function WorkbenchTools({
               ? {
                   scope: key,
                   actionId: monitorAction,
+                  readDenied: context.schedulePermission === "revoked",
                   connection,
                   target,
                   port: sourceName ?? session.deviceId,

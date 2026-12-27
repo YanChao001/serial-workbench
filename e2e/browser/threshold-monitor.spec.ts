@@ -1,3 +1,4 @@
+import { releaseAfterChange } from "./schedule-activation";
 import { pasteLines } from "./automation-hex";
 import { expect, test, type Page } from "@playwright/test";
 import { auditAccessibility } from "./accessibility";
@@ -10,6 +11,7 @@ import { en } from "../../src/i18n/en";
 import { meterDefinition, meterWorkspace } from "./meter-workspace.fixture";
 import { mockNotifications } from "./notifications.fixture";
 import {
+  publishSessionChange,
   seedWorkbenchFixture,
   waitForAutomationCancellation,
 } from "./workbench.fixture";
@@ -68,7 +70,7 @@ async function openPanel(page: Page) {
   return page.getByRole("dialog", { name: "Rule triggers", exact: true });
 }
 
-async function openMonitorForm(page: Page) {
+async function openMonitorForm(page: Page, delayAdmission = false) {
   const action = referenceAutomation.contributes.actions.find(
     (entry) => entry.actionId === monitor,
   );
@@ -88,7 +90,12 @@ async function openMonitorForm(page: Page) {
       fingerprint: { transport: "virtual", evidence: "unreliable" },
       capabilities: session().capabilities,
     },
-    automation: { action, state: "held" },
+    watchSessionChanges: delayAdmission,
+    automation: {
+      action,
+      state: "held",
+      delayRuleReply: delayAdmission ? "admission" : undefined,
+    },
     extraActions: [rule],
   });
   await page.setViewportSize({ width: 440, height: 780 });
@@ -114,6 +121,169 @@ async function openMonitorForm(page: Page) {
     );
   return { dialog, start, calls };
 }
+
+for (const change of ["sound", "tray", "boundary", "collapse"] as const) {
+  test(
+    "monitor start ignores an earlier press after " + change,
+    async ({ page }, info) => {
+      const { dialog, start, calls } = await openMonitorForm(page);
+      const boundary = dialog.getByRole("checkbox", {
+        name: en["monitor.boundary"],
+      });
+      await boundary.check();
+      const target =
+        change === "collapse"
+          ? dialog.getByText(en["monitor.title"], { exact: true })
+          : change === "boundary"
+            ? boundary
+            : dialog.getByRole("checkbox", {
+                name: en[
+                  change === "sound"
+                    ? "workbench.alarm.sound"
+                    : "workbench.alarm.tray"
+                ],
+              });
+      await releaseAfterChange(page, start, "pointer", async () => {
+        await target.press("Space");
+        if (change === "collapse" || change === "boundary") {
+          if (change === "collapse") await expect(start).toBeHidden();
+          else await expect(start).toBeDisabled();
+          await target.press("Space");
+        }
+        await expect(target).toBeFocused();
+      });
+      await expect(target).toBeFocused();
+      await expect(start).toBeEnabled();
+      expect(await calls()).toEqual([]);
+      await expect(dialog.getByLabel("Alarm threshold")).toHaveValue("10");
+      await expect(dialog.getByText(en["monitor.recheck"])).toBeInViewport({
+        ratio: 1,
+      });
+      if (change === "tray")
+        await dialog.screenshot({
+          path: info.outputPath("monitor-recheck.png"),
+        });
+      await page.evaluate(() => {
+        window.workbenchFixture.automationCursorPosition = "63";
+      });
+      await start.press("Enter");
+      await expect.poll(calls).toHaveLength(1);
+      expect((await calls())[0]?.params.startEventSeq).toBe("64");
+      await expect(
+        dialog.getByText(en["monitor.running"], { exact: true }),
+      ).toBeFocused();
+      await page.keyboard.press("Escape");
+      await expect(dialog).toBeHidden();
+      const reopened = await openPanel(page);
+      await expect(
+        reopened.getByText(en["monitor.running"], { exact: true }),
+      ).toBeVisible();
+      expect(await calls()).toHaveLength(1);
+      expect(
+        await page.evaluate(() => window.workbenchFixture.sentBytes),
+      ).toEqual([]);
+    },
+  );
+}
+
+test("monitor start cannot reuse Space after losing and regaining action access", async ({
+  page,
+}) => {
+  const { dialog, start, calls } = await openMonitorForm(page);
+  await dialog.getByRole("checkbox", { name: en["monitor.boundary"] }).check();
+  await releaseAfterChange(page, start, "Space", async () => {
+    await page.evaluate(() => {
+      window.workbenchFixture.denyAutomationCheck = true;
+    });
+    await expect(start).toBeDisabled();
+    await expect(
+      dialog.getByText(en["monitor.title"], { exact: true }),
+    ).toBeFocused();
+    await expect(
+      dialog.getByText(/Permission to run Continuous field monitor/),
+    ).toBeVisible();
+    await page.evaluate(() => {
+      window.workbenchFixture.denyAutomationCheck = false;
+    });
+  });
+  expect(await calls()).toEqual([]);
+  await expect(dialog.getByText(en["monitor.recheck"])).toBeVisible();
+  await start.press("Space");
+  await expect.poll(calls).toHaveLength(1);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+test("monitor start cancels only the pending check on dialog exit", async ({
+  page,
+}) => {
+  const { dialog, start, calls } = await openMonitorForm(page);
+  await dialog.getByRole("checkbox", { name: en["monitor.boundary"] }).check();
+  await page.evaluate(() => {
+    const f = window.workbenchFixture;
+    f.rawCursorGate = new Promise<void>((resolve) => {
+      f.releaseRawCursor = resolve;
+    });
+  });
+  await start.press("Enter");
+  await expect(
+    dialog.getByText(en["monitor.checking"], { exact: true }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await page.evaluate(() => window.workbenchFixture.releaseRawCursor?.());
+  const reopened = await openPanel(page);
+  expect(await calls()).toEqual([]);
+  await expect(
+    reopened.getByText(en["monitor.stopped"], { exact: true }),
+  ).toBeVisible();
+  await reopened.getByRole("button", { name: en["monitor.reset"] }).click();
+  await expect(
+    reopened.getByText(en["monitor.title"], { exact: true }),
+  ).toBeFocused();
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
+test("monitor start on read-only session survives dialog exit while awaiting admission", async ({
+  page,
+}) => {
+  const { dialog, start, calls } = await openMonitorForm(page, true);
+  await publishSessionChange(page, 2, { readOnly: true });
+  await expect(dialog.getByText("Read only", { exact: true })).toBeVisible();
+  await dialog.getByRole("checkbox", { name: en["monitor.boundary"] }).check();
+  await expect(start).toBeEnabled();
+  await start.press("Space");
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.workbenchFixture.automationRuleReplyHeld),
+    )
+    .toBe("admission");
+  await expect(
+    dialog.getByText(en["monitor.submitting"], { exact: true }),
+  ).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await page.evaluate(() =>
+    window.workbenchFixture.releaseAutomationRuleReply(),
+  );
+  const reopened = await openPanel(page);
+  await expect(
+    reopened.getByText(en["monitor.running"], { exact: true }),
+  ).toBeVisible();
+  expect(await calls()).toHaveLength(1);
+  expect(
+    await page.evaluate(() =>
+      window.workbenchFixture.invocations.filter(
+        (c) => c.actionId === "operation.cancel",
+      ),
+    ),
+  ).toEqual([]);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
 
 test("editing the monitored rule invalidates the prior frame boundary confirmation", async ({
   page,

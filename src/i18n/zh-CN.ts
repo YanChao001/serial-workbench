@@ -3464,8 +3464,9 @@ export const zhCN = {
   "monitor.latestShortcut": "回看最近一次监测报警",
   "monitor.tabAlarm": "有监测报警记录",
   "monitor.title": "连续字段监测",
+  "monitor.recheck": "监测未启动。请核对设置后重试。",
   "monitor.hint":
-    "关闭面板后继续监测。请先暂停对端发送，确认下一个字节是 {bytes} 字节定长帧的起点。",
+    "监测提交后，关闭面板仍会继续运行。请先暂停对端发送，确认下一个字节是 {bytes} 字节定长帧的起点。",
   "monitor.limit": "报警阈值",
   "monitor.boundary": "下一字节是帧首",
   "monitor.start": "开始监测",

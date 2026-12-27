@@ -3803,8 +3803,10 @@ export const en = {
   "monitor.latestShortcut": "Review latest monitor alarm",
   "monitor.tabAlarm": "Monitor alarm recorded",
   "monitor.title": "Continuous field monitor",
+  "monitor.recheck":
+    "Monitoring did not start. Check the settings and try again.",
   "monitor.hint":
-    "The monitor keeps reading when this panel closes. Pause the sender and confirm the next {bytes}-byte frame starts at the next byte.",
+    "Once submitted, monitoring continues after you close this panel. Pause the sender and confirm the next {bytes}-byte frame starts at the next byte.",
   "monitor.limit": "Alarm threshold",
   "monitor.boundary": "Next byte starts a frame",
   "monitor.start": "Start monitoring",

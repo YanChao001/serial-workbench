@@ -412,6 +412,7 @@ export type WorkbenchFixture = {
   emitRuleOperation: (markMatched?: boolean) => number;
   emitRulePeer: () => number;
   emitCalendarPeer: () => number;
+  denyAutomationCheck?: boolean;
   automationCheckHeld: boolean;
   releaseAutomationCheck: () => void;
   releaseAutomationRuleReply: () => void;
@@ -4661,6 +4662,7 @@ export async function seedWorkbenchFixture(
                     },
                   };
                 if (call.actionId.endsWith(".monitor")) {
+                  await holdRuleReply("admission");
                   const operationId = "fixture-monitor";
                   automationOperation = {
                     ...sentOperation,
@@ -6841,7 +6843,9 @@ export async function seedWorkbenchFixture(
                       value: {
                         actionId: automation.action.actionId,
                         target: query.target,
-                        allowed: automation.state !== "denied",
+                        allowed:
+                          automation.state !== "denied" &&
+                          !fixture.denyAutomationCheck,
                       },
                     },
                   };
