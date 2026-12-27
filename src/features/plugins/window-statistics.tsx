@@ -3,6 +3,7 @@ import type { Target } from "@serial-workbench/contracts";
 import { OptionsSelect } from "@/components/options-select";
 import { Button } from "@/components/ui/button";
 import { SingleTokenInput } from "../workbench/single-token-input";
+import { useFormKeys } from "../workbench/use-form-keys";
 import { Label } from "@/components/ui/label";
 import { AnalysisInput, maxGridLength } from "./analysis-input";
 import { parseU64 } from "@/lib/u64";
@@ -30,6 +31,7 @@ function WindowStatistics({ target, archiveSha256 }: Props) {
   const { t } = useI18n();
   const host = useHost();
   const id = useId();
+  const formKeys = useFormKeys();
   const editor = useRef<HTMLTextAreaElement>(null);
   const optionsForm = useRef<HTMLFieldSetElement>(null);
   const pending = useRef<AbortController | null>(null);
@@ -162,7 +164,7 @@ function WindowStatistics({ target, archiveSha256 }: Props) {
         aria-label={t("plugins.windows.title")}
         className="@container/statistics mt-3 grid min-w-0 gap-4"
       >
-        <form className="grid min-w-0 gap-3" onSubmit={calculate}>
+        <form {...formKeys} className="grid min-w-0 gap-3" onSubmit={calculate}>
           <div className="grid min-w-0 gap-4 @min-[48rem]/statistics:grid-cols-[minmax(0,1fr)_minmax(16rem,0.8fr)]">
             <div className="grid min-w-0 content-start gap-2">
               <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
