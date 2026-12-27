@@ -100,6 +100,10 @@
 .workbench-device-select[data-service-status]:disabled > svg {
   display: none;
 }
+.workbench-device-select[data-directory-warning] {
+  gap: var(--app-space-1);
+  padding-inline: var(--app-space-1);
+}
 .workbench-device-select[data-lan] {
   --device-width: 10rem;
 }

@@ -52,6 +52,7 @@ import {
   Cable,
   CaseSensitive,
   FlaskConical,
+  TriangleAlert,
 } from "lucide-react";
 import { WorkbenchIconButton } from "./workbench-icon-button";
 import { isTauri } from "@/lib/tauri";
@@ -279,10 +280,14 @@ export function WorkbenchConnection({
     !session && opening === null && device?.fingerprint.transport === "serial"
       ? t("workbench.openResetHint")
       : undefined;
+  const staleHint = devicesStale
+    ? t("workbench.tools.deviceListStale")
+    : undefined;
   const openDescription =
-    resetHint && reconnectText
+    staleHint ??
+    (resetHint && reconnectText
       ? `${reconnectText} · ${resetHint}`
-      : (resetHint ?? reconnectText);
+      : (resetHint ?? reconnectText));
   const stopLabel = t(
     stoppingReconnect
       ? "workbench.reconnect.stopping"
@@ -305,6 +310,22 @@ export function WorkbenchConnection({
             : "workbench.serviceOffline",
         );
   const selection = endpoint ? "TCP · " + endpoint : selectedName;
+  // 过期会阻止新连接。单次刷新失败仅提示仍在使用上次结果。
+  const directoryWarning = recovery
+    ? undefined
+    : (staleHint ??
+      (notice.forDevices ? t("workbench.deviceRefreshFailed") : undefined));
+  const emptyLabel = devicesStale
+    ? t("workbench.deviceListOutdated")
+    : notice.forDevices
+      ? t("workbench.deviceRefreshError")
+      : labels.noDevices;
+  const target = unmatchedDeviceName || selection;
+  const openTooltip = !device
+    ? unmatchedDeviceName
+      ? labels.bindingUnavailable
+      : (toolLabels?.chooseDevice ?? labels.devices)
+    : (openDescription ?? labels.open);
   const groups = [
     { label: t("workbench.tools.favorites"), entries: presets.favorites },
     { label: t("workbench.tools.recentConnections"), entries: presets.history },
@@ -383,15 +404,16 @@ export function WorkbenchConnection({
   const inlineRefresh = notice.forDevices && choices.open && choosing;
   // 说明关联到菜单本身，避免把提示当成可操作的选项。
   const refreshDescriptionId = useId();
-  const refreshHint =
-    inlineRefresh && notice.content ? (
-      <div
-        id={refreshDescriptionId}
-        className="max-w-72 px-2 py-1 text-sm wrap-anywhere whitespace-normal"
-      >
-        {notice.content}
-      </div>
-    ) : null;
+  const refreshMessage =
+    inlineRefresh && notice.content ? notice.content : staleHint;
+  const refreshHint = refreshMessage ? (
+    <div
+      id={refreshDescriptionId}
+      className="max-w-72 px-2 py-1 text-sm wrap-anywhere whitespace-normal"
+    >
+      {refreshMessage}
+    </div>
+  ) : null;
   const changedHint = choices.changed?.size ? (
     <p className="max-w-72 px-2 py-1 text-xs whitespace-normal">
       {t("workbench.deviceChanged")}
@@ -449,7 +471,7 @@ export function WorkbenchConnection({
     return {
       name: openLabel,
       icon: Plug,
-      reason: devicesStale ? t("workbench.tools.deviceListStale") : undefined,
+      reason: staleHint,
     };
   }
   const action = connectionAction();
@@ -865,7 +887,12 @@ export function WorkbenchConnection({
                   ? undefined
                   : paneShortcut(commands?.commands, "device")
               }
-              title={unmatchedDeviceName || selection}
+              title={
+                directoryWarning
+                  ? [target, directoryWarning].filter(Boolean).join(" · ")
+                  : target
+              }
+              data-directory-warning={directoryWarning ? "" : undefined}
               data-service-status={serviceStatus ? "" : undefined}
               data-show-source={showSource ? "" : undefined}
               data-lan={lan?.route ? "" : undefined}
@@ -873,21 +900,23 @@ export function WorkbenchConnection({
               aria-description={
                 [
                   recovery?.label,
-                  recovery || showSource
-                    ? unmatchedDeviceName || selection
-                    : undefined,
+                  directoryWarning,
+                  recovery || showSource ? target : undefined,
                   lan?.description,
                 ]
                   .filter(Boolean)
                   .join(" · ") || undefined
               }
             >
+              {target && directoryWarning && (
+                <TriangleAlert className="size-3.5" aria-hidden="true" />
+              )}
               <SelectValue
                 placeholder={
                   serviceStatus ??
                   (devices.length
                     ? (toolLabels?.chooseDevice ?? labels.devices)
-                    : labels.noDevices)
+                    : emptyLabel)
                 }
               >
                 {serviceStatus ??
@@ -978,7 +1007,7 @@ export function WorkbenchConnection({
                   {unmatchedDeviceName} · {labels.bindingUnmatched}
                 </SelectItem>
               )}
-              {devices.length === 0 && !inlineRefresh && (
+              {devices.length === 0 && !refreshHint && (
                 <p className="px-3 py-2 text-sm text-muted-foreground">
                   {labels.noDevices}
                 </p>
@@ -1089,15 +1118,7 @@ export function WorkbenchConnection({
               ref={actionButton}
               disabled={openDisabled}
               label={openLabel}
-              tooltip={
-                opening
-                  ? labels.opening
-                  : !device
-                    ? unmatchedDeviceName
-                      ? labels.bindingUnavailable
-                      : (toolLabels?.chooseDevice ?? labels.devices)
-                    : (openDescription ?? labels.open)
-              }
+              tooltip={opening ? labels.opening : (staleHint ?? openTooltip)}
               onClick={(event) => {
                 // 插件先打开参数框，保留触发按钮供取消时返回。
                 if (device?.fingerprint.transport === "plugin") onOpen();

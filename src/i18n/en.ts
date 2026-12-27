@@ -804,6 +804,8 @@ export const en = {
   "workbench.servicePending": "Connecting…",
   "workbench.serviceOffline": "Service offline",
   "workbench.noDevices": "No serial ports",
+  "workbench.deviceListOutdated": "Out of date",
+  "workbench.deviceRefreshError": "Refresh failed",
   "workbench.retryHost": "Retry local service connection",
   "workbench.logs": "Logs",
   "logs.module": "Module",

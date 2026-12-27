@@ -5695,7 +5695,7 @@ it("keeps capture Host failures visible while retaining device-status facts in t
   const details = await screen.findByRole("dialog", {
     name: labels.unconnectedDraft,
   });
-  expect(within(details).getByText(labels.noDevices)).toBeVisible();
+  expect(within(details).queryByText(labels.noDevices)).not.toBeInTheDocument();
   expect(within(details).getByText(tools.deviceListStale)).toBeVisible();
   fireEvent.keyDown(details, { key: "Escape" });
   await waitFor(() =>

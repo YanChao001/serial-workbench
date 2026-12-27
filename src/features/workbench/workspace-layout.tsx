@@ -2497,6 +2497,15 @@ export function WorkspaceLayout({
   }
   const disabled =
     !draftsReady || state.status !== "ready" || connectionDefaultsLoading;
+  const deviceRefreshFailed =
+    state.status === "ready" && state.errorSource === "deviceRefresh";
+  const directoryNotice = state.devicesStale
+    ? (toolLabels?.deviceListStale ?? t("workbench.tools.deviceListStale"))
+    : deviceRefreshFailed
+      ? t("workbench.deviceRefreshFailed")
+      : !state.devices.length && state.status === "ready"
+        ? labels.noDevices
+        : undefined;
   const sharedGeneration = lanConnection?.generation;
   const openSharedRecordings = useCallback(
     (returnFocus: HTMLButtonElement | null) => {
@@ -3876,8 +3885,7 @@ export function WorkspaceLayout({
         notice={{
           key: `connection:${state.status}:${state.errorSource ?? ""}:${connectionLog?.code ?? state.error?.name ?? ""}`,
           log: connectionLog,
-          forDevices:
-            state.status === "ready" && state.errorSource === "deviceRefresh",
+          forDevices: deviceRefreshFailed,
           content:
             connectionStatus ?? (state.error && <p>{labels.unavailable}</p>),
         }}
@@ -4623,9 +4631,7 @@ export function WorkspaceLayout({
                 )}
                 {isCapture && (
                   <>
-                    {(hasUnboundDraft ||
-                      !state.devices.length ||
-                      state.devicesStale) && (
+                    {(hasUnboundDraft || directoryNotice) && (
                       <Popover>
                         <PopoverTrigger asChild>
                           <WorkbenchIconButton
@@ -4659,14 +4665,8 @@ export function WorkspaceLayout({
                               {unboundDraftMessage ?? labels.bindingUnavailable}
                             </p>
                           )}
-                          {!state.devices.length && (
-                            <p role="status">{labels.noDevices}</p>
-                          )}
-                          {state.devicesStale && (
-                            <p role="status">
-                              {toolLabels?.deviceListStale ??
-                                labels.unavailable}
-                            </p>
+                          {directoryNotice && (
+                            <p role="status">{directoryNotice}</p>
                           )}
                         </PopoverContent>
                       </Popover>
