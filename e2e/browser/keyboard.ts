@@ -1,5 +1,19 @@
 import { expect, type Page, type Locator } from "@playwright/test";
 
+// 输入法用回车完成选词后，系统仍可能重复派发同一按键。
+export async function holdCompositionEnter(page: Page, field: Locator) {
+  await field.focus();
+  await field.dispatchEvent("compositionstart");
+  try {
+    await page.keyboard.down("Enter");
+    await field.dispatchEvent("compositionend");
+    await page.keyboard.down("Enter");
+  } finally {
+    await page.keyboard.up("Enter");
+  }
+  await expect(field).toBeFocused();
+}
+
 export async function holdEnter(page: Page, target: Locator) {
   await target.focus();
   try {

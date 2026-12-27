@@ -5,6 +5,7 @@ import type {
 } from "@serial-workbench/contracts";
 import { OptionsSelect } from "@/components/options-select";
 import { Button } from "@/components/ui/button";
+import { useFormKeys } from "./use-form-keys";
 import { SingleTokenInput } from "./single-token-input";
 import { parseU64 } from "@/lib/u64";
 import { useI18n } from "@/providers/i18n";
@@ -50,6 +51,7 @@ export default function ReplayFieldChart({
 }) {
   const { t } = useI18n();
   const id = useId();
+  const formKeys = useFormKeys();
   const sources = useMemo(() => replayFieldSources(records), [records]);
   const chosen = useMemo(
     () =>
@@ -159,7 +161,7 @@ export default function ReplayFieldChart({
 
   return (
     <div className="@container space-y-4">
-      <form onSubmit={analyze} className="space-y-3">
+      <form {...formKeys} onSubmit={analyze} className="space-y-3">
         <div className="grid gap-1">
           <label htmlFor={id + "-source"}>
             {t("workbench.framing.source")}
