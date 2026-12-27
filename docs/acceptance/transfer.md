@@ -94,6 +94,8 @@ Windows 代码候选 `b1dd662a` 的 0.4.0 签名包 SHA-256 为 `04c6b44746a05d9
 
 ## ASCII 文本文件发送（XFER-02）
 
+[#1610](https://github.com/YanChao001/serial-workbench/pull/1610) 速率与行间隔复用裸传的数字输入。分行粘贴后提示当前字段，按 Enter 不提交。更正后保留源文件和行尾设置。
+
 [发送确认](../../e2e/browser/ascii-transfer.spec.ts)显示源文件字节数、目标设备、会话及代次。预检最多读取开头 4,096 字节。读取期间不能发送，发现高位字节时报告从零开始的源偏移，拦截本次发送。较大文件只检查首块，无法读取时明确提示未预检。这两种情况下仍可显式提交，发送器逐块处理，后续异常前的内容可能已写出。
 
 用 `41 0A 42 80 43` 验证偏移 3 和零调用。把异常字节移到偏移 4,096，核对部分检查提示。用[组件测试](../../src/features/workbench/ascii-transfer.test.tsx)延迟首个文件的结果，重新选取后不沿用旧样本，修改节流参数不重复读取。
@@ -311,6 +313,8 @@ ARM64 运行时定向复验确认首方插件首次启动与重启后的登记�
 显式取消发送，检查取消请求先沿用原操作 ID，再按实际终态保留已接纳和未知字节数。用 `pnpm exec vitest run src/features/workbench/transfer-progress.test.tsx src/features/workbench/transfer-options.test.tsx src/features/workbench/operation-panel.test.tsx src/features/workbench/operation-actions.test.tsx` 检查百分比、单调速率、估算失效及权限。用 `pnpm test:ui e2e/browser/transfer-progress.spec.ts --workers=1` 确认工作台通过操作订阅读到累计值和终态。在第二块写入未结算时观察已读量先于已接纳量，取消后再查询同一操作的封存回执。用 `cargo test --locked -p serial-workbench-host --test file_transfer --test file_api_host --test transfer_evidence_storage` 核对分块读取、取消、旧回执未知、撤权、过期回收和原子回滚。用真实对端记录实际接收量和确认，与 Host 写入回执分别对照。正式发行包沿用同一场景复验。
 
 ## 文件发送与原始流传输
+
+[#1610](https://github.com/YanChao001/serial-workbench/pull/1610) [裸传](../../e2e/browser/transfer-progress.spec.ts)分别给偏移、长度、分块、限速、间隔和等待时间粘贴两行数字。保留数字间分隔，错误关联到该项，禁发并撤下时长估计。分块、速率、间隔或等待越界时只列出有误的参数及各自范围。更正后核对原选区、估计时长和单次发送。
 
 IO-11 和 XFER-03 共用工作区菜单中的「文件传输」和 Host 的 `transfer.file`。在文件传输选项中设置范围、分块、限速与块间隔。显式确认后，查看同一操作的读取量、写入量、顺序块回执及取消结果。按块编号和原始偏移拼接已接纳部分，与来源选区逐字节比对。注入部分写入或取消时，保留已接纳前缀和未知范围，核对后续块未发出。进度和取消沿用[文件传输进度](#文件传输进度xfer-04)的检查。
 
