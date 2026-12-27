@@ -801,6 +801,8 @@ export const en = {
   "workbench.openResetHint":
     "Opening this port may change DTR or RTS and reset some devices.",
   "workbench.opening": "Opening",
+  "workbench.servicePending": "Connecting…",
+  "workbench.serviceOffline": "Service offline",
   "workbench.noDevices": "No serial ports",
   "workbench.retryHost": "Retry local service connection",
   "workbench.logs": "Logs",

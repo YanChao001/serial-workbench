@@ -74,6 +74,8 @@
 
 ## 端口枚举与友好名（CONN-01）
 
+[#1638](https://github.com/YanChao001/serial-workbench/pull/1638) 在[启动与断线用例](../../e2e/browser/host-unavailable.spec.ts)中延迟服务连接和草稿读取。[过期任务与真实失联](./host.md#host-数据库提交中断恢复sess-06)单独核对。[同一份空设备清单](../../src/pages/overview.test.tsx)在等待、已连接、失联时依次显示「服务连接中…」「未发现串口」「服务离线」。通知消退后仍可重试。恢复后显示设备，未选择连接前不打开端口。已连接后失联时，标签、设备说明与草稿保留，不能发送。另验[局域网重试](../../e2e/browser/lan-access.spec.ts)保留共享来源，检查中英、窄窗及键盘焦点。
+
 [#1620](https://github.com/YanChao001/serial-workbench/pull/1620) 在[设备选择和无线菜单](../../e2e/browser/connection-notice.spec.ts)中让主动枚举持续被拒绝。只读重试用尽后，菜单内说明仍显示上次列表及本地化原因，不重复弹出通知。[连接日志](../../src/pages/overview.test.tsx)只记一次，不展示原始错误。Esc 返回触发按钮，权限恢复后重开清除提示。若先关闭再收到失败，通知不抢当前草稿焦点。已连接和未连接视图均保留草稿，不新增连接或发送。真正丢失连接按[服务断开](../../e2e/browser/host-unavailable.spec.ts)另验。
 
 用[设备库用例](../../e2e/browser/workbench-tool-layout.spec.ts)在 420 像素中文和 1240 像素英文窗口切换同序列号设备。核对端口按钮和来源可见，缺失的厂商和驱动不沿用前一设备，展开长路径不撑宽工具窗，关闭身份详情返回原按钮。查看和切换期间不发起连接。

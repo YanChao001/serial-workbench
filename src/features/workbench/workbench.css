@@ -92,6 +92,14 @@
   max-width: var(--device-width);
   min-width: 6rem;
 }
+/* 状态是通知消退后保留的连接反馈，禁用的下拉框仍需清晰可读。 */
+.workbench-device-select[data-service-status]:disabled {
+  opacity: 1;
+  color: var(--muted-foreground);
+}
+.workbench-device-select[data-service-status]:disabled > svg {
+  display: none;
+}
 .workbench-device-select[data-lan] {
   --device-width: 10rem;
 }
