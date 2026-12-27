@@ -44,6 +44,8 @@
 
 这里按窗口身份激活，核对系统暴露的值。另用 Narrator 和 VoiceOver 实际键盘切窗，复验后台静默和每次手动选帧的播报次数。
 
+[#1628](https://github.com/YanChao001/serial-workbench/pull/1628) 在 [055d2171](https://github.com/YanChao001/serial-workbench/actions/runs/52048708114) 第一次按左方向键时，帧号和文本各变更一次，Orca 处理了两次值事件，读了两遍第 4 帧的 82 V。[d0d2dde1](https://github.com/YanChao001/serial-workbench/actions/runs/52051496871) 保留原有断言并逐层记数。13 次换帧各有一批属性更新、两个排队事件、一个处理事件和一次朗读，首次 Tab 只移焦。遇到复发时对照 `domBatches`、`changes`、`queuedValueEvents`、`valueEvents` 和 `readings`。保留[滑块数值和带单位的读数](https://www.w3.org/WAI/ARIA/apg/patterns/slider/)，继续按每键一次朗读验收。仍需跨环境复核系统事件合并。
+
 滑块和「查看接收字节」按钮暂时失去窗口焦点时应保留当前帧。若用户已移焦则不能抢回。遇到[漏读](https://github.com/YanChao001/serial-workbench/actions/runs/51259013219/job/158336372752)或[重复朗读](https://github.com/YanChao001/serial-workbench/actions/runs/51190124536/job/158106771522)，对齐 `background.returned.focusTrace`、每次操作的属性变化、系统事件和实际语音。其他系统的读屏效果另验。
 
 **标题栏与菜单。** 按[标题栏回归](../../e2e/browser/title-navigation.spec.ts)在 721 与 720 CSS 像素之间往返。菜单关闭后焦点落在合并按钮或原分组，浏览器侧栏与页面选择器接续当前页，草稿输入不受影响。720 × 520 下三组完整可见，440 像素高时按 End 仍能滚动到「关于」。长按 Enter 或空格打开菜单不执行首项，长按 Enter 只切换一次主题。在「视图」隐藏菜单栏后可直接用键盘打开快速操作。为「打开另一窗口」改键，核对按钮提示与无障碍快捷键。实机另验组字、读屏和窗口拖动。
