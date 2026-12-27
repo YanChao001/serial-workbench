@@ -1605,6 +1605,58 @@ test("ANSI only forwards negotiated mouse reports from a focused and enabled ter
   expect(await sent()).toEqual(Buffer.concat([sgr, legacy]));
 });
 
+test("OSC 8 only marks usable addresses and keeps blocked replacements inert", async ({
+  page,
+}, info) => {
+  const ansi = await openAnsi(page, "dark");
+  const href = "https://example.invalid/reference;section";
+  const first = "\x1b]8;id=doc;" + href + "\x1b\\Manual\r\n\x1b]";
+  const rest =
+    "8;;https://user@example.invalid/private\x07\x1b[32mPrivate\x1b[0m\x1b]8;;\x07\r\n\x1b]8;;file:///log.txt\x07Local\x1b]8;;\x07\r\n\x1b[4mUnderlined\x1b[24m";
+  await ansi.feed(first);
+  await expect(ansi.rows).toContainText("Manual");
+  await ansi.feed(rest);
+  await expect(ansi.rows).toContainText("Underlined");
+  await ansi.viewer.getByText("Terminal links", { exact: true }).click();
+  await expect(ansi.viewer.getByRole("link")).toHaveText([href]);
+  const decorated = async (row: number) =>
+    ansi.rows
+      .locator(":scope > div")
+      .nth(row)
+      .evaluate((line) =>
+        Array.from(line.querySelectorAll("span")).some((element) =>
+          getComputedStyle(element).textDecorationLine.includes("underline"),
+        ),
+      );
+  await expect(ansi.rows.locator(".xterm-fg-2")).toHaveText("Private");
+  await page.screenshot({ path: info.outputPath("osc-addresses.png") });
+  expect(await Promise.all([0, 1, 2, 3].map(decorated))).toEqual([
+    true,
+    false,
+    false,
+    true,
+  ]);
+  const { x, y } = await ansi.firstCell();
+  await page.mouse.move(x, y);
+  await expect(ansi.terminal.locator(".xterm-screen")).toHaveClass(
+    /xterm-cursor-pointer/,
+  );
+  // 命中测试由屏幕层接管，文字单元只提供位置。
+  const blocked = await ansi.rows.locator(".xterm-fg-2").boundingBox();
+  if (!blocked) throw new Error("Missing blocked link label");
+  const rowY = blocked.y + blocked.height / 2;
+  await page.mouse.move(x, rowY);
+  await expect(ansi.terminal.locator(".xterm-screen")).not.toHaveClass(
+    /xterm-cursor-pointer/,
+  );
+  await page.mouse.click(x, rowY);
+  expect(
+    await page.evaluate(() => window.workbenchFixture.openedExternalLinks),
+  ).toEqual([]);
+  await expectOriginalRx(page, first + rest);
+  expect(await terminalWrites(page)).toHaveLength(0);
+});
+
 test("OSC 8 uses the host opener for explicit mouse and keyboard activation", async ({
   page,
 }, info) => {

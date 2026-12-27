@@ -44,7 +44,11 @@ import {
   encodeAnsiKey,
   type AnsiKeyboardTarget,
 } from "./ansi-keyboard";
-import { ansiLinkUrl, createAnsiLinkIndex } from "./ansi-links";
+import {
+  ansiLinkUrl,
+  createAnsiLinkIndex,
+  createAnsiLinkInput,
+} from "./ansi-links";
 import { bindAnsiMouse, selectsAnsiText } from "./ansi-mouse";
 import { observeAnsiHistory, type AnsiHistorySnapshot } from "./ansi-history";
 import { createAnsiCast } from "./ansi-cast";
@@ -70,6 +74,7 @@ type Projection = {
   fit: FitAddon;
   cast: ReturnType<typeof createAnsiCast>;
   decodeBatch: ReturnType<typeof createAnsiBatchDecoder>;
+  linkInput?: (text: string) => string;
   stopFitting: () => void;
   wanted: readonly AnsiReceive[];
   offset: number;
@@ -132,6 +137,7 @@ function project(
     fit,
     cast: createAnsiCast(),
     decodeBatch: createAnsiBatchDecoder(encoding),
+    linkInput: allowTerminalLinks ? createAnsiLinkInput() : undefined,
     stopFitting() {
       observer.disconnect();
       cancelAnimationFrame(pending);
@@ -172,7 +178,7 @@ function drain(projection: Projection) {
   projection.cast.observe(projection.terminal, offset);
   projection.offset = offset;
   projection.writing = true;
-  projection.terminal.write(text, () => {
+  projection.terminal.write(projection.linkInput?.(text) ?? text, () => {
     projection.writing = false;
     drain(projection);
   });
@@ -573,9 +579,11 @@ export default function AnsiScreen({
         allowNonHttpProtocols: false,
       };
       terminal.parser.registerOscHandler(8, (data) => {
-        if (!allowTerminalLinks) return true;
-        if (active.current?.terminal === terminal) linkIndex.addOsc(data);
-        return false;
+        return (
+          !allowTerminalLinks ||
+          active.current?.terminal !== terminal ||
+          !linkIndex.acceptsOsc(data)
+        );
       });
       terminal.attachCustomKeyEventHandler((event) =>
         acceptsKey(terminal, event),
