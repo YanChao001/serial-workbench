@@ -2856,6 +2856,128 @@ test("saved weak ports preselect by name across renamed views, refresh and reloa
   await evidence(page, info, "weak-port-explicitly-connected-zh-light");
 });
 
+for (const language of ["en", "zh"] as const) {
+  test(`a long saved name keeps the unmatched state readable in the closed picker (${language})`, async ({
+    page,
+  }, info) => {
+    const t = language === "zh" ? zhCN : en;
+    const { workspace, devices } = restartedSerialWorkspace({
+      transport: "serial",
+      evidence: "unreliable",
+    });
+    const name =
+      language === "zh"
+        ? "组装线 · 右侧控制柜 · 温度采集器 04"
+        : "Assembly station · Right cabinet · Sensor 04";
+    const status = t["workbench.bindingUnmatched"];
+    const label = "COM99 · " + name;
+    const summary = label + " · " + status;
+    workspace.bindings[0] = { ...workspace.bindings[0]!, portName: "COM99" };
+    workspace.views[0] = { ...workspace.views[0]!, name };
+    await seedWorkbenchFixture(page, {
+      language,
+      theme: language === "zh" ? "dark" : "light",
+      hostStart: "pending",
+      watchDeviceDirectory: true,
+      sidebarCollapsed: true,
+      workspace,
+    });
+    await page.goto("./#/");
+    await provideDeviceCatalog(page, devices);
+    const picker = page.getByRole("combobox", {
+      name: t["workbench.tools.chooseDevice"],
+      exact: true,
+    });
+    await expect(picker).toHaveText(summary);
+    await page.keyboard.press("F4");
+    await expect(picker).toBeFocused();
+    const bar = page.locator(".workbench-connection");
+    for (const width of [820, 520, 420, 320]) {
+      await page.setViewportSize({ width, height: 640 });
+      await bar.screenshot({
+        path: info.outputPath(`unmatched-${language}-${width}.png`),
+      });
+      const result = await picker
+        .locator('[data-slot="select-value"]')
+        .evaluate((value, status) => {
+          const walker = document.createTreeWalker(value, NodeFilter.SHOW_TEXT);
+          for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+            const start = node.textContent?.indexOf(status) ?? -1;
+            if (start < 0) continue;
+            const range = document.createRange();
+            range.setStart(node, start);
+            range.setEnd(node, start + status.length);
+            const text = range.getBoundingClientRect();
+            const box = value.getBoundingClientRect();
+            return (
+              text.width > 0 &&
+              text.left >= box.left - 1 &&
+              text.right <= box.right + 1 &&
+              text.top >= box.top - 1 &&
+              text.bottom <= box.bottom + 1
+            );
+          }
+          return false;
+        }, status);
+      expect.soft(result, "Visible status at " + width).toBe(true);
+      const tabName = bar
+        .getByRole("tab", { selected: true })
+        .locator(":scope > span.truncate")
+        .first();
+      expect
+        .soft(
+          await tabName.evaluate((node) => node.clientWidth),
+          "Active name at " + width,
+        )
+        .toBeGreaterThan(55);
+      expect
+        .soft(await bar.evaluate((el) => el.scrollWidth - el.clientWidth))
+        .toBeLessThanOrEqual(1);
+    }
+    await expect(picker).toHaveAttribute("title", summary);
+    await expect(picker).toHaveAccessibleDescription(summary);
+    const update = async (stale: boolean) =>
+      expect(
+        await page.evaluate(
+          ({ devices, stale }) =>
+            window.workbenchFixture.publishDeviceDirectory(devices, stale),
+          { devices, stale },
+        ),
+      ).toBe(1);
+    await update(true);
+    const outdated = label + " · " + t["workbench.deviceListOutdated"];
+    await expect(picker).toHaveText(outdated);
+    await expect(picker).toHaveAccessibleDescription(
+      t["workbench.tools.deviceListStale"] + " · " + outdated,
+    );
+    await bar.screenshot({
+      path: info.outputPath("outdated-" + language + ".png"),
+    });
+    await update(false);
+    await expect(picker).toHaveText(summary);
+    await expect(picker).toBeFocused();
+    await expect(
+      page.getByRole("button", { name: t["workbench.open"], exact: true }),
+    ).toBeDisabled();
+    await picker.press("ArrowDown");
+    await expect(
+      page.getByRole("option", { name: summary, exact: true }),
+    ).toBeDisabled();
+    await page.getByRole("option", { name: "COM5", exact: true }).click();
+    await expect(picker).toHaveText("COM5");
+    await expect(picker).toBeFocused();
+    await expect(picker).toHaveAttribute("title", "COM5");
+    await expect(picker).toHaveAccessibleDescription("COM5");
+    expect(
+      await page.evaluate(() => [
+        window.workbenchFixture.connectCalls,
+        window.workbenchFixture.sentBytes,
+        window.workbenchFixture.workspaceWrites,
+      ]),
+    ).toEqual([[], [], []]);
+  });
+}
+
 test("missing saved ports and ports on another Host stay explicitly unmatched while the current local port remains selectable", async ({
   page,
 }, info) => {

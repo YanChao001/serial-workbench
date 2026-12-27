@@ -130,13 +130,24 @@
 .workbench-device-select[data-show-source] {
   --device-width: 14rem;
 }
-.workbench-device-select:not([data-show-source]) [data-slot="select-value"] {
+.workbench-device-select[data-unmatched] {
+  --device-width: 13rem;
+  min-width: min(11rem, 100%);
+  padding-inline: var(--app-space-1);
+  gap: var(--app-space-1);
+}
+.workbench-device-select[data-unmatched][data-lan] {
+  --device-width: 16rem;
+}
+.workbench-device-select:not([data-show-source], [data-unmatched])
+  [data-slot="select-value"] {
   display: block;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.workbench-device-select[data-show-source] [data-slot="select-value"] {
+.workbench-device-select:is([data-show-source], [data-unmatched])
+  [data-slot="select-value"] {
   display: flex;
   min-width: 0;
   gap: 0.25rem;
@@ -2792,6 +2803,23 @@
   }
 }
 
+/* 未匹配的状态和标签都要可见。为状态多留宽度时，避免把当前会话挤成图标。 */
+@container serial-workbench (480px < width <= 590px) {
+  .workbench-connection:has(.workbench-device-select[data-unmatched]) {
+    flex-wrap: wrap;
+    height: auto;
+    padding-block: var(--workbench-block-inset);
+    .workbench-view-tabs:not(:empty) {
+      order: 1;
+      flex-basis: 100%;
+      padding-inline-start: 0;
+      &::before {
+        display: none;
+      }
+    }
+  }
+}
+
 @container serial-workbench (max-width: 480px) {
   /* 极窄窗口和需显示来源的设备为选择器留出首行。 */
   .workbench-connection .workbench-device-select {
@@ -2829,6 +2857,15 @@
     max-width: var(--device-width);
     padding-inline: var(--app-space-1);
     gap: var(--app-space-1);
+  }
+}
+
+@container serial-workbench (max-width: 350px) {
+  .workbench-connection .workbench-device-select[data-unmatched] {
+    flex-basis: calc(
+      100% - var(--workbench-control-size) - var(--workbench-gap)
+    );
+    max-width: none;
   }
 }
 

@@ -294,6 +294,11 @@ export function WorkbenchConnection({
       ? t("workbench.deviceRefreshError")
       : labels.noDevices;
   const target = unmatchedDeviceName || selection;
+  const bindingStatus = devicesStale
+    ? t("workbench.deviceListOutdated")
+    : labels.bindingUnmatched;
+  const showBinding = !serviceStatus && !!unmatchedDeviceName;
+  const pickerTarget = showBinding ? target + " · " + bindingStatus : target;
   const openTooltip = !device
     ? unmatchedDeviceName
       ? labels.bindingUnavailable
@@ -922,19 +927,22 @@ export function WorkbenchConnection({
               }
               title={
                 directoryWarning
-                  ? [target, directoryWarning].filter(Boolean).join(" · ")
-                  : target
+                  ? [pickerTarget, directoryWarning].filter(Boolean).join(" · ")
+                  : pickerTarget
               }
               data-directory-warning={directoryWarning ? "" : undefined}
               data-service-status={serviceStatus ? "" : undefined}
               data-show-source={showSource ? "" : undefined}
+              data-unmatched={showBinding ? "" : undefined}
               data-lan={lan?.route ? "" : undefined}
               aria-label={toolLabels?.chooseDevice ?? labels.devices}
               aria-description={
                 [
                   recovery?.label,
                   directoryWarning,
-                  recovery || showSource ? target : undefined,
+                  recovery || showSource || showBinding
+                    ? pickerTarget
+                    : undefined,
                   lan?.description,
                 ]
                   .filter(Boolean)
@@ -954,7 +962,13 @@ export function WorkbenchConnection({
               >
                 {serviceStatus ??
                   (unmatchedDeviceName ? (
-                    `${unmatchedDeviceName} · ${labels.bindingUnmatched}`
+                    <>
+                      <bdi className="truncate">{unmatchedDeviceName}</bdi>
+                      <span className="shrink-0">
+                        {" · "}
+                        {bindingStatus}
+                      </span>
+                    </>
                   ) : showSource && device ? (
                     <>
                       <span>{endpoint ? "TCP" : names.name(device)}</span> ·{" "}
@@ -1036,8 +1050,12 @@ export function WorkbenchConnection({
                   ),
               )}
               {unmatchedDeviceName && (
-                <SelectItem value={unmatchedSelection} disabled>
-                  {unmatchedDeviceName} · {labels.bindingUnmatched}
+                <SelectItem
+                  value={unmatchedSelection}
+                  disabled
+                  className="workbench-port-option"
+                >
+                  <bdi>{unmatchedDeviceName}</bdi> · {bindingStatus}
                 </SelectItem>
               )}
               {devices.length === 0 && !refreshHint && (
