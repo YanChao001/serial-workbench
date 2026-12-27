@@ -129,6 +129,8 @@ cargo test --locked -p serial-workbench-cli --test commands headless_offline_ --
 
 ## 规则触发（AUTO-07）
 
+[#1614](https://github.com/YanChao001/serial-workbench/pull/1614) [图表通知草稿](../../e2e/browser/workspace-configuration.spec.ts)输入带负号、141 位整数和 18 位小数的阈值，再追加一位。保留超限数值并禁用创建，分行粘贴也不能改成有效数字。切换字段后重新填写，只有核对后显式启动才提交。
+
 **草稿和任务。** [#1530](https://github.com/YanChao001/serial-workbench/pull/1530) 键盘载入自动应答示例后焦点到 JSON，编辑时隐藏示例，清空后可重新载入。保存后保持焦点，按住 Enter 移到武装按钮不提交。重新按键武装后聚焦任务状态。切换任务保留草稿全文，编辑区及预览明确属于本地，运行期间可复制。无草稿时重开运行中任务，直接核对操作 ID 和停止按钮关联的任务，停止只提交给选中操作。
 
 **输入与预览。** 粘贴前 32,768 个 UTF-16 代码单元恰好为合法 JSON 的超长定义。保留尾部文本，禁用保存和武装，修正后不自动执行。定长字段条件在 `startAtBoundary: true` 时仍须检查字段、比较来源、运算符与阈值。用 `pnpm test src/features/workbench/rule-definition.test.ts` 对照执行器。用例另验阈值 `9007199254740993` 显示原文。宽窗并排，窄窗先编辑后预览。390 × 410 窗口中填入各 256 字节的请求和应答，用 Tab 从编辑器进入预览，用 End 滚到末尾，再用 Tab 到达保存和武装按钮，确认没有启动任务。

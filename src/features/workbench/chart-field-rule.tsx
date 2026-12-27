@@ -1,8 +1,8 @@
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import type { WorkspaceChartBinding } from "@serial-workbench/contracts";
 import { OptionsSelect } from "@/components/options-select";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { SingleTokenInput } from "./single-token-input";
 import { useI18n } from "@/providers/i18n";
 import { ruleDefinitionLimit, validExactThreshold } from "./rule-definition";
 import { workspaceChartSource } from "./workspace-chart-model";
@@ -23,6 +23,7 @@ export function ChartFieldRule({
   );
   const [field, selectField] = useState(chart.fields[0]);
   const [operator, setOperator] = useState<"gte" | "lte">("gte");
+  const issueId = useId();
   const [expected, setExpected] = useState("");
   const channel = source?.channels.find(({ id }) => id === field);
   if (
@@ -93,17 +94,18 @@ export function ChartFieldRule({
         <label className="grid gap-1 wrap-anywhere">
           {t("ruleTrigger.chartThreshold")}
           {channel.unit ? " (" + channel.unit + ")" : ""}
-          <Input
+          <SingleTokenInput
             value={expected}
-            maxLength={161}
             inputMode="decimal"
-            autoComplete="off"
             aria-invalid={(!!expected && !valid) || undefined}
-            onChange={(event) => setExpected(event.currentTarget.value)}
+            aria-describedby={expected && !valid ? issueId : undefined}
+            onValueChange={setExpected}
           />
         </label>
         {expected && !valid && (
-          <p role="alert">{t("ruleTrigger.invalidThreshold")}</p>
+          <p role="alert" id={issueId} className="text-destructive">
+            {t("ruleTrigger.invalidThreshold")}
+          </p>
         )}
         {tooLong && <p role="alert">{t("ruleTrigger.chartTooLong")}</p>}
         <Button

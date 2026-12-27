@@ -3,7 +3,7 @@ import { HostRequestError } from "@serial-workbench/host-client";
 import { XyCaptureSummary } from "@/components/xy-capture-summary";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
+import { AnalysisInput } from "./analysis-input";
 import type { Target } from "@serial-workbench/contracts";
 import { useHost } from "@/providers/host-context";
 import { useI18n } from "@/providers/i18n";
@@ -145,19 +145,14 @@ function XyAnalysis({
         <p id={id + "-help"} className="max-w-prose text-muted-foreground">
           {t("plugins.xy.help")}
         </p>
-        <Textarea
-          ref={inputRef}
-          id={id + "-input"}
-          className="min-h-32 font-mono text-xs"
-          spellCheck={false}
-          aria-invalid={invalid || tooLong || undefined}
-          aria-describedby={
-            id + "-help" + (invalid || tooLong ? " " + id + "-invalid" : "")
-          }
-          value={input}
+        <AnalysisInput
+          id={id}
+          editor={inputRef}
+          invalid={invalid}
           disabled={busy}
-          onChange={(event) => {
-            const next = event.target.value;
+          limit={maxAnalysisInput}
+          value={input}
+          onValueChange={(next) => {
             set({
               input: next,
               example: false,
@@ -168,13 +163,6 @@ function XyAnalysis({
             setInvalid(false);
           }}
         />
-        {invalid || tooLong ? (
-          <p role="alert" id={id + "-invalid"} className="text-destructive">
-            {tooLong
-              ? t("plugins.xy.limit", { limit: maxAnalysisInput })
-              : t("plugins.xy.invalid")}
-          </p>
-        ) : null}
         <div className="flex flex-wrap items-center gap-2">
           <Button
             type="submit"

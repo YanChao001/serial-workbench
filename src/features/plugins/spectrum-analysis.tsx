@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import type { Target } from "@serial-workbench/contracts";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
+import { AnalysisInput, maxGridLength } from "./analysis-input";
 import { useHost } from "@/providers/host-context";
 import { useI18n } from "@/providers/i18n";
 import { useAnalysisDrafts } from "./analysis-drafts";
@@ -15,7 +15,6 @@ import {
 } from "./spectrum-report";
 import { SpectrumResult } from "./spectrum-result";
 
-const maxInputLength = 524288;
 const example = {
   clockId: "example-clock",
   unit: "V",
@@ -64,7 +63,7 @@ function SpectrumAnalysis({ target, archiveSha256 }: Props) {
   async function analyze(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending.current) return;
-    const params = parseAnalysisInput(input, maxInputLength);
+    const params = parseAnalysisInput(input, maxGridLength);
     if (!params) {
       setInvalid(true);
       editor.current?.focus();
@@ -109,27 +108,21 @@ function SpectrumAnalysis({ target, archiveSha256 }: Props) {
           <p id={id + "-help"} className="max-w-prose text-muted-foreground">
             {t("plugins.spectrum.help")}
           </p>
-          <Textarea
-            id={id + "-input"}
-            ref={editor}
-            maxLength={maxInputLength}
-            value={input}
-            className="min-h-32 min-w-0 font-mono text-xs"
+          <AnalysisInput
+            id={id}
+            editor={editor}
+            limit={maxGridLength}
+            invalid={invalid}
             disabled={busy}
-            spellCheck={false}
-            aria-describedby={
-              id + "-help" + (invalid ? " " + id + "-invalid" : "")
-            }
-            aria-invalid={invalid || undefined}
-            onChange={(event) => replace(event.currentTarget.value, false)}
+            value={input}
+            onValueChange={(value) => replace(value, false)}
           />
-          {invalid ? (
-            <p role="alert" id={id + "-invalid"} className="text-destructive">
-              {t("plugins.xy.invalid")}
-            </p>
-          ) : null}
           <div className="flex flex-wrap items-center gap-2">
-            <Button type="submit" size="sm" disabled={busy || !input.trim()}>
+            <Button
+              type="submit"
+              size="sm"
+              disabled={busy || input.length > maxGridLength || !input.trim()}
+            >
               {t("plugins.spectrum.run")}
             </Button>
             <Button

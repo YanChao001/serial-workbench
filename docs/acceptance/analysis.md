@@ -8,6 +8,8 @@
 
 ## 高级统计窗口（VIZ-05）
 
+[#1614](https://github.com/YanChao001/serial-workbench/pull/1614) [中英文表单](../../e2e/browser/plugins.spec.ts)核对 65 字符时钟标识和 21 位时间原点。保留完整输入，定位第一个有误的设置并选中超长部分。分行步长未更正前不能发起计算。提示紧邻错误字段。样本超过 524288 字符时禁用分析，改成数组后提示需要 JSON 对象，恢复样本后核对高位时钟。
+
 高级统计扩展的动作是 `swb.reference.statistics.windows`，作用目标为 Host。输入包含 `firstPosition`、`expectedSlots`、`samples` 和 `window`，可附 `unit`。样本值可用安全整数或十进制字符串传输，小数用字符串。以下输入声明 5、6、7 三个计划槽位，提交其中两个值。
 
 ```json
@@ -51,6 +53,8 @@
 
 ## 专业频谱、瀑布图与直方图（VIZ-04）
 
+[#1614](https://github.com/YanChao001/serial-workbench/pull/1614) 合法样本补空格至 524288 字符再加非法尾字符。保留尾字符、标明上限并禁用计算。更正后核对频谱、瀑布与直方图。
+
 通过签名统计扩展调用 Host 动作 `swb.reference.statistics.spectrum`。声明 `clockId`、`firstPosition`、`expectedSlots` 和 `periodNs`，提交带十进制字符串位置及数值的 `samples`。遗漏槽位即缺样。在 `window` 选 8 至 512 点的二次幂长度，设定不大于长度的 `hop`，选择矩形或周期 Hann 窗、保留均值或去均值，以及缺样跳过（`skip`）或补零（`zero`）。跨越末尾的不足窗保留尾部数量。每次最多 4096 个计划槽及 32 个完整窗。
 
 已知金样用 1 ms 间隔输入 `0, 2, 0, -2, 0, 2, 0, -2`，选 8 点矩形窗。核对 1000 Hz 采样率、250 Hz 主峰和约 6.021 dB 幅度。直方图范围选 0 至 2、分两箱，低于范围的计数为 2，范围内依次为 4 和 2。另接八个缺样槽时，瀑布图第二行仍保留起止位置、相对时间与空窗标记。用混合正弦和周期 Hann 窗对照逐频点直接 DFT。相关命令为 `node --test scripts/reference-statistics.test.mjs`。签名 Host 用例在同一包中实际调用频谱动作并读回报告。
@@ -58,6 +62,8 @@
 启用受信统计扩展，在插件详情展开「频谱与分布」，载入频率示例并计算。核对首窗 250 Hz、第二窗 500 Hz、第三窗全缺样，以及两端在内的分箱计数和上下溢出。手选 250 Hz，瀑布图应标出固定频列。聚焦时间窗游标，方向键切窗，End 到缺样末窗，Home 回到首窗。核对选频不变、缺样不沿用旧幅度、返回后恢复 6.021 dB。选择「自动选主峰」后再到第二窗应显示 500 Hz。切窗只读取当前报告。运行 `pnpm test:ui e2e/browser/plugins.spec.ts --grep "professional spectrum" --workers=1`，以模拟 Host 的有界结果读取验证界面和选窗。设备实录和市场发行分别保留独立证据。
 
 ## 专业跨源 XY 与李萨如（VIZ-06）
+
+[#1614](https://github.com/YanChao001/serial-workbench/pull/1614) XY 与统计、频谱共用样本输入和错误关联，保留 49152 字符限制。核对超限、无效 JSON 对象、重载样本及高位坐标的微小变化。
 
 通过高级统计签名扩展调用 Host 动作 `swb.reference.statistics.alignXY`。`x` 和 `y` 都要提供 `sourceId`、`clockId` 和按时间非递减的 `samples`，每轴最多 128 点。样本包含十进制字符串 `monoNs` 和 `value`，空值使用 `null`。已知采集中断在之后的第一个样本标记 `gapBefore: true`。以 X 的样本为输出位置，设置 `method: "exact"` 仅配对同一时刻，或用 `method: "linear"` 在同一连续区段的两个 Y 样本间插值。`maxGapNs` 为 X 时钟上的最大 Y 点间隔，超限也会断开连续曲线。
 

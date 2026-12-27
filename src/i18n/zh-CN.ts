@@ -194,8 +194,10 @@ export const zhCN = {
   "plugins.windows.periodNs": "采样周期（ns）",
   "plugins.windows.nsHint": "长度与步长以纳秒为单位。",
   "plugins.windows.sampleHint": "长度与步长以样本为单位。",
-  "plugins.windows.invalidSettings":
-    "请录入有效的时钟标识，或在允许范围内的十进制整数。",
+  "plugins.windows.invalidClock":
+    "时钟标识为 1 至 64 个字符，以英文字母或数字开头，后续可使用英文字母、数字、点、下划线、冒号或连字符。",
+  "plugins.windows.invalidOrigin":
+    "请输入 0 至 18446744073709551615 的整数，不加前导零。",
   "plugins.windows.run": "计算统计窗口",
   "plugins.windows.example": "载入窗口示例",
   "plugins.windows.running": "正在计算统计窗口…",
@@ -264,7 +266,7 @@ export const zhCN = {
   "workbench.fieldChart.xyReplaceX": "替换 X 轴",
   "workbench.fieldChart.xyReplaceY": "替换 Y 轴",
   "workbench.fieldChart.xyExpired": "来源已变更，请重新扫描并绘制字段。",
-  "plugins.xy.limit": "输入超过 {limit} 个字符，请缩短后再对齐。",
+  "plugins.analysis.limit": "输入超过 {limit} 个字符，请缩短后再分析。",
   "plugins.xy.overlap": "当前坐标有 {count} 个样本，可按 X 样本序号区分。",
   "plugins.xy.legend": "实心点为精确配对，空心点为插值。",
   "plugins.xy.replayOwner": "回放 {session}",
@@ -3430,7 +3432,8 @@ export const zhCN = {
   "ruleTrigger.atLeast": "≥ 大于或等于",
   "ruleTrigger.atMost": "≤ 小于或等于",
   "ruleTrigger.chartThreshold": "解码值阈值",
-  "ruleTrigger.invalidThreshold": "请输入十进制数，小数部分最多 18 位。",
+  "ruleTrigger.invalidThreshold":
+    "请输入十进制数，整数部分最多 141 位，小数部分最多 18 位，不加前导零。",
   "ruleTrigger.chartInvalid": "图表字段与定义不符，请在工程中检查绑定。",
   "ruleTrigger.chartTooLong": "生成的规则超出长度限制，请精简字段定义。",
   "ruleTrigger.createNotification": "生成通知草稿",
