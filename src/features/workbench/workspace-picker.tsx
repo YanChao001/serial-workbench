@@ -1,3 +1,5 @@
+import { CompactLabel } from "@/components/compact-label";
+import { distinctLabels } from "@/lib/distinct-labels";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import {
   defaults,
@@ -39,33 +41,13 @@ import {
 } from "lucide-react";
 import { WorkbenchIconButton } from "./workbench-icon-button";
 import { WorkbenchNotice } from "./workbench-notice";
-import {
-  copyWorkspace,
-  distinctWorkspaceLabels,
-  sameWorkspace,
-} from "./workspace-model";
+import { copyWorkspace, sameWorkspace } from "./workspace-model";
 
 function guardWorkspaceEscape(event: KeyboardEvent) {
   if (event.repeat || isImeKey(event)) event.preventDefault();
 }
 
 /** 目录只读取摘要；明确选择后才加载文档，创建只复用工作区 CAS 保存。 */
-// 收起时也保留名称末尾的工位号或同名编号，分界不切开组合字符。
-const workspaceCharacters = new Intl.Segmenter(undefined, {
-  granularity: "grapheme",
-});
-function WorkspaceLabel({ name }: { name: string }) {
-  if (name.length <= 12) return name;
-  const split =
-    workspaceCharacters.segment(name).containing(name.length - 10)?.index ??
-    name.length;
-  return (
-    <span className="flex min-w-0">
-      <span className="truncate">{name.slice(0, split)}</span>
-      <span className="truncate shrink-0">{name.slice(split)}</span>
-    </span>
-  );
-}
 export function WorkspacePicker({
   host,
   base,
@@ -186,7 +168,7 @@ export function WorkspacePicker({
       ].map((item) => [item.scope.target.id, item]),
     ).values(),
   ];
-  const choices = distinctWorkspaceLabels(
+  const choices = distinctLabels(
     entries.map((item, index) => ({
       value: item.scope.target.id,
       label:
@@ -427,7 +409,7 @@ export function WorkspacePicker({
           >
             <FolderOpen aria-hidden="true" className="size-4 shrink-0" />
             <SelectValue placeholder={t("workbench.tools.chooseWorkspace")}>
-              {selectedLabel && <WorkspaceLabel name={selectedLabel} />}
+              {selectedLabel && <CompactLabel name={selectedLabel} />}
             </SelectValue>
           </SelectTrigger>
           <SelectContent>

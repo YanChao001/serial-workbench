@@ -23,7 +23,7 @@ import { LocalTimelineContext } from "@/providers/host-context";
 import type { MetricsReader } from "./timeline-clock";
 import { LocalTimeline } from "./local-timeline";
 import { sessionSource } from "./device-timeline-model";
-import { distinctWorkspaceLabels } from "./workspace-model";
+import { distinctLabels } from "@/lib/distinct-labels";
 import { sliceRawBytes } from "./stream-model";
 import {
   liveReceiveRows,
@@ -88,7 +88,7 @@ export default function LiveSessionComparison({
     revision: 0,
   });
   const { mode, linked } = policy;
-  const choices = distinctWorkspaceLabels(
+  const choices = distinctLabels(
     sessions.map((session) => ({
       value: session.sessionId,
       label:

@@ -1,3 +1,4 @@
+import { distinctLabels } from "@/lib/distinct-labels";
 import { expect, it } from "vitest";
 import { defaults, type DeviceDescriptor } from "@serial-workbench/contracts";
 import {
@@ -5,7 +6,6 @@ import {
   reconcileWorkspaceTabs,
   copyWorkspace,
   addDeviceView,
-  distinctWorkspaceLabels,
   enrichWorkspacePorts,
   sameWorkspace,
 } from "./workspace-model";
@@ -269,7 +269,7 @@ it("disambiguates existing duplicate labels without rewriting names or colliding
     { value: "b", label: "COM5" },
     { value: "c", label: "COM5 (1)" },
   ];
-  const choices = distinctWorkspaceLabels(entries);
+  const choices = distinctLabels(entries);
   expect(new Set(choices.map((item) => item.label)).size).toBe(3);
   expect(choices.map((item) => item.value)).toEqual(["a", "b", "c"]);
   expect(entries.map((item) => item.label)).toEqual([

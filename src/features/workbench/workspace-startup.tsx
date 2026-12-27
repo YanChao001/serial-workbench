@@ -1,3 +1,4 @@
+import { distinctLabels } from "@/lib/distinct-labels";
 import {
   useEffect,
   useId,
@@ -36,7 +37,7 @@ import type {
 } from "@/providers/host-context";
 import { useI18n } from "@/providers/i18n";
 import { deviceNames } from "./device-names";
-import { workspaceViewNames, distinctWorkspaceLabels } from "./workspace-model";
+import { workspaceViewNames } from "./workspace-model";
 import { operationText } from "./operation-text";
 import { useToolAction } from "./transfer-capture-actions";
 import { resolveViewDevice } from "./view-device";
@@ -536,7 +537,7 @@ function StartupScriptForm({
         onValueChange={setTargetKey}
         disabled={targets.length === 0}
         placeholder={t("workbench.startup.selectTarget")}
-        options={distinctWorkspaceLabels(
+        options={distinctLabels(
           targets.map(({ key, label }) => ({ value: key, label })),
         )}
       />
