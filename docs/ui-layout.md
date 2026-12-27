@@ -352,6 +352,7 @@
 | P0     | 终端粘贴确认区 → HEX 模式                          | [#1662](https://github.com/YanChao001/serial-workbench/pull/1662) 长按 Enter 移焦曾丢失预览，焦点框被组边框遮挡。已验[跨模式保护、主动退出与草稿归属](./acceptance/display.md#ansi-与原始字节disp-06)，另验[XY 图的方向键和空格](./acceptance/analysis.md#专业跨源-xy-与李萨如viz-06)。                                                                   |
 | P1     | 接收区 → 字节查找 → 匹配选项与筛选                 | [#1663](https://github.com/YanChao001/serial-workbench/pull/1663) 长按 Enter 移焦曾误开正则，三个选项在窄窗分行。已验[分组换行、筛选逐层返回、保留查询和零发送](./acceptance/display.md#查找与过滤的录制一致性disp-12)。                                                                                                                                  |
 | P1     | 接收区 → 显示选项 → 高亮编辑与缓存设置             | [#1664](https://github.com/YanChao001/serial-workbench/pull/1664) 首屏的三个通栏按钮用途不同，长按 Enter 退出编辑器曾重新打开弹层。已验[模式标记、滚动到底、取消缩容与反向选区](./acceptance/display.md#文本与-hex-并排disp-01)。                                                                                                                         |
+| P0     | 发送面板 → 收起后 F6 恢复                          | [#1665](https://github.com/YanChao001/serial-workbench/pull/1665) 发送草稿和混合输入选区曾被跨控件空格替换。已验[原选区、过期热键零写入、新按键发一次](./acceptance/io.md#桌面全局发送热键)。                                                                                                                                                             |
 
 ### 跨界面复验
 

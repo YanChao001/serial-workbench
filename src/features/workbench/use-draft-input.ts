@@ -20,24 +20,24 @@ function guardDraftInput(input: HTMLTextAreaElement) {
   const controller = new AbortController();
   const options = { signal: controller.signal };
   let active = false;
-  // 快捷键可在文档层才消费 Enter。只有此编辑器真的换行，才能延续长按。
-  let repeatingLineBreak = false;
+  // 只延续本编辑器实际插入的换行或空格，避免按钮长按移焦后覆盖选区。
+  let repeatKey: "Enter" | " " | undefined;
   input.addEventListener(
     "blur",
     () => {
       if (input.ownerDocument.activeElement !== input) active = false;
-      repeatingLineBreak = false;
+      repeatKey = undefined;
     },
     options,
   );
   input.addEventListener(
     "input",
     (event) => {
-      repeatingLineBreak =
-        !active &&
-        event instanceof InputEvent &&
-        !event.isComposing &&
-        event.inputType === "insertLineBreak";
+      repeatKey = undefined;
+      if (active || !(event instanceof InputEvent) || event.isComposing) return;
+      if (event.inputType === "insertLineBreak") repeatKey = "Enter";
+      if (event.inputType === "insertText" && event.data === " ")
+        repeatKey = " ";
     },
     options,
   );
@@ -49,7 +49,7 @@ function guardDraftInput(input: HTMLTextAreaElement) {
     "compositionstart",
     () => {
       active = true;
-      repeatingLineBreak = false;
+      repeatKey = undefined;
       commit = undefined;
     },
     options,
@@ -73,10 +73,12 @@ function guardDraftInput(input: HTMLTextAreaElement) {
   input.addEventListener(
     "keydown",
     (event) => {
-      if (event.key === "Enter") {
-        if (!event.repeat) repeatingLineBreak = false;
+      if (event.key === "Enter" || event.key === " ") {
+        if (!event.repeat) repeatKey = undefined;
         if (
-          (active || (event.repeat && !repeatingLineBreak)) &&
+          (active
+            ? event.key === "Enter"
+            : event.repeat && event.key !== repeatKey) &&
           !event.isComposing &&
           event.keyCode !== 229
         )

@@ -87,6 +87,8 @@
 
 ### 桌面全局发送热键
 
+[#1665](https://github.com/YanChao001/serial-workbench/pull/1665) 在[受控热键用例](../../e2e/browser/global-send.spec.ts)选中 `AT`，收起发送面板，在展开按钮上按住空格，用 F6 回到草稿。空格续键不能覆盖选区。折叠期间和恢复后分别重投折叠前及折叠期间的事件，均应零写入。新热键只提交一次 `41 54`。在[混合输入](../../e2e/browser/mixed-send.spec.ts)从取消按钮移回编辑区，续键应保留 `41 42` 和末尾换行。在编辑区重新长按可连续输入空格。原生系统热键和输入法按各平台复验。
+
 运行 `pnpm test:ui e2e/browser/global-send.spec.ts --workers=1`。无头用例经 IPC 夹具核对宽窄弹窗、捕获焦点、应用内冲突、原生拒绝后的旧键位、目标切换、授权拒绝与旧事件丢弃。普通浏览器的速查中只有页面内入口。Linux 的隔离原生 CI 在 Xvfb 与 Openbox 下由独立 X11 进程占用 Ctrl+Shift+F10，确认冲突后原键仍被工作台独占。另一个应用置前时按住原组合，从独立 Raw 读回核对一笔 TX、一致的操作 ID 和完整 Virtual Echo 回环。停用后再次按原键，Raw 不得新增记录，独立进程应能注册原键。结果见 `artifacts/e2e/fresh/native-global-send.json`。
 
 X11 再次注册 F9 后保存 Ctrl+Shift+F8。独立客户端必须能接管旧键，另一应用保持前台，原键零写入，新键仅产生一笔已接纳 TX 与逐字节回环。

@@ -254,6 +254,48 @@ async function enableGlobalSend(page: Page) {
   return session;
 }
 
+test("restoring a collapsed sender keeps the selected bytes and rejects old global presses", async ({
+  page,
+}, info) => {
+  const { draft, enabled, revision, press, pressLive, writes } =
+    await enableGlobalSend(page);
+  await draft.focus();
+  await draft.press("ControlOrMeta+a");
+  const before = await revision();
+  const layout = page.getByRole("button", { name: "Send panel layout" });
+  await layout.press("Enter");
+  const collapse = page.getByRole("menuitem", { name: "Collapse send panel" });
+  await collapse.press("Enter");
+  const restore = page.getByRole("button", { name: "Expand send panel" });
+  await expect(restore).toBeFocused();
+  await expect(draft).toBeHidden();
+  await expect.poll(enabled).toBe(false);
+  const during = await revision();
+  await press(before);
+  await press(during);
+  expect(await writes()).toEqual([]);
+  await page.keyboard.down("Space");
+  try {
+    await page.keyboard.press("F6");
+    await expect(draft).toBeFocused();
+    await expect(draft).toHaveJSProperty("selectionStart", 0);
+    await expect(draft).toHaveJSProperty("selectionEnd", 2);
+    await page.keyboard.down("Space");
+  } finally {
+    await page.keyboard.up("Space");
+  }
+  await expect(draft).toHaveValue("AT");
+  await expect(draft).toHaveJSProperty("selectionEnd", 2);
+  await expect.poll(enabled).toBe(true);
+  await expect.poll(revision).toBeGreaterThan(during);
+  await press(before);
+  await press(during);
+  expect(await writes()).toEqual([]);
+  await page.screenshot({ path: info.outputPath("restored-send-target.png") });
+  await pressLive();
+  await expect.poll(writes).toEqual(["QVQ="]);
+});
+
 test("global send pauses during composition outside the send draft", async ({
   page,
 }) => {
