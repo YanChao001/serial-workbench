@@ -99,6 +99,13 @@ export function useRs485(
     session.configuration.flowControl !== "rtsCts";
   const invalidKey = delayKeys.find((key) => !delay.test(params[key]));
   const valid = invalidKey === undefined;
+  function focusInvalidDelay() {
+    const input = firstInvalid.current;
+    if (!available || !input?.isConnected) return false;
+    input.focus();
+    input.select();
+    return true;
+  }
   const issue = !enabled
     ? undefined
     : !available
@@ -116,7 +123,13 @@ export function useRs485(
       <DriverDirection key={scope} settings={driver} />
     ) : (
       (available || enabled) && (
-        <Popover key={scope}>
+        <Popover
+          key={scope}
+          onOpenChange={(open) => {
+            // 退出动画尚未结束时重新展开会复用原面板，不会再次触发挂载回焦。
+            if (open) focusInvalidDelay();
+          }}
+        >
           <PopoverTrigger asChild>
             <WorkbenchIconButton
               label="RS-485"
@@ -131,11 +144,11 @@ export function useRs485(
             aria-label="RS-485"
             className="workbench-detail-popover workbench-form-popover grid gap-2 text-sm"
             onOpenAutoFocus={(event) => {
-              const input = firstInvalid.current;
-              if (!input || !available) return;
-              event.preventDefault();
-              input.focus();
-              input.select();
+              if (focusInvalidDelay()) event.preventDefault();
+            }}
+            onCloseAutoFocus={(event) => {
+              // 上次关闭的延迟回焦不得覆盖新面板。
+              if (firstInvalid.current?.isConnected) event.preventDefault();
             }}
             side="top"
             align="end"
