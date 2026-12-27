@@ -34,7 +34,8 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
+import { SingleTokenInput } from "../workbench/single-token-input";
+import { LanInvitationField, LanPeerIdentity } from "./lan-connection-fields";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -52,6 +53,7 @@ import { useI18n } from "@/providers/i18n";
 import { LanClientControls } from "./lan-client-controls";
 import {
   matchingClient,
+  lanAddressIssue,
   readLanInvitation,
   samePairingVersion,
 } from "./lan-pairing";
@@ -470,6 +472,7 @@ function LanAccessRow({
   const [open, setOpen] = useState(false);
   const [access, setAccess] = useState<LanAccessResult>();
   const [address, setAddress] = useState("");
+  const addressIssue = lanAddressIssue(address, "listen");
   const [peerText, setPeerText] = useState("");
   const [choices, setChoices] = useState<ReadonlyMap<string, ShareChoice>>(
     new Map(),
@@ -940,17 +943,21 @@ function LanAccessRow({
                       {t("lanAccess.address")}
                     </Label>
                     <div className="flex flex-wrap gap-2">
-                      <Input
+                      <SingleTokenInput
+                        aria-invalid={!!addressIssue}
+                        aria-describedby={
+                          addressIssue ? "lan-listen-error" : undefined
+                        }
                         ref={addressInput}
                         id="lan-listen-address"
                         className="min-w-40 flex-1"
                         placeholder="192.168.1.8:8022"
                         value={address}
-                        onChange={(event) => setAddress(event.target.value)}
+                        onValueChange={setAddress}
                         disabled={pending}
                       />
                       <Button
-                        disabled={pending || !address.trim()}
+                        disabled={pending || !address.trim() || !!addressIssue}
                         onKeyDown={guardActionEnter}
                         onClick={() =>
                           void apply((instance) =>
@@ -964,6 +971,15 @@ function LanAccessRow({
                         {t("lanAccess.start")}
                       </Button>
                     </div>
+                    {addressIssue && (
+                      <p
+                        id="lan-listen-error"
+                        role="alert"
+                        className="text-xs text-destructive wrap-anywhere"
+                      >
+                        {t(addressIssue)}
+                      </p>
+                    )}
                   </div>
                 )}
                 <CopyInvitation
@@ -1004,31 +1020,25 @@ function LanAccessRow({
                     </Button>
                   </div>
                 ) : (
-                  <>
-                    <Label htmlFor="lan-peer-info">{t("lanAccess.peer")}</Label>
-                    <Input
-                      ref={peerInput}
-                      id="lan-peer-info"
-                      type="password"
-                      autoComplete="off"
-                      maxLength={768}
-                      value={peerText}
-                      disabled={pending}
-                      onChange={(event) => selectPeer(event.target.value)}
-                    />
-                    {peerText && !peer && (
-                      <p className="text-sm text-muted-foreground">
-                        {t("lanAccess.invalidPeer")}
-                      </p>
-                    )}
-                  </>
+                  <LanInvitationField
+                    id="lan-peer-info"
+                    label={t("lanAccess.peer")}
+                    ref={peerInput}
+                    value={peerText}
+                    invalid={!!peerText && !peer}
+                    disabled={pending}
+                    onValueChange={selectPeer}
+                  />
                 )}
                 {peer && (
                   <>
                     {!pairing && (
-                      <p className="text-sm text-muted-foreground">
-                        {t("lanAccess.pairInstruction")}
-                      </p>
+                      <>
+                        <LanPeerIdentity hostId={peer.hostId} />
+                        <p className="text-sm text-muted-foreground">
+                          {t("lanAccess.pairInstruction")}
+                        </p>
+                      </>
                     )}
                     {sessions.length === 0 && (
                       <p className="text-sm text-muted-foreground">

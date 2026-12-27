@@ -21,7 +21,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
+import { SingleTokenInput } from "../workbench/single-token-input";
+import { LanInvitationField, LanPeerIdentity } from "./lan-connection-fields";
 import { Label } from "@/components/ui/label";
 import { getHostClient } from "@/lib/host-client";
 import { nativeErrorText } from "@/lib/native-error";
@@ -36,6 +37,7 @@ import {
 import { useI18n } from "@/providers/i18n";
 import { UnsavedWorkScope, useRequestLeave } from "@/providers/unsaved-work";
 import {
+  lanAddressIssue,
   lastLanConnection,
   readLanInvitation,
   rememberLanConnection,
@@ -181,6 +183,7 @@ function LanConnectionDialog({
   const id = useId();
   const requestLeave = useRequestLeave();
   const [route, setRoute] = useState(lastLanConnection);
+  const issue = lanAddressIssue(route?.address ?? "", "connect");
   const [text, setText] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<unknown>();
@@ -255,7 +258,9 @@ function LanConnectionDialog({
           <DialogDescription>
             {current
               ? t("lanConnection.connected", { address: current.address })
-              : t("lanConnection.description")}
+              : route
+                ? t("lanConnection.review")
+                : t("lanConnection.description")}
           </DialogDescription>
         </DialogHeader>
         <form
@@ -263,28 +268,53 @@ function LanConnectionDialog({
           onSubmit={(event) => {
             event.preventDefault();
             if (current) void select(null);
-            else if (route?.address.trim())
+            else if (route?.address.trim() && !issue)
               void select({ ...route, address: route.address.trim() });
           }}
         >
           {!current && (
-            <div className="grid gap-2">
+            <div className="grid min-w-0 gap-2">
               {route ? (
                 <>
+                  <LanPeerIdentity hostId={route.hostId} />
                   <Label htmlFor={id}>{t("lanConnection.address")}</Label>
-                  <Input
+                  <SingleTokenInput
                     id={id}
                     ref={addressInput}
                     required
-                    maxLength={128}
                     placeholder="192.168.1.8:8022"
-                    autoComplete="off"
                     disabled={pending}
                     value={route.address}
-                    onChange={(event) =>
-                      setRoute({ ...route, address: event.target.value })
+                    aria-invalid={!!issue}
+                    aria-describedby={
+                      issue
+                        ? id + "-address-error"
+                        : route.address.includes("%")
+                          ? id + "-scope"
+                          : undefined
                     }
+                    onValueChange={(address) => {
+                      setError(undefined);
+                      setRoute({ ...route, address });
+                    }}
                   />
+                  {issue && (
+                    <p
+                      id={id + "-address-error"}
+                      role="alert"
+                      className="text-xs text-destructive wrap-anywhere"
+                    >
+                      {t(issue)}
+                    </p>
+                  )}
+                  {!issue && route.address.includes("%") && (
+                    <p
+                      id={id + "-scope"}
+                      className="text-xs text-muted-foreground"
+                    >
+                      {t("lanConnection.localScope")}
+                    </p>
+                  )}
                   <Button
                     type="button"
                     variant="ghost"
@@ -301,24 +331,15 @@ function LanConnectionDialog({
                   </Button>
                 </>
               ) : (
-                <>
-                  <Label htmlFor={id}>{t("lanConnection.invitation")}</Label>
-                  <Input
-                    id={id}
-                    ref={pairingInput}
-                    type="password"
-                    autoComplete="off"
-                    maxLength={768}
-                    value={text}
-                    disabled={pending}
-                    onChange={(event) => chooseInvitation(event.target.value)}
-                  />
-                  {text && (
-                    <p className="text-sm text-muted-foreground">
-                      {t("lanAccess.invalidPeer")}
-                    </p>
-                  )}
-                </>
+                <LanInvitationField
+                  id={id}
+                  label={t("lanConnection.invitation")}
+                  ref={pairingInput}
+                  value={text}
+                  disabled={pending}
+                  invalid={!!text}
+                  onValueChange={chooseInvitation}
+                />
               )}
             </div>
           )}
@@ -330,7 +351,9 @@ function LanConnectionDialog({
           <DialogFooter>
             <Button
               type="submit"
-              disabled={pending || (!current && !route?.address.trim())}
+              disabled={
+                pending || (!current && (!route?.address.trim() || !!issue))
+              }
               aria-busy={pending}
             >
               {pending

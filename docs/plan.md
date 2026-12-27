@@ -12,8 +12,8 @@
 
 **当前专注界面审查。** 功能补齐队列暂缓。逐项发现、修复、证据和平台待验范围统一维护在[界面审查进度](./ui-layout.md#界面审查进度)。同步核对仅命令可达的入口。
 
-- **最近完成**　[录制来源](./acceptance/logging.md#日志来源和时间基准log-13)、[SCPI 诊断](./acceptance/connections.md#设备信息来源diag-03)、[AT 状态回放](./acceptance/protocols.md#at-状态回放proto-15)、[文件传输与覆盖重试](./acceptance/transfer.md#kermit-单次重传xfer-05)和[HTTP 推送](./acceptance/lan.md#单批-http-推送net-05)。
-- **下一项**　按[回扫清单](./ui-layout.md#界面审查进度)先查远程连接、配对信息和 Modbus 报文，再查工作区、分析与检索入口。集中回归前复核动态挂载和共享控件。实体接线留待专用设备可用后复验。
+- **最近完成**　[SCPI 诊断](./acceptance/connections.md#设备信息来源diag-03)、[AT 状态回放](./acceptance/protocols.md#at-状态回放proto-15)、[文件传输与覆盖重试](./acceptance/transfer.md#kermit-单次重传xfer-05)、[HTTP 推送](./acceptance/lan.md#单批-http-推送net-05)和[局域网邀请与地址](./acceptance/lan.md#共享设置与邀请复制)。
+- **下一项**　按[回扫清单](./ui-layout.md#界面审查进度)先核对 Modbus 模型、离线应答与事务时间线，再查工作区、分析与检索入口。集中回归前复核动态挂载和共享控件。实体接线留待专用设备可用后复验。
 
 **下次联验。** [局域网共享](./acceptance/lan.md#配对浏览器与-lan)已通过受控双页和四目标双 Host 回环。获准初始化隔离测试身份后，在 Windows 原生双窗口中确认旧草稿不能恢复已撤权限或解除新配对，原会话仍可收发。[更新流程](./acceptance/release.md#更新与安装确认)已用受控测试核对启动时旧快照失效、窗口恢复与手动刷新共用读取、新操作独立刷新、安装前活动清单，以及处理草稿时会话换代或任务替换后的再次确认。用签名候选在多窗口推迟安装，确认会话不中断，再安装并重启复核状态。按[许可清单](./acceptance/release.md#许可清单sec-06)对照同次构建的 `dist/` 和安装包摘要，在安装版「关于」复核八份随包文件、前端依赖清单及导出原文。
 
