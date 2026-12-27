@@ -12,7 +12,7 @@ import {
   type Page,
   type TestInfo,
 } from "@playwright/test";
-import { seedWorkbenchFixture } from "./workbench.fixture";
+import { fixtureDevice, seedWorkbenchFixture } from "./workbench.fixture";
 import { workbenchStreamItems } from "./workbench-stream.fixture";
 import type {
   DeviceDescriptor,
@@ -1783,6 +1783,131 @@ test("workspace format edits replace the temporary toolbar choice and expose the
         .getByRole("combobox", { name: "Send encoding", exact: true }),
     ).toHaveText("GBK");
   }
+});
+
+test("add view checks device identity across directory updates and saves only the reviewed board", async ({
+  page,
+}, info) => {
+  const first: DeviceDescriptor = {
+    ...fixtureDevice,
+    deviceId: "bench-a",
+    systemName: "COM5",
+    fingerprint: {
+      transport: "serial",
+      evidence: "serialNumber",
+      serialNumber: "board-A",
+    },
+  };
+  const second = {
+    ...first,
+    deviceId: "bench-b",
+    fingerprint: { ...first.fingerprint, serialNumber: "board-B" },
+  };
+  const replacement = {
+    ...second,
+    fingerprint: { ...second.fingerprint, serialNumber: "board-C" },
+  };
+  await page.setViewportSize({ width: 920, height: 680 });
+  await seedWorkbenchFixture(page, {
+    language: "en",
+    theme: "light",
+    sidebarCollapsed: true,
+    watchDeviceDirectory: true,
+    workspace: { ...defaults.workspace, name: "Lab" },
+    device: first,
+    secondDevice: second,
+  });
+  await page.goto("./#/");
+  const editor = await openWorkspace(page);
+  const add = editor.getByRole("button", { name: "Add view", exact: true });
+  const ports = page.getByRole("dialog", {
+    name: "Select serial port",
+    exact: true,
+  });
+  const choices = ports.getByRole("button");
+  const publish = async (devices: DeviceDescriptor[], stale = false) => {
+    expect(
+      await page.evaluate(
+        ({ devices, stale }) =>
+          window.workbenchFixture.publishDeviceDirectory(devices, stale),
+        { devices, stale },
+      ),
+    ).toBe(1);
+  };
+  await add.press("Enter");
+  await expect(choices).toHaveCount(2);
+  await evidence(page, info, "view-device-list");
+  await expect(choices.nth(0)).toContainText("bench-a");
+  await expect(choices.nth(1)).toContainText("bench-b");
+  await expect(choices.nth(1)).toContainText("board-B");
+  await choices.nth(1).focus();
+  await publish([first, replacement]);
+  await expect(ports).toContainText(en["workbench.deviceChanged"]);
+  await expect(choices.nth(1)).toBeDisabled();
+  await expect(choices.nth(0)).toBeEnabled();
+  await expect(choices.nth(1)).toBeFocused();
+  await evidence(page, info, "view-device-replaced");
+  await page.keyboard.press("Enter");
+  await expect(ports).toBeVisible();
+  await publish([], true);
+  await expect(ports).not.toContainText(en["workbench.noDevices"]);
+  await expect(ports).toContainText(en["workbench.deviceListOutdated"]);
+  await publish([first, replacement], true);
+  await expect(choices.nth(0)).toBeDisabled();
+  await expect(choices.nth(1)).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(add).toBeFocused();
+  expect(
+    await page.evaluate(() => window.workbenchFixture.workspaceWrites),
+  ).toEqual([]);
+  await publish([first, replacement]);
+  await expect(add).toBeFocused();
+  await page.keyboard.down("Enter");
+  await expect(choices.nth(1)).toBeEnabled();
+  await expect(choices.nth(1)).toContainText("board-C");
+  await checkHeldEnter(page, ports, choices.nth(1));
+  await choices.nth(1).press("Enter");
+  await expect(ports).toBeHidden();
+  await expect(
+    editor.getByRole("textbox", { name: "View name", exact: true }),
+  ).toHaveValue("COM5");
+  await evidence(page, info, "view-device-created");
+  await expect(add).toBeFocused();
+  await expect(
+    editor.getByText("COM5 · bench-b · board-C", { exact: true }),
+  ).toBeVisible();
+  await add.press("Enter");
+  await expect(ports).toBeVisible();
+  const name = editor.getByRole("textbox", { name: "View name", exact: true });
+  await name.click();
+  await expect(ports).toBeHidden();
+  await expect(name).toBeFocused();
+  await saveWorkspace(page);
+  expect(
+    await page.evaluate(
+      () => window.workbenchFixture.workspaceWrites.at(-1)?.bindings,
+    ),
+  ).toMatchObject([
+    { deviceId: "bench-b", fingerprint: { serialNumber: "board-C" } },
+  ]);
+  await add.press("Enter");
+  await choices.nth(0).press("Enter");
+  const binding = editor.getByRole("combobox", {
+    name: "Device binding",
+    exact: true,
+  });
+  await expect(binding).toHaveText("COM5 · bench-a · board-A");
+  await binding.press("Enter");
+  await expect(
+    page.getByRole("option", { name: "COM5 · bench-b · board-C", exact: true }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  expect(
+    await page.evaluate(() => window.workbenchFixture.connectCalls),
+  ).toEqual([]);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
 });
 
 test("a person can create two views, discard an edit, save a copy, switch between them and delete the copy", async ({

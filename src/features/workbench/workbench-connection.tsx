@@ -100,39 +100,7 @@ import type { WorkbenchTool, WorkspaceLayoutProps } from "./workspace-layout";
 import { WorkbenchNotice } from "./workbench-notice";
 import { useSessionAnnouncement } from "./use-session-announcement";
 import { sameOpenDevice } from "./workspace-model";
-
-// 同一个 ID 可在菜单展开期间被另一块板复用。新出现的选项也从首次展示起核对。
-function useDeviceChoices(
-  devices: readonly DeviceDescriptor[],
-  presets: ReturnType<typeof connectionPresets>,
-) {
-  const [initial, setInitial] =
-    useState<ReadonlyMap<string, DeviceDescriptor>>();
-  const changed = useMemo(() => {
-    if (!initial) return;
-    const keys = new Set<string>();
-    let extended: Map<string, DeviceDescriptor> | undefined;
-    function check(key: string, device: DeviceDescriptor) {
-      const previous = initial?.get(key);
-      if (!previous) {
-        (extended ??= new Map(initial)).set(key, device);
-      } else if (!sameOpenDevice(previous, device)) keys.add(key);
-    }
-    for (const device of devices) check(device.deviceId, device);
-    for (const preset of [...presets.favorites, ...presets.history])
-      check(preset.key, preset.device);
-    return { keys, extended };
-  }, [initial, devices, presets]);
-  if (changed?.extended) setInitial(changed.extended);
-  function toggle(open: boolean) {
-    if (!open) return setInitial(undefined);
-    const entries = new Map(devices.map((device) => [device.deviceId, device]));
-    for (const preset of [...presets.favorites, ...presets.history])
-      entries.set(preset.key, preset.device);
-    setInitial(entries);
-  }
-  return { changed: changed?.keys, open: !!initial, toggle };
-}
+import { useDeviceChoices } from "./use-device-choices";
 
 export function WorkbenchConnection({
   connectionScope,
@@ -399,7 +367,7 @@ export function WorkbenchConnection({
     () => wirelessRoutes(devices, catalog, hostId),
     [devices, catalog, hostId],
   );
-  const choices = useDeviceChoices(devices, presets);
+  const choices = useDeviceChoices(devices, { presets });
   // 模态菜单会隔离后台通知，刷新错误就地显示，仍由同一个通知实例入账。
   const inlineRefresh = notice.forDevices && choices.open && choosing;
   // 说明关联到菜单本身，避免把提示当成可操作的选项。
