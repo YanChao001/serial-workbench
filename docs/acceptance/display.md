@@ -26,6 +26,8 @@
 
 ## 多字符编码（TERM-05）
 
+[#1624](https://github.com/YanChao001/serial-workbench/pull/1624) 在 [410 × 258 短窗](../../e2e/browser/ui-spacing-final.spec.ts)打开接收编码，按 End 到 UTF-16 BE，再按 Home 到首项。两次均应完整显示焦点项，Esc 返回触发按钮。小数像素布局在原内边距内预留滚动余量。另用[紧凑设置](../../e2e/browser/window-layout-settings.spec.ts)分别核对中英文桌面开关对齐、浏览器限制说明和放宽窗口后恢复侧栏。
+
 [已知字节与切分位置](../../src/lib/text-encoding.test.ts)覆盖 UTF-8、GBK、GB18030、Big5、Shift-JIS、Latin-1、UTF-16 小端和大端。核对发送预览、编码结果、各拆分位置的解码、无效序列和当前编码无法表示的字符。[浏览器用例](../../e2e/browser/text-encoding.spec.ts)核对手动切换、对已接收内容重新解释、保存和 UTF-16 行尾。与[连续单步](./replay.md#只读回放控制)共用原始字节，切换解释方式不改写数据。
 
 ## 编码识别与重解（TERM-07）
