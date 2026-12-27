@@ -432,6 +432,8 @@ Windows 无头 Rust 回归复现了未加引号的分组 HEX 凭据在旧诊断�
 
 ## 环回自检（DIAG-01／LINE-15）
 
+[#1613](https://github.com/YanChao001/serial-workbench/pull/1613) [虚拟回环](../../e2e/browser/loopback-tool.spec.ts)向每帧字节数粘贴两行数字，保留范围说明，不得拼成可启动的帧长。更正后核对计划字节数、轮间等待和停止。
+
 **接线确认与启动。** [#1549](https://github.com/YanChao001/serial-workbench/pull/1549) 在[模拟端口](../../src/features/workbench/loopback-tool.test.tsx)上勾选接线后刷新同一目标，保留确认。变更端口名、线路配置、来源或暂时失去访问后，必须重新确认。准备中切换端口，放行旧请求后应提示未提交，调用次数为零。已接纳任务仍按真实回执处理。
 
 [工作台实操](../../e2e/browser/loopback-tool.spec.ts)用模拟实体端口检查 420 × 460 中文窗口。4 帧各等 5000 ms 时，帧数和等待时间都关联 15 秒上限提示，启动不可用。改为 500 ms 后，启动旁可见计划发送 256 B。核对英文虚拟回环的每帧字节数越界提示、取消、暂停与结果导出。
