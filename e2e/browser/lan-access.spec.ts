@@ -1186,7 +1186,8 @@ test("LAN scope hides save after reverting permissions and recording version", a
 
 async function holdLanRequest(
   page: Page,
-  gate: "lanStatusGate" | "lanChangeGate" = "lanStatusGate",
+  gate:
+    "lanStatusGate" | "lanChangeGate" | "lanDirectoryGate" = "lanStatusGate",
 ) {
   await page.evaluate((gate) => {
     window.workbenchFixture[gate] = new Promise<void>((resolve) =>
@@ -1979,6 +1980,260 @@ test("workbench commands follow the shared Host connection while the palette is 
   );
 });
 
+async function openSharedDirectory(page: Page, language: "zh" | "en") {
+  const text = language === "zh" ? zhCN : en;
+  const menu = page.getByRole("button", { name: text["workbench.tools.more"] });
+  await menu.click();
+  await page
+    .getByRole("menuitem", { name: text["lanRecording.title"], exact: true })
+    .click();
+  return page.getByRole("dialog", { name: text["lanRecording.title"] });
+}
+
+async function directoryResult(page: Page, references: ObjectRef[] | null) {
+  await page.evaluate((recordings) => {
+    window.workbenchFixture.setExtensionQueryReply(
+      "lan.recordings",
+      recordings
+        ? { kind: "lan_recordings", value: { recordings } }
+        : { error: { code: "HOST_BUSY", message: "Busy", retryable: true } },
+    );
+  }, references);
+}
+
+async function prepareDirectory(page: Page, language: "zh" | "en") {
+  const owner = { hostId: "bench-paired-23", address: "192.168.1.8:8022" };
+  await seedWorkbenchFixture(page, {
+    lanOwner: owner,
+    language,
+    sidebarCollapsed: true,
+    sharedSettings: { fontSize: "lg" },
+    theme: language === "zh" ? "light" : "dark",
+  });
+  await page.goto("./#/");
+  await sharedConnection(page, language, owner).connect();
+  const reference: ObjectRef = {
+    hostId: owner.hostId,
+    kind: "capture",
+    id: "record-".padEnd(128, "x"),
+    revision: "7",
+  };
+  const count = () =>
+    page.evaluate(
+      () =>
+        window.workbenchFixture.queryInputs.filter(
+          ({ actionId }) => actionId === "lan.recordings",
+        ).length,
+    );
+  return { owner, reference, count };
+}
+
+for (const language of ["zh", "en"] as const) {
+  test(`LAN directory keeps the peer, version and refresh location through recovery (${language})`, async ({
+    page,
+  }, info) => {
+    const text = language === "zh" ? zhCN : en;
+    const { owner, reference, count } = await prepareDirectory(page, language);
+    await page.setViewportSize({ width: 340, height: 520 });
+    const other = {
+      ...reference,
+      id: reference.id.slice(0, -1) + "y",
+      revision: "8",
+    };
+    await directoryResult(page, [reference, other]);
+    const panel = await openSharedDirectory(page, language);
+    const rows = panel.getByRole("listitem");
+    await expect(rows).toHaveCount(2);
+    await page.screenshot({ path: info.outputPath(language + "-list.png") });
+    await expect(panel).toContainText(owner.hostId);
+    await expect(panel).toContainText(owner.address);
+    await expect(
+      panel.getByRole("heading", { name: text["lanRecording.title"] }),
+    ).toBeFocused();
+    expect(
+      await panel.evaluate((e) => e.scrollWidth - e.clientWidth),
+    ).toBeLessThanOrEqual(1);
+    const selected = rows
+      .nth(1)
+      .getByRole("button", { name: text["lanRecording.open"], exact: true });
+    await expect(selected).toHaveAccessibleDescription(
+      new RegExp(
+        other.id +
+          ".*" +
+          text["lanRecording.version"].replace("{version}", "8"),
+      ),
+    );
+    const reload = panel.getByRole("button", {
+      name: text["lanAccess.retry"],
+      exact: true,
+    });
+    const before = await count();
+    const position = () =>
+      reload.evaluate((e) => e.getBoundingClientRect().top);
+    const top = await position();
+    await directoryResult(page, null);
+    const release = await holdLanRequest(page, "lanDirectoryGate");
+    await reload.press("Enter");
+    await expect(panel.getByRole("status")).toHaveText(
+      text["lanRecording.loading"],
+    );
+    await expect(rows).toHaveCount(0);
+    await expect(reload).toBeFocused();
+    await expect(reload).toHaveAttribute("aria-busy", "true");
+    await expect(reload).toBeDisabled();
+    await expect(reload).toHaveCSS("opacity", "1");
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Space");
+    expect(Math.abs((await position()) - top)).toBeLessThanOrEqual(1);
+    expect(await count()).toBe(before + 1);
+    await page.screenshot({ path: info.outputPath(language + "-loading.png") });
+    await release();
+    await expect(panel.getByRole("alert")).toHaveText(
+      text["nativeError.hostBusy"],
+    );
+    await expect(reload).toBeFocused();
+    await directoryResult(page, []);
+    await reload.press("Enter");
+    await expect(panel.getByRole("status")).toHaveText(
+      text["lanRecording.empty"],
+    );
+    await expect(reload).toBeFocused();
+    await directoryResult(page, [reference]);
+    await reload.press("Enter");
+    await expect(rows).toHaveCount(1);
+    await expect(reload).toBeFocused();
+    expect(await count()).toBe(before + 3);
+    await page.keyboard.press("Escape");
+    await expect(panel).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: text["workbench.tools.more"] }),
+    ).toBeFocused();
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+  });
+}
+
+test("LAN directory ignores a stale reply following close and reopen", async ({
+  page,
+}) => {
+  const { reference } = await prepareDirectory(page, "en");
+  await directoryResult(page, [reference]);
+  const finish = await holdLanRequest(page, "lanDirectoryGate");
+  const panel = await openSharedDirectory(page, "en");
+  await expect(panel.getByRole("status")).toHaveText(
+    en["lanRecording.loading"],
+  );
+  await expect
+    .poll(() => page.evaluate(() => !window.workbenchFixture.lanDirectoryGate))
+    .toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(panel).toHaveCount(0);
+  await directoryResult(page, [
+    { ...reference, id: "other-host-capture", hostId: "wrong-host" },
+  ]);
+  await openSharedDirectory(page, "en");
+  await expect(panel.getByRole("alert")).toBeVisible();
+  await finish();
+  await expect(panel.getByRole("alert")).toBeVisible();
+  await expect(panel.getByRole("listitem")).toHaveCount(0);
+  await expect(panel).not.toContainText("other-host-capture");
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
+test("LAN directory never opens a capture on a repeated Enter", async ({
+  page,
+}) => {
+  const { reference } = await prepareDirectory(page, "en");
+  await directoryResult(page, [reference]);
+  const panel = await openSharedDirectory(page, "en");
+  const open = panel.getByRole("button", {
+    name: en["lanRecording.open"],
+    exact: true,
+  });
+  await expect(open).toBeEnabled();
+  const retry = panel.getByRole("button", {
+    name: en["lanAccess.retry"],
+    exact: true,
+  });
+  await directoryResult(page, [{ ...reference, revision: "17" }]);
+  await retry.focus();
+  await page.keyboard.down("Enter");
+  try {
+    await expect(panel).toContainText("Version 17");
+    await page.keyboard.press("Tab");
+    await expect(open).toBeFocused();
+    await page.keyboard.down("Enter");
+  } finally {
+    await page.keyboard.up("Enter");
+  }
+  await expect(panel).toBeVisible();
+  await expect(open).toBeFocused();
+  expect(
+    await page.evaluate(() =>
+      window.workbenchFixture.queryInputs.filter(
+        ({ actionId }) => actionId === "capture.tail",
+      ),
+    ),
+  ).toEqual([]);
+});
+
+test("LAN directory scrolls a long list without losing the peer and clears it on disconnect", async ({
+  page,
+}, info) => {
+  const { owner, reference } = await prepareDirectory(page, "en");
+  await page.setViewportSize({ width: 390, height: 520 });
+  const entries = Array.from({ length: 32 }, (_, i) => ({
+    ...reference,
+    id: "capture-" + (i + 1),
+    revision: String(i + 7),
+  }));
+  await directoryResult(page, entries);
+  const panel = await openSharedDirectory(page, "en");
+  const rows = panel.getByRole("listitem");
+  await expect(rows).toHaveCount(entries.length);
+  const open = rows
+    .last()
+    .getByRole("button", { name: en["lanRecording.open"], exact: true });
+  await open.focus();
+  await expect(open).toBeInViewport({ ratio: 1 });
+  await expect(open).toHaveAccessibleDescription(/capture-32.*Version 38/);
+  await expect(panel.getByText(owner.hostId, { exact: true })).toBeInViewport({
+    ratio: 1,
+  });
+  await expect(
+    panel.getByRole("button", { name: en["lanAccess.retry"] }),
+  ).toBeInViewport({ ratio: 1 });
+  await page.screenshot({ path: info.outputPath("many.png") });
+  // 从末行反向走到顶部只露出操作按钮的那条录制。
+  for (let i = 0; i < 6; i++) await page.keyboard.press("Shift+Tab");
+  const previous = rows.nth(28);
+  await expect(
+    previous.getByRole("button", {
+      name: en["lanRecording.open"],
+      exact: true,
+    }),
+  ).toBeFocused();
+  await page.screenshot({ path: info.outputPath("backward.png") });
+  await expect(previous.getByText("Recording capture-29")).toBeInViewport({
+    ratio: 1,
+    timeout: 1500,
+  });
+
+  await page.evaluate(() =>
+    window.workbenchFixture.setSharedConnectionAvailable(false),
+  );
+  await expect(panel).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: en["lanConnection.retry"] }),
+  ).toBeEnabled();
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
 test("desktop workbench opens shared recordings and clears their bytes on revocation", async ({
   page,
 }, info) => {
@@ -2028,30 +2283,12 @@ test("desktop workbench opens shared recordings and clears their bytes on revoca
   });
   await page.goto("./#/");
   const menu = page.getByRole("button", { name: "Workspace menu" });
-  await menu.click();
-  await page.getByRole("menuitem", { name: "LAN connection" }).click();
-  const connect = page.getByRole("dialog", { name: "LAN connection" });
-  await connect
-    .getByLabel("Connection information")
-    .fill(JSON.stringify({ ...owner, fingerprint: "b".repeat(64) }));
-  await connect.getByRole("button", { name: "Connect", exact: true }).click();
-  await expect(connect).toHaveCount(0);
-  await page.evaluate(
-    (capture) =>
-      window.workbenchFixture.setExtensionQueryReply("lan.recordings", {
-        kind: "lan_recordings",
-        value: {
-          recordings: [{ ...capture, id: "capture-second-example" }, capture],
-        },
-      }),
+  await sharedConnection(page, "en", owner).connect();
+  await directoryResult(page, [
+    { ...reference, id: "capture-second-example" },
     reference,
-  );
-  async function sharedRecordings() {
-    await menu.click();
-    await page.getByRole("menuitem", { name: "Shared recordings" }).click();
-    return page.getByRole("dialog", { name: "Shared recordings" });
-  }
-  const directory = await sharedRecordings();
+  ]);
+  const directory = await openSharedDirectory(page, "en");
   const selected = directory
     .getByRole("listitem")
     .filter({ hasText: reference.id });
@@ -2080,7 +2317,7 @@ test("desktop workbench opens shared recordings and clears their bytes on revoca
     });
   });
   await expect(log).toHaveCount(0);
-  const refreshed = await sharedRecordings();
+  const refreshed = await openSharedDirectory(page, "en");
   await expect(refreshed.getByRole("status")).toHaveText(
     "This computer has not shared any recordings.",
   );
@@ -2092,24 +2329,8 @@ async function sharedRecordings(
   reference: ObjectRef,
 ) {
   const menu = page.getByRole("button", { name: "Workspace menu" });
-  await menu.click();
-  await page.getByRole("menuitem", { name: "LAN connection" }).click();
-  const connection = page.getByRole("dialog", { name: "LAN connection" });
-  await connection
-    .getByLabel("Connection information")
-    .fill(JSON.stringify({ ...owner, fingerprint: "b".repeat(64) }));
-  await connection
-    .getByRole("button", { name: "Connect", exact: true })
-    .click();
-  await expect(connection).toHaveCount(0);
-  await page.evaluate(
-    (capture) =>
-      window.workbenchFixture.setExtensionQueryReply("lan.recordings", {
-        kind: "lan_recordings",
-        value: { recordings: [capture] },
-      }),
-    reference,
-  );
+  await sharedConnection(page, "en", owner).connect();
+  await directoryResult(page, [reference]);
   await menu.click();
   await page
     .getByRole("menuitem", { name: "Open replay", exact: true })
@@ -2180,7 +2401,17 @@ test("desktop replays a fixed LAN recording and clears visible playback on revoc
   await page.screenshot({
     path: info.outputPath("desktop-lan-replay-source.png"),
   });
-  await recordings.getByRole("button", { name: "Replay", exact: true }).click();
+  const replayAction = recordings.getByRole("button", {
+    name: "Replay",
+    exact: true,
+  });
+  await repeatEnterAfterTab(
+    page,
+    recordings.getByRole("heading", { name: "Shared recordings" }),
+    replayAction,
+  );
+  await expect(recordings).toBeVisible();
+  await replayAction.click();
   await expect(recordings).toHaveCount(0);
   await expect(
     page.getByRole("tab", { name: "Replay · Recording owner-fixed-recording" }),

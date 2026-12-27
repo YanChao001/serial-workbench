@@ -210,6 +210,7 @@ export type WorkbenchFixture = {
   clipboardGate?: Promise<void>;
   lanStatusGate?: Promise<void>;
   lanChangeGate?: Promise<void>;
+  lanDirectoryGate?: Promise<void>;
   copiedLanInfo: string[];
   emitSharedActivity: (items: unknown[]) => number;
   sharedFileGate?: Promise<void>;
@@ -5524,6 +5525,14 @@ export async function seedWorkbenchFixture(
                 };
               if (Object.hasOwn(extensionQueryResults, query.actionId)) {
                 const entry = extensionQueryResults[query.actionId];
+                if (
+                  query.actionId === "lan.recordings" &&
+                  fixture.lanDirectoryGate
+                ) {
+                  const gate = fixture.lanDirectoryGate;
+                  delete fixture.lanDirectoryGate;
+                  await gate;
+                }
                 if (!entry) throw new Error("Missing fixture extension reply");
                 return "error" in entry
                   ? { ok: false, error: entry.error }
