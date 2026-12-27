@@ -11,6 +11,7 @@ import { paneShortcut } from "@/commands/view-navigation";
 import { CommandsContext } from "@/providers/commands-context";
 import type { LucideIcon } from "lucide-react";
 import {
+  useCallback,
   useContext,
   useEffect,
   useId,
@@ -320,9 +321,20 @@ export function WorkbenchConnection({
     if (disabled) onDeviceListOpenChange(false);
   }, [disabled, onDeviceListOpenChange]);
   const menuTrigger = useRef<HTMLButtonElement | null>(null);
-  // 慢连接完成时可能选中另一会话，旧菜单中的操作不能跟着换目标。
+  // 同一设备 ID 可能被另一端口或另一块板复用。只关心打开设备所需的身份，忽略枚举顺序和描述更新。
+  const [identity, setIdentity] = useState({ device, revision: 0 });
+  if (!sameOpenDevice(identity.device, device))
+    setIdentity({ device, revision: identity.revision + 1 });
+  const actionScope = JSON.stringify([
+    connectionScope,
+    deviceId,
+    identity.revision,
+  ]);
+  const menuTarget = canRestoreAccess
+    ? JSON.stringify([viewCommandScope, actionScope])
+    : viewCommandScope;
   const [menuScope, setMenuScope] = useState<string>();
-  const menuOpen = menuScope === viewCommandScope;
+  const menuOpen = menuScope === menuTarget;
   if (menuScope !== undefined && !menuOpen) setMenuScope(undefined);
   const listOpen = deviceListOpen && !disabled && !recordedPeer;
   const choosing = menuOpen || listOpen;
@@ -351,6 +363,18 @@ export function WorkbenchConnection({
   const register = commands?.register;
   const paletteReturnFocus = commands?.paletteReturnFocus;
   const actionButton = useRef<HTMLButtonElement | null>(null);
+  // 改变操作或目标时更换按钮，避免按在旧操作上、松开却命中新会话。
+  const bindAction = useCallback(
+    (button: HTMLButtonElement | null) => {
+      actionButton.current = button;
+      if (!button) return;
+      return () => {
+        actionButton.current = null;
+        if (document.activeElement === button) onUnavailableFocus?.();
+      };
+    },
+    [onUnavailableFocus],
+  );
   const stopping = reconnectPending(reconnect) || stoppingReconnect;
   const reviewing = reconnect?.state === "requires_rebind";
   const disconnecting =
@@ -458,7 +482,7 @@ export function WorkbenchConnection({
         id: "workbench:focusConnectionAction",
         selectionScope: JSON.stringify([
           viewCommandScope,
-          deviceId,
+          actionScope,
           focusAction,
         ]),
         group: "tools",
@@ -488,11 +512,8 @@ export function WorkbenchConnection({
     focusMenu,
     unavailableReason,
     deviceId,
-    device?.fingerprint,
-    connectionScope,
+    actionScope,
     viewCommandScope,
-    session?.sessionId,
-    session?.sessionEpoch,
   ]);
   const saveLabel = toolLabels?.saveCurrentLayout ?? labels.saveDrafts;
   const viewActions = useRef({ onSave, onCloseAllViews, onCloseOtherViews });
@@ -790,10 +811,26 @@ export function WorkbenchConnection({
           <div role={recovery?.busy ? "status" : "alert"}>{notice.content}</div>
         )}
       </WorkbenchNotice>
-      {announcement && (
-        <span role="status" aria-live={live} className="sr-only">
-          {announcement}
-        </span>
+      {announcement && !recovery && (
+        <div className="workbench-reconnect-status text-xs">
+          {target && (
+            <bdi className="truncate font-mono" title={target}>
+              {target}
+            </bdi>
+          )}
+          <span
+            role="status"
+            aria-live={live}
+            className="min-w-0 wrap-anywhere"
+          >
+            {announcement}
+          </span>
+          {reconnect && (
+            <span className="text-muted-foreground tabular-nums">
+              {t("workbench.guide.attemptCount")} {reconnect.attempts}
+            </span>
+          )}
+        </div>
       )}
       <WorkbenchIconButton
         label={toolLabels?.workspace ?? labels.title}
@@ -1007,7 +1044,8 @@ export function WorkbenchConnection({
           {recovery ? (
             <WorkbenchIconButton
               variant="outline"
-              ref={actionButton}
+              key="recovery"
+              ref={bindAction}
               label={recovery.label}
               aria-disabled={recovery.busy}
               className="aria-disabled:opacity-50"
@@ -1022,7 +1060,8 @@ export function WorkbenchConnection({
             <WorkbenchIconButton
               variant="outline"
               className="workbench-device-action"
-              ref={actionButton}
+              key={"stop:" + actionScope}
+              ref={bindAction}
               label={stopLabel}
               tooltip={
                 reconnectText ? `${reconnectText} · ${stopLabel}` : stopLabel
@@ -1047,7 +1086,8 @@ export function WorkbenchConnection({
             <WorkbenchIconButton
               variant="outline"
               className="workbench-device-action"
-              ref={actionButton}
+              key={"review:" + actionScope}
+              ref={bindAction}
               label={reviewLabel}
               tooltip={reconnectText}
               aria-description={reconnectText}
@@ -1058,6 +1098,8 @@ export function WorkbenchConnection({
             </WorkbenchIconButton>
           ) : disconnecting ? (
             <WorkbenchIconButton
+              key={"close:" + actionScope}
+              ref={bindAction}
               label={closing ? labels.closing : labels.closeSession}
               tooltip={closing ? labels.closing : labels.disconnect}
               className="workbench-device-action"
@@ -1084,7 +1126,8 @@ export function WorkbenchConnection({
               className="workbench-device-action"
               aria-busy={opening === deviceId || undefined}
               aria-description={openDescription}
-              ref={actionButton}
+              key={"open:" + actionScope}
+              ref={bindAction}
               disabled={openDisabled}
               label={openLabel}
               tooltip={opening ? labels.opening : (staleHint ?? openTooltip)}
@@ -1160,9 +1203,7 @@ export function WorkbenchConnection({
       <div className="workbench-view-tabs">{viewTabs}</div>
       <DropdownMenu
         open={menuOpen}
-        onOpenChange={(open) =>
-          setMenuScope(open ? viewCommandScope : undefined)
-        }
+        onOpenChange={(open) => setMenuScope(open ? menuTarget : undefined)}
       >
         <DropdownMenuTrigger asChild>
           <WorkbenchIconButton ref={menuTrigger} label={menuLabel}>
@@ -1246,7 +1287,10 @@ export function WorkbenchConnection({
             </DropdownMenuItem>
           ))}
           {canRestoreAccess && (
-            <DropdownMenuItem disabled={restoreDisabled} onSelect={onOpen}>
+            <DropdownMenuItem
+              disabled={restoreDisabled || !menuOpen}
+              onSelect={onOpen}
+            >
               <Plug aria-hidden="true" />
               {opening === deviceId
                 ? labels.restoringAccess

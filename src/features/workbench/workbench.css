@@ -75,6 +75,26 @@
   box-shadow: inset 0 -1px var(--border);
   flex-shrink: 0;
 }
+/* 只在断线期间增加一行。设备与操作按钮保持在原来的工具行。 */
+.workbench-connection:has(.workbench-reconnect-status) {
+  height: auto;
+  min-height: var(--app-toolbar-row-height);
+  flex-wrap: wrap;
+  padding-block: var(--workbench-block-inset);
+}
+.workbench-reconnect-status {
+  order: 2;
+  flex: 1 0 100%;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--workbench-gap) var(--app-space-2);
+  padding-inline: var(--workbench-inset);
+}
+.workbench-reconnect-status bdi {
+  max-width: min(40%, 18rem);
+}
 .workbench-workspace-name {
   flex-shrink: 0;
   max-width: 12rem;
