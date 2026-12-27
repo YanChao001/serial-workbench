@@ -1,5 +1,6 @@
 import {
   useLayoutEffect,
+  useContext,
   useCallback,
   useEffect,
   useRef,
@@ -52,7 +53,8 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { WindowPresets } from "@/components/window-presets";
 import { useLatestTranslator } from "@/hooks/use-latest-translator";
 import { useI18n } from "@/providers/i18n";
-import { useCompactTitleBar } from "@/components/use-title-layout";
+import { CommandsContext } from "@/providers/commands-context";
+import { useCompactBrowserNavigation } from "@/components/use-title-layout";
 import { SidebarWidthControl } from "@/components/sidebar-width-control";
 import { useSettings } from "@/providers/settings";
 import type { MessageKey } from "@/i18n/zh-CN";
@@ -133,7 +135,8 @@ export default function Settings() {
     persistenceError,
   } = useSettings();
   const native = isTauri();
-  const compactBrowser = useCompactTitleBar() && !native;
+  const fullscreen = useContext(CommandsContext)?.fullscreen ?? false;
+  const compactBrowser = useCompactBrowserNavigation(fullscreen);
   const resetHint = useRef<HTMLSpanElement>(null);
   const paired = !native && browserHostClientId() !== undefined;
   const accessBlock = sharedBlock ? t(sharedBlock) : null;

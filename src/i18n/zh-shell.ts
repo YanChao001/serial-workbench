@@ -71,6 +71,8 @@ export const zhShell = {
   "layout.toggleSidebar": "切换侧栏",
   "layout.expandSidebar": "展开侧栏",
   "layout.collapseSidebar": "折叠侧栏",
+  "layout.expandSidebarWide": "加宽后展开侧栏",
+  "layout.collapseSidebarWide": "加宽后折叠侧栏",
   "layout.resizeSidebar": "调整侧栏宽度",
   "layout.resetSidebarWidth": "恢复默认侧栏宽度",
   "desktop.title": "桌面集成",

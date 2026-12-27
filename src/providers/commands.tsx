@@ -55,6 +55,7 @@ import { THEME_CHOICES } from "@/lib/theme-choices";
 import { useLatestTranslator } from "@/hooks/use-latest-translator";
 import { useThemeSwitch } from "@/hooks/use-theme-switch";
 import { requestWindowAction } from "@/hooks/use-window-action";
+import { useCompactBrowserNavigation } from "@/components/use-title-layout";
 import { showHelpLinkFailure } from "@/components/help-link-notice";
 import { useOpenExternal } from "@/hooks/use-external-links";
 import { useWindowMaximize } from "@/hooks/use-window-maximize";
@@ -75,6 +76,9 @@ export function CommandsProvider({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
   const openHelp = useOpenExternal(showHelpLinkFailure);
   const { settings, update, sharedBlock } = useSettings();
+  const sidebarAction = settings.sidebarCollapsed
+    ? "layout.expandSidebar"
+    : "layout.collapseSidebar";
   const { setTheme, toggle } = useThemeSwitch();
   const themeToggle = useRef(toggle);
   useLayoutEffect(() => {
@@ -82,6 +86,7 @@ export function CommandsProvider({ children }: { children: ReactNode }) {
   }, [toggle]);
   const t = useLatestTranslator();
   const { fullscreen, change: changeFullscreen } = useFullscreen();
+  const compactBrowser = useCompactBrowserNavigation(fullscreen);
   const { maximized, toggleMaximize } = useWindowMaximize();
   const [overlay, setOverlay] = useState<"actions" | "shortcuts" | null>(null);
   const setPaletteOpen = useCallback((open: boolean) => {
@@ -159,10 +164,14 @@ export function CommandsProvider({ children }: { children: ReactNode }) {
       },
       {
         id: "toggle-sidebar",
-        labelKey: settings.sidebarCollapsed
-          ? "layout.expandSidebar"
-          : "layout.collapseSidebar",
-        keywordKeys: ["layout.toggleSidebar"],
+        labelKey: compactBrowser
+          ? settings.sidebarCollapsed
+            ? "layout.expandSidebarWide"
+            : "layout.collapseSidebarWide"
+          : sidebarAction,
+        keywordKeys: compactBrowser
+          ? ["layout.toggleSidebar", sidebarAction]
+          : ["layout.toggleSidebar"],
         selectionScope: String(settings.sidebarCollapsed),
         group: "appearance",
         icon: PanelLeftIcon,
@@ -316,6 +325,8 @@ export function CommandsProvider({ children }: { children: ReactNode }) {
       sharedBlock,
       settings.menuBar,
       settings.sidebarCollapsed,
+      compactBrowser,
+      sidebarAction,
       update,
     ],
   );

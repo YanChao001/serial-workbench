@@ -81,6 +81,8 @@ export const enShell = {
   "layout.toggleSidebar": "Toggle sidebar",
   "layout.expandSidebar": "Expand sidebar",
   "layout.collapseSidebar": "Collapse sidebar",
+  "layout.expandSidebarWide": "Expand sidebar in wider windows",
+  "layout.collapseSidebarWide": "Collapse sidebar in wider windows",
   "layout.resizeSidebar": "Resize sidebar",
   "layout.resetSidebarWidth": "Reset sidebar width",
   "desktop.title": "Desktop integration",
