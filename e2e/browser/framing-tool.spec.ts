@@ -1913,6 +1913,35 @@ test("Modbus registers watch confirmed values and write the selected register wo
   expect(await transactions()).toHaveLength(settledCount + 10);
 });
 
+async function rejectOverlongModbusInput(
+  field: Locator,
+  trigger: Locator,
+  limit: number,
+) {
+  const page = field.page();
+  const original = await field.inputValue();
+  expect(original.length).toBeGreaterThan(0);
+  const over = original.padEnd(limit) + "G";
+  await field.selectText();
+  await page.keyboard.insertText(over);
+  expect((await field.inputValue()).length).toBe(limit + 1);
+  await trigger.click();
+  await expect(field).toBeFocused();
+  await expect(field).toHaveAccessibleDescription(new RegExp(String(limit)));
+  expect(
+    await field.evaluate((input: HTMLTextAreaElement) => [
+      input.selectionStart,
+      input.selectionEnd,
+    ]),
+  ).toEqual([limit, limit + 1]);
+  if (limit === 2048 || limit === 1539)
+    await page.screenshot({
+      path: test.info().outputPath("modbus-invalid-" + limit + ".png"),
+    });
+  await field.fill(original);
+  await expect(field).not.toHaveAttribute("aria-invalid", "true");
+}
+
 test("the live Modbus slave uses its Host session and commits the settled model", async ({
   page,
 }, info) => {
@@ -2093,6 +2122,11 @@ async function verifyLiveSlave(
   await expect(live.getByRole("heading")).toContainText("Virtual serial");
   if (transport === "rtu") {
     await page.setViewportSize({ width: 420, height: 540 });
+    const model = slave.getByRole("textbox", {
+      name: labels["workbench.modbusServer.model"],
+    });
+    await rejectOverlongModbusInput(model, start, 65536);
+    expect(await modbusCalls(page, "slave.serve")).toHaveLength(0);
     await delay.fill("2001");
     await expect(delay).toHaveAccessibleDescription(/2000 ms/);
     await expect(start).toBeDisabled();
@@ -2768,6 +2802,9 @@ test("the Modbus master timeline uses the selected Host session and shows split 
     .click();
   await page.getByRole("option", { name: "1", exact: true }).click();
   const submitted = await request.inputValue();
+  await rejectOverlongModbusInput(request, send, 2048);
+  expect(await transactions()).toHaveLength(0);
+
   const timeout = timeline.getByRole("spinbutton", {
     name: en["workbench.timeline.timeout"],
   });
@@ -4330,6 +4367,22 @@ test("Modbus simulator retains a successful write across requests and resets to 
   const simulate = dialog.getByRole("button", {
     name: en["workbench.modbusServer.run"],
   });
+  const model = dialog.getByRole("textbox", {
+    name: en["workbench.modbusServer.model"],
+  });
+  await rejectOverlongModbusInput(model, simulate, 65536);
+  await rejectOverlongModbusInput(request, simulate, 1539);
+  const originalRequest = await request.inputValue();
+  await request.fill("0G");
+  await simulate.click();
+  await expect(request).toBeFocused();
+  await expect(request).toHaveAttribute("aria-invalid", "true");
+  expect(
+    await request.evaluate((field: HTMLTextAreaElement) =>
+      field.value.slice(field.selectionStart, field.selectionEnd),
+    ),
+  ).toContain("G");
+  await request.fill(originalRequest);
   await simulate.click();
   await expect(response).toHaveText("00 01 00 00 00 06 01 06 00 01 01 02");
   await dialog

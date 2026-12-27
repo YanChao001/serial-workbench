@@ -7,7 +7,11 @@ import {
   type FormEvent,
 } from "react";
 import definition from "../../../resources/examples/workbench/modbus-server.json";
-import { formatHex, parseHex } from "@serial-workbench/host-client";
+import {
+  formatHex,
+  parseHex,
+  HexInputError,
+} from "@serial-workbench/host-client";
 import {
   ContractValidationError,
   type Operation,
@@ -22,7 +26,7 @@ import { useI18n } from "@/providers/i18n";
 import { useUnsavedWork } from "@/providers/unsaved-work";
 import { changedDraft, ProtocolDraftButton } from "./protocol-draft-button";
 import { useBeforeWorkbenchLeave } from "./workbench-dialog-exit";
-import { useDraftInput } from "./use-draft-input";
+import { focusDraftIssue, useDraftInput } from "./use-draft-input";
 import {
   useModbusAction,
   type ModbusTransactionAccess,
@@ -67,13 +71,9 @@ const initial: Draft = {
   request: "",
 };
 
-function requestSample(input: string) {
-  try {
-    return parseHex(input);
-  } catch {
-    throw new ProtocolFieldError("request.hex", "Expected hexadecimal request");
-  }
-}
+type SimulatorIssue = { field: "model" | "request" } & (
+  { path: string } | { textLimit: number }
+);
 
 export default function ModbusServerTool({
   access,
@@ -87,7 +87,7 @@ export default function ModbusServerTool({
   const [draft, setDraft] = useState(initial);
   const [model, setModel] = useState<Model>();
   const [result, setResult] = useState<Result>();
-  const [issue, setIssue] = useState<string>();
+  const [issue, setIssue] = useState<SimulatorIssue>();
   const [duration, setDuration] = useState(15_000);
   const [requestLimit, setRequestLimit] = useState(16);
   const [replyDelay, setReplyDelay] = useState(0);
@@ -164,6 +164,51 @@ export default function ModbusServerTool({
   const changesExample =
     draft.definition !== exampleDefinition || draft.request !== sample;
 
+  function rejectOverflow(field: SimulatorIssue["field"]) {
+    const modelField = field === "model";
+    const value = modelField ? draft.definition : draft.request;
+    const textLimit = modelField
+      ? modbusServerLimits.definition
+      : modbusFrameLimits.ascii * 3;
+    if (value.length <= textLimit) return false;
+    setIssue({ field, textLimit });
+    focusDraftIssue(modelField ? modelEditor.current : requestEditor.current, {
+      start: textLimit,
+      end: value.length,
+    });
+    return true;
+  }
+  function reportError(error: unknown) {
+    if (error instanceof HexInputError) {
+      setIssue({ field: "request", path: "request.hex" });
+      focusDraftIssue(requestEditor.current, error);
+      return;
+    }
+    if (error instanceof ProtocolFieldError)
+      setIssue({ field: "model", path: error.path });
+    else if (error instanceof SyntaxError)
+      setIssue({ field: "model", path: "model.json" });
+    else throw error;
+    modelEditor.current?.focus();
+  }
+  function describe(problem: SimulatorIssue) {
+    if ("textLimit" in problem)
+      return t("workbench.escape.textLimit", { textLimit: problem.textLimit });
+    if (problem.field === "request") return t("workbench.escape.hex");
+    if (problem.path === "model.unitId" && draft.transport !== "tcp")
+      return t("workbench.modbusServer.serialUnit");
+    return t("workbench.modbusServer.invalid", { path: problem.path });
+  }
+  const feedback = issue ? (
+    <p
+      id={id + "-error"}
+      role="alert"
+      className="text-sm text-destructive wrap-anywhere"
+    >
+      {describe(issue)}
+    </p>
+  ) : null;
+
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (live.busy) return;
@@ -173,20 +218,19 @@ export default function ModbusServerTool({
     setLiveReport(undefined);
     setCancelled(false);
     setIssue(undefined);
+    if (rejectOverflow("model") || rejectOverflow("request")) return;
     try {
       const definition: unknown = model ?? JSON.parse(draft.definition);
       const next = simulateModbusServer(
         draft.transport,
-        requestSample(draft.request),
+        parseHex(draft.request),
         definition,
         draft.routing,
       );
       setModel(next.model);
       setResult(next);
     } catch (error) {
-      if (error instanceof ProtocolFieldError) setIssue(error.path);
-      else if (error instanceof SyntaxError) setIssue("model.json");
-      else throw error;
+      reportError(error);
     }
   }
 
@@ -195,6 +239,7 @@ export default function ModbusServerTool({
     setIssue(undefined);
     live.clearError();
     stop.clearError();
+    if (rejectOverflow("model")) return;
     try {
       const definition: unknown = model ?? JSON.parse(draft.definition);
       const parsed = parseModbusServerModel(definition);
@@ -202,16 +247,13 @@ export default function ModbusServerTool({
         draft.transport !== "tcp" &&
         (parsed.unitId < 1 || parsed.unitId > 247)
       ) {
-        setIssue("model.unitId");
+        setIssue({ field: "model", path: "model.unitId" });
         modelEditor.current?.focus();
         return;
       }
       setReview(parsed);
     } catch (error) {
-      if (error instanceof ProtocolFieldError) setIssue(error.path);
-      else if (error instanceof SyntaxError) setIssue("model.json");
-      else throw error;
-      modelEditor.current?.focus();
+      reportError(error);
     }
   }
 
@@ -396,50 +438,39 @@ export default function ModbusServerTool({
               ref={modelEditor}
               id={id + "-model"}
               value={draft.definition}
-              maxLength={modbusServerLimits.definition}
               className="min-h-24 font-mono text-xs"
               spellCheck={false}
-              aria-invalid={issue?.startsWith("model") ?? false}
+              aria-invalid={issue?.field === "model"}
               aria-describedby={
-                id + (issue?.startsWith("model") ? "-error" : "-help")
+                id + (issue?.field === "model" ? "-error" : "-help")
               }
               onChange={(event) =>
                 change({ definition: event.currentTarget.value })
               }
             />
           </label>
+          {issue?.field === "model" && feedback}
           <label className="grid gap-1.5 text-sm" htmlFor={id + "-request"}>
             {t("workbench.modbus.requestFrame")}
             <Textarea
               ref={requestEditor}
               id={id + "-request"}
               value={draft.request}
-              maxLength={modbusFrameLimits.ascii * 3}
               className="min-h-16 font-mono text-xs"
               spellCheck={false}
-              aria-invalid={issue?.startsWith("request") ?? false}
+              aria-invalid={issue?.field === "request"}
               aria-describedby={
-                id + (issue?.startsWith("request") ? "-error" : "-help")
+                id + (issue?.field === "request" ? "-error" : "-help")
               }
               onChange={(event) =>
                 change({ request: event.currentTarget.value })
               }
             />
           </label>
+          {issue?.field === "request" && feedback}
           <p id={id + "-help"} className="text-xs text-muted-foreground">
             {t("workbench.modbusServer.help")}
           </p>
-          {issue ? (
-            <p
-              id={id + "-error"}
-              className="text-sm text-destructive"
-              role="alert"
-            >
-              {issue === "model.unitId" && draft.transport !== "tcp"
-                ? t("workbench.modbusServer.serialUnit")
-                : t("workbench.modbusServer.invalid", { path: issue })}
-            </p>
-          ) : null}
           <div className="flex flex-wrap gap-2">
             <Button
               type="submit"

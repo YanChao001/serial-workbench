@@ -330,6 +330,8 @@ FC01/02 的独立响应保留装有位值和填充的 `bitBytes`，FC03/04 响�
 
 ## Modbus 从站模拟（PROTO-17、PROTO-20）
 
+[#1608](https://github.com/YanChao001/serial-workbench/pull/1608) [受控回归](../../e2e/browser/framing-tool.spec.ts)在有效样例后追加超限字符。从站 JSON 超过 65536 字符时，离线模拟和启动前复核都需原样保留并选中超限段。模拟请求超过 1539 字符或含非法 HEX 时定位到请求，不更新模型。纠正后写入再读回，确认模型可用。启动只复核其实际使用的模型和参数。
+
 PROTO-17 已通过软件验收。主站按下节事务用例核对，三种封装和八个功能码由[独立回环对端](../../scripts/modbus-peer.test.mjs)覆盖。运行 `pnpm test:ui e2e/browser/framing-tool.spec.ts --grep "live .*slave"` 核对三种封装的从站入口、回执、模型更新与停止。ASCII 样例 `:010600010102F5` 含末尾 CRLF 共 17 字节，原始范围为 [10, 27)。物理串口与发行另验。
 
 在工作台「协议分帧」中展开「Modbus 从站模拟」。设备模型 JSON 包含 `unitId` 和 `tables`。可在 `coils`、`discreteInputs`、`holdingRegisters`、`inputRegisters` 中分别配置若干 `{"start":0,"values":[...]}` 块。线圈和离散输入使用布尔值，寄存器使用 0 至 65535 的整数。每表最多 16 块、2000 个地址，`start` 为协议零基地址。相邻块可连读，跨空洞的请求返回异常 2。设备模型可加 `faults`，以 `{"functionCode":6,"behavior":"exception","exceptionCode":6}` 模拟异常，或用 `behavior:"silent"` 模拟静默。
@@ -361,6 +363,8 @@ PROTO-17 已通过软件验收。主站按下节事务用例核对，三种封�
 - 横条按同一源时钟从 TX 接纳末段画到 RX 末段，缺少应答时延伸到观察末端。核对首末接收事件、时间来源与分辨率。分块和调度均会影响耗时，不能据此认定设备处理时间或线路丢包。主动事务和串行重试见下节。
 
 ## Modbus 主站事务参考动作（PROTO-09、PROTO-17、PROTO-20）
+
+[#1608](https://github.com/YanChao001/serial-workbench/pull/1608) 主站时间线输入有效请求后补至 2048 个字符，再追加一位。提交应选中超限段，不启动事务。更正后核对收发、只读重试与写入复核。
 
 PROTO-20 已通过软件验收。三种封装和八个功能码见[报文模板](#modbus-报文模板proto-04proto-20)，地址基准、单元号和字序见[寄存器监视](#modbus-寄存器与监视proto-10proto-20)。独占、广播、迟到与有界重试由事务测试覆盖。[四目标 Rust 作业](https://github.com/YanChao001/serial-workbench/actions/runs/49630362028)验证随包登记与受控对端。工作台分别显示首末段时间来源和分辨率，同一事件的时间或精度互相矛盾时拒绝该报告。
 

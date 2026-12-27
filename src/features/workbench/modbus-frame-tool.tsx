@@ -11,7 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useI18n } from "@/providers/i18n";
 import { useUnsavedWork } from "@/providers/unsaved-work";
 import { changedDraft, ProtocolDraftButton } from "./protocol-draft-button";
-import { useDraftInput } from "./use-draft-input";
+import { focusDraftIssue, useDraftInput } from "./use-draft-input";
 import { ProtocolFieldError } from "../../../packages/plugin-sdk/examples/reference-framing/protocol-fields";
 import {
   compareModbusExchange,
@@ -126,8 +126,7 @@ export default function ModbusFrameTool() {
   function report(problem: FrameIssue, range?: { start: number; end: number }) {
     setIssue(problem);
     const field = problem.response ? reply.current : editor.current;
-    field?.focus();
-    if (range) field?.setSelectionRange(range.start, range.end);
+    focusDraftIssue(field, range);
   }
 
   function readHex(text: string, response = false) {
