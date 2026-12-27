@@ -1,4 +1,7 @@
-﻿import { CheckIcon } from "lucide-react";
+﻿import { useContext } from "react";
+import { useSettingSlider } from "@/hooks/use-setting-slider";
+import { WallpaperPreviewContext } from "@/providers/settings-context";
+import { CheckIcon } from "lucide-react";
 import { PatternArtwork } from "@/components/window-background";
 import { CustomBackgroundPicker } from "@/components/custom-background-picker";
 import { WallpaperThumbnail } from "@/components/wallpaper-thumbnail";
@@ -30,6 +33,16 @@ export function SkinPicker() {
   const plain =
     settings.background.kind === "preset" &&
     settings.background.value === "plain";
+  const { intensity, setIntensity } = useContext(WallpaperPreviewContext);
+  const visibleIntensity = intensity ?? settings.backgroundIntensity;
+  const slider = useSettingSlider({
+    value: settings.backgroundIntensity,
+    preview: setIntensity,
+    commit: (value) =>
+      update({ backgroundIntensity: normalizeBackgroundIntensity(value) }),
+    disabled: plain || !!sharedBlock,
+    scope: settings.background,
+  });
 
   return (
     <fieldset
@@ -206,7 +219,7 @@ export function SkinPicker() {
                   data-surface="transparent"
                   className="inline overflow-visible p-0 text-foreground tabular-nums"
                 >
-                  {settings.backgroundIntensity}%
+                  {visibleIntensity}%
                 </output>
                 <span>{t("settings.intensityVisible")}</span>
               </div>
@@ -214,21 +227,14 @@ export function SkinPicker() {
                 min={0}
                 max={100}
                 step={10}
-                value={[settings.backgroundIntensity]}
-                disabled={plain || !!sharedBlock}
+                value={[visibleIntensity]}
+                {...slider}
                 aria-describedby={plain ? "skin-intensity-plain" : undefined}
                 aria-labelledby="skin-intensity-heading"
                 aria-valuetext={t("settings.intensityValue", {
-                  value: settings.backgroundIntensity,
-                  level: settings.backgroundIntensity / 10 + 1,
+                  value: visibleIntensity,
+                  level: visibleIntensity / 10 + 1,
                 })}
-                onValueChange={([value]) => {
-                  if (plain || value === undefined) return;
-                  const backgroundIntensity =
-                    normalizeBackgroundIntensity(value);
-                  if (backgroundIntensity !== settings.backgroundIntensity)
-                    update({ backgroundIntensity });
-                }}
                 className="min-h-5"
               />
               <div className="flex justify-between px-1.5" aria-hidden="true">

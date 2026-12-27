@@ -8,7 +8,11 @@ import {
   type ReactNode,
 } from "react";
 import { defaults, type SharedSettings } from "@serial-workbench/contracts";
-import { SettingsContext, type SettingsContextValue } from "./settings-context";
+import {
+  SettingsContext,
+  WallpaperPreviewContext,
+  type SettingsContextValue,
+} from "./settings-context";
 import { useConnectionPreferences } from "./use-connection-preferences";
 import { HostContext } from "./host-context";
 import {
@@ -230,9 +234,18 @@ export function SettingsProvider({
       return false;
     }
   }, []);
+  const [intensity, setIntensity] = useState<number>();
+  const wallpaperPreview = useMemo(
+    () => ({ intensity, setIntensity }),
+    [intensity],
+  );
   useEffect(() => {
-    applySettings(settings, { includeTheme: false, nodeAccent });
-  }, [settings, nodeAccent]);
+    const appearance =
+      intensity === undefined
+        ? settings
+        : { ...settings, backgroundIntensity: intensity };
+    applySettings(appearance, { includeTheme: false, nodeAccent });
+  }, [settings, nodeAccent, intensity]);
   useEffect(() => {
     if (!hostBacked) savePreview(current.current);
   }, [hostBacked, savePreview]);
@@ -502,7 +515,9 @@ export function SettingsProvider({
   );
   return (
     <SettingsContext.Provider value={value}>
-      {children}
+      <WallpaperPreviewContext.Provider value={wallpaperPreview}>
+        {children}
+      </WallpaperPreviewContext.Provider>
     </SettingsContext.Provider>
   );
 }
