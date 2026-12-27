@@ -703,7 +703,65 @@ for (const { width, language, words } of [
       dialog: await dialog.boundingBox(),
       confirm: await confirm.boundingBox(),
     };
-    await next.getByRole("combobox").press("ArrowDown");
+    const publish = async (devices: DeviceDescriptor[], stale = false) => {
+      expect(
+        await page.evaluate(
+          ({ entries, stale }) =>
+            window.workbenchFixture.publishDeviceDirectory(entries, stale),
+          { entries: devices, stale },
+        ),
+      ).toBe(1);
+    };
+    const changed = {
+      ...second,
+      fingerprint: { ...second.fingerprint, serialNumber: "replacement" },
+    };
+    const picker = next.getByRole("combobox");
+    await picker.press("ArrowDown");
+    const menu = page.getByRole("listbox");
+    const previousOption = menu.getByRole("option", {
+      name: "COM4",
+      exact: true,
+    });
+    await previousOption.focus();
+    const previousBounds = await previousOption.boundingBox();
+    await publish([first, changed]);
+    const replaced = menu.getByRole("option", { name: /replacement/ });
+    await expect(replaced).toBeVisible();
+    await page.screenshot({
+      path: info.outputPath("rebind-replaced.png"),
+      animations: "disabled",
+    });
+    await expect(replaced).toBeDisabled();
+    expect(await replaced.boundingBox()).toEqual(previousBounds);
+    await auditAccessibility(page, info, "rebind-identity-changed");
+    await expect(
+      menu.getByRole("option", { name: "COM5", exact: true }),
+    ).toBeEnabled();
+    await expect(menu).toHaveAccessibleDescription(
+      words["workbench.deviceChanged"],
+    );
+    await page.keyboard.press("Enter");
+    await expect(menu).toBeVisible();
+    await publish([first, changed], true);
+    await expect(menu).toBeHidden();
+    await expect(next).toBeFocused();
+    await expect(picker).toBeDisabled();
+    await expect(confirm).toBeDisabled();
+    await publish([{ ...first, systemName: "COM4" }, second]);
+    await expect(picker).toBeEnabled();
+    await picker.press("ArrowDown");
+    await expect(
+      menu.getByRole("option", { name: /ch340-first/ }),
+    ).toBeVisible();
+    await expect(
+      menu.getByRole("option", { name: /ch340-second/ }),
+    ).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(picker).toBeFocused();
+    await expect(confirm).toBeDisabled();
+    await publish([first, second]);
+    await picker.press("ArrowDown");
     await page
       .getByRole("option", { name: "COM4", exact: true })
       .press("Enter");
@@ -721,18 +779,6 @@ for (const { width, language, words } of [
       path: info.outputPath("compare-device-binding.png"),
     });
 
-    const publish = async (devices: DeviceDescriptor[]) => {
-      expect(
-        await page.evaluate(
-          (entries) => window.workbenchFixture.publishDeviceDirectory(entries),
-          devices,
-        ),
-      ).toBe(1);
-    };
-    const changed = {
-      ...second,
-      fingerprint: { ...second.fingerprint, serialNumber: "replacement" },
-    };
     await publish(width === 420 ? [first] : [first, changed]);
     const warning = next.getByRole("status");
     await expect(warning).toHaveText(
@@ -742,7 +788,6 @@ for (const { width, language, words } of [
     await publish([first, second]);
 
     // 等待原选项确实回到目录，再检查旧的确认没有自动恢复。
-    const picker = next.getByRole("combobox");
     await picker.press("ArrowDown");
     const restored = page.getByRole("option", { name: "COM4", exact: true });
     await expect(restored).toBeVisible();

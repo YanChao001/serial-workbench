@@ -2,8 +2,10 @@ import { WorkbenchListFilter, plainNavigation } from "./workbench-list-filter";
 import { guardControlActivation } from "@/commands/guard-action-enter";
 import { useToolAction } from "./transfer-capture-actions";
 import { deviceNames } from "./device-names";
+import { useDeviceChoices } from "./use-device-choices";
 import {
   useEffect,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -83,6 +85,7 @@ export type DeviceLibraryLabels = Record<
   originalBinding: string;
   replacementDevice: string;
   rebindTargetChanged: string;
+  deviceChanged: string;
   onlineDevices: string;
   filterDevices: string;
   noMatchingDevices: string;
@@ -444,6 +447,11 @@ function LibraryContent({
   const favorite =
     binding && document?.favoriteBindingIds.includes(binding.bindingId);
   const blocked = disabled || !confirmed;
+  const replacement = useRef<HTMLElement>(null);
+  const changeHint = useId();
+  const candidates = useDeviceChoices(rebindDevices);
+  const unavailable = blocked || !onRebindDevice || !rebindDevices.length;
+  if (candidates.open && (unavailable || !binding)) candidates.toggle(false);
   function availableCandidate(snapshot: RebindSelection) {
     return rebindDevices.find(
       (device) =>
@@ -882,14 +890,19 @@ function LibraryContent({
                     rows={identityRows(binding.fingerprint, labels)}
                   />
                 </section>
-                <section aria-label={labels.replacementDevice}>
+                <section
+                  ref={replacement}
+                  tabIndex={-1}
+                  aria-label={labels.replacementDevice}
+                >
                   <h4>{labels.replacementDevice}</h4>
                   <Select
-                    disabled={
-                      blocked || !onRebindDevice || !rebindDevices.length
-                    }
+                    disabled={unavailable}
+                    open={candidates.open}
+                    onOpenChange={candidates.toggle}
                     value={confirmedCandidate?.deviceId ?? ""}
                     onValueChange={(id) => {
+                      if (unavailable || candidates.changed?.has(id)) return;
                       const device = rebindDevices.find(
                         (candidate) => candidate.deviceId === id,
                       );
@@ -918,18 +931,55 @@ function LibraryContent({
                         }
                       />
                     </SelectTrigger>
-                    <SelectContent>
+                    <SelectContent
+                      className="workbench-port-menu"
+                      aria-live="polite"
+                      aria-describedby={
+                        candidates.changed?.size ? changeHint : undefined
+                      }
+                      onKeyDownCapture={guardControlActivation}
+                      onCloseAutoFocus={(event) => {
+                        const section = replacement.current;
+                        // 目录失效时触发器已禁用，保留键盘位置，避免把按键交给确认按钮。
+                        if (
+                          !section?.querySelector('[role="combobox"]:disabled')
+                        )
+                          return;
+                        const owner = section.ownerDocument;
+                        if (
+                          owner.activeElement === owner.body ||
+                          owner.activeElement ===
+                            section.closest('[role="dialog"]')
+                        ) {
+                          event.preventDefault();
+                          section.focus({ preventScroll: true });
+                        }
+                      }}
+                    >
                       {rebindDevices.map((device) => (
                         <SelectItem
+                          className="workbench-port-option"
                           key={device.deviceId}
                           value={device.deviceId}
+                          disabled={candidates.changed?.has(device.deviceId)}
                         >
-                          {device.systemName}
-                          {device.fingerprint.serialNumber
-                            ? ` · ${device.fingerprint.serialNumber}`
-                            : ""}
+                          {[
+                            device.systemName,
+                            sourceFor(device),
+                            device.fingerprint.serialNumber,
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")}
                         </SelectItem>
                       ))}
+                      {candidates.changed?.size ? (
+                        <div
+                          id={changeHint}
+                          className="max-w-64 px-2 py-1 text-xs whitespace-normal"
+                        >
+                          {labels.deviceChanged}
+                        </div>
+                      ) : null}
                     </SelectContent>
                   </Select>
                   {confirmedCandidate ? (
