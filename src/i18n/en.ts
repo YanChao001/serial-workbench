@@ -6405,6 +6405,8 @@ export const en = {
   "commandLibrary.invalidHex":
     "Enter complete hexadecimal bytes, up to 768 bytes.",
   "commandLibrary.saved": "Command library saved",
+  "commandLibrary.savedFilterCleared":
+    "Saved. Filter cleared to show the edited command.",
   "commandLibrary.unsaved": "Command library changes have not been saved",
   "commandLibrary.move": "Move",
   "commandLibrary.moveName": "Move {name}",

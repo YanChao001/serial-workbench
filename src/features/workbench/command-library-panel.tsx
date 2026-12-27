@@ -30,7 +30,7 @@ import {
   parseHex,
   formatHex,
 } from "@serial-workbench/host-client";
-import { GripVertical, Pencil } from "lucide-react";
+import { ChevronLeft, ChevronRight, GripVertical, Pencil } from "lucide-react";
 import { WorkbenchIconButton } from "./workbench-icon-button";
 import { OptionsSelect } from "@/components/options-select";
 import { Button } from "@/components/ui/button";
@@ -150,6 +150,12 @@ function commandPage(
   };
 }
 
+function matchesFilter({ name, note }: CommandSummary, filter: string) {
+  return (
+    name.toLowerCase().includes(filter) || note.toLowerCase().includes(filter)
+  );
+}
+
 function pageSteps(page: Page<unknown> | undefined) {
   if (!page) return;
   const { next, cursors } = page;
@@ -170,26 +176,29 @@ function pageButtons(
 ) {
   if (!steps) return null;
   return (
-    <nav aria-label={label} className="flex flex-wrap items-center gap-2">
-      <Button
-        type="button"
-        size="sm"
+    <nav aria-label={label} className="flex items-center gap-1">
+      <WorkbenchIconButton
+        label={previous}
         variant="outline"
         disabled={!steps.previous}
         onClick={() => steps.previous && go(steps.previous())}
       >
-        {previous}
-      </Button>
-      <span className="text-sm tabular-nums">{steps.number}</span>
-      <Button
-        type="button"
-        size="sm"
+        <ChevronLeft aria-hidden="true" />
+      </WorkbenchIconButton>
+      <span
+        aria-current="page"
+        className="min-w-6 text-center text-sm tabular-nums"
+      >
+        {steps.number}
+      </span>
+      <WorkbenchIconButton
+        label={next}
         variant="outline"
         disabled={!steps.next}
         onClick={() => steps.next && go(steps.next())}
       >
-        {next}
-      </Button>
+        <ChevronRight aria-hidden="true" />
+      </WorkbenchIconButton>
     </nav>
   );
 }
@@ -224,7 +233,7 @@ export default function CommandLibraryPanel({
   const [busy, setBusy] = useState(true);
   const [problem, setProblem] = useState<{ error: unknown }>();
   const [completed, setCompleted] = useState<
-    "saved" | "imported" | "exported"
+    "saved" | "savedFilterCleared" | "imported" | "exported"
   >();
   const [query, setQuery] = useState("");
   const firstResult = useRef<HTMLButtonElement>(null);
@@ -491,10 +500,35 @@ export default function CommandLibraryPanel({
     if (!save) return false;
     let accepted = false;
     await run(async (signal) => {
-      await save(workspaceId, atRevision, change, signal);
+      const nextRevision = await save(workspaceId, atRevision, change, signal);
       signal.throwIfAborted();
       accepted = true;
       discard();
+      // 同组原位编辑只更新一条摘要，保留页边界 ID。续页和详情始终使用回执版本。
+      if (
+        change.kind === "saveCommand" &&
+        editor?.kind === "command" &&
+        !editor.isNew &&
+        atRevision === revision &&
+        BigInt(nextRevision) === BigInt(atRevision) + 1n &&
+        commands &&
+        change.command.summary.groupId === group?.id
+      ) {
+        const { summary } = change.command;
+        if (commands.items.some(({ id }) => id === summary.id)) {
+          setRevision(nextRevision);
+          setCommands({
+            ...commands,
+            items: commands.items.map((item) =>
+              item.id === summary.id ? summary : item,
+            ),
+          });
+          const clear = !!filter && !matchesFilter(summary, filter);
+          if (clear) setQuery("");
+          setCompleted(clear ? "savedFilterCleared" : "saved");
+          return;
+        }
+      }
       setRevision(undefined);
       setGroups(undefined);
       setCommands(undefined);
@@ -659,11 +693,7 @@ export default function CommandLibraryPanel({
   const commandPages = pageSteps(commands);
   const filter = picked ? "" : query.trim().toLowerCase();
   const visibleCommands = filter
-    ? commands?.items.filter(
-        ({ name, note }) =>
-          name.toLowerCase().includes(filter) ||
-          note.toLowerCase().includes(filter),
-      )
+    ? commands?.items.filter((item) => matchesFilter(item, filter))
     : commands?.items;
   const canBrowse = !editor && revision !== undefined;
   const { endDrag, startDrag, dropTarget, canDrag } = useCommandDrag(
@@ -710,7 +740,10 @@ export default function CommandLibraryPanel({
             className="min-w-0 flex-[1_1_13rem]"
             label={t("commandLibrary.filterPage")}
             query={query}
-            onQueryChange={setQuery}
+            onQueryChange={(value) => {
+              setQuery(value);
+              setCompleted(undefined);
+            }}
             onPage={
               group && commandPages
                 ? (direction) => {
@@ -820,7 +853,11 @@ export default function CommandLibraryPanel({
                       aria-pressed={group?.id === item.id}
                       className="workbench-command-name min-w-0 flex-1 justify-start"
                       variant={group?.id === item.id ? "secondary" : "ghost"}
-                      onClick={() => browseCommands(item, [undefined])}
+                      onClick={() => {
+                        if (!picked && group?.id === item.id && commands)
+                          return;
+                        browseCommands(item, [undefined]);
+                      }}
                     >
                       <span className="min-w-0 wrap-anywhere">{item.name}</span>
                     </Button>

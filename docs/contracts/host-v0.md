@@ -146,7 +146,7 @@ Host 在接纳新的首方 WebSocket 打开之前检查公开参数的结构。�
 `workspace.list` 是以执行 Host 为目标的只读目录查询。`params={after?: Id}`，结果为 `WorkspaceListResult={workspaces: WorkspaceSummary[],nextCursor?: Id}`，摘要包含 `scope/name/revision`；`action.query` 的判别包装为 `kind: workspaces`。每页最多扫描 64 个已保存工作区，只返回调用者具有 `metadata.read` 权限的条目，空页仍可能带继续游标。游标是不透明的存储顺序标记，不携带被过滤工作区的标识；客户端不得据其构造资源 Target。目录跨 Host 实例保留，不依赖文档投影是否已注册，列举不隐式打开文档或连接设备。
 `workspace.experiment.export` 和 `workspace.experiment.inspect` 用 `action.query` 通过 Control 调用，目标均为已获元数据读权的工作区。导出参数包含 `workspaceRevision`、解析器包 ID `parsers`、录制引用 `recordings`、绑定序号和显式版本 `firmware`、以及已结算操作 ID `operations`。导出将 `experiment_package` 的 value 保存为版本化 JSON。检查接收 `{json:string}`，返回 `experiment_inspection`。其中的解析器、录制状态数组与包中条目依序对应。录制检查对照 Host 登记的固定引用和摘要，实际记录读取与容器完整性沿用各自授权和验证入口。导出和检查均无需接纳操作，工作区保存继续沿用修订合同。 [实验包类型](../../crates/core/src/experiment.rs) · [专项验收](../acceptance/clients.md#复现实验包sess-09)
 
-命令库以 `workspace` 为目标。`workspace.commands.read` 要求 `content.read`，返回命令库 `revision` 和 `groups`、`commands` 或 `entry` 三种视图。分组和命令目录每页最多 32 条，续页携带上一页的 revision 和游标。命令目录包含标识、名称和备注，正文、编码及单命令行尾覆盖通过条目详情读取。列表的命令顺序由 Host 保存。
+命令库以 `workspace` 为目标。`workspace.commands.read` 要求 `content.read`，返回命令库 `revision` 和 `groups`、`commands` 或 `entry` 三种视图。分组和命令目录每页最多 32 条，续页携带上一页的 revision 和游标。命令目录包含标识、名称和备注，正文、编码及单命令行尾覆盖通过条目详情读取。列表的命令顺序由 Host 保存。仅当同组覆盖已有命令，且回执 revision 比编辑所用的当前版本恰好多 1 时，该次修改只替换条目内容与摘要。分组、成员、顺序及分页边界 ID 均不变。此时可在本地更新摘要并用回执版本续读。结构变更或版本不连续时重新读取目录。
 
 `workspace.commands.change` 要求 `workspace.modify` 和 Call 的 `expectedRevision`。组保存和命令保存由调用方提供稳定 ID。移动命令用目标组和可选的 `before` 命令 ID，缺省移动到组末尾。非空组返回 `GROUP_NOT_EMPTY`。工作区归档后仍保留已有命令，修改返回 `WORKSPACE_DELETED`。成功回执只包含新 revision，结果证据和数据同事务提交。写满返回 `STORAGE_FULL`，保留此前版本和条目。
 

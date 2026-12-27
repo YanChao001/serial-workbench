@@ -36,6 +36,7 @@ async function mockLibrary(
     holdFirstOpen?: boolean;
     note?: string;
     groupNames?: string[];
+    secondGroupPage?: boolean;
     commandNames?: string[];
     fileLength?: string;
     holdBodyRead?: boolean;
@@ -107,6 +108,16 @@ async function mockLibrary(
         ],
         ["other", [{ id: "g3", name: "Bench B commands" }]],
       ]);
+      if (options.secondGroupPage) {
+        const rows = groups.get("default")!;
+        rows.unshift(
+          ...Array.from({ length: 32 }, (_, index) => ({
+            id: "bench-" + index,
+            name: "Bench " + String(index).padStart(2, "0"),
+          })),
+        );
+        rows.sort((a, b) => a.name.localeCompare(b.name));
+      }
       const commands: CommandDraft[] = Array.from(
         { length: 33 },
         (_, index) => ({
@@ -188,6 +199,8 @@ async function mockLibrary(
         const start = selection.after
           ? rows.findIndex(({ id }) => id === selection.after) + 1
           : 0;
+        if (selection.after && (!start || params.revision == null))
+          throw new Error("Invalid or unversioned library page boundary");
         const items = rows.slice(start, start + 32);
         return {
           revision: String(revision),
@@ -1118,6 +1131,129 @@ test("command filter pages by keyboard without opening a command or changing the
     [],
   );
 });
+
+test("saving an existing command keeps the filtered page and keyboard position", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 420, height: 580 });
+  const { entry, dialog } = await mockLibrary(page, { language: "zh" });
+  const button = (name: string) =>
+    dialog.getByRole("button", { name, exact: true });
+  await entry.click();
+  await button("Modem").click();
+  const filter = dialog.getByRole("searchbox");
+  const phrase = "  cOmMaNd 32  ";
+  await filter.fill(phrase);
+  await filter.press("PageDown");
+  const command = button("Command 32");
+  await expect(command).toBeVisible();
+  await filter.press("ArrowDown");
+  await expect(command).toBeFocused();
+  await command.press("Enter");
+  const note = dialog.getByRole("textbox", { name: "备注", exact: true });
+  await note.fill("读取设备状态");
+  const reads = await libraryReadCount(page);
+  await button("保存").press("Enter");
+  await expect(note).toBeDisabled();
+  await letSaveFinish(page, 1);
+  await expect(filter).toBeEnabled();
+  await dialog.screenshot({
+    path: info.outputPath("command-page-save-zh.png"),
+  });
+  await expect(filter).toHaveValue(phrase);
+  await expect(command).toBeFocused();
+  await button("Modem").click();
+  await expect(command).toBeVisible();
+  await expect(filter).toHaveValue(phrase);
+  expect(await libraryReadCount(page)).toBe(reads);
+  await filter.press("PageUp");
+  await expect(command).toHaveCount(0);
+  await filter.press("PageDown");
+  await expect(command).toBeVisible();
+  await command.press("Enter");
+  await expect(note).toHaveValue("读取设备状态");
+  expect(
+    await page.evaluate(() => window.commandLibraryFixture.acceptedWrites),
+  ).toBe(1);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
+for (const keepNote of [true, false]) {
+  test(`renaming on the second page keeps the saved row visible (matching note: ${keepNote})`, async ({
+    page,
+  }, info) => {
+    await page.setViewportSize({ width: keepNote ? 1060 : 406, height: 640 });
+    const { entry, dialog } = await mockLibrary(page, {
+      secondGroupPage: keepNote,
+    });
+    const button = (name: string) =>
+      dialog.getByRole("button", { name, exact: true });
+    await entry.click();
+    const groupPages = dialog.getByRole("navigation", { name: "Groups" });
+    if (keepNote)
+      await groupPages.getByRole("button", { name: "Next page" }).click();
+    await button("Modem").click();
+    const filter = dialog.getByRole("searchbox");
+    await filter.fill("command 32");
+    await filter.press("PageDown");
+    await button("Command 32").press("Enter");
+    await dialog
+      .getByRole("textbox", { name: "Name", exact: true })
+      .fill("Read status");
+    if (keepNote)
+      await dialog
+        .getByRole("textbox", { name: "Note", exact: true })
+        .fill("Previously Command 32");
+    await button("Save").click();
+    await letSaveFinish(page, 1);
+    await expect(filter).toHaveValue(keepNote ? "command 32" : "");
+    await expect(button("Read status")).toBeFocused();
+    const commandPages = dialog.getByRole("navigation", { name: "Commands" });
+    await expect(
+      commandPages.getByRole("button", { name: "Previous page" }),
+    ).toBeEnabled();
+    await expect(
+      commandPages.getByRole("button", { name: "Next page" }),
+    ).toBeDisabled();
+    await expect(dialog.getByRole("status")).toContainText(
+      keepNote ? "Command library saved" : "Filter cleared",
+    );
+    if (keepNote) {
+      const controls = await dialog
+        .getByRole("navigation")
+        .getByRole("button")
+        .evaluateAll((buttons) =>
+          buttons.map((button) => button.getBoundingClientRect().top),
+        );
+      expect(controls).toHaveLength(4);
+      expect(Math.max(...controls) - Math.min(...controls)).toBeLessThan(1);
+    }
+    await dialog.screenshot({
+      path: info.outputPath(
+        keepNote ? "command-note-en.png" : "command-reveal-en.png",
+      ),
+    });
+    if (keepNote) {
+      await groupPages.getByRole("button", { name: "Previous page" }).click();
+      await expect(button("Bench 00")).toBeVisible();
+      await groupPages.getByRole("button", { name: "Next page" }).click();
+      await expect(button("Modem")).toHaveAttribute("aria-pressed", "true");
+      await expect(filter).toHaveValue("command 32");
+    }
+    await button("Read status").press("Enter");
+    await expect(
+      dialog.getByRole("textbox", { name: "Name", exact: true }),
+    ).toHaveValue("Read status");
+    expect(
+      await page.evaluate(() => window.commandLibraryFixture.acceptedWrites),
+    ).toBe(1);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+  });
+}
 
 test("command library reads one page at a time, moves across pages and waits for the save receipt", async ({
   page,

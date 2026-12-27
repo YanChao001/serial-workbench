@@ -195,6 +195,10 @@ IO-12 和 TERM-10 共用 Host 的 `transfer.paste`。在可写会话的接收区
 
 ## 命令库变量与行尾（IO-05、IO-07）
 
+[#1710](https://github.com/YanChao001/serial-workbench/pull/1710) [命令库编辑](../../e2e/browser/command-library.spec.ts)在 420 × 580 中文深色窗口用 Page Down、↓ 和 Enter 编辑第二页命令。原先保存后跳回第一页，筛选清空。现等待回执后原位更新，保留筛选的大小写和空格，回焦已保存条目。再次点当前组不重读目录，往返翻页重开可见新备注。1060 × 640 英文浅色窗口同时翻到分组和命令第二页，原来分组栏的下一页单独换行。两栏现用带提示的前后翻页图标，四个按钮保持同高对齐。改名后仍匹配备注时保留筛选。406 像素窄窗改名后不再匹配时清除筛选并解释，保持第二页和新名称。每例一次保存、零发送。主动移焦到关闭按钮时不拉回。
+
+[存储回归](../../crates/host/src/storage/command_library.rs)用 34 条命令核对覆盖第 33 条的名称、备注、正文后分页边界及顺序保持，旧版本续读被拒，新版本返回修改后的条目和相邻命令。运行 `cargo test --locked -p serial-workbench-host --lib storage::command_library::tests -- --test-threads=1`。
+
 [#1669](https://github.com/YanChao001/serial-workbench/pull/1669) [模板变量](../../e2e/browser/command-library.spec.ts)从有值删至空时恢复待填，不再自动填入空参数。可定位首个缺项、显式使用空值或撤销空值。仅含空格时提示并保留原文。420 像素中文单变量模板展开为零字符时，解释原因并禁用替换，Esc 后 `AT+STATUS` 保持。580 像素英文两行控件对齐，第二个视图载入后第一个视图的 `AT+FIRST` 和末位选区保持。载入零写入，主动发送一次的 UTF-16 LE 正文、首尾空格和 CRLF 与预览及行尾设置相符。
 
 [#1668](https://github.com/YanChao001/serial-workbench/pull/1668) 在[命令库](../../e2e/browser/command-library.spec.ts)选中变量 `中`，按 Tab 到“使用空值”，按住空格再 Shift+Tab 回到变量。重复键不覆盖选区，两个引用的预览一致。直接在输入框内按住空格仍能连续输入。Esc 保留 `AT+STATUS`，零保存、零发送。取消文件替换保留 `41 42`，按住 Enter 确认后正文严格为 `00 FF 24 7B`，没有额外换行，撤销、重做和保存重开保持一致。
