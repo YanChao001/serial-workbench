@@ -1512,6 +1512,10 @@
 .workbench-tool-pages {
   flex: 1;
 }
+.workbench-tool-form.workbench-raw-transfer,
+.workbench-raw-transfer .workbench-tool-pages {
+  gap: var(--app-space-2);
+}
 .workbench-tool-form fieldset {
   min-width: 0;
   margin: 0;

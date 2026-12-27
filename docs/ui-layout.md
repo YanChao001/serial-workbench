@@ -334,6 +334,7 @@
 | P0     | 工作区 → 添加视图与设备绑定                        | [#1640](https://github.com/YanChao001/serial-workbench/pull/1640) 同名端口原先无法区分，列表打开后换板仍可选。已验[同名来源、序列号、过期、换板、键盘返回与保存](./acceptance/clients.md#工作区打开与恢复sess-02)，联查连接栏与无线选择。                                                                                                                 |
 | P1     | 设备库 → 在线、最近、收藏与刷新                    | [#1641](https://github.com/YanChao001/serial-workbench/pull/1641) 过期清单曾被当作无端口或离线。已验[跨页签提示、原位重试、筛选保留、重绑禁用与焦点](./acceptance/connections.md#串口热插拔conn-02)，实际插拔随实机验收。                                                                                                                                 |
 | P0     | 设备库 → 已保存 → 新设备                           | [#1642](https://github.com/YanChao001/serial-workbench/pull/1642) 同编号换板曾沿用旧选项的焦点。已验[列表内失效、来源区分、重选和显式保存](./acceptance/connections.md#设备身份与重绑定conn-03conn-18)。                                                                                                                                                  |
+| P1     | 文件传输 → 裸传 → 发送受限                         | [#1645](https://github.com/YanChao001/serial-workbench/pull/1645) 发送禁用时曾只显示预计耗时。已验[六种限制、参数保留、恢复与零误发](./acceptance/transfer.md#文件发送与原始流传输)。                                                                                                                                                                     |
 
 ### 跨界面复验
 
