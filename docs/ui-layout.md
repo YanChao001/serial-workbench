@@ -416,6 +416,7 @@
 | P0     | 设备 → 已保存 → 切换绑定、退出和重试               | [#1716](https://github.com/YanChao001/serial-workbench/pull/1716) 切换后仍登记旧选择，取消后的错误会撤销新一轮确认。已验[保存、放弃、取消、按住切换与回执归属](./acceptance/connections.md#设备身份与重绑定conn-03conn-18)。                                                                                                                              |
 | P1     | 连接栏 → 设备列表 → 收藏与最近连接                 | [#1717](https://github.com/YanChao001/serial-workbench/pull/1717) 相同线路摘要下，旧焦点可选入后台更新的等待时间。已验[改名、改参、回滚、跳过失效项和重选](./acceptance/connections.md#收藏与最近连接conn-04)。                                                                                                                                           |
 | P0     | 双会话对比 → 交换、联动与权限变化                  | [#1718](https://github.com/YanChao001/serial-workbench/pull/1718) 按下后换代，松手会交换新会话。撤权后浏览中的行丢焦。已验[同侧回焦、换代与正常接收](./acceptance/protocols.md#双会话对比disp-17)。                                                                                                                                                       |
+| P0     | 连接栏 → 打开端口与关闭模拟对端                    | [#1719](https://github.com/YanChao001/serial-workbench/pull/1719) 按住打开时设备目录短暂失效，或按住关闭时用 F8 切到另一录制对端，松手都曾作用于恢复后的目标。现在目标或可用性改变就取消原按压。见[目录恢复](./acceptance/connections.md#串口热插拔conn-02)和[对端切换](./acceptance/replay.md#录制交互模拟log-09)。                                      |
 
 ### 跨界面复验
 

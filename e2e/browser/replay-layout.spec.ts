@@ -2980,14 +2980,14 @@ test("quick actions open the chosen read-only replay without serial writes", asy
   );
 });
 
-async function seedRecordedPeer(page: Page) {
+async function seedRecordedPeer(page: Page, withBackup = false) {
   await page.setViewportSize({ width: 420, height: 660 });
   await seedWorkbenchFixture(page, { language: "en" });
   await page.goto("./#/");
   await expect(page.locator(".workbench")).toBeVisible();
   await page.evaluate(
-    ({ snapshotJson, receiptJson }) => {
-      const snapshot: unknown = JSON.parse(snapshotJson);
+    ({ snapshotJson, receiptJson, withBackup }) => {
+      const first: unknown = JSON.parse(snapshotJson);
       const receipt: unknown = JSON.parse(receiptJson);
       const native: unknown = Reflect.get(window, "__TAURI_INTERNALS__");
       const object = (value: unknown): value is Record<string, unknown> =>
@@ -2995,10 +2995,15 @@ async function seedRecordedPeer(page: Page) {
       if (
         !object(native) ||
         typeof native.invoke !== "function" ||
-        !object(snapshot) ||
+        !object(first) ||
         !object(receipt)
       )
         throw new Error("Missing recorded peer fixture");
+      const second: Record<string, unknown> = {
+        ...first,
+        deviceId: "backup-peer-device",
+        sessionId: "replay-peer-backup",
+      };
       const invoke = native.invoke;
       const fixture = {
         allowed: true,
@@ -3009,6 +3014,7 @@ async function seedRecordedPeer(page: Page) {
         invocations: [] as unknown[],
       };
       Reflect.set(window, "recordedPeerFixture", fixture);
+      let backup = false;
       const source = {
         hostId: "workbench-gui-host",
         kind: "file",
@@ -3033,8 +3039,8 @@ async function seedRecordedPeer(page: Page) {
             args.role === "capturePeerSource"
           ) {
             return {
-              reference: source,
-              name: "controller.swbc",
+              reference: backup ? { ...source, id: "backup-source" } : source,
+              name: backup ? "backup.swbc" : "controller.swbc",
               length: "850",
               mime: "application/octet-stream",
             };
@@ -3047,6 +3053,14 @@ async function seedRecordedPeer(page: Page) {
           ) {
             const call = request.params;
             const target = call.target;
+            const snapshot =
+              call.actionId === "replay.peer.open"
+                ? backup
+                  ? second
+                  : first
+                : object(target) && target.id === second.sessionId
+                  ? second
+                  : first;
             if (request.method === "action.query" && object(target)) {
               if (
                 call.actionId === "session.get" &&
@@ -3146,7 +3160,8 @@ async function seedRecordedPeer(page: Page) {
                     },
                   },
                 };
-              if (call.actionId === "replay.peer.open")
+              if (call.actionId === "replay.peer.open") {
+                backup = withBackup;
                 return {
                   ok: true,
                   result: {
@@ -3164,6 +3179,7 @@ async function seedRecordedPeer(page: Page) {
                     },
                   },
                 };
+              }
               if (call.actionId === "replay.peer.close")
                 return {
                   ok: true,
@@ -3253,6 +3269,7 @@ async function seedRecordedPeer(page: Page) {
       );
     },
     {
+      withBackup,
       snapshotJson: JSON.stringify({
         ...session("replay-peer-demo"),
         readOnly: true,
@@ -3271,6 +3288,74 @@ async function failNextPeerRead(page: Page) {
     ),
   );
 }
+
+test("a held peer close does not transfer across tabs", async ({
+  page,
+}, info) => {
+  await seedRecordedPeer(page, true);
+  await page.setViewportSize({ width: 1120, height: 660 });
+  const tab = (name: string) =>
+    page.getByRole("tab", {
+      name: "Recorded peer · " + name + ".swbc",
+      exact: true,
+    });
+  for (const name of ["controller", "backup"]) {
+    await selectReplayCommand(page, "Simulate recorded peer");
+    await expect(tab(name)).toHaveAttribute("aria-selected", "true");
+  }
+  await expect(tab("controller")).toBeVisible();
+  const actions = () =>
+    page.evaluate(
+      () =>
+        Reflect.get(
+          Reflect.get(window, "recordedPeerFixture"),
+          "invocations",
+        ) as unknown[],
+    );
+  const close = page.getByRole("button", {
+    name: "Close session",
+    exact: true,
+  });
+  await tab("controller").click();
+  await expect(tab("controller")).toHaveAttribute("aria-selected", "true");
+  await expect(close).toBeEnabled();
+  const before = await actions();
+  expect(before).toHaveLength(2);
+  await close.hover();
+  await page.mouse.down();
+  try {
+    await page.keyboard.press("F8");
+    await expect(tab("backup")).toHaveAttribute("aria-selected", "true");
+    await expect(close).toBeEnabled();
+  } finally {
+    await page.mouse.up();
+  }
+  await page.screenshot({ path: info.outputPath("peer-close-switched.png") });
+  expect(await actions()).toEqual(before);
+  await expect(tab("backup")).toBeFocused();
+  await close.press("Enter");
+  await expect(
+    page
+      .getByRole("region", { name: "Recorded peer", exact: true })
+      .getByRole("status"),
+  ).toContainText("simulated peer is closed");
+  expect(await actions()).toEqual([
+    ...before,
+    expect.objectContaining({
+      actionId: "replay.peer.close",
+      target: expect.objectContaining({
+        id: "replay-peer-backup",
+        sessionEpoch: "1",
+      }),
+    }),
+  ]);
+  await expect(tab("backup")).toBeFocused();
+  await tab("controller").click();
+  await expect(close).toBeEnabled();
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
 
 test("quick actions open the simulated peer without serial writes", async ({
   page,
