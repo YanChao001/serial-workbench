@@ -1,5 +1,5 @@
-import { useContext, useLayoutEffect, useRef, useState } from "react";
-import { isImeKey, isInitialShortcutPress } from "@/commands/shortcuts";
+import { useContext, useState } from "react";
+import { useSettingSlider } from "@/hooks/use-setting-slider";
 import { Slider } from "@/components/ui/slider";
 import { WorkspaceSidebarContext } from "@/layouts/workspace-sidebar-context";
 import { SIDEBAR_MIN_WIDTH, SIDEBAR_MAX_WIDTH } from "@/lib/settings-model";
@@ -14,17 +14,13 @@ export function SidebarWidthControl({ compact }: { compact: boolean }) {
   } = useSettings();
   const limit = useContext(WorkspaceSidebarContext)?.limit;
   // 拖动中只预览读数，避免重排工作区导致滑轨从指针下滑走。
-  const drag = useRef<{ id: number; value: number } | null>(null);
   const [preview, setPreview] = useState<number>();
-  function cancel() {
-    drag.current = null;
-    setPreview(undefined);
-  }
-  useLayoutEffect(() => {
-    if (drag.current) cancel();
-    window.addEventListener("blur", cancel);
-    return () => window.removeEventListener("blur", cancel);
-  }, [sidebarWidth, sidebarCollapsed, compact]);
+  const slider = useSettingSlider({
+    value: sidebarWidth,
+    preview: setPreview,
+    commit: (width) => update({ sidebarWidth: width }),
+    scope: compact ? "compact" : sidebarCollapsed ? "collapsed" : "expanded",
+  });
   const width = preview ?? sidebarWidth;
   const hint = compact
     ? t("settings.sidebarCompact")
@@ -46,51 +42,7 @@ export function SidebarWidthControl({ compact }: { compact: boolean }) {
           aria-label={t("settings.sidebarWidth")}
           aria-valuetext={`${width} px`}
           aria-describedby={hint ? "sidebar-width-hint" : undefined}
-          onPointerDown={(event) => {
-            if (event.button !== 0 || !event.isPrimary || drag.current) {
-              event.preventDefault();
-              return;
-            }
-            drag.current = { id: event.pointerId, value: sidebarWidth };
-          }}
-          onPointerMove={(event) => {
-            if (drag.current?.id !== event.pointerId) event.preventDefault();
-          }}
-          onPointerUp={(event) => {
-            const active = drag.current;
-            if (active?.id !== event.pointerId) return;
-            cancel();
-            if (active.value !== sidebarWidth)
-              update({ sidebarWidth: active.value });
-          }}
-          onPointerCancel={(event) => {
-            if (drag.current?.id === event.pointerId) cancel();
-          }}
-          onLostPointerCapture={(event) => {
-            if (drag.current?.id === event.pointerId) cancel();
-          }}
-          onBlur={cancel}
-          onKeyDown={(event) => {
-            if (isImeKey(event.nativeEvent)) {
-              event.preventDefault();
-              return;
-            }
-            if (!drag.current || event.key === "Tab") return;
-            event.preventDefault();
-            event.stopPropagation();
-            if (
-              event.key === "Escape" &&
-              isInitialShortcutPress(event.nativeEvent)
-            )
-              cancel();
-          }}
-          onValueChange={([value]) => {
-            if (value === undefined) return;
-            if (drag.current) {
-              drag.current.value = value;
-              setPreview(value);
-            } else if (value !== sidebarWidth) update({ sidebarWidth: value });
-          }}
+          {...slider}
         />
         <span
           aria-hidden="true"

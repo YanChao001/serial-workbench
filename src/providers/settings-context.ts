@@ -26,4 +26,10 @@ export type SettingsContextValue = {
   /** 已提交的主题在当前目录中实际提供的颜色，可能与保存中的选择不同。 */
   nodeAccent?: string;
 };
+// 只供当前窗口显示。共享设置的保存、导出与冲突处理仍读取已确认的值。
+export const WallpaperPreviewContext = createContext<{
+  intensity?: number;
+  setIntensity?: (next: number | undefined) => void;
+}>({});
+
 export const SettingsContext = createContext<SettingsContextValue | null>(null);

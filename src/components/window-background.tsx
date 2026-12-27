@@ -13,6 +13,7 @@ import {
   useWallpaperMedia,
 } from "@/hooks/use-wallpaper-media";
 import { useSettings } from "@/providers/settings";
+import { WallpaperPreviewContext } from "@/providers/settings-context";
 import { PatternArtwork } from "@/components/skin-artwork";
 import { VideoBackground } from "@/components/video-background";
 import { getBundledWallpaper } from "@/lib/bundled-wallpapers";
@@ -103,7 +104,8 @@ export function WindowBackground({ children }: { children?: ReactNode }) {
     if (image) return <BackgroundImage artwork={image} />;
     return null;
   }, [image, pattern]);
-  const enabled = settings.backgroundIntensity > 0;
+  const { intensity } = useContext(WallpaperPreviewContext);
+  const enabled = (intensity ?? settings.backgroundIntensity) > 0;
   return (
     <ActiveWallpaperContext.Provider
       value={selection.kind === "media" ? preview : null}
