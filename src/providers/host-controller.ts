@@ -70,6 +70,7 @@ import {
   hostConnectionSequenceIntent,
   hostRunConfirmedScript,
   hostRunConfirmedCredentialSequence,
+  type LocalCredentialIntent,
   type LocalCredentialSequenceIntent,
   hostSaveSerialCredential,
   hostSendConfirmedCredential,
@@ -194,9 +195,18 @@ export function createHostWorkspace(
   const lifetime = new AbortController();
   const listeners = new Set<(streamOnly: boolean) => void>();
   // 接纳未明的请求只归本窗口的当前连接所有，关闭工具不等于撤销交接。
+  type CredentialAttempt<I> = {
+    intent: I;
+    operationId?: string;
+    missing?: boolean;
+  };
   const sequenceRequests = new Map<
     string,
-    { intent: LocalCredentialSequenceIntent }
+    CredentialAttempt<LocalCredentialSequenceIntent>
+  >();
+  const directRequests = new Map<
+    string,
+    CredentialAttempt<LocalCredentialIntent>
   >();
   const pendingOpens = new Map<string, Promise<SessionSnapshot>>();
   const pendingTrustedConnections = new Map<string, Promise<SessionSnapshot>>();
@@ -261,17 +271,19 @@ export function createHostWorkspace(
   ) => {
     if (lifetime.signal.aborted) return;
     state = { ...state, ...patch };
-    if (patch.sessions && sequenceRequests.size) {
-      for (const [id, { intent }] of sequenceRequests) {
-        if (
-          !patch.sessions.some(
-            (session) =>
-              session.sessionId === id &&
-              session.sessionEpoch === intent.target.sessionEpoch &&
-              session.state !== "closed",
+    if (patch.sessions) {
+      for (const requests of [sequenceRequests, directRequests]) {
+        for (const [id, { intent }] of requests) {
+          if (
+            !patch.sessions.some(
+              (session) =>
+                session.sessionId === id &&
+                session.sessionEpoch === intent.target.sessionEpoch &&
+                session.state !== "closed",
+            )
           )
-        )
-          sequenceRequests.delete(id);
+            requests.delete(id);
+        }
       }
     }
     if (patch.operations && state.scriptStops?.size) {
@@ -2147,10 +2159,139 @@ export function createHostWorkspace(
       });
     });
   }
+  function credentialRequests<
+    I extends LocalCredentialIntent | LocalCredentialSequenceIntent,
+  >(
+    requests: Map<string, CredentialAttempt<I>>,
+    actionId: "session.txCredential" | "swb.builtin.automation.sequence",
+    submit: (
+      generation: typeof connection.generation,
+      intent: I,
+    ) => Promise<Operation>,
+  ) {
+    const direct = actionId === "session.txCredential";
+    function current(intent: I) {
+      requireSessionTarget(intent.target);
+      const attempt = requests.get(intent.target.id);
+      if (attempt?.intent !== intent) throw new ContractValidationError();
+      return attempt;
+    }
+    function check(intent: I, operation: Operation) {
+      lifetime.signal.throwIfAborted();
+      if (
+        operation.requestId !== intent.requestId ||
+        operation.actionId !== actionId ||
+        operation.executionMode !== "independent" ||
+        operation.actorId !== connection.attachment.actorId ||
+        operation.executionHostId !== intent.target.hostId ||
+        !sameTarget(operation.target, intent.target)
+      )
+        throw new ContractValidationError(
+          "Credential operation belongs to another request",
+        );
+    }
+    function accept(intent: I, operation: Operation, signal: AbortSignal) {
+      check(intent, operation);
+      const attempt = requests.get(intent.target.id);
+      if (attempt?.intent === intent) {
+        if (
+          attempt.operationId &&
+          attempt.operationId !== operation.operationId
+        )
+          throw new ContractValidationError();
+        // 直发要核实终态。序列交给任务视图跟踪，面板已关闭时保留查询入口。
+        if (direct) attempt.operationId = operation.operationId;
+        else if (!signal.aborted) requests.delete(intent.target.id);
+      }
+      updateOperation(operation);
+      return operation;
+    }
+    async function lookup(intent: I, signal: AbortSignal) {
+      const attempt = current(intent);
+      attempt.missing = false;
+      const { actorId, requestContext } = connection.attachment;
+      const result = await queryCurrent(
+        connection.buildQuery(
+          "operation.get",
+          connection.hostTarget,
+          attempt.operationId
+            ? { operationId: attempt.operationId }
+            : {
+                actorId,
+                requestContext,
+                requestId: intent.requestId,
+              },
+        ),
+        signal,
+      );
+      if (result.kind !== "operation" || current(intent) !== attempt)
+        throw new ContractValidationError();
+      return accept(intent, result.value.operation, signal);
+    }
+    async function run(intent: I, signal: AbortSignal, retry = false) {
+      const waiting = AbortSignal.any([signal, lifetime.signal]);
+      waiting.throwIfAborted();
+      requireSessionTarget(intent.target);
+      const id = intent.target.id;
+      const previous = requests.get(id);
+      if (previous && previous.intent !== intent)
+        throw new ContractValidationError();
+      if (
+        direct &&
+        (retry ? !previous?.missing || previous.operationId : !!previous)
+      )
+        throw new ContractValidationError();
+      const attempt: CredentialAttempt<I> = { intent };
+      requests.set(id, attempt);
+      const pending = submit(connection.generation, intent).then(
+        (operation) => accept(intent, operation, signal),
+        (error: unknown) => {
+          // 明确的首次拒绝允许修正。旧交接未明时，重试被拒不能排除先前已写入。
+          if (
+            !previous &&
+            !attempt.operationId &&
+            error instanceof HostRequestError &&
+            [
+              "NOT_FOUND",
+              "INVALID_ARGUMENT",
+              "PERMISSION_DENIED",
+              "REVISION_CONFLICT",
+              "READ_ONLY",
+              "CONFIGURATION_PENDING",
+              "CONTROL_UNKNOWN",
+              "UNSUPPORTED_CAPABILITY",
+            ].includes(error.code) &&
+            requests.get(id) === attempt
+          )
+            requests.delete(id);
+          throw error;
+        },
+      );
+      return waitForHost(pending, waiting);
+    }
+    return {
+      pending(target: Target) {
+        const intent = requests.get(target.id)?.intent;
+        return intent && sameTarget(intent.target, target) ? intent : undefined;
+      },
+      run,
+      lookup,
+      check,
+      current,
+    };
+  }
   const saveCredential = userActions?.saveSerialCredential;
   const sendCredential = userActions?.sendConfirmedCredential;
+  const direct =
+    !connection.lanRoute && sendCredential
+      ? credentialRequests(
+          directRequests,
+          "session.txCredential",
+          sendCredential,
+        )
+      : undefined;
   const credential: HostContextValue["credential"] =
-    !connection.lanRoute && saveCredential && sendCredential
+    saveCredential && direct
       ? {
           save(intent, signal) {
             const waiting = AbortSignal.any([signal, lifetime.signal]);
@@ -2174,28 +2315,39 @@ export function createHostWorkspace(
             );
             return waitForHost(pending, waiting);
           },
-          send(intent, signal) {
-            const waiting = AbortSignal.any([signal, lifetime.signal]);
-            waiting.throwIfAborted();
-            const pending = sendCredential(connection.generation, intent).then(
-              (operation) => {
-                lifetime.signal.throwIfAborted();
-                if (
-                  operation.requestId !== intent.requestId ||
-                  operation.actionId !== "session.txCredential" ||
-                  operation.actorId !== connection.attachment.actorId ||
-                  operation.executionHostId !== intent.target.hostId ||
-                  !sameTarget(operation.target, intent.target)
-                ) {
-                  throw new ContractValidationError(
-                    "Credential admission belongs to another request",
-                  );
-                }
-                updateOperation(operation);
-                return operation;
-              },
+          pending: direct.pending,
+          send: direct.run,
+          retry: (intent, signal) => direct.run(intent, signal, true),
+          async lookup(intent, signal) {
+            const attempt = direct.current(intent);
+            try {
+              return await direct.lookup(intent, signal);
+            } catch (error) {
+              if (
+                !signal.aborted &&
+                error instanceof HostRequestError &&
+                error.code === "NOT_FOUND" &&
+                direct.current(intent) === attempt &&
+                !attempt.operationId
+              ) {
+                attempt.missing = true;
+                return undefined;
+              }
+              throw error;
+            }
+          },
+          async receipt(intent, admitted, signal) {
+            const settled = await waitForOperation(
+              admitted,
+              signal,
+              "terminal",
             );
-            return waitForHost(pending, waiting);
+            signal.throwIfAborted();
+            direct.check(intent, settled);
+            if (direct.current(intent).operationId !== settled.operationId)
+              throw new ContractValidationError();
+            directRequests.delete(intent.target.id);
+            return settled;
           },
         }
       : undefined;
@@ -2203,89 +2355,18 @@ export function createHostWorkspace(
     ? undefined
     : userActions?.scriptDebug;
   const runSequence = userActions?.runConfirmedCredentialSequence;
-  function checkedSequence(
-    intent: LocalCredentialSequenceIntent,
-    operation: Operation,
-    signal: AbortSignal,
-  ) {
-    lifetime.signal.throwIfAborted();
-    if (
-      operation.requestId !== intent.requestId ||
-      operation.actionId !== "swb.builtin.automation.sequence" ||
-      operation.executionMode !== "independent" ||
-      operation.actorId !== connection.attachment.actorId ||
-      operation.executionHostId !== intent.target.hostId ||
-      !sameTarget(operation.target, intent.target)
-    )
-      throw new ContractValidationError(
-        "Credential sequence admission belongs to another request",
-      );
-    // 关闭面板后到达的回执仍归原任务。保留入口，供用户再次打开后只读核对。
-    if (
-      !signal.aborted &&
-      sequenceRequests.get(intent.target.id)?.intent === intent
-    )
-      sequenceRequests.delete(intent.target.id);
-    updateOperation(operation);
-    return operation;
-  }
+  const sequence =
+    runSequence &&
+    credentialRequests(
+      sequenceRequests,
+      "swb.builtin.automation.sequence",
+      runSequence,
+    );
   const credentialSequence: HostContextValue["credentialSequence"] =
-    runSequence && {
-      pending(target) {
-        const intent = sequenceRequests.get(target.id)?.intent;
-        return intent && sameTarget(intent.target, target) ? intent : undefined;
-      },
-      async lookup(intent, signal) {
-        requireSessionTarget(intent.target);
-        if (sequenceRequests.get(intent.target.id)?.intent !== intent)
-          throw new ContractValidationError();
-        const { actorId, requestContext } = connection.attachment;
-        const result = await queryCurrent(
-          connection.buildQuery("operation.get", connection.hostTarget, {
-            actorId,
-            requestContext,
-            requestId: intent.requestId,
-          }),
-          signal,
-        );
-        if (result.kind !== "operation") throw new ContractValidationError();
-        return checkedSequence(intent, result.value.operation, signal);
-      },
-      async run(intent, signal) {
-        const waiting = AbortSignal.any([signal, lifetime.signal]);
-        waiting.throwIfAborted();
-        requireSessionTarget(intent.target);
-        const id = intent.target.id;
-        const previous = sequenceRequests.get(id);
-        if (previous && previous.intent !== intent)
-          throw new ContractValidationError();
-        // 重试沿用原请求。每次交接单独标记，拒绝晚到时只能清理其所属的那次。
-        const attempt = { intent };
-        sequenceRequests.set(id, attempt);
-        const pending = runSequence(connection.generation, intent).then(
-          (operation) => checkedSequence(intent, operation, signal),
-          (error: unknown) => {
-            // 断连、冲突和过期均不能证明未执行。只有明确的提交拒绝才释放原请求。
-            if (
-              error instanceof HostRequestError &&
-              [
-                "NOT_FOUND",
-                "INVALID_ARGUMENT",
-                "PERMISSION_DENIED",
-                "REVISION_CONFLICT",
-                "READ_ONLY",
-                "CONFIGURATION_PENDING",
-                "CONTROL_UNKNOWN",
-                "UNSUPPORTED_CAPABILITY",
-              ].includes(error.code) &&
-              sequenceRequests.get(id) === attempt
-            )
-              sequenceRequests.delete(id);
-            throw error;
-          },
-        );
-        return waitForHost(pending, waiting);
-      },
+    sequence && {
+      pending: sequence.pending,
+      run: sequence.run,
+      lookup: sequence.lookup,
     };
   const scriptDebug: HostContextValue["scriptDebug"] =
     debugScript &&
@@ -3049,6 +3130,7 @@ export function createHostWorkspace(
     dispose() {
       lifetime.abort();
       sequenceRequests.clear();
+      directRequests.clear();
       clearTimeout(deferredNotification);
       pendingStreamViews.clear();
       state = { ...state, streams: new Map() };

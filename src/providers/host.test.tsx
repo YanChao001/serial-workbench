@@ -828,6 +828,170 @@ describe("HostProvider lifecycle", () => {
     return { connection, session, operation, invoke, query };
   }
 
+  async function directFixture() {
+    const { connection, session, operation, query } = await openFixture();
+    const hostId = connection.attachment.hostId;
+    const target = {
+      kind: "session",
+      hostId,
+      id: session.sessionId,
+      sessionId: session.sessionId,
+      sessionEpoch: session.sessionEpoch,
+    };
+    const intent = {
+      requestId: crypto.randomUUID(),
+      target,
+      sessionRevision: session.revision,
+      params: {
+        configurationRevision: session.configurationRevision,
+        writeWaitMs: "1000",
+        credentialRef: { hostId, slot: "demo", referenceId: "demo" },
+      },
+    };
+    const accepted = {
+      ...operation,
+      target,
+      actorId: connection.attachment.actorId,
+      executionHostId: hostId,
+      requestId: intent.requestId,
+      actionId: "session.txCredential",
+      executionMode: "independent" as const,
+      state: "running" as const,
+      result: undefined,
+    };
+    const send = vi.fn<() => Promise<typeof accepted>>();
+    const workspace = createHostWorkspace(connection, {
+      connectDevice: vi.fn(),
+      chooseFile: vi.fn(),
+      applyDocumentIntent: vi.fn(),
+      saveSerialCredential: vi.fn(),
+      sendConfirmedCredential: send,
+    });
+    const completed = {
+      ...accepted,
+      state: "succeeded" as const,
+      revision: String(BigInt(accepted.revision) + 1n),
+      result: {
+        kind: "credential_tx" as const,
+        value: {
+          outcome: "accepted" as const,
+          acceptedRanges: [{ start: "0", end: "2" }],
+          unknownRanges: [],
+          sourceRange: { start: "10", end: "12" },
+        },
+      },
+    };
+    return {
+      workspace,
+      send,
+      service: workspace.getSnapshot().credential!,
+      intent,
+      query,
+      accepted,
+      completed,
+    };
+  }
+
+  it("only reads the admitted credential operation after losing its terminal reply", async () => {
+    const { workspace, send, service, intent, query, accepted, completed } =
+      await directFixture();
+    const signal = new AbortController().signal;
+    const missing = new HostRequestError({
+      code: "NOT_FOUND",
+      message: "missing reply",
+      retryable: false,
+    });
+    try {
+      send.mockResolvedValueOnce(accepted);
+      const initial = await service.send(intent, signal);
+      query.mockRejectedValueOnce(missing);
+      await expect(service.receipt(intent, initial, signal)).rejects.toBe(
+        missing,
+      );
+      expect(service.pending(intent.target)).toBe(intent);
+      expect(
+        service.pending({ ...intent.target, sessionEpoch: "99" }),
+      ).toBeUndefined();
+      query.mockRejectedValueOnce(missing);
+      await expect(service.lookup(intent, signal)).rejects.toBe(missing);
+      expect(query.mock.calls.at(-1)?.[0].params).toEqual({
+        operationId: initial.operationId,
+      });
+      await expect(service.retry(intent, signal)).rejects.toThrow(
+        ContractValidationError,
+      );
+      await expect(
+        service.send({ ...intent, requestId: crypto.randomUUID() }, signal),
+      ).rejects.toThrow(ContractValidationError);
+      for (const mismatch of [
+        { operationId: "another" },
+        { actorId: "another" },
+        { requestId: crypto.randomUUID() },
+      ]) {
+        query.mockResolvedValueOnce({
+          kind: "operation",
+          value: { operation: { ...completed, ...mismatch } },
+        });
+        await expect(service.lookup(intent, signal)).rejects.toThrow(
+          ContractValidationError,
+        );
+      }
+      expect(service.pending(intent.target)).toBe(intent);
+      query.mockResolvedValueOnce({
+        kind: "operation",
+        value: { operation: completed },
+      });
+      const operation = await service.lookup(intent, signal);
+      await expect(
+        service.receipt(intent, operation!, signal),
+      ).resolves.toEqual(completed);
+      expect(service.pending(intent.target)).toBeUndefined();
+      expect(send).toHaveBeenCalledOnce();
+    } finally {
+      workspace.dispose();
+    }
+  });
+
+  it("does not turn denied reads or a rejected retry into a fresh credential request", async () => {
+    const { workspace, send, service, intent, query } = await directFixture();
+    const signal = new AbortController().signal;
+    const denied = new HostRequestError({
+      code: "PERMISSION_DENIED",
+      message: "denied",
+      retryable: false,
+    });
+    try {
+      send
+        .mockRejectedValueOnce(denied)
+        .mockRejectedValueOnce(new Error("lost reply"))
+        .mockRejectedValueOnce(denied);
+      await expect(service.send(intent, signal)).rejects.toBe(denied);
+      expect(service.pending(intent.target)).toBeUndefined();
+      await expect(service.send(intent, signal)).rejects.toThrow("lost reply");
+      query.mockRejectedValueOnce(denied);
+      await expect(service.lookup(intent, signal)).rejects.toBe(denied);
+      await expect(service.retry(intent, signal)).rejects.toThrow(
+        ContractValidationError,
+      );
+      query.mockRejectedValueOnce(
+        new HostRequestError({
+          code: "NOT_FOUND",
+          message: "missing reply",
+          retryable: false,
+        }),
+      );
+      expect(await service.lookup(intent, signal)).toBeUndefined();
+      await expect(service.retry(intent, signal)).rejects.toBe(denied);
+      await expect(service.retry(intent, signal)).rejects.toThrow(
+        ContractValidationError,
+      );
+      expect(send).toHaveBeenCalledTimes(3);
+      expect(service.pending(intent.target)).toBe(intent);
+    } finally {
+      workspace.dispose();
+    }
+    expect(service.pending(intent.target)).toBeUndefined();
+  });
   async function sequenceFixture() {
     const { connection, operation, session, query } = await openFixture();
     const target = {

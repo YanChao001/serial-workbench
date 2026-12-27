@@ -43,8 +43,15 @@ function setup() {
           revision: "1",
           configurationRevision: revision,
         }}
-        credential={{ save, send }}
-        wait={wait}
+        credential={{
+          save,
+          send,
+          pending: () => undefined,
+          lookup: vi.fn(),
+          retry: vi.fn(),
+          receipt: (_intent, operation, signal) =>
+            wait(operation, signal, "terminal"),
+        }}
       />
     </I18nContext>
   );

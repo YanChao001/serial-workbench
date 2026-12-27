@@ -4025,9 +4025,26 @@ export const en = {
     "{accepted} bytes accepted, {unknown} bytes unconfirmed.",
   "credential.noReceipt":
     "The write could not be confirmed. Check the original operation in Activity.",
-  "credential.retry": "Retry original request",
+  "credential.recovery": "Previous credential send",
+  "credential.later": "Check later",
+  "credential.lookup": "Check receipt",
+  "credential.lookingUp": "Checking the original request…",
+  "credential.lookupHint":
+    "The result is pending. Checking the receipt will not send the credential.",
+  "credential.lookupFailed":
+    "Could not verify the original receipt. Check again later to avoid a duplicate send.",
+  "credential.retry": "Retry send",
+  "credential.notFound":
+    "No receipt found yet. Retrying will send the credential if the original request was not accepted.",
+  "credential.writeBlocked": "Credential sending unavailable",
+  "credential.retryBlocked":
+    "This port does not allow a retry. You can still check the receipt.",
+  "credential.retryStale":
+    "The session or configuration changed. Verify the device state before closing and reopening this session to send again.",
+  "credential.recording":
+    "Stop recording before retrying. You can still check the receipt.",
   "credential.admissionUnconfirmed":
-    "The Host did not confirm acceptance. Retry the original request to check.",
+    "Acceptance is uncertain. Checking the receipt will not send the credential.",
   "credential.missing": "No credential with that name exists on this Host.",
   "credential.conflict":
     "That name already holds a different credential. Enter a new name.",

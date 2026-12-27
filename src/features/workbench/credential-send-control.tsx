@@ -21,6 +21,8 @@ import { useI18n } from "@/providers/i18n";
 import { commandSequenceMaxWriteWaitMs } from "../../../packages/plugin-sdk/examples/reference-automation/command-sequence-model";
 import { WorkbenchIconButton } from "./workbench-icon-button";
 import { credentialName } from "./credential-name";
+import { GuardedActionButton } from "./guarded-action-button";
+import { confirmedCredentialWrite } from "./recorded-credential-step";
 import { CredentialNameField } from "./credential-name-field";
 
 type Destination = {
@@ -29,7 +31,7 @@ type Destination = {
   revision: string;
   configurationRevision: string;
 };
-type Phase = "saving" | "submitting" | "running";
+type Phase = "saving" | "submitting" | "lookingUp" | "running";
 
 function errorLabel(error: unknown) {
   const code = error instanceof HostRequestError ? error.code : undefined;
@@ -68,11 +70,13 @@ function checkHex(value: string) {
 export function CredentialSendControl({
   destination,
   credential,
-  wait,
+  receiptTarget = destination,
+  recording = false,
 }: {
   destination: Destination | undefined;
   credential: NonNullable<HostContextValue["credential"]>;
-  wait: HostContextValue["waitForOperation"];
+  receiptTarget?: Pick<Destination, "target" | "port">;
+  recording?: boolean;
 }) {
   const { t } = useI18n();
   const fieldId = useId();
@@ -83,9 +87,10 @@ export function CredentialSendControl({
   const [confirmation, setConfirmation] = useState<{
     intent: LocalCredentialIntent;
     port: string;
+    recovery?: boolean;
   }>();
   const [phase, setPhase] = useState<Phase>();
-  const [retry, setRetry] = useState(false);
+  const [missing, setMissing] = useState(false);
   const [notice, setNotice] = useState("");
   const [failure, setFailure] = useState("");
   const [hexState, setHexState] =
@@ -101,8 +106,10 @@ export function CredentialSendControl({
     if (confirmation) back.current?.focus();
     else if (create) secretInput.current?.focus();
     else nameInput.current?.focus();
-  }, [open, confirmation, create]);
+  }, [open, confirmation, create, missing]);
 
+  const previous = receiptTarget && credential.pending(receiptTarget.target);
+  const recovery = !!confirmation?.recovery;
   const nameValid = credentialName.test(name);
   const waitValid =
     /^[1-9][0-9]{0,3}$/.test(writeWait) &&
@@ -118,6 +125,7 @@ export function CredentialSendControl({
     confirmation.intent.params.configurationRevision ===
       destination.configurationRevision;
 
+  const allowRetry = !!currentConfirmation && !recording;
   function start(next: Phase) {
     if (pending.current) return;
     const controller = new AbortController();
@@ -166,7 +174,7 @@ export function CredentialSendControl({
     if (!destination || !nameValid || !waitValid || pending.current) return;
     setNotice("");
     setFailure("");
-    setRetry(false);
+    setMissing(false);
     setConfirmation({
       port: destination.port,
       intent: {
@@ -186,25 +194,39 @@ export function CredentialSendControl({
     });
   }
 
-  async function send() {
-    if (!confirmation || !currentConfirmation) return;
-    const controller = start("submitting");
+  async function send(action: "submit" | "lookup" | "retry") {
+    if (!confirmation) return;
+    if (action === "submit" && (recovery || !currentConfirmation)) return;
+    if (action === "retry" && (!recovery || !missing || !allowRetry)) return;
+    const controller = start(action === "lookup" ? "lookingUp" : "submitting");
     if (!controller) return;
+    setMissing(false);
+    const { intent } = confirmation;
     let admitted = false;
     try {
-      const operation = await credential.send(
-        confirmation.intent,
+      const operation = await (action === "submit"
+        ? credential.send(intent, controller.signal)
+        : action === "lookup"
+          ? credential.lookup(intent, controller.signal)
+          : credential.retry(intent, controller.signal));
+      if (controller.signal.aborted) return;
+      if (!operation) {
+        setMissing(true);
+        return;
+      }
+      admitted = true;
+      setPhase("running");
+      const settled = await credential.receipt(
+        intent,
+        operation,
         controller.signal,
       );
       if (controller.signal.aborted) return;
-      admitted = true;
-      setPhase("running");
-      const settled = await wait(operation, controller.signal, "terminal");
-      if (controller.signal.aborted) return;
       setConfirmation(undefined);
       if (
-        settled.operationId !== operation.operationId ||
-        settled.result?.kind !== "credential_tx"
+        settled.result?.kind !== "credential_tx" ||
+        (settled.state === "succeeded" &&
+          !confirmedCredentialWrite(operation, settled, intent.target))
       ) {
         setFailure(t("credential.noReceipt"));
         return;
@@ -230,16 +252,19 @@ export function CredentialSendControl({
       }
     } catch (error) {
       if (controller.signal.aborted) return;
-      setFailure(
-        t(
-          admitted
-            ? "credential.noReceipt"
-            : error instanceof HostRequestError && error.retryable
-              ? "credential.admissionUnconfirmed"
-              : errorLabel(error),
-        ),
-      );
-      setRetry(true);
+      if (credential.pending(intent.target) === intent) {
+        setConfirmation({ ...confirmation, recovery: true });
+        setFailure(
+          t(
+            admitted || action === "lookup"
+              ? "credential.lookupFailed"
+              : "credential.admissionUnconfirmed",
+          ),
+        );
+      } else {
+        setConfirmation(undefined);
+        setFailure(t(errorLabel(error)));
+      }
     } finally {
       finish(controller);
     }
@@ -249,11 +274,24 @@ export function CredentialSendControl({
     if (!next) {
       if (secretInput.current) secretInput.current.value = "";
       setHexState("empty");
-      if (!pending.current) {
+      setMissing(false);
+      // 录制仍需观察首次交接。收起弹窗不会打断接纳，也不会向新录制补记旧操作。
+      if (phase !== "saving" && phase !== "submitting") {
+        pending.current?.abort();
+        pending.current = undefined;
+        setPhase(undefined);
         setCreate(false);
-        // 尚未提交时退出即取消确认。已发出但未取得回执的请求必须沿用原请求号。
-        if (!retry) setConfirmation(undefined);
+        setConfirmation(undefined);
+        if (confirmation) setFailure("");
       }
+    } else if (!pending.current && previous && receiptTarget) {
+      setNotice("");
+      setFailure("");
+      setConfirmation({
+        intent: previous,
+        port: receiptTarget.port,
+        recovery: true,
+      });
     }
     setOpen(next);
   }
@@ -265,18 +303,24 @@ export function CredentialSendControl({
       <DialogTrigger asChild>
         <WorkbenchIconButton
           label={t("credential.title")}
-          disabled={!destination && !phase && !notice && !failure}
+          disabled={!destination && !previous && !phase && !notice && !failure}
         >
           <KeyRoundIcon aria-hidden="true" />
         </WorkbenchIconButton>
       </DialogTrigger>
       <DialogContent
         onKeyDownCapture={guardControlActivation}
-        className="sm:max-w-lg"
+        className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg"
       >
         <DialogHeader>
           <DialogTitle>
-            {t(confirmation ? "credential.confirm" : "credential.title")}
+            {t(
+              recovery
+                ? "credential.recovery"
+                : confirmation
+                  ? "credential.confirm"
+                  : "credential.title",
+            )}
           </DialogTitle>
           <DialogDescription className="wrap-anywhere">
             {confirmation ? (
@@ -288,8 +332,13 @@ export function CredentialSendControl({
               <>
                 {t("credential.target")} ·{" "}
                 <bdi className="font-mono">
-                  {destination?.port ?? t("credential.unavailable")}
+                  {destination?.port ??
+                    receiptTarget?.port ??
+                    t("credential.unavailable")}
                 </bdi>
+                {!destination && receiptTarget && (
+                  <> · {t("credential.writeBlocked")}</>
+                )}
               </>
             )}
           </DialogDescription>
@@ -308,7 +357,23 @@ export function CredentialSendControl({
                 {confirmation.intent.params.writeWaitMs}
               </b>
             </div>
-            {!currentConfirmation && (
+            {recovery && !phase && !failure && (
+              <p role="status" className="text-sm wrap-anywhere">
+                {t(missing ? "credential.notFound" : "credential.lookupHint")}
+              </p>
+            )}
+            {recovery && missing && !phase && !allowRetry && (
+              <p role="alert" className="text-destructive">
+                {t(
+                  !destination
+                    ? "credential.retryBlocked"
+                    : !currentConfirmation
+                      ? "credential.retryStale"
+                      : "credential.recording",
+                )}
+              </p>
+            )}
+            {!recovery && !currentConfirmation && (
               <p role="alert" className="text-destructive">
                 {t("credential.scopeChanged")}
               </p>
@@ -371,6 +436,7 @@ export function CredentialSendControl({
                     }
                     onValueChange={(value) => {
                       setWriteWait(value);
+                      setNotice("");
                       setFailure("");
                     }}
                   />
@@ -416,25 +482,52 @@ export function CredentialSendControl({
           {confirmation ? (
             <>
               <Button
+                id={fieldId + "-back"}
                 ref={back}
                 type="button"
                 variant="outline"
                 disabled={!!phase}
                 onClick={() => {
-                  setConfirmation(undefined);
-                  setRetry(false);
-                  setFailure("");
+                  if (recovery) openChange(false);
+                  else {
+                    setConfirmation(undefined);
+                    setFailure("");
+                  }
                 }}
               >
-                {t("credential.back")}
+                {t(recovery ? "credential.later" : "credential.back")}
               </Button>
-              <Button
-                type="button"
-                disabled={!currentConfirmation || !!phase}
-                onClick={() => void send()}
-              >
-                {t(retry ? "credential.retry" : "credential.confirm")}
-              </Button>
+              {recovery ? (
+                <>
+                  <Button
+                    type="button"
+                    variant={missing ? "outline" : "default"}
+                    disabled={!!phase}
+                    onClick={() => void send("lookup")}
+                  >
+                    {t("credential.lookup")}
+                  </Button>
+                  {missing && (
+                    <GuardedActionButton
+                      scope={String(allowRetry)}
+                      focusTargetId={fieldId + "-back"}
+                      disabled={!allowRetry || !!phase}
+                      onClick={() => void send("retry")}
+                    >
+                      {t("credential.retry")}
+                    </GuardedActionButton>
+                  )}
+                </>
+              ) : (
+                <GuardedActionButton
+                  scope={String(!!currentConfirmation)}
+                  focusTargetId={fieldId + "-back"}
+                  disabled={!currentConfirmation || !!phase}
+                  onClick={() => void send("submit")}
+                >
+                  {t("credential.confirm")}
+                </GuardedActionButton>
+              )}
             </>
           ) : create ? (
             <>

@@ -308,6 +308,9 @@ export type WorkbenchFixture = {
   credentialWrites: string[];
   credentialSequences: import("../../src/lib/tauri").LocalCredentialSequenceIntent[];
   credentialSequenceWrites: string[];
+  holdCredentialReply?: boolean;
+  releaseCredentialReply?: () => void;
+  credentialReceipt: "missing" | "available" | "unrelated" | "before";
   sequenceReceipt: "missing" | "available" | "unrelated";
   debugCommands: ScriptDebugCommand[];
   debugDenied: boolean;
@@ -1217,6 +1220,7 @@ export async function seedWorkbenchFixture(
           }
         : operation;
     }
+    const directReceipts = new Map<string, Operation>();
     const credentialRanges = new Map<string, { start: string; end: string }>();
     let scriptDebugSnapshot: ScriptDebugSnapshot | undefined;
     let releaseDebugRead: (() => void) | undefined;
@@ -2050,6 +2054,7 @@ export async function seedWorkbenchFixture(
       credentialSends: [],
       credentialSequences: [],
       credentialSequenceWrites: [],
+      credentialReceipt: "available",
       sequenceReceipt: "missing",
       credentialWrites: [],
       debugCommands: [],
@@ -2533,6 +2538,14 @@ export async function seedWorkbenchFixture(
                 message: "Missing credential",
                 retryable: false,
               };
+            if (fixture.credentialReceipt === "before") {
+              fixture.credentialReceipt = "missing";
+              throw {
+                code: "DISCONNECTED",
+                message: "Lost before admission",
+                retryable: true,
+              };
+            }
             let sourceRange = credentialRanges.get(intent.requestId);
             if (!sourceRange) {
               const start = String(manualTxEnd);
@@ -2541,17 +2554,8 @@ export async function seedWorkbenchFixture(
               credentialRanges.set(intent.requestId, sourceRange);
               fixture.credentialWrites.push(intent.requestId);
             }
-            if (
-              loseFirstCredentialReply &&
-              fixture.credentialSends.length === 1
-            )
-              throw {
-                code: "DISCONNECTED",
-                message: "Lost credential admission reply",
-                retryable: true,
-              };
             const operationId = "fixture-credential-" + intent.requestId;
-            return {
+            const receipt: Operation = {
               ...sentOperation,
               operationId,
               rootOperationId: operationId,
@@ -2578,6 +2582,24 @@ export async function seedWorkbenchFixture(
                 },
               },
             };
+            directReceipts.set(intent.requestId, receipt);
+            if (fixture.holdCredentialReply) {
+              await new Promise<void>((resolve) => {
+                fixture.releaseCredentialReply = resolve;
+              });
+              fixture.holdCredentialReply = false;
+              fixture.releaseCredentialReply = undefined;
+            }
+            if (
+              loseFirstCredentialReply &&
+              fixture.credentialSends.length === 1
+            )
+              throw {
+                code: "DISCONNECTED",
+                message: "Lost credential admission reply",
+                retryable: true,
+              };
+            return receipt;
           }
           if (command === "host_run_confirmed_credential_sequence") {
             const intent =
@@ -5501,6 +5523,38 @@ export async function seedWorkbenchFixture(
               const query = request.params;
               fixture.hostQueries.push(query.actionId);
               fixture.queryInputs.push(query);
+              if (
+                query.actionId === "operation.get" &&
+                typeof query.params.requestId === "string" &&
+                fixture.credentialSends.some(
+                  ({ requestId }) => requestId === query.params.requestId,
+                )
+              ) {
+                if (
+                  query.params.requestContext !==
+                    hostAttachment.attachment.requestContext ||
+                  query.params.actorId !== hostAttachment.attachment.actorId
+                )
+                  throw new Error("Wrong credential lookup identity");
+                const original = directReceipts.get(query.params.requestId);
+                if (!original || fixture.credentialReceipt === "missing")
+                  return {
+                    ok: false,
+                    error: {
+                      code: "NOT_FOUND",
+                      message: "No receipt yet",
+                      retryable: false,
+                    },
+                  };
+                const operation =
+                  fixture.credentialReceipt === "unrelated"
+                    ? { ...original, requestId: crypto.randomUUID() }
+                    : original;
+                return {
+                  ok: true,
+                  result: { kind: "operation", value: { operation } },
+                };
+              }
               if (
                 query.actionId === "operation.get" &&
                 query.params.requestId &&
