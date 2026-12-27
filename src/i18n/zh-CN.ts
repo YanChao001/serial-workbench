@@ -2978,6 +2978,7 @@ export const zhCN = {
   "scriptDebug.watch": "监视 {name}",
   "scriptDebug.removeWatch": "取消监视 {name}",
   "scriptDebug.watchExact": "按完整名称监视“{name}”",
+  "scriptDebug.shortened": "名称已缩略，无法精确监视。",
   "scriptDebug.watchTooLong": "监视名称最多可包含 {limit} 个 UTF-16 代码单元。",
   "scriptDebug.watched": "监视变量名",
   "scriptDebug.notInSnapshot": "当前快照中未返回",
