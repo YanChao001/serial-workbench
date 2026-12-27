@@ -1,3 +1,4 @@
+import { pasteLines } from "./automation-hex";
 import { expect, test, type Page } from "@playwright/test";
 import { en } from "../../src/i18n/en";
 import { zhCN } from "../../src/i18n/zh-CN";
@@ -48,6 +49,43 @@ async function noWrites(page: Page) {
     ),
   ).toEqual([]);
 }
+
+test("LAN sharing validates the full peer and listen address", async ({
+  page,
+}, info) => {
+  const { t, manage, panel } = await sharing(page, "zh");
+  await manage.click();
+  const peer = panel.getByLabel(t["lanAccess.peer"]);
+  const address = panel.getByLabel(t["lanAccess.address"]);
+  const allow = panel.getByRole("button", {
+    name: t["lanAccess.start"],
+    exact: true,
+  });
+  const payload = { hostId: "shared-computer", fingerprint: "c".repeat(64) };
+  await peer.focus();
+  await page.keyboard.insertText(JSON.stringify(payload).padEnd(768) + "!");
+  await expect(peer).toHaveAttribute("aria-invalid", "true");
+  await expect(peer).toHaveAttribute("type", "password");
+  await peer.fill(JSON.stringify(payload));
+  await expect(panel.getByText(payload.hostId, { exact: true })).toBeVisible();
+  await expect(panel).not.toContainText(payload.fingerprint);
+  await peer.fill("");
+  await pasteLines(address, "127.0.0.1:80\n22");
+  await expect(address).toHaveValue("127.0.0.1:80 22");
+  await expect(allow).toBeDisabled();
+  await address.fill("[fe80::1]:0");
+  await expect(address).toHaveAccessibleDescription(
+    t["lanAccess.scopeRequired"],
+  );
+  await address.focus();
+  await page.screenshot({ path: info.outputPath("lan-listen.png") });
+  expect(
+    await panel.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+  ).toBe(true);
+  await address.fill("[::]:0");
+  await expect(allow).toBeEnabled();
+  await noWrites(page);
+});
 
 for (const language of ["en", "zh"] as const) {
   test(`LAN clipboard replies stay with their dialog in ${language}`, async ({

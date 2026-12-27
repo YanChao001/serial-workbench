@@ -1603,6 +1603,18 @@ export const en = {
   "lanConnection.description":
     "Pair the two computers, then paste the connection information copied from the computer sharing its serial port.",
   "lanConnection.connected": "Using serial ports shared by {address}.",
+  "lanAccess.hostId": "Peer host ID",
+  "lanAccess.invitationTooLong":
+    "More than {limit} characters. Paste one complete invitation.",
+  "lanAccess.addressTooLong": "Use at most 128 characters for the address.",
+  "lanAccess.invalidAddress":
+    "Enter a numeric IP address and port, such as 192.168.1.8:8022 or [::1]:8022.",
+  "lanConnection.unreachableAddress":
+    "Enter a specific remote IP address and a port from 1 to 65535.",
+  "lanConnection.review":
+    "Check the peer host ID and address before connecting.",
+  "lanConnection.localScope":
+    "Check the number after %. Use the interface index on this computer. It may differ from the peer’s.",
   "lanConnection.address": "Other computer’s address",
   "lanConnection.invitation": "Connection information",
   "lanConnection.changeComputer": "Use a different computer",

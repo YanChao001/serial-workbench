@@ -1459,6 +1459,17 @@ export const zhCN = {
   "lanConnection.description":
     "先配对两台电脑，再粘贴从共享串口的电脑复制的连接信息。",
   "lanConnection.connected": "当前使用 {address} 共享的串口。",
+  "lanAccess.hostId": "对端主机 ID",
+  "lanAccess.invitationTooLong":
+    "配对信息超过 {limit} 个字符。请只粘贴一份完整信息。",
+  "lanAccess.addressTooLong": "地址最多 128 个字符。",
+  "lanAccess.invalidAddress":
+    "请输入数字 IP 地址和端口，如 192.168.1.8:8022 或 [::1]:8022。",
+  "lanConnection.unreachableAddress":
+    "请填写对端的具体 IP 地址，端口范围为 1 至 65535。",
+  "lanConnection.review": "连接前请核对对端的主机 ID 和地址。",
+  "lanConnection.localScope":
+    "请核对 % 后的数字。这里要填本机接口索引，可能与对端不同。",
   "lanConnection.address": "对端地址",
   "lanConnection.invitation": "连接信息",
   "lanConnection.changeComputer": "使用另一台电脑",

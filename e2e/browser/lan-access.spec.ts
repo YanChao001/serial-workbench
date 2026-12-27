@@ -1,3 +1,4 @@
+import { pasteLines } from "./automation-hex";
 import { expect, test, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
@@ -1010,6 +1011,75 @@ test("desktop LAN sharing manages a peer without showing fingerprints", async ({
   await expect(pairingInput).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(manage).toBeFocused();
+});
+
+test("LAN connection checks the whole invitation and remote address", async ({
+  page,
+}, info) => {
+  const owner = {
+    hostId: "paired-owner".padEnd(128, "a"),
+    address: "192.168.1.8:8022",
+  };
+  await page.setViewportSize({ width: 375, height: 640 });
+  await seedWorkbenchFixture(page, {
+    language: "en",
+    theme: "dark",
+    lanOwner: owner,
+  });
+  await page.goto("./#/");
+  const dialog = await sharedConnection(page, "en", owner).lanDialog();
+  const invite = dialog.getByLabel(en["lanConnection.invitation"]);
+  const field = dialog.getByLabel(en["lanConnection.address"]);
+  const connect = dialog.getByRole("button", {
+    name: en["lanConnection.connect"],
+    exact: true,
+  });
+  const payload = JSON.stringify({ ...owner, fingerprint: "b".repeat(64) });
+  await invite.focus();
+  await page.keyboard.insertText(payload.padEnd(768) + "!");
+  await expect(invite).toHaveAttribute("aria-invalid", "true");
+  await expect(connect).toBeDisabled();
+  await pasteLines(invite, payload.replace("paired", "pai\nred"));
+  await expect(invite).toHaveAttribute("aria-invalid", "true");
+  await pasteLines(invite, JSON.stringify(JSON.parse(payload), null, 2));
+  await expect(field).toBeFocused();
+  await expect(dialog).toHaveAccessibleDescription(en["lanConnection.review"]);
+  await expect(dialog.getByText(owner.hostId, { exact: true })).toBeVisible();
+  await field.selectText();
+  const over = owner.address.padEnd(128) + "9";
+  await page.keyboard.insertText(over);
+  expect((await field.inputValue()).length).toBe(129);
+  await expect(connect).toBeDisabled();
+  await pasteLines(field, "192.168.1.8:80\n22");
+  await expect(field).toHaveValue("192.168.1.8:80 22");
+  await field.press("Enter");
+  await expect(connect).toBeDisabled();
+  await field.fill("[fe80::1]:8022");
+  await expect(field).toHaveAccessibleDescription(
+    en["lanAccess.scopeRequired"],
+  );
+  await dialog.screenshot({ path: info.outputPath("lan-scope.png") });
+  expect(
+    await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+  ).toBe(true);
+  await field.fill("[fe80::1%12]:8022");
+  await expect(field).toHaveAccessibleDescription(
+    en["lanConnection.localScope"],
+  );
+  await expect(connect).toBeEnabled();
+  await field.fill("0.0.0.0:0");
+  await expect(connect).toBeDisabled();
+  expect(
+    await page.evaluate(() => window.workbenchFixture.lanSwitches),
+  ).toEqual([]);
+  await field.fill(owner.address);
+  await connect.click();
+  await expect(dialog).toHaveCount(0);
+  expect(
+    await page.evaluate(() =>
+      window.workbenchFixture.lanSwitches.map((s) => s.route),
+    ),
+  ).toEqual([owner]);
 });
 
 test("LAN connection accepts Escape as soon as the invitation receives focus", async ({
