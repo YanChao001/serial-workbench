@@ -38,6 +38,16 @@ test("expanded sidebar shows both default English names and preserves keyboard a
   await expect(workbench).toBeVisible();
   await expect(sidebar).toHaveCSS("width", "144px");
   await sidebar.screenshot({ path: info.outputPath("sidebar-default.png") });
+  await expect(heading).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await expect(heading).toHaveCSS("cursor", "grab");
+  const toggle = sidebar.getByRole("button", { name: "Collapse sidebar" });
+  await toggle.press("Shift+Tab");
+  await expect(heading).toBeFocused();
+  await expect(heading).toHaveCSS("outline-style", "solid");
+  await sidebar.screenshot({
+    path: info.outputPath("sidebar-handle-focus.png"),
+  });
+  await heading.press("Escape");
   const widths = () =>
     sidebar
       .locator(
@@ -355,12 +365,22 @@ test("sidebar heading previews, cancels and saves docking without starting I/O",
     await expect(edge).toBeInViewport({ ratio: 1 });
   }
   await drag();
+  await expect(handle).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(edge).toHaveAttribute("data-sidebar-drop", "ready", {
+    timeout: 1500,
+  });
+  await page.keyboard.press("Space");
+  await expectDock(page, "left");
+  await expect(edge).toHaveAttribute("data-sidebar-drop", "ready");
   await page.keyboard.press("Escape");
   await page.mouse.up();
   await expect(edge).toHaveCount(0);
   await expectDock(page, "left");
   await drag();
+  await page.keyboard.down("Space");
   await page.mouse.up();
+  await page.keyboard.up("Space");
   await expectDock(page, "right");
   expect(
     await page.evaluate(() => window.workbenchFixture.workspaceWrites),
