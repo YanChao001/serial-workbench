@@ -652,11 +652,39 @@ test("workspace selection restores its display modes and uses its connection pre
   ).toEqual([]);
 });
 
-for (const sample of [
-  { language: "en", theme: "light", width: 1400, height: 925 },
-  { language: "zh", theme: "dark", width: 880, height: 600 },
-  { language: "zh", theme: "dark", width: 640, height: 720 },
-  { language: "en", theme: "light", width: 420, height: 560 },
+for (const { appMotion, systemMotion, ...sample } of [
+  {
+    language: "en",
+    theme: "light",
+    width: 1400,
+    height: 925,
+    appMotion: "full",
+    systemMotion: "reduce",
+  },
+  {
+    language: "zh",
+    theme: "dark",
+    width: 880,
+    height: 600,
+    appMotion: "full",
+    systemMotion: "no-preference",
+  },
+  {
+    language: "zh",
+    theme: "dark",
+    width: 640,
+    height: 720,
+    appMotion: "reduced",
+    systemMotion: "no-preference",
+  },
+  {
+    language: "en",
+    theme: "light",
+    width: 420,
+    height: 560,
+    appMotion: "reduced",
+    systemMotion: "reduce",
+  },
 ] as const) {
   test(`workspace view controls save visual choices and fit ${sample.width}px in ${sample.language}`, async ({
     page,
@@ -691,10 +719,12 @@ for (const sample of [
         },
       ],
     };
+    const testExit = appMotion === "full" && systemMotion === "no-preference";
     await page.setViewportSize(sample);
     await seedWorkbenchFixture(page, {
       language: sample.language,
       theme: sample.theme,
+      motion: appMotion,
       workspace,
     });
     await page.goto("./#/");
@@ -969,9 +999,21 @@ for (const sample of [
       exact: true,
     });
     await expect(icon).toContainText("★");
+    // Only the rapid reopen case needs a real exit animation to pause.
+    await page.emulateMedia({ reducedMotion: systemMotion });
     await icon.click();
     const iconPicker = page.locator(".workbench-workspace-icon-picker");
     await expect(iconPicker).toBeInViewport();
+    if (testExit) {
+      // Measure the settled box, not the initial 95% zoom frame.
+      await iconPicker.evaluate(async (node) => {
+        await Promise.allSettled(
+          node.getAnimations().map((animation) => animation.finished),
+        );
+      });
+    } else {
+      await expect(iconPicker).toHaveCSS("animation-name", "none");
+    }
     expect(await frame()).toEqual(baseFrame);
     const iconBounds = (await iconPicker.boundingBox())!;
     expect(iconBounds.width).toBeCloseTo(16 * rootFontSize, 0);
@@ -986,20 +1028,23 @@ for (const sample of [
     await expect(custom).toHaveValue("★");
     await custom.fill("☆");
     // Keep the exiting picker mounted while replaying a quick reopen.
-    const pausedExit =
-      sample.width === 880
-        ? await page.addStyleTag({
-            content: `.workbench-workspace-icon-picker[data-state="closed"] {
-              animation-play-state: paused !important;
-            }`,
-          })
-        : null;
+    const pausedExit = testExit
+      ? await page.addStyleTag({
+          content: `.workbench-workspace-icon-picker[data-state="closed"] {
+            animation-play-state: paused !important;
+          }`,
+        })
+      : null;
     const previousPicker = pausedExit ? await iconPicker.elementHandle() : null;
     await page.keyboard.press("Escape");
     await expect(icon).toContainText("☆");
     await expect(icon).toHaveAttribute("aria-expanded", "false");
-    if (pausedExit)
+    if (pausedExit) {
       await expect(iconPicker).toHaveAttribute("data-state", "closed");
+    } else {
+      await expect(iconPicker).toHaveCount(0);
+    }
+    await expect(icon).toBeFocused();
     await icon.click();
     if (pausedExit) {
       expect(
@@ -1012,6 +1057,7 @@ for (const sample of [
         style.parentNode?.removeChild(style);
       });
     }
+    await page.emulateMedia({ reducedMotion: "reduce" });
     const options = iconPicker.getByRole("group", {
       name: t("workbench.tools.icon"),
       exact: true,
