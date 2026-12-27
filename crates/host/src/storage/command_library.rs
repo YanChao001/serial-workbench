@@ -626,6 +626,62 @@ mod tests {
     }
 
     #[test]
+    fn editing_in_place_keeps_page_boundaries_at_the_next_revision() {
+        let root = tempfile::tempdir().unwrap();
+        let mut db = open(&root);
+        let bench = key("bench");
+        apply(&mut db, &bench, 0, group("a", "A"));
+        for index in 0..34 {
+            apply(
+                &mut db,
+                &bench,
+                index + 1,
+                command(&format!("cmd-{index:02}"), "a", "old"),
+            );
+        }
+        let first = page(&db, &bench, "a", None).unwrap();
+        let CommandLibraryRecords::Commands {
+            next_cursor: Some(anchor),
+            ..
+        } = first.records
+        else {
+            panic!("Expected a page boundary")
+        };
+        let mut edited = entry(&db, &bench, "cmd-32");
+        edited.summary.name = "ZZZ".into();
+        edited.summary.note = "edited".into();
+        edited.body = "new".into();
+        apply(
+            &mut db,
+            &bench,
+            35,
+            CommandLibraryChange::SaveCommand { command: edited },
+        );
+        assert_eq!(
+            page(&db, &bench, "a", Some((&anchor, 35)))
+                .unwrap_err()
+                .code,
+            "REVISION_CONFLICT"
+        );
+        let CommandLibraryRecords::Commands { next_cursor, .. } =
+            page(&db, &bench, "a", None).unwrap().records
+        else {
+            panic!("Expected a command page")
+        };
+        assert_eq!(next_cursor.as_ref(), Some(&anchor));
+        let second = page(&db, &bench, "a", Some((&anchor, 36))).unwrap();
+        let CommandLibraryRecords::Commands { commands, .. } = second.records else {
+            panic!("Expected a second page")
+        };
+        assert_eq!(commands.len(), 2);
+        assert_eq!(commands[0].id, key("cmd-32"));
+        assert_eq!(commands[0].name, "ZZZ");
+        assert_eq!(commands[0].note, "edited");
+        assert_eq!(commands[1].id, key("cmd-33"));
+        assert_eq!(entry(&db, &bench, "cmd-32").body, "new");
+    }
+
+    #[test]
     fn command_directory_pages_and_moves_by_stable_id_across_pages_and_groups() {
         let root = tempfile::tempdir().unwrap();
         let mut db = open(&root);

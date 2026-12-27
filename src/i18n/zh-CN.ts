@@ -5802,6 +5802,7 @@ export const zhCN = {
   "commandLibrary.customEnding": "自定义行尾（HEX）",
   "commandLibrary.invalidHex": "请输入成对的十六进制字节，最多 768 字节。",
   "commandLibrary.saved": "已保存命令库",
+  "commandLibrary.savedFilterCleared": "已保存，已清除筛选以显示修改后的命令。",
   "commandLibrary.unsaved": "命令库更改尚未保存",
   "commandLibrary.move": "移动",
   "commandLibrary.moveName": "移动 {name}",
