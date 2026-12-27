@@ -272,6 +272,8 @@ DTR 和 RTS 分别保留本次面板最近一次手动操作的回执。重新�
 
 ## RS-485 方向控制（LINE-09）
 
+[#1706](https://github.com/YanChao001/serial-workbench/pull/1706) [420 × 640 中文浅色窗](../../e2e/browser/rs485.spec.ts)打开软件 RTS，设为发送时低电平，前后延时 7 ms 和 19 ms。按住发送按钮或空格期间切换到配置待生效再恢复。松开后零写入，提示未发送并回焦草稿 `A`。再次中断时，空格重复事件不会改稿，重新按下可以正常输入。回车确认后仅写入一次 `A`，方向和延时与原设置一致。[长按回归](../../src/features/workbench/send-panel.test.tsx)另核对单发不连发及延时变更使旧按压失效。
+
 [#1630](https://github.com/YanChao001/serial-workbench/pull/1630) [选区回发](../../e2e/browser/rs485.spec.ts)在面板移除时把焦点交给接收区，延迟回焦曾将 Shift+F10 送到 RS-485 按钮。改正延时为 7 ms 后关闭，立即选定 `4F 4B`，保留接收区焦点，快捷菜单能预览原选区。确认前零写入，确认后核对方向控制。正常退出仍应回到原按钮。
 
 [#1622](https://github.com/YanChao001/serial-workbench/pull/1622) [手动换向弹层](../../e2e/browser/rs485.spec.ts)分别输入无效的排空后延时和发送前延时。按 Esc 后在关闭状态刚提交时重开，焦点应留在首个无效字段，原值完整选中，迟到的回焦不打断修改。保持发送禁用，核对没有写入请求。

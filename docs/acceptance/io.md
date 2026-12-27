@@ -269,6 +269,8 @@ IO-12 和 TERM-10 共用 Host 的 `transfer.paste`。在可写会话的接收区
 
 ## 发送历史（IO-06）
 
+[#1706](https://github.com/YanChao001/serial-workbench/pull/1706) [共享会话](../../e2e/browser/lan-access.spec.ts)选择 `STATUS?` 和 `VER?`，按住重发时暂停写权限再恢复。松开鼠标或空格后仍只有原来两笔写入，保留两项勾选和预览，聚焦目标并提示未发送。重新按回车后才新增两笔。[停止回归](../../e2e/browser/workbench-tools-layout.spec.ts)在首笔读取完成前按住停止，刷新同一目标的会话版本再松手，解除读取等待后零写入，焦点回到预览按钮。
+
 [#1670](https://github.com/YanChao001/serial-workbench/pull/1670) [发送历史](../../src/features/workbench/send-history.test.tsx)中勾选第 1 条后展开更多记录，焦点落在第 41 条。按空格将它选作第二项，未读原始字节。按 Enter [固定、重载再恢复](../../e2e/browser/workbench-tools-layout.spec.ts)，焦点分别留在固定按钮、回到恢复记录。等待中改去搜索框，记录到达不移焦。420 像素英文[配对端](../../e2e/browser/lan-access.spec.ts)筛选只剩第二项时仍显示 `Resend #2`，时间戳整段换行。取消再勾选会清除旧预览，新预览按新顺序排列。清空选择回到可见行，全程无额外写入。640 像素中文复验列表倒序、预览与重发按勾选顺序，字节依次对应 `STATUS?` 和 `VER?`。
 
 [#1649](https://github.com/YanChao001/serial-workbench/pull/1649) [列表、预览和重发按钮](../../e2e/browser/workbench-tools-layout.spec.ts)按各自来源区分同名设备。只更换设备标识就清空本次选择和预览，切回后仍需重新选择。核对组字和换设备期间零写入。[记录归属](../../src/features/workbench/send-history.test.tsx)按会话号和代次核对。打开回执不带代次，仅在没有当前快照且历史设备唯一时补全端口。同号换代或不同打开回执指向不同设备时保留记录，显示端口不可用。
