@@ -378,6 +378,7 @@
 | P1     | 设置与工作台 → 展开通知 → 区分结果                 | [#1686](https://github.com/YanChao001/serial-workbench/pull/1686) 普通消息曾全用中性底。已验[中英深浅主题下的错误、警告、成功与文字对比度](./acceptance/desktop.md#可访问性矩阵ux-14)，覆盖普通消息与自定义通知。                                                                                                                                         |
 | P1     | 设置 → 窗口大小 → 失败后重新读取                   | [#1687](https://github.com/YanChao001/serial-workbench/pull/1687) 同一错误曾提示两次，「重试」未说明只读取，适配结果只有读屏能听到。已验[组内外反馈、跨屏适配、禁用说明与启动位置](./acceptance/desktop.md#可访问性矩阵ux-14)，重新读取无额外写入。                                                                                                       |
 | P0     | 设置 → 浏览器访问 → 复制配对码与切页               | [#1688](https://github.com/YanChao001/serial-workbench/pull/1688) 等待时连按曾重复写剪贴板，返回设置还会重现旧码。已验[复制互斥、失败重试、停用及跨页清理](./acceptance/lan.md#桌面配对与撤权恢复)，保留访问权限与工作台草稿。                                                                                                                            |
+| P0     | 设置 → 局域网共享 → 启停监听与切页                 | [#1689](https://github.com/YanChao001/serial-workbench/pull/1689) 首次读取期间离页再回曾卡在加载，启停时按钮失焦。已验[过期读取、已提交回执、独立按键、失败重试与移焦](./acceptance/lan.md#共享设置与邀请复制)，模拟共享不动系统端口。                                                                                                                    |
 
 ### 跨界面复验
 
