@@ -1,7 +1,97 @@
 import { expect, test, type Page } from "@playwright/test";
 import { writeFile } from "node:fs/promises";
 import { seedWorkbenchFixture } from "./workbench.fixture";
+import { pasteLines } from "./automation-hex";
 import { workbenchStreamItems } from "./workbench-stream.fixture";
+
+test("terminal typography rejects filtered values and invalid font lists before autosave", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 380, height: 680 });
+  await seedWorkbenchFixture(page, {
+    currentPage: "settings",
+    language: "en",
+    theme: "dark",
+    sidebarCollapsed: true,
+  });
+  await page.goto("./#/settings?focus=terminalTypography");
+  const group = page.locator("#settings-terminalTypography");
+  const family = group.getByRole("textbox");
+  const size = group.getByRole("spinbutton", {
+    name: "Terminal font size (px)",
+  });
+  const height = group.getByRole("spinbutton", {
+    name: "Terminal line height (%)",
+  });
+  const preview = group.getByRole("region");
+  const apply = group.getByRole("button", {
+    name: "Apply terminal typography",
+  });
+  const revert = group.getByRole("button", {
+    name: "Revert terminal typography",
+  });
+  const writes = () =>
+    page.evaluate(() =>
+      window.workbenchFixture.settingsWrites.map(
+        (write) => write.terminal.typography,
+      ),
+    );
+  await expect(size).toHaveValue("14");
+  const before = await writes();
+  for (const [field, raw, description] of [
+    [size, "1A8", /8 to 48/],
+    [size, "2\n4", /8 to 48/],
+    [height, "175%", /100 to 300/],
+    [height, "1\r\n80", /100 to 300/],
+    [family, "Cascadia\nCode", /128/],
+    [family, "MONO,,", /128/],
+  ] as const) {
+    await field.press("Control+a");
+    if (raw === "175%" || raw === "2\n4") await pasteLines(field, raw);
+    else await page.keyboard.insertText(raw);
+    await expect(field).toHaveAttribute("aria-invalid", "true");
+    await expect(field).toHaveAccessibleDescription(description);
+    await expect(apply).toBeDisabled();
+    await expect(preview).toHaveAccessibleName(/applied settings/);
+    await expect(preview).toHaveCSS("font-size", "14px");
+    await expect(preview).toHaveCSS("line-height", "21px");
+    if (raw === "1A8" || raw === "MONO,,")
+      await group.screenshot({
+        path: info.outputPath(
+          raw === "1A8" ? "typed-size.png" : "typed-family.png",
+        ),
+      });
+    await field.press("Enter");
+    await field.press("Tab");
+    await expect(field).not.toBeFocused();
+    expect(await writes()).toEqual(before);
+    await revert.click();
+    await expect(group).toBeFocused();
+  }
+  const fonts = '"Test Mono", monospace';
+  await family.fill(fonts);
+  await expect(preview).toHaveCSS("font-family", fonts);
+  await family.press("Tab");
+  await expect(size).toBeFocused();
+  await expect
+    .poll(writes)
+    .toEqual([...before, expect.objectContaining({ fontFamily: fonts })]);
+  await size.press("Control+a");
+  await page.keyboard.insertText("18");
+  await size.press("ArrowUp");
+  await expect(preview).toHaveCSS("font-size", "19px");
+  await size.press("Tab");
+  await expect(height).toBeFocused();
+  await expect.poll(writes).toEqual([
+    ...before,
+    expect.objectContaining({ fontFamily: fonts }),
+    expect.objectContaining({
+      fontFamily: fonts,
+      fontSize: 19,
+      lineHeightPercent: 150,
+    }),
+  ]);
+});
 
 for (const gesture of ["composition", "repeat", "revert"] as const) {
   test(`terminal typography preserves the draft and focus during ${gesture}`, async ({

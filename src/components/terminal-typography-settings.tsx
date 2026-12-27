@@ -7,7 +7,7 @@ import {
 import { isInitialShortcutPress } from "@/commands/shortcuts";
 import { terminalTypographyStyle } from "@/features/workbench/stream-presentation";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { SingleLineDraftInput } from "@/components/single-line-draft-input";
 import { Switch } from "@/components/ui/switch";
 import { SettingRow } from "@/components/setting-row";
 import { useI18n } from "@/providers/i18n";
@@ -35,7 +35,10 @@ export function TerminalTypographySettings() {
     fontFamily:
       !values.fontFamily.trim() ||
       /\p{Cc}|[\uD800-\uDFFF]/u.test(values.fontFamily) ||
-      [...values.fontFamily].length > 128,
+      [...values.fontFamily].length > 128 ||
+      (draft.fontFamily !== undefined &&
+        typeof globalThis.CSS?.supports === "function" &&
+        !CSS.supports("font-family", values.fontFamily)),
     fontSize:
       !values.fontSize.trim() ||
       !Number.isInteger(Number(values.fontSize)) ||
@@ -169,7 +172,7 @@ export function TerminalTypographySettings() {
                 label={<label htmlFor={inputId}>{t(field.label)}</label>}
               >
                 <div className="w-full space-y-1">
-                  <Input
+                  <SingleLineDraftInput
                     readOnly={!!sharedBlock}
                     id={inputId}
                     type={field.type}
@@ -177,7 +180,7 @@ export function TerminalTypographySettings() {
                     max={"max" in field ? field.max : undefined}
                     step={field.type === "number" ? 1 : undefined}
                     value={values[field.key]}
-                    onChange={(event) => change(field.key, event.target.value)}
+                    onValueChange={(value) => change(field.key, value)}
                     onKeyDown={(event) => {
                       if (!isInitialShortcutPress(event.nativeEvent))
                         preventEditorEnter(event);

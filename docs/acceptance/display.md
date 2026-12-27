@@ -381,6 +381,8 @@ Windows x64 无头 Chromium 使用 `a72db32e` 的界面资源复现旧行为。�
 
 ## 终端字体与 HEX 对齐（DISP-16、TERM-14）
 
+[#1675](https://github.com/YanChao001/serial-workbench/pull/1675) 用[终端排版回归](../../e2e/browser/terminal-hex-typography.spec.ts)复验。原先 `1A8` 会按 18 px 保存，两行数字会拼接，`MONO,,` 保存后预览仍显示旧字体。现在混合字符、分行字号、带单位行高、跨行字体和错误候选列表均定位到对应字段，Enter 和 Tab 后无设置写入。380 px 英文深色窗口保留 14 px、21 px 行距的已应用示例。复原后能保存带引号的候选列表，输入 18 再按上方向键，预览和失焦保存均为 19 px。360 px 中文浅色窗口复核错误、复原与应用。
+
 **排版草稿（UX-02）。** 用[排版回归](../../e2e/browser/terminal-hex-typography.spec.ts)模拟选词期间无标记回车，以及按住 Enter 后输入新字体，检查设置写入数为零。确认输入后重新按 Enter 只保存一次。360 像素宽时临时字号 48、行高 150% 的样例行距为 72 像素，字号 7 时禁用应用并展示已应用值。改回原值、用鼠标或键盘复原都不写入。点击应用或复原后焦点回到排版分组。用[分组导航](../../e2e/browser/ui-review-regressions.spec.ts)确认标题焦点可见，分组边线不穿过文字。[切窗交接](../../e2e/browser/session-window.spec.ts)编辑时保留选区，复原后仅新请求可接管。原生输入法和跨窗口实际前台焦点另验。
 
 Windows x64 无头 Chromium 从终端排版设置录入 20 px、175% 行高和比例字体。基线 `ddf4b506` 的两行对应列最大横向偏差为 26.15625 CSS px。初始 Canvas 判定把比例字体误判为等宽，候选 `3ac5da81` 改用实际浏览器文本布局校验可打印 ASCII 的字宽。回退场景和 1.5 倍显示缩放下的 24 px Courier New 场景，地址后的第一组 HEX、第二组 HEX 及 ASCII 栏偏差均为 0 CSS px，实测行距分别为 35 与 30 CSS px。行号、包号和事件号可见。实际鼠标跨行拖选后，两组均从同一字节偏移复制得到 `11 FF`。
