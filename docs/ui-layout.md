@@ -424,6 +424,7 @@
 | P1     | 侧栏 → 键盘折叠与展开                              | [#1724](https://github.com/YanChao001/serial-workbench/pull/1724) 焦点在停靠手柄或调宽分隔条时，快捷折叠会移除当前控件。只在焦点随之丢失时移交给展开按钮，导航与编辑焦点不变。快速换焦时撤下上一条提示。见[左右停靠复验](./acceptance/clients.md#布局恢复sess-08)。                                                                                       |
 | P1     | 插件 → 已安装筛选与市场分页                        | [#1725](https://github.com/YanChao001/serial-workbench/pull/1725) 拼音候选曾提前清空已读结果并取消下一页。现在确认新词才更新筛选，取消候选保留原词、条目和在途分页。见[市场组字复验](./acceptance/extensions.md#宿主市场目录与归档fut-07)。                                                                                                               |
 | P0     | 接收区 → HEX 查找与按方向过滤                      | [#1726](https://github.com/YanChao001/serial-workbench/pull/1726) 改无关编码曾跳回第一处或让跟随中的画面再次冻结。现在只用当前模式和方向相关的编码，HEX 下文本选项禁用且未选中，切回文本恢复偏好。见[切编码与恢复跟随](./acceptance/display.md#查找与过滤的录制一致性disp-12)。                                                                           |
+| P1     | ANSI 终端 → 屏幕搜索                               | [#1727](https://github.com/YanChao001/serial-workbench/pull/1727) 预编辑和取消保留当前命中与在途查找。浅色选区曾与底色同为白色，现用[中英截图对照选区与相邻空白](./acceptance/display.md#ansi-历史与搜索term-15term-16)，提交新词才清除旧结果。                                                                                                           |
 
 ### 跨界面复验
 

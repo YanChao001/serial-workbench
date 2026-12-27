@@ -149,6 +149,8 @@ Linux 同一用例通过 [PTY 夹具](../../scripts/fixtures/ansi-size-peer.py)�
 
 ## ANSI 历史与搜索（TERM-15、TERM-16）
 
+[#1727](https://github.com/YanChao001/serial-workbench/pull/1727) [屏幕搜索](../../e2e/browser/ansi-interactions.spec.ts)用正则定位第二处 `X43`，输入拼音候选再取消仍显示 `2/2`，下一次 Enter 回到首项。浅色原有选区叠在白底上无色差，现与深色一起按截图比较选区及旁边空白。提交新词才移除旧命中，Esc 回到搜索入口，全程零发送。[延迟查询](../../src/features/workbench/ansi-search-controls.test.tsx)另验候选不撤销在途请求。
+
 [#1618](https://github.com/YanChao001/serial-workbench/pull/1618) [ANSI 屏幕搜索](../../e2e/browser/ansi-interactions.spec.ts)中，原生长度限制曾丢弃正则末尾的左括号，错误显示命中两处。现在按 1024 个 UTF-16 码元校验完整输入，超出时清掉原匹配、说明限制并停用搜索和翻页。另验[撤销等待、旧结果迟到与刚好达到上限](../../src/features/workbench/ansi-search-controls.test.tsx)。
 
 [#1615](https://github.com/YanChao001/serial-workbench/pull/1615) [历史设置](../../e2e/browser/ansi-interactions.spec.ts)粘贴分行数字后不能应用上限或跳行，原值仍有效。[原事件定位](../../e2e/browser/receive-context.spec.ts)同样保留分隔，回车提示位置无效。
