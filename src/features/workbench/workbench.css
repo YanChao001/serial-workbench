@@ -2980,12 +2980,17 @@
   gap: var(--workbench-dialog-spacing);
 }
 .workbench-command-lists {
+  --workbench-control-size: var(--control-small-height);
   display: grid;
   flex: 1;
   min-block-size: 0;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(10rem, 1fr);
   gap: var(--workbench-dialog-spacing);
+}
+.workbench-command-lists > section:last-child fieldset:not(.workbench-choice) {
+  /* 长目标或移动提示占多行时仍留出至少一个落点，短窗由弹窗正文滚动。 */
+  min-block-size: calc(2 * var(--control-small-height) + 2rem);
 }
 .workbench-command-lists fieldset:not(.workbench-choice) {
   display: flex;
@@ -3003,6 +3008,17 @@
   max-block-size: 8rem;
 }
 .workbench-command-lists li {
+  padding-block: 0.125rem;
+}
+/* 站位和通道常在名称末尾，移动前要能同时辨认来源和落点。 */
+.workbench-command-name {
+  word-break: keep-all;
+  height: auto;
+  min-height: var(--control-small-height);
+  white-space: normal;
+  text-wrap: balance;
+  text-align: start;
+  line-height: 1.35;
   padding-block: 0.125rem;
 }
 .workbench-command-lists li:last-child {
