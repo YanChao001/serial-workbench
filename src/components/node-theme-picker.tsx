@@ -1,3 +1,6 @@
+import { useLayoutEffect, useRef, type FocusEvent } from "react";
+import { PuzzleIcon } from "lucide-react";
+import { guardControlActivation } from "@/commands/guard-action-enter";
 import { Button } from "@/components/ui/button";
 import { SettingRow } from "@/components/setting-row";
 import {
@@ -15,10 +18,38 @@ export function NodeThemePicker() {
   const { t } = useI18n();
   const { settings, update, sharedBlock, nodeThemes, retryNodeThemes } =
     useSettings();
+  const row = { icon: PuzzleIcon, label: t("settings.nodeTheme") };
+  const target = useRef<HTMLButtonElement>(null);
+  const focused = useRef<Element | null>(null);
+  const controls = {
+    onKeyDownCapture: guardControlActivation,
+    onFocusCapture(event: FocusEvent<HTMLElement>) {
+      focused.current = event.target;
+    },
+    onBlurCapture() {
+      focused.current = null;
+    },
+  };
+  useLayoutEffect(() => {
+    // 目录更新会替换整个控件。仅在原焦点随控件消失且用户尚未移走时接续。
+    if (!focused.current || focused.current.isConnected || nodeThemes === null)
+      return;
+    focused.current = null;
+    if (document.activeElement === document.body)
+      (target.current ?? document.getElementById("settings-accent"))?.focus();
+  });
+  if (nodeThemes === null)
+    return settings.nodeTheme ? (
+      <SettingRow {...row}>
+        <span role="status" className="text-xs text-muted-foreground">
+          {t("common.loading")}
+        </span>
+      </SettingRow>
+    ) : null;
   if (retryNodeThemes)
     return (
-      <SettingRow label={t("settings.nodeTheme")}>
-        <div className="flex flex-wrap items-center gap-2">
+      <SettingRow {...row}>
+        <div {...controls} className="flex flex-wrap items-center gap-2">
           <span role="status" className="text-xs text-muted-foreground">
             {t("settings.nodeThemeReadFailed")}
           </span>
@@ -32,7 +63,12 @@ export function NodeThemePicker() {
               {t("settings.nodeThemeBase")}
             </Button>
           ) : null}
-          <Button size="sm" variant="outline" onClick={retryNodeThemes}>
+          <Button
+            ref={target}
+            size="sm"
+            variant="outline"
+            onClick={retryNodeThemes}
+          >
             {t("settings.retryNodeThemes")}
           </Button>
         </div>
@@ -64,14 +100,14 @@ export function NodeThemePicker() {
   });
   const current = options.find((option) => option.value === selected);
   const available = selected === "base" || !!current;
-  const label = t("settings.nodeTheme");
 
   return (
-    <SettingRow label={label}>
+    <SettingRow {...row}>
       <Select
         disabled={!!sharedBlock}
         value={available ? selected : "unavailable"}
         onValueChange={(value) => {
+          if (value === selected) return;
           if (value === "base") {
             update({ nodeTheme: undefined });
             return;
@@ -83,13 +119,15 @@ export function NodeThemePicker() {
         }}
       >
         <SelectTrigger
-          aria-label={label}
+          {...controls}
+          ref={target}
+          aria-label={row.label}
           title={current?.name}
-          className="max-w-full truncate"
+          className="h-auto min-h-(--control-height) max-w-full py-1 text-left text-balance whitespace-normal *:data-[slot=select-value]:min-w-0"
         >
           <SelectValue />
         </SelectTrigger>
-        <SelectContent align="end">
+        <SelectContent {...controls} align="end">
           <SelectItem value="base">{baseLabel}</SelectItem>
           {available ? null : (
             <SelectItem value="unavailable" disabled>

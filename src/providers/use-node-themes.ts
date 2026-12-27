@@ -80,7 +80,7 @@ export function useNodeThemes(connection?: HostConnection) {
   }, [connection, attempt]);
   const current = catalog?.connection === connection ? catalog : undefined;
   return {
-    themes: current?.themes ?? noThemes,
+    themes: connection && !current ? null : (current?.themes ?? noThemes),
     retryNodeThemes: current?.retry,
   };
 }

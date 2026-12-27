@@ -136,7 +136,7 @@ export function SettingsProvider({
   );
   const nodeThemes = hostBacked ? themes : undefined;
   const themeKey = localSettings?.themeKey;
-  const nodeAccent = themes.find(
+  const nodeAccent = themes?.find(
     (theme) => nodeThemeKey(theme) === themeKey,
   )?.accent;
   const [effectsError, setEffectsError] = useState<string | null>(null);
