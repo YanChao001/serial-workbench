@@ -1744,7 +1744,7 @@ export const en = {
   "lanRecording.empty": "This computer has not shared any recordings.",
   "lanRecording.loading": "Loading shared recordings…",
   "lanRecording.versionChanged":
-    "The recording version changed. Choose an available version.",
+    "This version is no longer available. Choose a different version or select “Do not share”.",
   "lanAccess.bindFailed":
     "Could not listen on this address. Check the local IP address and port.",
   "lanAccess.peerConflict":

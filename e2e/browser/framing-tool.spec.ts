@@ -1115,10 +1115,10 @@ async function openModbusTool(
     language,
     theme: language === "zh" ? "dark" : "light",
     readOnly,
+    watchOperations: true,
     framing: {
       action,
       page: result,
-      peerOperations: true,
     },
   });
   await page.goto("./#/");

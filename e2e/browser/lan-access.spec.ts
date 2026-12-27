@@ -7,10 +7,12 @@ import type {
   ActionSpec,
   LanAccessResult,
   ObjectRef,
+  Operation,
 } from "@serial-workbench/contracts";
 import {
   validateActionSpec,
   validateObjectRef,
+  validateOperation,
   validateReplayReadResult,
 } from "../../packages/contracts/src/generated/validators.mjs";
 import { repeatEnterAfterTab } from "./keyboard";
@@ -19,6 +21,7 @@ import { builtinCommandSequenceAction } from "../../packages/plugin-sdk/examples
 import { builtinRepeatSendAction } from "../../packages/plugin-sdk/examples/reference-automation/repeat-send-settings";
 import { builtinCalendarTaskAction } from "../../packages/plugin-sdk/examples/reference-automation/calendar-settings";
 import { session } from "../../src/features/workbench/test-fixtures";
+import { operation } from "../../src/features/workbench/test-fixtures";
 import { en } from "../../src/i18n/en";
 import { zhCN } from "../../src/i18n/zh-CN";
 import {
@@ -830,6 +833,290 @@ test("two sharing windows retire an editable grant and a replaced pairing", asyn
     { kind: "unpair", peer: sharedPeer, expected: reduced.peers[0]?.version },
   ]);
 });
+
+const sharedArchive = {
+  hostId: sharedTarget.hostId,
+  kind: "capture",
+  id: "capture-scope",
+} as const;
+async function editScope(page: Page, language: "en" | "zh", recorded: boolean) {
+  const t = language === "zh" ? zhCN : en;
+  await page.setViewportSize(
+    language === "zh"
+      ? { width: 360, height: 530 }
+      : { width: 960, height: 650 },
+  );
+  const initial = lanClientStatus();
+  const first = initial.peers[0];
+  if (!first) throw new Error("Missing paired computer");
+  first.shares = [
+    {
+      target: sharedTarget,
+      access: "operate",
+      ...(recorded ? { recording: true } : {}),
+    },
+  ];
+  await seedWorkbenchFixture(page, {
+    language,
+    existingSessionEpoch: "1",
+    watchOperations: true,
+    theme: language === "zh" ? "light" : "dark",
+    sharedSettings: { fontSize: "lg" },
+    workspace: {
+      ...defaults.workspace,
+      captures: [{ ...sharedArchive, revision: "2" }],
+    },
+  });
+  await page.goto("./#/settings?focus=lanAccess");
+  await page.evaluate(
+    (value) => window.workbenchFixture.setLanStatus(value),
+    initial,
+  );
+  await page.getByRole("button", { name: t["lanAccess.manage"] }).click();
+  const panel = page.getByRole("dialog", {
+    name: t["lanAccess.title"],
+    exact: true,
+  });
+  await panel.getByLabel(t["lanAccess.peer"]).fill(JSON.stringify(sharedPeer));
+  const access = panel.getByRole("combobox", {
+    name: "Virtual serial",
+    exact: true,
+  });
+  const recording = panel.getByRole("checkbox", {
+    name: t["lanAccess.recordingFor"].replace("{name}", "Virtual serial"),
+  });
+  const archive = panel.getByRole("combobox", {
+    name: t["lanRecording.name"].replace("{id}", sharedArchive.id),
+  });
+  const save = panel.getByRole("button", {
+    name: t["lanAccess.save"],
+    exact: true,
+  });
+  const changes = () =>
+    page.evaluate(() =>
+      window.workbenchFixture.lanCommands.filter((c) => c.kind !== "status"),
+    );
+  return { panel, t, access, recording, archive, save, changes };
+}
+
+for (const language of ["zh", "en"] as const) {
+  test(`LAN scope does not restore recording after sharing is off (${language})`, async ({
+    page,
+  }, info) => {
+    const recorded = language === "en";
+    const { panel, t, access, recording, save, changes } = await editScope(
+      page,
+      language,
+      recorded,
+    );
+    if (!recorded) await recording.click();
+    await expect(recording).toBeChecked();
+    await access.click();
+    await page
+      .getByRole("option", { name: t["lanAccess.none"], exact: true })
+      .click();
+    await expect(recording).toBeDisabled();
+    await expect(recording).not.toBeChecked();
+    await access.press("Enter");
+    await page
+      .getByRole("option", { name: t["lanAccess.readOnly"], exact: true })
+      .press("Enter");
+    await expect(access).toContainText(t["lanAccess.readOnly"]);
+    await panel.screenshot({
+      path: info.outputPath("scope-" + language + ".png"),
+    });
+    await expect.soft(recording).not.toBeChecked({ timeout: 650 });
+    expect(await changes()).toEqual([]);
+    await save.click();
+    await expect(save).toHaveCount(0);
+    expect(await changes()).toEqual([
+      {
+        kind: "setShares",
+        peer: sharedPeer,
+        expected: {
+          kind: "paired",
+          version: { pairingId: "initial", revision: "1" },
+        },
+        shares: [{ target: sharedTarget, access: "readOnly" }],
+      },
+    ]);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+  });
+}
+
+test("LAN scope hides save after reverting permissions and recording version", async ({
+  page,
+}) => {
+  const { t, access, recording, archive, save, changes } = await editScope(
+    page,
+    "en",
+    true,
+  );
+  await access.click();
+  await page
+    .getByRole("option", { name: t["lanAccess.readOnly"], exact: true })
+    .click();
+  await expect(recording).toBeChecked();
+  await access.click();
+  await page
+    .getByRole("option", { name: t["lanAccess.operate"], exact: true })
+    .click();
+  await expect.soft(save).toHaveCount(0, { timeout: 650 });
+  await recording.click();
+  await expect(save).toBeEnabled();
+  await recording.click();
+  await expect.soft(save).toHaveCount(0, { timeout: 650 });
+  await archive.click();
+  await page.getByRole("option", { name: "View only · Version 2" }).click();
+  await expect(save).toBeEnabled();
+  await archive.click();
+  await page
+    .getByRole("option", { name: t["lanAccess.none"], exact: true })
+    .click();
+  await expect(save).toHaveCount(0, { timeout: 850 });
+  expect(await changes()).toEqual([]);
+});
+
+async function holdScopeReview(page: Page) {
+  await page.evaluate(() => {
+    window.workbenchFixture.lanStatusGate = new Promise<void>((resolve) =>
+      window.addEventListener("finish-check", () => resolve(), { once: true }),
+    );
+  });
+  return async () => {
+    await page.evaluate(async () => {
+      window.dispatchEvent(new Event("finish-check"));
+      await new Promise((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(resolve)),
+      );
+    });
+  };
+}
+
+test("LAN scope discards a pending change when the port is reopened", async ({
+  page,
+}) => {
+  const { recording, access, save, changes, t, panel } = await editScope(
+    page,
+    "en",
+    false,
+  );
+  await recording.click();
+  const release = await holdScopeReview(page);
+  await save.click();
+  await expect
+    .poll(() => page.evaluate(() => window.workbenchFixture.lanCommands.length))
+    .toBe(2);
+  await publishSessionChange(page, 2, { sessionEpoch: "2" });
+  await expect(access).toContainText(t["lanAccess.none"], { timeout: 2500 });
+  await release();
+  expect(await changes()).toEqual([]);
+  await expect(recording).not.toBeChecked();
+  await expect(recording).toBeDisabled();
+  await expect(save).toHaveCount(0);
+  await expect(panel.getByText(t["lanAccess.notSubmitted"])).toBeVisible();
+});
+
+for (const review of [false, true])
+  test(`LAN scope handles an obsolete recording choice ${review ? "during review" : "while editing"}`, async ({
+    page,
+  }, info) => {
+    const { panel, t, archive, recording, save, changes } = await editScope(
+      page,
+      "en",
+      false,
+    );
+    await recording.click();
+    await archive.click();
+    await page.getByRole("option", { name: "View only · Version 2" }).click();
+    const release = review ? await holdScopeReview(page) : undefined;
+    if (release) {
+      await save.click();
+      await expect
+        .poll(() =>
+          page.evaluate(() => window.workbenchFixture.lanCommands.length),
+        )
+        .toBe(2);
+    }
+    const captureRef = { ...sharedArchive, revision: "3" };
+    const completed: Operation = {
+      ...operation("capture-finished"),
+      requestId: randomUUID(),
+      settledAt: "2026-11-08T00:00:01Z",
+      executionHostId: sharedTarget.hostId,
+      actionId: "capture.stop",
+      target: sharedTarget,
+      result: {
+        kind: "capture_status",
+        value: {
+          captureRef,
+          summary: {
+            captureId: sharedArchive.id,
+            state: "complete",
+            containerComplete: true,
+            sourceContinuous: true,
+            watermarks: {
+              written: "1",
+              flushed: "1",
+              synced: "1",
+              verified: "1",
+            },
+          },
+        },
+      },
+    };
+    expect(validateOperation(completed)).toBe(true);
+    expect(
+      await page.evaluate(
+        (data) => window.workbenchFixture.emitPeerOperations(JSON.parse(data)),
+        JSON.stringify([completed]),
+      ),
+    ).toBe(1);
+    await expect(
+      panel.getByText(t["lanRecording.versionChanged"]),
+    ).toBeVisible();
+    if (release) {
+      await release();
+      expect(await changes()).toEqual([]);
+    }
+    await expect(save).toBeDisabled({ timeout: 1500 });
+    await panel.screenshot({ path: info.outputPath("stale.png") });
+    await expect(archive).toContainText("Version 2", { timeout: 850 });
+    await expect(archive).toHaveAttribute("aria-invalid", "true");
+    await expect(archive).toHaveAccessibleDescription(
+      t["lanRecording.versionChanged"],
+    );
+    await archive.click();
+    await page
+      .getByRole("option", {
+        name: review ? "View only · Version 3" : t["lanAccess.none"],
+        exact: true,
+      })
+      .click();
+    await expect(save).toBeEnabled();
+    await expect(recording).toBeChecked();
+    await save.click();
+    await expect(save).toHaveCount(0);
+    expect(await changes()).toMatchObject([
+      {
+        kind: "setShares",
+        shares: [
+          { target: sharedTarget, access: "operate", recording: true },
+          ...(review
+            ? [
+                {
+                  target: sharedArchive,
+                  access: "readOnly",
+                  captureRevision: "3",
+                },
+              ]
+            : []),
+        ],
+      },
+    ]);
+  });
 
 test("desktop LAN sharing manages a peer without showing fingerprints", async ({
   page,

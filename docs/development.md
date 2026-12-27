@@ -230,6 +230,8 @@ cargo run --locked -p serial-workbench-host --example stage_market_release -- <�
 
 已配对的电脑可在对应会话旁编辑。没有活动共享串口时，从会话列表下方的已配对电脑进入，无需再粘贴邀请。选择「解除配对」后核对完整对端 ID 和影响范围，确认只撤销该电脑的访问权限。按 Esc 可取消并返回原位置。
 
+「允许录制」单独控制对端能否录制该会话。改为「不共享」后，再开启共享也需要重新勾选。下方「共享录制」只授权查看指定的封存版本。若待选版本失效，改选可用版本或选「不共享」，核对其他选择后保存。
+
 保存、确认解除配对或启停监听前，先松开 Enter，再按一次确认。若另一窗口变更了配对或共享权限，过期选择会清空。重新选择对端，核对会话、操作权和录制许可后再提交。
 
 CLI 管理用同一 profile 的本机用户控制身份。`lan status` 查看身份与共享，`lan --params-json <文件>` 提交 `setShares` 或 `unpair`。`lan enable <ip:port>` 启用监听，IPv6 地址加方括号。`lan disable` 停止监听，Host 重启后须显式启用。 [LAN DTO](../crates/core/src/lan.rs)
