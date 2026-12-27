@@ -1,3 +1,5 @@
+import { releaseAfterGateChange } from "./schedule-activation";
+import { en } from "../../src/i18n/en";
 import { pasteLines, rejectLongHex } from "./automation-hex";
 import { repeatEnterAfterTab } from "./keyboard";
 import { expect, test, type Page } from "@playwright/test";
@@ -240,6 +242,59 @@ test("scheduled send identifies invalid numbers even with a broken frame or hidd
   });
   expect(submitted).not.toHaveProperty("startTimeoutMs");
 });
+
+for (const input of ["pointer", "Space"] as const) {
+  test(`scheduled send start press expires when writing resumes (${input})`, async ({
+    page,
+  }, info) => {
+    await page.setViewportSize({ width: 960, height: 700 });
+    await seedWorkbenchFixture(page, {
+      theme: "light",
+      watchSessionChanges: true,
+      automation: { action: builtinAction, state: "held" },
+    });
+    await openVirtualSerial(page);
+    const dialog = await openSchedule(page);
+    const bytes = dialog.getByRole("textbox", { name: "Bytes to send (HEX)" });
+    const period = dialog.getByRole("spinbutton", {
+      name: "Period (ms)",
+      exact: true,
+    });
+    await bytes.fill("01 FF");
+    await period.fill("250");
+    const start = dialog.getByRole("button", { name: "Start scheduled send" });
+    const calls = () =>
+      page.evaluate(
+        (id) =>
+          window.workbenchFixture.invocations.filter(
+            (item) => item.actionId === id,
+          ),
+        builtinRepeatSendAction,
+      );
+    await releaseAfterGateChange(page, start, input);
+    await dialog.screenshot({ path: info.outputPath("repeat-released.png") });
+    expect(await calls()).toEqual([]);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+    await expect(bytes).toHaveValue("01 FF");
+    await expect(period).toHaveValue("250");
+    await expect(dialog.getByRole("status")).toHaveText(
+      en["repeatSend.changed"],
+    );
+    await expect(dialog.locator('[id$="-destination"]')).toBeFocused();
+    await expect(start).toHaveAccessibleDescription(
+      /Destination Virtual serial · session generation 1/,
+    );
+    await start.press("Enter");
+    await expect.poll(calls).toHaveLength(1);
+    await expect(dialog.getByText(en["repeatSend.changed"])).toHaveCount(0);
+    expect((await calls())[0]).toMatchObject({
+      target: { sessionId: "session", sessionEpoch: "1" },
+      params: { periodMs: 250 },
+    });
+  });
+}
 
 test("scheduled send discards late approval across TX gates and protocol leases", async ({
   page,

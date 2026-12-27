@@ -5,7 +5,10 @@ import {
 } from "@serial-workbench/contracts";
 import { formatHex } from "@serial-workbench/host-client";
 import { isOperationActive } from "@/lib/operation-state";
-import { ScheduleDestination } from "./schedule-destination";
+import {
+  ScheduleDestination,
+  ScheduleStartButton,
+} from "./schedule-destination";
 import { ScheduleStatus } from "./schedule-status";
 import {
   guardActionEnter,
@@ -73,6 +76,7 @@ export function RepeatSendTool({
   const { t } = useI18n();
   const [draft, setDraft] = useState(initialRepeatSendDraft);
   const formId = useId();
+  const [pressInterrupted, setPressInterrupted] = useState(false);
   const [submitted, setSubmitted] = useState<{
     id?: string;
     draft: RepeatSendDraft;
@@ -260,6 +264,7 @@ export function RepeatSendTool({
     request.current = controller;
     const { signal } = controller;
     statusField.current?.focus({ preventScroll: true });
+    setPressInterrupted(false);
     setRun({ phase: "checking" });
     setStop(undefined);
     try {
@@ -350,7 +355,7 @@ export function RepeatSendTool({
     }
   }
 
-  const changed = run.phase === "changed" && !current;
+  const changed = (pressInterrupted || run.phase === "changed") && !current;
   const taskId = activeId ?? tracked?.operationId ?? settledId;
   const progress = current?.progress;
   const { timing } = prepared;
@@ -365,6 +370,7 @@ export function RepeatSendTool({
       onKeyDownCapture={guardControlActivation}
     >
       <ScheduleDestination
+        id={formId + "-destination"}
         access={access}
         restriction={blocked}
         changed={changed}
@@ -558,16 +564,17 @@ export function RepeatSendTool({
           )}
         </ScheduleStatus>
         <div className="flex min-w-0 flex-wrap justify-end gap-2">
-          <Button
-            type="button"
+          <ScheduleStartButton
+            access={access}
+            actionId={actionId}
+            restriction={blocked}
+            destinationId={formId + "-destination"}
+            onInterrupt={() => setPressInterrupted(true)}
             onClick={() => void start()}
-            size="sm"
-            disabled={
-              !access || !!blocked || !actionId || !prepared.params || busy
-            }
+            disabled={!prepared.params || busy}
           >
             {t("repeatSend.start")}
-          </Button>
+          </ScheduleStartButton>
           {access &&
             run.phase === "unobserved" &&
             tracked &&

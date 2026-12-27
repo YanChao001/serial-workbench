@@ -3819,7 +3819,7 @@ export const zhCN = {
   "calendar.stopQueued": "已请求停止，正在等待 Host 回执…",
   "calendar.stoppedBeforeDispatch": "已停止，计划未提交。",
   "calendar.accepted": "Host 已接纳，等待计划生效。",
-  "calendar.armed": "计划已生效，等待执行。",
+  "calendar.armed": "计划已在 Host 生效。",
   "calendar.reading": "正在检查 Host 结果…",
   "calendar.progress": "已结算 {completed} / {total} 个时隙",
   "calendar.receipts": "计划回执",

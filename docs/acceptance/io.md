@@ -165,6 +165,10 @@ IO-12 和 TERM-10 共用 Host 的 `transfer.paste`。在可写会话的接收区
 
 ## 定时与循环发送（IO-09）
 
+[#1703](https://github.com/YanChao001/serial-workbench/pull/1703) 在英文浅色窗按住「开始定时发送」，虚拟会话切换为参数待确认再恢复。松开鼠标或空格后未启动任务、未写出字节，目标处保留焦点和未提交提示。核对原始字节 `01 FF`、周期 250 毫秒，重新按回车只提交一次当前会话和代次。
+
+运行 `pnpm test:ui e2e/browser/repeat-send.spec.ts e2e/browser/calendar-schedule.spec.ts e2e/browser/rule-trigger.spec.ts --grep "press expires"`，用[同一按压步骤](../../e2e/browser/schedule-activation.ts)分别检查[日历任务](./automation.md#日历定时任务auto-08)和[自动应答](./automation.md#规则触发auto-07)。
+
 [#1612](https://github.com/YanChao001/serial-workbench/pull/1612) [定时发送](../../e2e/browser/repeat-send.spec.ts)在 410 像素窄窗选中轮次 2，整段插入分行的 1 与 2。原生数字框原先会显示 12 并允许启动。现在清空无效项、提示 1 到 64 并禁用启动。分隔空格、夹字母、单位或逗号同样拒绝。更正后核对上下键各步进一次。仅在空值会阻止执行的表单使用这一控件。
 
 **编辑与校验。** [#1525](https://github.com/YanChao001/serial-workbench/pull/1525) 同时输入半字节 A、9 毫秒周期和 65 轮，核对三个输入框各自的错误，修复后恢复预览。100 毫秒周期的抖动上限为 49 毫秒，改为 101 后允许 50。折叠时标出时间参数错误，清空接收条件后隐藏的超时不阻塞也不提交，恢复条件时重新校验。按住 Enter 移到「使用发送草稿的字节」不覆盖原值。重开任务只恢复观察，默认参数标为本地草稿。

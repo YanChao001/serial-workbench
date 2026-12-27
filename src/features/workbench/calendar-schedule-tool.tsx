@@ -11,7 +11,10 @@ import {
   type Operation,
 } from "@serial-workbench/contracts";
 import { formatHex } from "@serial-workbench/host-client";
-import { ScheduleDestination } from "./schedule-destination";
+import {
+  ScheduleDestination,
+  ScheduleStartButton,
+} from "./schedule-destination";
 import { ScheduleStatus } from "./schedule-status";
 import {
   guardActionEnter,
@@ -407,6 +410,7 @@ export function CalendarScheduleTool({
       onKeyDownCapture={guardControlActivation}
     >
       <ScheduleDestination
+        id={workId + "-destination"}
         access={access}
         restriction={restriction}
         changed={changed}
@@ -626,16 +630,17 @@ export function CalendarScheduleTool({
           )}
         </ScheduleStatus>
         <div className="flex min-w-0 flex-wrap items-start justify-end gap-2 [&>button]:h-auto [&>button]:min-h-(--control-height) [&>button]:max-w-full [&>button]:py-1 [&>button]:whitespace-normal">
-          <Button
-            type="button"
-            size="sm"
-            disabled={
-              !access || !!restriction || !actionId || !prepared.params || busy
-            }
+          <ScheduleStartButton
+            access={access}
+            actionId={actionId}
+            restriction={restriction}
+            destinationId={workId + "-destination"}
+            onInterrupt={() => setChanged(true)}
             onClick={() => void start()}
+            disabled={!prepared.params || busy}
           >
             {t("calendar.arm")}
-          </Button>
+          </ScheduleStartButton>
           {canStop ? (
             <Button
               type="button"

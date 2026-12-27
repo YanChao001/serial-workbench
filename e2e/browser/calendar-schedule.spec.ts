@@ -7,6 +7,7 @@ import {
 } from "../../packages/plugin-sdk/examples/reference-automation/calendar-settings";
 import { builtinAutomation, referenceAutomation } from "./json-fixtures";
 import { repeatEnterAfterTab } from "./keyboard";
+import { releaseAfterGateChange } from "./schedule-activation";
 import {
   seedWorkbenchFixture,
   publishSessionChange,
@@ -343,6 +344,59 @@ test("a cron plan survives panel close and stops by its accepted operation ID", 
   expect(await invocationCount(page, "operation.cancel")).toBe(1);
   expect(await invocationCount(page, calendarTaskAction)).toBe(1);
 });
+
+for (const input of ["pointer", "Space"] as const) {
+  test(`calendar start press expires when the write gate closes and reopens (${input})`, async ({
+    page,
+  }, info) => {
+    await page.setViewportSize({ width: 430, height: 580 });
+    await seedWorkbenchFixture(page, {
+      language: "zh",
+      theme: "dark",
+      watchSessionChanges: true,
+      automation: { action, state: "held" },
+    });
+    await openSession(page, true);
+    const dialog = await openSchedule(page, true);
+    const at = dialog.getByRole("textbox", { name: "执行时间（带 UTC 偏移）" });
+    const bytes = dialog.getByRole("textbox", { name: "发送字节（HEX）" });
+    const start = dialog.getByRole("button", { name: "启用计划", exact: true });
+    await at.fill(once);
+    await bytes.fill("AA 55");
+    await releaseAfterGateChange(page, start, input);
+
+    await dialog.screenshot({ path: info.outputPath("calendar-released.png") });
+    expect(await invocationCount(page, builtinCalendarTaskAction)).toBe(0);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+    const destination = dialog.locator('[id$="-destination"]');
+    await expect(destination).toBeFocused();
+    await expect(destination.getByRole("status")).toHaveText(
+      "任务未提交。请核对目标和权限后重新启动。",
+    );
+    await expect(at).toHaveValue(once);
+    await expect(bytes).toHaveValue("AA 55");
+
+    await start.press("Enter");
+    const status = dialog.getByRole("status");
+    await expect(status).toContainText("已结算 1 / 1 个时隙");
+    await expect(status).toContainText("计划已在 Host 生效。");
+    await expect(status).not.toContainText(/等待执行|日历定时任务已完成/);
+    const stop = dialog.getByRole("button", { name: "停止计划", exact: true });
+    await expect(stop).toBeInViewport({ ratio: 1 });
+    await dialog.screenshot({ path: info.outputPath("calendar-settled.png") });
+    await stop.press("Enter");
+    await waitForAutomationCancellation(page, "fixture-calendar");
+    await expect(status).toContainText("正在等待 Host 停止任务");
+    await page.evaluate(() =>
+      window.workbenchFixture.finishAutomationCancellation(),
+    );
+    await expect(status).toContainText("Host 已确认任务停止。");
+    expect(await invocationCount(page, builtinCalendarTaskAction)).toBe(1);
+    expect(await invocationCount(page, "operation.cancel")).toBe(1);
+  });
+}
 
 test("calendar schedule blocks admission during a write conflict and retains the plan", async ({
   page,
