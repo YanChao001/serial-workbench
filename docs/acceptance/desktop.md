@@ -56,6 +56,8 @@
 
 **沉浸全屏。** 在[全屏导航回归](../../e2e/browser/immersive-focus.spec.ts)中选中草稿文字，聚焦顶部或侧边入口后按 Esc，检查草稿与选区。用 Shift+Tab 连续切换两个入口，退出后回到来处。失焦后重新进入则不沿用旧的编辑目标。唤出面板后立即移焦正文，延迟展开不能抢回焦点。在菜单内长按 Esc 只关闭菜单，再按一次才退出全屏。聚焦侧栏后按 F11 退出，721 px 保留原控件，720 px 浏览器回到页面选择器。用 `desktop-ui.spec.ts` 复核触屏、减动和菜单停留，用 `sidebar-dock.spec.ts` 检查右侧停靠。
 
+**通知状态色。** [#1686](https://github.com/YanChao001/serial-workbench/pull/1686) 用[桌面消息](../../e2e/browser/window-actions.spec.ts)依次模拟复制诊断成功、通知权限拒绝、开窗失败。用[工作台消息](../../e2e/browser/configuration-events.spec.ts)模拟配置已确认、结果不确定和订阅中断。在中英、深浅主题下按 Alt+T 展开，三种状态文字明确、底色各异。两类通知用[同一检查](../../e2e/browser/notifications.fixture.ts)读取实际颜色，在黑白衬底上核对文字对比度至少 4.5∶1。
+
 **多窗口偏好与跨页回执。** [#1685](https://github.com/YanChao001/serial-workbench/pull/1685) 在[中英场景](../../e2e/browser/window-actions.spec.ts)中从 `?focus=windows` 用 Tab 查看说明。隐藏菜单栏、折叠侧栏各写一次当前窗口偏好，共享设置不变。再同时请求打开另一窗口和移回主屏，回工作台输入草稿后让两项失败。提示分别点名操作，焦点和草稿不变。用 Alt+T 展开两条提示，从标题栏重试开窗，成功后只保留移回主屏的错误。确认零发送。关闭发起窗口后不再提示，见[组件回归](../../src/components/desktop-settings.test.tsx)。实际双屏移动另验。
 
 **跨入口等待。** 用[窗口操作回归](../../e2e/browser/window-actions.spec.ts)延迟回执。先从设置或标题栏打开另一窗口，切换入口或按改绑的快捷键只调用一次，焦点保留，登录启动仍可用。长按 Enter 不连开。移回主窗口失败时只提示一次，快速操作中的唯一匹配可直接按 Enter 重试。复查窄窗英文长按钮、中英等待态和零写入。
