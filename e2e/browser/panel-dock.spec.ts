@@ -233,6 +233,85 @@ test("narrow receive handle explains both sides and cancelling a drag leaves the
   await expectNoSend(page);
 });
 
+test("quick actions take focus without committing a panel drag behind the dialog", async ({
+  page,
+}, info) => {
+  await openBench(page);
+  const draft = page.getByRole("textbox", { name: "Send draft", exact: true });
+  await draft.fill("uncommitted");
+  const trigger = panelButton(page, "Send panel layout");
+  const area = await page.locator(".workbench-panels").boundingBox();
+  if (!area) throw Error("Missing panels");
+  await trigger.hover();
+  await page.mouse.down();
+  try {
+    await page.mouse.move(area.x + area.width / 2, area.y + 8, { steps: 6 });
+    const preview = page.locator("[data-panel-drop]");
+    await expect(preview).toBeVisible();
+    await page.keyboard.press("Control+k");
+    const dialog = page.getByRole("dialog", {
+      name: "Quick actions",
+      exact: true,
+    });
+    await expect(dialog.getByRole("combobox")).toBeFocused();
+    await page.screenshot({ path: info.outputPath("dock-drag-palette.png") });
+    await expect(preview).toBeHidden();
+  } finally {
+    await page.mouse.up();
+  }
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+  await expectSendAt(page, "bottom");
+  await expect(draft).toHaveValue("uncommitted");
+  await trigger.press("Enter");
+  await expect(page.getByRole("menu")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expectNoSend(page);
+});
+
+test("closing a session tool after resizing a collapsed layout returns to a visible trigger and keeps the draft selection", async ({
+  page,
+}, info) => {
+  await openBench(page, true);
+  await panelButton(page, "Open Virtual serial").press("Enter");
+  await expect(panelButton(page, "Close session")).toBeEnabled();
+  const draft = page.getByRole("textbox", { name: "Send draft", exact: true });
+  await draft.fill("unsent sample");
+  await draft.press("End");
+  for (let i = 0; i < "sample".length; i++)
+    await draft.press("Shift+ArrowLeft");
+  await choose(page, "Receive", "Collapse receive panel");
+  const expand = panelButton(page, "Expand receive panel");
+  await expect(expand).toBeFocused();
+  const name = "Control lines and receipts";
+  const trigger = panelButton(page, name);
+  await trigger.press("Enter");
+  const panel = page.getByRole("dialog", { name, exact: true });
+  await expect(
+    panel.getByRole("button", { name: "DTR on", exact: true }),
+  ).toBeEnabled();
+  await page.setViewportSize({ width: 390, height: 520 });
+  await expect(panel).toBeInViewport();
+  await page.keyboard.press("Escape");
+  await expect(panel).toBeHidden();
+  await page.screenshot({ path: info.outputPath("dock-tool-return.png") });
+  const visibleTrigger = (await trigger.isVisible())
+    ? trigger
+    : panelButton(page, "Workspace menu");
+  await expect(visibleTrigger).toBeFocused();
+  await expect(visibleTrigger).toBeInViewport({ ratio: 1 });
+  await expect(expand).toBeVisible();
+  await page.keyboard.press("F6");
+  await expect(draft).toBeFocused();
+  await expect(draft).toHaveValue("unsent sample");
+  await expect(draft).toHaveJSProperty("selectionStart", 7);
+  await expect(draft).toHaveJSProperty("selectionEnd", 13);
+  await expand.press("Enter");
+  await page.setViewportSize(wide);
+  await expectSendAt(page, "right");
+  await expectNoSend(page);
+});
+
 test("F6 and Quick actions focus collapsed panes without losing the draft selection or sending", async ({
   page,
 }) => {

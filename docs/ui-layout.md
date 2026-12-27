@@ -340,6 +340,7 @@
 | P0     | 默认标签 → 历史重发与终端粘贴                      | [#1649](https://github.com/YanChao001/serial-workbench/pull/1649) 同名设备曾难以区分，换设备后旧确认仍显示，旧记录还可能误标为新设备。已验[标签与草稿](./acceptance/clients.md#会话标签sess-04)、[历史归属](./acceptance/io.md#发送历史io-06)和[粘贴与键盘撤销](./acceptance/io.md#大块粘贴与粘贴保护)。                                                  |
 | P0     | 连接参数 → 控制线与队列清理                        | [#1650](https://github.com/YanChao001/serial-workbench/pull/1650) 换设备可能沿用原设备的编辑，清空确认也难以分辨同名端口。已验[分设备编辑、关闭与还原](./acceptance/connections.md#在线配置恢复conn-16)和[清空目标、撤销与焦点](./acceptance/connections.md#队列观察与清理line-16)。                                                                      |
 | P0     | 工作区 → 连接与脚本                                | [#1651](https://github.com/YanChao001/serial-workbench/pull/1651) 同名端口和会话选项难区分，换设备后仍可运行原选择，连接后按钮消失丢焦点。已验[清单与脚本目标、授权晚到和键盘接续](./acceptance/clients.md#工作区打开与恢复sess-02)。                                                                                                                     |
+| P1     | 收发区与侧栏 → 拖动中进入快速操作                  | [#1652](https://github.com/YanChao001/serial-workbench/pull/1652) 弹窗已打开时松手仍会改变后台停靠位置。已验[取消预览、归焦与折叠后跨宽度保留草稿选区](./acceptance/clients.md#收发区停靠ux-05)。                                                                                                                                                         |
 
 ### 跨界面复验
 
