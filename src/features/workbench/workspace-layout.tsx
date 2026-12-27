@@ -3054,6 +3054,7 @@ export function WorkspaceLayout({
     !isClosing(session)
       ? {
           target,
+          revision: session.revision,
           port: sessionDeviceName || session.deviceId,
           send: submitManualBytes,
           wait: host.waitForOperation,
@@ -4743,7 +4744,11 @@ export function WorkspaceLayout({
             holdSend={
               collapsed !== "send" && writableViewScope && target
                 ? {
-                    scope: writableViewScope,
+                    scope: JSON.stringify([
+                      writableViewScope,
+                      session?.deviceId,
+                      writeWaitMode,
+                    ]),
                     target,
                   }
                 : undefined

@@ -1693,10 +1693,8 @@ test("send history defers filtering during composition and guards resend against
   );
 });
 
-test("send history ignores held Enter when resend becomes stop but accepts a fresh press", async ({
-  page,
-}) => {
-  await seedWorkbenchFixture(page, { sendHistory: true });
+async function openHistoryBatch(page: Page, watchSessionChanges = false) {
+  await seedWorkbenchFixture(page, { sendHistory: true, watchSessionChanges });
   await page.goto("./#/");
   await page
     .getByRole("button", { name: "Open Virtual serial", exact: true })
@@ -1713,6 +1711,50 @@ test("send history ignores held Enter when resend becomes stop but accepts a fre
   const resend = dialog.getByRole("button", { name: en["sendHistory.resend"] });
   const stop = dialog.getByRole("button", { name: en["sendHistory.stop"] });
   const writes = () => page.evaluate(() => window.workbenchFixture.sentBytes);
+  return { dialog, preview, resend, stop, writes };
+}
+
+test("history stop press survives a writable revision change on the same target", async ({
+  page,
+}, info) => {
+  const { dialog, preview, resend, stop, writes } = await openHistoryBatch(
+    page,
+    true,
+  );
+  await preview.click();
+  await page.evaluate(() => {
+    window.workbenchFixture.holdHistoryRead = true;
+  });
+  await resend.click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => !!window.workbenchFixture.releaseHistoryRead),
+    )
+    .toBe(true);
+  await stop.hover();
+  await page.mouse.down();
+  try {
+    await publishSessionChange(page, 2);
+    await expect(stop).toBeEnabled();
+    await stop.hover();
+  } finally {
+    await page.mouse.up();
+  }
+  await page.screenshot({ path: info.outputPath("history-stop-released.png") });
+  expect(await writes()).toEqual([]);
+  await page.evaluate(() => window.workbenchFixture.releaseHistoryRead?.());
+  await expect(dialog.getByRole("status")).toContainText(
+    "Batch stopped after 0 confirmed writes",
+  );
+  await expect(preview).toBeFocused();
+  expect(await writes()).toEqual([]);
+});
+
+test("send history ignores held Enter when resend becomes stop but accepts a fresh press", async ({
+  page,
+}) => {
+  const { dialog, preview, resend, stop, writes } =
+    await openHistoryBatch(page);
   const search = dialog.getByRole("searchbox");
   for (const action of ["finish", "move", "stop"]) {
     const cancel = action === "stop";

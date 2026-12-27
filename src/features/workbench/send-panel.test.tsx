@@ -1951,6 +1951,45 @@ it.each([true, false])(
   },
 );
 
+it("tracks manual RTS across a delay change without ever repeating", async () => {
+  vi.useFakeTimers();
+  try {
+    const { props, send } = holdSendFixture();
+    const panel = (beforeMs: string) => (
+      <SendPanel
+        {...props}
+        turnaround={{
+          enabled: true,
+          params: { txRts: true, beforeMs, afterMs: "0" },
+        }}
+      />
+    );
+    const view = render(panel("0"));
+    const button = screen.getByRole("button", { name: labels.send });
+    fireEvent.keyDown(button, { key: " " });
+    await act(async () => vi.advanceTimersByTimeAsync(950));
+    expect(send).not.toHaveBeenCalled();
+    view.rerender(panel("7"));
+    fireEvent.keyUp(button, { key: " " });
+    expect(send).not.toHaveBeenCalled();
+    fireEvent.keyDown(button, { key: " " });
+    await act(async () => vi.advanceTimersByTimeAsync(950));
+    expect(send).not.toHaveBeenCalled();
+    await act(async () => {
+      fireEvent.keyUp(button, { key: " " });
+    });
+    expect(send).toHaveBeenCalledOnce();
+    expect(send.mock.calls[0]?.[4]).toEqual({
+      txRts: true,
+      beforeMs: "7",
+      afterMs: "0",
+    });
+  } finally {
+    cleanup();
+    vi.useRealTimers();
+  }
+});
+
 it("reports unconfirmed direction even if all bytes reached the driver", async () => {
   const { full, wait, props } = holdSendFixture();
   if (full.result?.kind !== "tx") throw new Error("Expected TX receipt");
