@@ -1966,6 +1966,8 @@ export const zhCN = {
   "workbench.replayTransmit.pick": "选择录制",
   "workbench.replayTransmit.target": "可写会话",
   "workbench.replayTransmit.chooseTarget": "请选择可写会话",
+  "workbench.replayTransmit.noTargets": "暂无可写会话",
+  "workbench.replayTransmit.openStream": "请先打开可写的串口或其他字节流会话。",
   "workbench.replayTransmit.rate": "速率（字节/秒）",
   "workbench.replayTransmit.rateInvalid":
     "请输入 1 至 16777216 之间的整数，单位为字节/秒。",

@@ -68,7 +68,8 @@ export default function ReplayTransmitTool({
   const { t } = useI18n();
   const id = useId();
   const [resource, setResource] = useState<SelectedFileResource | null>(null);
-  const [selectedKey, setSelectedKey] = useState("");
+  const [targetOpen, setTargetOpen] = useState(false);
+  const [selectedKey, setSelectedKey] = useState<string | null>("");
   const [rate, setRate] = useState("1024");
   const [sourceFieldsDraft, setSourceFieldsDraft] = useState(emptySource);
   const [preview, setPreview] = useState<{
@@ -107,6 +108,18 @@ export default function ReplayTransmitTool({
       replaySessionEpochs?.get(item.sessionId) !== item.sessionEpoch,
   );
   const selected = candidates.find((item) => sessionKey(item) === selectedKey);
+  // 失效后保留文件与参数。同一代会话恢复可写也须重新选择并预览。
+  if (selectedKey && !selected) {
+    setSelectedKey(null);
+    setPreview(undefined);
+  }
+  const noTargets = !candidates.length;
+  if (noTargets && targetOpen) setTargetOpen(false);
+  const targetHint = noTargets
+    ? t("workbench.replayTransmit.openStream")
+    : selectedKey === null
+      ? t("workbench.replayTransmit.reselect")
+      : undefined;
   const hostId = attachment?.hostId;
   const target: Target | undefined =
     hostId && selected
@@ -259,16 +272,33 @@ export default function ReplayTransmitTool({
             {t("workbench.replayTransmit.target")}
           </label>
           <Select
-            value={target ? selectedKey : ""}
+            open={targetOpen}
+            onOpenChange={(open) => setTargetOpen(open && !noTargets)}
+            value={selectedKey ?? ""}
             onValueChange={(value) => {
+              if (!candidates.some((item) => sessionKey(item) === value))
+                return;
               setSelectedKey(value);
               setPreview(undefined);
             }}
             disabled={busy}
           >
-            <SelectTrigger id={id + "-target"} className="w-full">
+            <SelectTrigger
+              id={id + "-target"}
+              aria-disabled={noTargets || undefined}
+              aria-describedby={targetHint ? id + "-target-hint" : undefined}
+              className={
+                noTargets
+                  ? "w-full aria-disabled:opacity-100 [&>svg]:hidden"
+                  : "w-full"
+              }
+            >
               <SelectValue
-                placeholder={t("workbench.replayTransmit.chooseTarget")}
+                placeholder={t(
+                  noTargets
+                    ? "workbench.replayTransmit.noTargets"
+                    : "workbench.replayTransmit.chooseTarget",
+                )}
               />
             </SelectTrigger>
             <SelectContent>
@@ -284,6 +314,15 @@ export default function ReplayTransmitTool({
               ))}
             </SelectContent>
           </Select>
+          {targetHint && (
+            <p
+              id={id + "-target-hint"}
+              role="status"
+              className="workbench-form-hint text-sm text-muted-foreground"
+            >
+              {targetHint}
+            </p>
+          )}
         </div>
         <div className="workbench-form-row">
           <label htmlFor={id + "-rate"}>
@@ -368,11 +407,6 @@ export default function ReplayTransmitTool({
           </p>
         )}
       </div>
-      {selectedKey && !target && !busy && (
-        <p role="status" className="text-sm text-muted-foreground">
-          {t("workbench.replayTransmit.reselect")}
-        </p>
-      )}
       {visible && !availability?.allowed && !busy && (
         <p role="status" className="text-sm text-muted-foreground">
           {t("workbench.replayTransmit.writeUnavailable")}

@@ -1,3 +1,6 @@
+import { auditAccessibility } from "./accessibility";
+import { en } from "../../src/i18n/en";
+import { zhCN } from "../../src/i18n/zh-CN";
 import { repeatEnterAfterTab } from "./keyboard";
 import { pasteLines } from "./automation-hex";
 import { expect, test, type Page } from "@playwright/test";
@@ -19,7 +22,7 @@ async function openTransmit(page: Page) {
     page.getByRole("tab", { name: "Virtual serial", exact: true }),
   ).toBeVisible();
   await page.evaluate(
-    ({ revision, configurationJson, operationJson }) => {
+    ({ configurationJson, operationJson }) => {
       const native: unknown = Reflect.get(window, "__TAURI_INTERNALS__");
       const object = (value: unknown): value is Record<string, unknown> =>
         typeof value === "object" && value !== null;
@@ -83,9 +86,7 @@ async function openTransmit(page: Page) {
                       target,
                       targetRevision: fixture.oldRevision
                         ? "91"
-                        : target.sessionEpoch === "2"
-                          ? "2"
-                          : revision,
+                        : window.workbenchFixture.manualSendRevision,
                       configuration,
                       direction: "tx",
                       bytesPerSecond: params.bytesPerSecond,
@@ -194,7 +195,6 @@ async function openTransmit(page: Page) {
       );
     },
     {
-      revision: session().revision,
       configurationJson: JSON.stringify(session().configuration),
       operationJson: JSON.stringify(operation(crypto.randomUUID())),
     },
@@ -238,6 +238,124 @@ async function counts(page: Page) {
     ];
   });
 }
+for (const language of ["zh", "en"] as const) {
+  test(`transmit destination with no writable stream explains how to start (${language})`, async ({
+    page,
+  }, info) => {
+    const t = language === "en" ? en : zhCN;
+    await page.setViewportSize({ width: 420, height: 660 });
+    await seedWorkbenchFixture(page, {
+      language,
+      theme: language === "en" ? "light" : "dark",
+      sidebarCollapsed: true,
+    });
+    await page.goto("./#/");
+    await page
+      .getByRole("button", { name: t["workbench.tools.more"], exact: true })
+      .click();
+    const title = t["workbench.replayTransmit.title"];
+    await page.getByRole("menuitem", { name: title, exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: title });
+    const destination = dialog.getByRole("combobox", {
+      name: t["workbench.replayTransmit.target"],
+    });
+    await expect(destination).toBeVisible();
+    await page.screenshot({
+      path: info.outputPath("tx-empty.png"),
+      animations: "disabled",
+    });
+    await expect(destination).toBeDisabled();
+    await expect(destination).toHaveText(
+      t["workbench.replayTransmit.noTargets"],
+    );
+    await expect(destination).toHaveAccessibleDescription(
+      t["workbench.replayTransmit.openStream"],
+    );
+    await destination.focus();
+    await page.keyboard.press("ArrowDown");
+    await expect(page.getByRole("listbox")).toHaveCount(0);
+    await expect(destination).toBeFocused();
+    await auditAccessibility(page, info, "replay-no-target");
+    await expect(
+      dialog.getByRole("button", { name: t["workbench.replayTransmit.pick"] }),
+    ).toBeEnabled();
+    await expect(
+      dialog.getByRole("button", {
+        name: t["workbench.replayTransmit.preview"],
+      }),
+    ).toBeDisabled();
+    await expect(
+      dialog.getByRole("button", { name: t["workbench.replayTransmit.send"] }),
+    ).toBeDisabled();
+    expect(
+      await page.evaluate(() => window.workbenchFixture.connectCalls),
+    ).toEqual([]);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+  });
+}
+
+test("transmit destination needs a new choice after the same session becomes writable again", async ({
+  page,
+}, info) => {
+  const { tool, destination, preview, send, rate, recording } =
+    await chooseTarget(page);
+  await rate.fill("2048");
+  await preview.click();
+  await expect(send).toBeEnabled();
+  await expect
+    .poll(() => page.evaluate(() => window.workbenchFixture.watchingSession))
+    .toBeTruthy();
+  const publish = async (readOnly: boolean, revision: string) => {
+    expect(
+      await page.evaluate(
+        (value) =>
+          window.workbenchFixture.publishSession(
+            JSON.parse(value) as ReturnType<typeof session>,
+          ),
+        JSON.stringify({ ...session(), readOnly, revision }),
+      ),
+    ).toBe(1);
+  };
+  await destination.press("Enter");
+  await expect(page.getByRole("listbox")).toBeVisible();
+  await publish(true, "2");
+  await expect(page.getByRole("listbox")).toHaveCount(0);
+  await expect(destination).toBeDisabled();
+  await expect(destination).toBeFocused();
+  await expect(send).toBeDisabled();
+  await expect(preview).toBeDisabled();
+  await page.screenshot({
+    path: info.outputPath("tx-replaced.png"),
+    animations: "disabled",
+  });
+  await publish(false, "3");
+  await expect(destination).toBeEnabled();
+  await expect(destination).toHaveText(
+    en["workbench.replayTransmit.chooseTarget"],
+  );
+  await expect(
+    tool.getByText(en["workbench.replayTransmit.reselect"]),
+  ).toBeVisible();
+  await expect(preview).toBeDisabled();
+  await expect(send).toBeDisabled();
+  await expect(recording).toHaveValue("controller.swbc");
+  await expect(rate).toHaveValue("2048");
+  await destination.press("Enter");
+  await page
+    .getByRole("option")
+    .filter({ hasText: "115200" })
+    .first()
+    .press("Enter");
+  await expect(preview).toBeEnabled();
+  await expect(send).toBeDisabled();
+  expect(await counts(page)).toEqual([1, 0]);
+  await preview.click();
+  await expect(send).toBeEnabled();
+  expect(await counts(page)).toEqual([2, 0]);
+});
+
 test("changing a recording retires confirmation even when the file chooser is cancelled", async ({
   page,
 }) => {
