@@ -42,6 +42,8 @@
 
 ## HEX 格式与数值解释（DISP-02、DISP-03）
 
+[#1630](https://github.com/YanChao001/serial-workbench/pull/1630) 选项退场曾吞掉紧接着的 Esc。即使只播放 1 ms 动画，浏览器也可能在下一帧才移除旧列表。减少动效下检查数值面板和列表均无开合动画。列表打开时按 Esc 仅关闭列表，回到端序框，保留原值。普通动效下选低字节优先，检查列表立即卸载，结果变为 128，再按 Esc 退出面板。另核对[转到接收区的焦点](./connections.md#rs-485-方向控制line-09)。
+
 [#1562](https://github.com/YanChao001/serial-workbench/pull/1562) 在[工作台回归](../../e2e/browser/receive-history.spec.ts)中反选 `4B 0D 0A`，默认 16 位取 `4B 0D`，末尾 `0A` 单列。切换小端得到 `0D4B`，切到 8 位时端序禁用，恢复 16 位仍为小端。Esc 后核对选区方向、回焦与零发送。64 位二进制换行后选取结果仍为连续 64 位。切换大小写、分组、列宽和 ASCII 后，跨行正反选仍指向原始字节。
 
 [格式模型](../../src/features/workbench/stream-hex.test.ts)覆盖 1、2、4、8 字节分组、尾部不足一组和长偏移。[数值模型](../../src/features/workbench/stream-number.test.ts)覆盖有符号与无符号、四种进制、跨块缺口、负零、无穷大与 NaN。[PR #379](https://github.com/YanChao001/serial-workbench/pull/379)
