@@ -1,6 +1,7 @@
 import {
   useEffect,
   useEffectEvent,
+  type RefObject,
   useId,
   useLayoutEffect,
   useMemo,
@@ -17,6 +18,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
+import { useQueryInput } from "@/hooks/use-query-input";
 import { nativeErrorCode, nativeErrorText } from "@/lib/native-error";
 import { useI18n } from "@/providers/i18n";
 import type { HostContextValue } from "@/providers/host-context";
@@ -284,6 +286,7 @@ export function ScriptDebugDetails({
   const region = usePauseFocus(restoreFocus);
   const frame = pause.frames[pause.selectedFrame];
   const filterId = id + "-filter";
+  const returnToFilter = useRef(false);
   function removeWatch(name: string, index: number) {
     const neighbor =
       index + 1 < variablesWatch.names.length ? index + 1 : index - 1;
@@ -360,6 +363,7 @@ export function ScriptDebugDetails({
           </h3>
           <FrameVariables
             filterId={filterId}
+            returnToFilter={returnToFilter}
             key={pause.revision}
             variables={pause.variables}
             variablesWatch={variablesWatch}
@@ -429,15 +433,30 @@ function VariablePreview({
 
 function FrameVariables({
   filterId,
+  returnToFilter,
   variables,
   variablesWatch,
 }: {
   filterId: string;
+  returnToFilter: RefObject<boolean>;
   variables: Pause["variables"];
   variablesWatch: VariableWatch;
 }) {
   const { t } = useI18n();
   const [filter, setFilter] = useState("");
+  const { inputProps } = useQueryInput(filter, setFilter);
+  const search = useRef<HTMLInputElement>(null);
+  // 切帧会重建变量区并丢弃旧输入。仅在替换时焦点仍在这里才交给新筛选框。
+  useLayoutEffect(() => {
+    const field = search.current!;
+    const region = field.closest("section");
+    if (returnToFilter.current) field.focus();
+    return () => {
+      returnToFilter.current = !!region?.contains(
+        field.ownerDocument.activeElement,
+      );
+    };
+  }, [returnToFilter]);
   const exactName = filter.trim();
   const query = exactName.toLowerCase();
   const matches = query
@@ -453,8 +472,8 @@ function FrameVariables({
           className="h-8 flex-1 text-sm"
           aria-label={label}
           placeholder={label}
-          value={filter}
-          onChange={(event) => setFilter(event.currentTarget.value)}
+          ref={search}
+          {...inputProps}
         />
         <span
           aria-live="polite"

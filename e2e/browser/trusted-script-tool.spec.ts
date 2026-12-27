@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { pasteLines } from "./automation-hex";
+import { withComposition } from "./keyboard";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { validateActionSpec } from "../../packages/contracts/src/generated/validators.mjs";
 import { session } from "../../src/features/workbench/test-fixtures";
@@ -578,6 +579,59 @@ test("holding Enter on breakpoint controls cannot edit the script", async ({
   expect(await submitted(page)).toEqual({ native: [], generic: [] });
 });
 
+async function checkVariableComposition(
+  page: Page,
+  dialog: Locator,
+  filter: Locator,
+  language: "zh" | "en",
+  path: string,
+) {
+  const zh = language === "zh";
+  const variables = dialog.getByRole("region", {
+    name: zh ? "变量" : "Variables",
+    exact: true,
+  });
+  const exact = (name: string) =>
+    variables.getByRole("checkbox", {
+      name: zh ? `按完整名称监视“${name}”` : `Watch exact name “${name}”`,
+      exact: true,
+    });
+  const count = variables.getByRole("checkbox", {
+    name: zh ? "监视 count" : "Watch count",
+    exact: true,
+  });
+  const commands = () =>
+    page.evaluate(() => window.workbenchFixture.debugCommands);
+  const initial = await commands();
+  await filter.fill("COUNT");
+  await expect(variables).toContainText("1 / 1");
+  await expect(exact("COUNT")).not.toBeChecked();
+  const checked = await count.isChecked();
+  await filter.press("End");
+  await filter.scrollIntoViewIfNeeded();
+  await withComposition(page, async (compose, commit) => {
+    await compose("zhong");
+    await expect(filter).toHaveValue("COUNTzhong");
+    await dialog.screenshot({ path, animations: "disabled" });
+    await expect(exact("COUNT")).toBeVisible();
+    await expect(exact("COUNTzhong")).toHaveCount(0);
+    await expect(variables).toContainText("1 / 1");
+    await compose("");
+    await expect(filter).toHaveValue("COUNT");
+    await expect(filter).toBeFocused();
+    await expect(count).toBeChecked({ checked });
+    await compose("zhong");
+    await commit("中");
+    await expect(exact("COUNT中")).not.toBeChecked();
+    await expect(variables).toContainText("0 / 1");
+    await expect(count).toHaveCount(0);
+  });
+  expect(await commands()).toEqual(initial);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+}
+
 test("wide debugger confirms the exact breakpoints, steps, inspects a caller and continues", async ({
   page,
 }, info) => {
@@ -640,6 +694,13 @@ test("wide debugger confirms the exact breakpoints, steps, inspects a caller and
   const preset = dialog.getByRole("searchbox", {
     name: "Filter variables by name",
   });
+  await checkVariableComposition(
+    page,
+    dialog,
+    preset,
+    "en",
+    info.outputPath("variables-en.png"),
+  );
   await preset.fill(" value ");
   await dialog
     .getByRole("checkbox", { name: "Watch exact name “value”" })
@@ -728,7 +789,16 @@ test("wide debugger confirms the exact breakpoints, steps, inspects a caller and
     await page.evaluate(() => window.workbenchFixture.debugCommands),
   ).toHaveLength(1);
   const caller = dialog.getByRole("button", { name: "run · 3:3", exact: true });
+  await page.evaluate(() => {
+    window.workbenchFixture.holdNextDebugRead = true;
+  });
+  await expect
+    .poll(() => page.evaluate(() => window.workbenchFixture.debugReadHeld))
+    .toBe(true);
   await caller.click();
+  await filter.focus();
+  await expect(filter).toBeFocused();
+  await page.evaluate(() => window.workbenchFixture.releaseDebugRead());
   await expect(caller).toHaveAttribute("aria-pressed", "true");
   await expect(caller).not.toHaveAttribute("aria-current", "location");
   await expect(
@@ -738,6 +808,7 @@ test("wide debugger confirms the exact breakpoints, steps, inspects a caller and
     "Paused on line 4. Viewing caller variables at line 3.",
   );
   await expect(filter).toHaveValue("");
+  await expect(filter).toBeFocused();
   await expect(watched).toContainText("Not in this snapshot");
   await expect(watched).not.toContainText("16");
   await expect(variables).toContainText("count");
@@ -864,6 +935,9 @@ test("narrow debugger reopens the owned pause and drops revoked and post-stop va
   await dialog.getByRole("button", { name: "run · 3:3", exact: true }).click();
   const callerStatus = "暂停于第 4 行，正在查看第 3 行调用者的变量。";
   await expect(dialog.getByRole("status")).toHaveText(callerStatus);
+  await expect(
+    dialog.getByRole("button", { name: "run · 3:3", exact: true }),
+  ).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
   await openTool(page, true);
@@ -878,6 +952,13 @@ test("narrow debugger reopens the owned pause and drops revoked and post-stop va
     exact: true,
   });
   await expect(watched).toContainText("number · 14");
+  await checkVariableComposition(
+    page,
+    dialog,
+    filter,
+    "zh",
+    info.outputPath("variables-zh.png"),
+  );
   await filter.fill("COUNT");
   await expect(variables).toContainText("1 / 1");
   await variables
