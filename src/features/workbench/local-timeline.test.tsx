@@ -180,6 +180,111 @@ it.each(["disconnect", "generation"])(
   },
 );
 
+it("preserves the local pin and focus only across a remote read renewal", async () => {
+  const { local, rerender, panel, release, watchSession } = setup();
+  fireEvent.click(toggle());
+  fireEvent.click(screen.getByRole("button", { name: "Calibrate clocks" }));
+  await screen.findByRole("button", { name: "Clear calibration" });
+  const cursor = within(screen.getByRole("group", { name })).getByRole(
+    "slider",
+  );
+  cursor.focus();
+  fireEvent.keyDown(cursor, { key: "Home" });
+  const remote = lane("remote");
+  for (const sub of [undefined, "new-sub"]) {
+    rerender(
+      panel(local, [
+        {
+          ...remote,
+          identity: JSON.stringify([remote.source, sub]),
+          unavailable: !sub,
+          items: sub ? remote.items : [],
+        },
+      ]),
+    );
+    expect(cursor).toHaveFocus();
+    expect(cursor).toHaveAttribute("aria-valuenow", "0");
+    expect(toggle()).toHaveAttribute("aria-pressed", "true");
+    expect(release).not.toHaveBeenCalled();
+    expect(
+      screen.queryByRole("button", { name: "Clear calibration" }),
+    ).toBeNull();
+  }
+  expect(screen.getByText("No matching RX")).toBeVisible();
+  expect(watchSession).toHaveBeenCalledTimes(1);
+  const source = { ...remote.source!, sessionEpoch: "2" };
+  rerender(
+    panel(local, [
+      {
+        ...remote,
+        source,
+        identity: JSON.stringify([source, "sub"]),
+        items: [],
+      },
+    ]),
+  );
+  expect(release).toHaveBeenCalledOnce();
+  expect(localGroup()).toBeNull();
+  expect(watchSession).toHaveBeenCalledTimes(1);
+});
+
+it("requires a fresh press to watch after the local owner changes", () => {
+  const { local, panel, rerender, release, watchSession } = setup();
+  fireEvent.click(toggle());
+  const old = toggle();
+  old.focus();
+  fireEvent.pointerDown(old, { button: 0 });
+  rerender(panel({ ...local, generation: "2" }));
+  fireEvent.pointerUp(old);
+  fireEvent.click(old);
+  expect(release).toHaveBeenCalledOnce();
+  expect(watchSession).toHaveBeenCalledTimes(1);
+  expect(toggle()).toHaveAttribute("aria-pressed", "false");
+  expect(screen.getByRole("button", { name: "Follow latest" })).toHaveFocus();
+  fireEvent.click(toggle());
+  expect(watchSession).toHaveBeenCalledTimes(2);
+});
+
+it("reports a pressed RX that left the window instead of pinning its replacement", () => {
+  const { local, rerender, panel } = setup();
+  const remote = lane("remote");
+  rerender(panel(local, [{ ...remote, items: remote.items.slice(0, 1) }]));
+  const button = screen.getByRole("button", { name: t("timeline.pin") });
+  button.focus();
+  fireEvent.keyDown(button, { key: " " });
+  rerender(
+    panel(local, [{ ...remote, items: remote.items.slice(1), trimmed: true }]),
+  );
+  fireEvent.keyUp(button, { key: " " });
+  fireEvent.click(button);
+  expect(screen.getByText(t("timeline.expired"))).toBeVisible();
+  expect(button).toHaveFocus();
+  const follow = screen.getByRole("button", { name: "Follow latest" });
+  fireEvent.click(follow);
+  expect(screen.getByRole("slider")).toHaveAttribute(
+    "aria-valuetext",
+    "Event 2",
+  );
+  expect(screen.queryByText(t("timeline.expired"))).toBeNull();
+});
+
+it("returns focus to Follow when a pinned remote subscription is replaced", () => {
+  const { local, rerender, panel } = setup();
+  const remote = lane("remote");
+  const cursor = screen.getByRole("slider");
+  cursor.focus();
+  fireEvent.keyDown(cursor, { key: "Home" });
+  rerender(
+    panel(local, [
+      { ...remote, identity: JSON.stringify([remote.source, "sub-2"]) },
+    ]),
+  );
+  const follow = screen.getByRole("button", { name: "Follow latest" });
+  expect(follow).toHaveFocus();
+  expect(follow).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByRole("slider")).toHaveAttribute("aria-valuenow", "1");
+});
+
 it("can resume following while a pinned lane has no retained RX", () => {
   const { panel, local, rerender } = setup();
   fireEvent.keyDown(screen.getByRole("slider"), { key: "Home" });
@@ -212,7 +317,20 @@ it("cycles only through real RX records after distinct gaps and never crosses an
     return { ...item, event: { ...item.event, eventSeq } };
   };
   const records = [gap(1), gap(2), rx(0, "3"), gap(4), rx(1, "5"), gap(6)];
+  rerender(panel(local, [{ ...remote, items: records.slice(0, 3) }]));
+  fireEvent.click(screen.getByRole("button", { name: /Pin.*3/ }));
+  const unpin = screen.getByRole("button", { name: /Unpin.*3/ });
+  unpin.focus();
+  fireEvent.keyDown(unpin, { key: " " });
   rerender(panel(local, [{ ...remote, items: records }]));
+  expect(unpin).toHaveAccessibleName("Next gap · Pin event 5");
+  fireEvent.keyUp(unpin, { key: " " });
+  fireEvent.click(unpin, { detail: 0 });
+  expect(screen.getByRole("button", { name: "Follow latest" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  expect(unpin).toHaveFocus();
   const cursor = screen.getByRole("slider");
   fireEvent.click(
     screen.getByRole("button", { name: "Next gap · Pin event 3" }),
@@ -316,6 +434,34 @@ it("keeps exact signed timing even beyond safe integer precision", () => {
   );
   expect(formatTimelineDuration(-2500_000n)).toBe("-2500 µs");
   expect(formatTimelineDuration(9007199254740993n)).toBe("9007199254740993 ns");
+});
+
+it("aborts a pending calibration on read renewal without restarting the local watch", async () => {
+  const { local, rerender, panel, remoteMetrics, watchSession, release } =
+    setup();
+  let finish!: (sample: SessionMetrics) => void;
+  remoteMetrics.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  );
+  fireEvent.click(toggle());
+  fireEvent.click(screen.getByRole("button", { name: "Calibrate clocks" }));
+  await waitFor(() => expect(remoteMetrics).toHaveBeenCalledOnce());
+  const remote = lane("remote");
+  rerender(
+    panel(local, [
+      { ...remote, identity: JSON.stringify([remote.source, "sub-2"]) },
+    ]),
+  );
+  expect(remoteMetrics.mock.calls[0]?.[1]?.aborted).toBe(true);
+  await act(async () => finish(snapshot("12000000")));
+  expect(
+    screen.getByRole("button", { name: "Calibrate clocks" }),
+  ).toBeEnabled();
+  expect(watchSession).toHaveBeenCalledOnce();
+  expect(release).not.toHaveBeenCalled();
 });
 
 it("cancels a pending estimate without discarding the other session's pin", async () => {

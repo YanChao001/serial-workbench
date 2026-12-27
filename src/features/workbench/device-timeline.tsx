@@ -1,4 +1,11 @@
-import { useMemo, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from "react";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { useTimelineClock } from "./use-timeline-clock";
@@ -14,15 +21,75 @@ import {
 
 type Cursor = { identity: string; key: string };
 
+// RX 到达会改变当前记录和缺口操作。只保留按下时的记录键，整条轨道换代由外层 identity 撤销。
+function PinButton({
+  pin,
+  target,
+  onPin,
+  ...props
+}: Pick<
+  ComponentProps<typeof Button>,
+  "aria-pressed" | "className" | "variant" | "children"
+> & {
+  pin: Cursor | undefined;
+  target: Cursor | undefined;
+  onPin: (next: Cursor | undefined) => void;
+}) {
+  type Press = { pin: Cursor | undefined; target: Cursor | undefined };
+  const pointer = useRef<Press | null>(null);
+  const space = useRef<Press | null>(null);
+  return (
+    <Button
+      {...props}
+      size="sm"
+      onPointerDown={(event) => {
+        if (event.button === 0 && event.isPrimary)
+          pointer.current = { pin, target };
+      }}
+      onPointerCancel={() => {
+        pointer.current = null;
+      }}
+      onKeyDown={(event) => {
+        if (event.key === " " && !event.repeat) space.current = { pin, target };
+        if (event.key === "Enter") space.current = null;
+      }}
+      onBlur={() => {
+        space.current = null;
+      }}
+      onClick={(event) => {
+        const held = event.detail === 0 ? space : pointer;
+        const press = held.current;
+        held.current = null;
+        // 期间已另行移动游标时，旧按压不得覆盖新选择。目标移出窗口沿用过期提示。
+        if (!press) onPin(target);
+        else if (press.pin === pin) onPin(press.target);
+      }}
+    />
+  );
+}
+
 export function DeviceTimeline({
   lanes,
+  followId,
   children,
 }: {
   lanes: TimelineLane[];
+  followId: string;
   children?: ReactNode;
 }) {
   const { t } = useI18n();
   const [pin, setPin] = useState<Cursor>();
+  const returnToFollow = useCallback(
+    (element: HTMLElement | null) => {
+      if (!element) return;
+      return () => {
+        const doc = element.ownerDocument;
+        if (element.contains(doc.activeElement))
+          doc.getElementById(followId)?.focus();
+      };
+    },
+    [followId],
+  );
   const [hidden, setHidden] = useState<string[]>([]);
   const visibleLanes = useMemo(
     () => lanes.filter((lane) => !hidden.includes(lane.identity)),
@@ -52,6 +119,7 @@ export function DeviceTimeline({
       <div className="flex flex-wrap items-center gap-2">
         <Button
           size="sm"
+          id={followId}
           aria-disabled={!pin && !tracks.some((track) => track.samples.length)}
           variant={!pin ? "secondary" : "outline"}
           aria-pressed={!pin}
@@ -84,6 +152,7 @@ export function DeviceTimeline({
             return (
               <Button
                 key={identity}
+                ref={returnToFollow}
                 title={label}
                 size="sm"
                 className="min-w-0 max-w-full"
@@ -170,6 +239,7 @@ export function DeviceTimeline({
           return (
             <div
               key={identity}
+              ref={returnToFollow}
               role="group"
               aria-label={label}
               data-pinned={pinned || undefined}
@@ -178,17 +248,16 @@ export function DeviceTimeline({
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <strong className="min-w-0">{label}</strong>
                 {last && (
-                  <Button
-                    size="sm"
+                  <PinButton
                     variant={pinned ? "secondary" : "outline"}
                     aria-pressed={pinned}
-                    onClick={() =>
-                      setPin(
-                        pinned
-                          ? undefined
-                          : { identity, key: (sample ?? last).key },
-                      )
+                    pin={pin}
+                    target={
+                      pinned
+                        ? undefined
+                        : { identity, key: (sample ?? last).key }
                     }
+                    onPin={setPin}
                   >
                     {t(
                       pinned
@@ -197,7 +266,7 @@ export function DeviceTimeline({
                           ? "timeline.pin"
                           : "timeline.pinLatest",
                     )}
-                  </Button>
+                  </PinButton>
                 )}
                 {source && (
                   <span className="ms-auto min-w-0 font-mono text-muted-foreground">
@@ -210,15 +279,12 @@ export function DeviceTimeline({
               {next && (
                 <div className="flex flex-wrap items-center gap-x-2">
                   <span>{t("liveCompare.gap")}</span>
-                  <Button
-                    size="sm"
+                  <PinButton
                     variant="outline"
                     className="h-auto max-w-full whitespace-normal"
-                    onClick={() =>
-                      setPin(
-                        atOnlyGap ? undefined : { identity, key: next.key },
-                      )
-                    }
+                    pin={pin}
+                    target={atOnlyGap ? undefined : { identity, key: next.key }}
+                    onPin={setPin}
                   >
                     {t(
                       atOnlyGap
@@ -228,7 +294,7 @@ export function DeviceTimeline({
                           : "timeline.afterGap",
                       { event: next.event.eventSeq },
                     )}
-                  </Button>
+                  </PinButton>
                 </div>
               )}
               {waitingAfterGap && (
