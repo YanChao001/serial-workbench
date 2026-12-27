@@ -461,8 +461,13 @@ export function focusSetting(anchor: string): boolean {
   if (!target) return false;
   const disclosure = target.closest("details");
   if (disclosure) disclosure.open = true;
+  // 窄窗换行可能让普通设置项高于正文，居中会裁掉标题和操作说明。
+  const main = target.closest("main");
+  const fromStart =
+    target.matches("section, fieldset") ||
+    (main && target.offsetHeight > main.clientHeight);
   target.scrollIntoView({
-    block: target.matches("section, fieldset") ? "start" : "center",
+    block: fromStart ? "start" : "center",
     behavior: "auto",
   });
   target.focus({ preventScroll: true });
