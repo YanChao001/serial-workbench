@@ -61,7 +61,9 @@ cargo test --locked -p serial-workbench-cli --test commands headless_offline_ --
 
 [#1704](https://github.com/YanChao001/serial-workbench/pull/1704) [命令序列](../../e2e/browser/command-sequence.spec.ts)与[测试套件](#测试套件与报告auto-06)共用[按压步骤](../../e2e/browser/schedule-activation.ts)。按住运行按钮，让虚拟会话进入参数待确认再恢复。松开鼠标或空格均未提交、未写入，焦点移到目标说明，原稿保留。重新按回车只提交一次，核对会话、代次与原定义。另验文件读取晚到和只读时[仅取原上传回执](../../src/features/workbench/command-sequence-tool.test.tsx)。
 
-[模拟凭据确认](../../e2e/browser/credential-send.spec.ts)中按 Esc 返回核对入口，目标变化时旧确认保持禁用，焦点落在「返回」。保留输入和文件引用。模拟接纳回执丢失，按住「重查原请求」期间限写再恢复，松手没有新增请求。在同一序列面板中按「返回」和 Esc 退出确认，入口改为「查询上次运行回执」。将本机名称改成下一轮的值，再打开确认仍显示原引用。明确重查时沿用原请求号、文件引用和游标，只有一条模拟写入，重查结果不清空下一轮的输入。
+[#1707](https://github.com/YanChao001/serial-workbench/pull/1707) [模拟凭据与文件序列](../../e2e/browser/credential-send.spec.ts)中，确认前按 Esc 保留输入，目标变化时旧确认禁用并回焦「返回」。模拟首次接纳后断连，关闭整个工具并重新打开。430 × 620 深浅色窗口保留查询入口，编辑框为空，未自动提交或查询。填写下一轮名称后查询，错配回执不提供重试，展开原序列仍显示首帧、凭据槽、文件范围和尾帧。
+
+392 × 560 中文深色窗口用回车查询。查无记录且会话只读时显示原因，重试禁用并回焦「返回」。按 Esc 回到查询入口，回执可用后仍以只读方式获取，不再提交序列。查无记录时显示重试风险，按住重试期间限写再恢复，松手不提交。明确重试才沿用原请求号、文件引用、凭据引用和游标。两条路径都保留下一轮输入且只有一次模拟写入。[连接测试](../../src/providers/host.test.tsx)覆盖停止等待后回执晚到、跨连接与会话代次隔离、错误身份拒绝、旧拒绝晚到不会清除新一次重试、明确限写拒绝放行修正和匹配回执清理。另在[面板测试](../../src/features/workbench/command-sequence-tool.test.tsx)中打开确认后让运行中的序列出现，确认框收起，任务状态获焦，能直接停止。
 
 [#1648](https://github.com/YanChao001/serial-workbench/pull/1648) 在 [410 × 540 浅色窗口](../../e2e/browser/command-sequence.spec.ts)连接两个同名候选中的 `device`。目标显示设备标识和代次，运行按钮与目标和限制说明关联。参数待确认时不能运行，等待授权时写入状态变为未知再恢复，迟到答复不触发提交。保留原稿，主动重试只向原会话提交一次。转为只读后仍能按原任务停止。
 

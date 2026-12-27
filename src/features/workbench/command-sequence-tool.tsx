@@ -14,6 +14,7 @@ import {
   type Target,
 } from "@serial-workbench/contracts";
 import { formatHex, HostRequestError } from "@serial-workbench/host-client";
+import { sameTarget } from "@/lib/host-target";
 import { isOperationActive } from "@/lib/operation-state";
 import { useDraftInput } from "./use-draft-input";
 import { useFileActionFocus } from "./use-file-action-focus";
@@ -116,10 +117,9 @@ type Access = Pick<
       signal: AbortSignal,
     ) => Promise<SelectedFileResource | null>;
     browserSequence?: HostContextValue["browserSequence"];
-    credentials?: {
+    credentials?: NonNullable<HostContextValue["credentialSequence"]> & {
       sessionRevision: string;
       configurationRevision: string;
-      run: NonNullable<HostContextValue["runConfirmedCredentialSequence"]>;
     };
     cancel?: (operation: Operation, signal: AbortSignal) => Promise<void>;
   };
@@ -136,18 +136,8 @@ type CredentialReview = {
   intent: Omit<LocalCredentialSequenceIntent, "startEventSeq">;
   port: string;
   packet?: LocalCredentialSequenceIntent;
-  dismissed?: boolean;
+  receipt?: "missing" | "failed";
 };
-
-function sameCredentialDestination(a: Target, b: Target) {
-  return (
-    a.hostId === b.hostId &&
-    a.kind === b.kind &&
-    a.id === b.id &&
-    a.sessionId === b.sessionId &&
-    a.sessionEpoch === b.sessionEpoch
-  );
-}
 
 type Run =
   | { phase: "idle" }
@@ -379,7 +369,7 @@ export function CommandSequenceTool({
     run.phase === "finished" &&
     submittedAssertions?.operationId === run.operationId &&
     access &&
-    sameCredentialDestination(submittedAssertions.target, access.target)
+    sameTarget(submittedAssertions.target, access.target)
       ? submittedAssertions.assertions
       : undefined;
   const [stopRequest, setStopRequest] = useState<{
@@ -421,6 +411,11 @@ export function CommandSequenceTool({
   );
   const requiresCredentialExecution = credentialSlots.length > 0;
   const credentialAccess = access?.credentials;
+  const packet = access && credentialAccess?.pending(access.target);
+  const original = useMemo(
+    () => (packet ? preview(packet.definition).plan : undefined),
+    [packet],
+  );
   const credentialsReady =
     !requiresCredentialExecution ||
     (!!credentialAccess &&
@@ -432,7 +427,7 @@ export function CommandSequenceTool({
     !restriction &&
     credentialAccess &&
     access &&
-    sameCredentialDestination(credentialReview.intent.target, access.target) &&
+    sameTarget(credentialReview.intent.target, access.target) &&
     (credentialReview.packet ||
       (credentialReview.intent.sessionRevision ===
         credentialAccess.sessionRevision &&
@@ -554,6 +549,10 @@ export function CommandSequenceTool({
     run.phase === "starting" ||
     watched !== undefined ||
     (current !== undefined && isOperationActive(current.state));
+  // 活动投影可能先于接纳回执到达。收起失效确认，让停止入口可用。
+  useLayoutEffect(() => {
+    if (current && credentialReview) setCredentialReview(undefined);
+  }, [current, credentialReview]);
   const watch = useRef({ watched, access });
   watch.current = { watched, access };
   const watchId = watched?.operationId;
@@ -613,11 +612,7 @@ export function CommandSequenceTool({
   }, [onDraftRegistered]);
 
   function reviewCredentials() {
-    if (credentialReview?.packet) {
-      setPressInterrupted(false);
-      setCredentialReview({ ...credentialReview, dismissed: false });
-      return;
-    }
+    if (packet) return;
     if (
       !access ||
       restriction ||
@@ -649,22 +644,28 @@ export function CommandSequenceTool({
   }
 
   async function start(review?: CredentialReview) {
-    if (
-      !access ||
-      !actionId ||
-      (restriction && !recoveryPending) ||
-      (review
-        ? !reviewCurrent
-        : !recoveryPending &&
-          (requiresCredentialExecution || !runtimeDefinition || !filesReady)) ||
-      busy ||
-      command.current ||
-      fileRequest.current
+    if (!access || !actionId || busy || command.current || fileRequest.current)
+      return;
+    const lookup = !!review?.packet && review.receipt !== "missing";
+    if (review) {
+      if (
+        !credentialAccess ||
+        review.packet !== packet ||
+        (!lookup && !reviewCurrent)
+      )
+        return;
+    } else if (
+      packet ||
+      (!recoveryPending &&
+        (restriction ||
+          requiresCredentialExecution ||
+          !runtimeDefinition ||
+          !filesReady))
     )
       return;
     const controller = new AbortController();
     setPressInterrupted(false);
-    if (!review) statusField.current?.focus({ preventScroll: true });
+    if (!credentialReview) statusField.current?.focus({ preventScroll: true });
     command.current = controller;
     const { signal } = controller;
     const upload = new AbortController();
@@ -676,61 +677,66 @@ export function CommandSequenceTool({
     try {
       // 复查已交接的上传只取原回执。新任务在各自的提交边界前响应目标变化和关闭。
       const accepted =
-        browserSequence && recoveryPending
-          ? await browserSequence.recover(access.target, signal)
-          : await prepare(signal, async (waiting, handoff) => {
-              function submitting() {
-                waiting.throwIfAborted();
-                handoff();
-                setRun({ phase: "starting", submitted: true });
-              }
-              if (review && credentialAccess) {
-                if (!submitted) {
-                  const startEventSeq = await access.readCursor(waiting);
+        lookup && credentialAccess && packet
+          ? await credentialAccess.lookup(packet, signal)
+          : browserSequence && recoveryPending
+            ? await browserSequence.recover(access.target, signal)
+            : await prepare(signal, async (waiting, handoff) => {
+                function submitting() {
                   waiting.throwIfAborted();
-                  submitted = { ...review.intent, startEventSeq };
+                  handoff();
+                  setRun({ phase: "starting", submitted: true });
                 }
-                submitting();
-                return credentialAccess.run(submitted, signal);
-              }
-              if (!runtimeDefinition) throw new ContractValidationError();
-              if (browserSequence && browserFiles.length) {
-                uploadCancellation.current = upload;
-                return browserSequence.send(
-                  access.target,
-                  {
+                if (review && credentialAccess) {
+                  if (!submitted) {
+                    const startEventSeq = await access.readCursor(waiting);
+                    waiting.throwIfAborted();
+                    submitted = { ...review.intent, startEventSeq };
+                  }
+                  submitting();
+                  return credentialAccess.run(submitted, signal);
+                }
+                if (!runtimeDefinition) throw new ContractValidationError();
+                if (browserSequence && browserFiles.length) {
+                  uploadCancellation.current = upload;
+                  return browserSequence.send(
+                    access.target,
+                    {
+                      definition: runtimeDefinition,
+                      files: browserFiles,
+                      readCursor: (signal) =>
+                        access.readCursor(signal, "upload"),
+                    },
+                    (progress) => {
+                      if (waiting.aborted) return;
+                      if (progress.kind === "submitting") submitting();
+                      setUploadPercent(
+                        progress.kind === "upload"
+                          ? Math.floor(
+                              (100 * progress.received) / progress.total,
+                            )
+                          : undefined,
+                      );
+                    },
+                    AbortSignal.any([waiting, upload.signal]),
+                  );
+                }
+                const startEventSeq = await access.readCursor(waiting);
+                waiting.throwIfAborted();
+                const input: HostInvocation = {
+                  actionId,
+                  target: access.target,
+                  params: {
                     definition: runtimeDefinition,
-                    files: browserFiles,
-                    readCursor: (signal) => access.readCursor(signal, "upload"),
+                    startEventSeq,
+                    ...(fileBindings.length > 0 ? { fileBindings } : {}),
                   },
-                  (progress) => {
-                    if (waiting.aborted) return;
-                    if (progress.kind === "submitting") submitting();
-                    setUploadPercent(
-                      progress.kind === "upload"
-                        ? Math.floor((100 * progress.received) / progress.total)
-                        : undefined,
-                    );
-                  },
-                  AbortSignal.any([waiting, upload.signal]),
-                );
-              }
-              const startEventSeq = await access.readCursor(waiting);
-              waiting.throwIfAborted();
-              const input: HostInvocation = {
-                actionId,
-                target: access.target,
-                params: {
-                  definition: runtimeDefinition,
-                  startEventSeq,
-                  ...(fileBindings.length > 0 ? { fileBindings } : {}),
-                },
-                executionMode: "independent",
-              };
-              await access.verify(input, waiting);
-              submitting();
-              return access.invoke(input, signal);
-            });
+                  executionMode: "independent",
+                };
+                await access.verify(input, waiting);
+                submitting();
+                return access.invoke(input, signal);
+              });
       signal.throwIfAborted();
       if (accepted === undefined) {
         setCredentialReview(undefined);
@@ -768,14 +774,24 @@ export function CommandSequenceTool({
     } catch (error) {
       if (!signal.aborted) {
         if (review) {
-          if (
-            submitted &&
-            (!(error instanceof HostRequestError) || error.retryable)
-          ) {
-            setCredentialReview({ ...review, packet: submitted });
-          } else {
-            setCredentialReview(undefined);
-          }
+          const retained = credentialAccess?.pending(access.target);
+          const missing =
+            lookup &&
+            error instanceof HostRequestError &&
+            error.code === "NOT_FOUND";
+          setCredentialReview(
+            retained && retained === submitted
+              ? {
+                  ...review,
+                  packet: retained,
+                  receipt: lookup
+                    ? missing
+                      ? "missing"
+                      : "failed"
+                    : undefined,
+                }
+              : undefined,
+          );
         }
         setRun({
           phase: "failed",
@@ -1052,11 +1068,23 @@ export function CommandSequenceTool({
       choose();
   }
 
+  const checking =
+    !!credentialReview?.packet && credentialReview.receipt !== "missing";
+  // 查询完成时主按钮可能变成可写重试。保留用户正在展开的预览，否则回到返回按钮。
+  useLayoutEffect(() => {
+    const back = credentialBack.current;
+    if (!credentialReview?.packet || busy || !back) return;
+    const focus = back.ownerDocument.activeElement;
+    if (!focus?.closest("details")) back.focus();
+  }, [credentialReview, busy]);
+  const readOnlyReceipt =
+    credentialReview?.receipt === "missing" &&
+    restriction === "workbench.readOnly";
   const changed = (pressInterrupted || run.phase === "changed") && !current;
   const progressText = t(
     run.phase === "starting" && run.submitted
       ? "commandSequence.submitting"
-      : recoveryPending
+      : recoveryPending || packet
         ? "commandSequence.checkSubmission"
         : "calendar.preparing",
   );
@@ -1510,13 +1538,14 @@ export function CommandSequenceTool({
           {!current && previousId && (
             <span className="font-medium">{t("commandSequence.lastRun")}</span>
           )}
-          {run.phase === "failed" && (
+          {packet && !current && run.phase !== "starting" && (
+            <p>{t("commandSequence.pendingReceipt")}</p>
+          )}
+          {run.phase === "failed" && !packet && (
             <p>
-              {credentialReview?.packet
-                ? t("credential.admissionUnconfirmed")
-                : run.cancelled
-                  ? t("repeatSend.cancelled")
-                  : nativeErrorText({ code: run.code }, t)}
+              {run.cancelled
+                ? t("repeatSend.cancelled")
+                : nativeErrorText({ code: run.code }, t)}
             </p>
           )}
           {run.phase === "finished" && (
@@ -1558,12 +1587,22 @@ export function CommandSequenceTool({
           )}
         </ScheduleStatus>
         <div className="flex min-w-0 flex-wrap justify-end gap-2">
-          {recoveryPending ? (
+          {recoveryPending || packet ? (
             <Button
               type="button"
+              ref={startButton}
               size="sm"
               disabled={!actionId || busy}
-              onClick={() => void start()}
+              onClick={() => {
+                if (access && packet) {
+                  void start({
+                    intent: packet,
+                    packet,
+                    port: access.port,
+                    assertions: sequenceAssertions(original ?? []),
+                  });
+                } else void start();
+              }}
             >
               {t("commandSequence.checkSubmission")}
             </Button>
@@ -1576,22 +1615,16 @@ export function CommandSequenceTool({
               destinationId={id + "-destination"}
               onInterrupt={() => setPressInterrupted(true)}
               disabled={
-                busy ||
-                (!credentialReview?.packet &&
-                  (!credentialsReady || !runtimeDefinition || !filesReady))
+                busy || !credentialsReady || !runtimeDefinition || !filesReady
               }
               onClick={() =>
-                credentialReview?.packet || requiresCredentialExecution
-                  ? reviewCredentials()
-                  : void start()
+                requiresCredentialExecution ? reviewCredentials() : void start()
               }
             >
               {t(
-                credentialReview?.packet
-                  ? "commandSequence.checkSubmission"
-                  : requiresCredentialExecution && credentialAccess
-                    ? "commandSequence.reviewCredentialRun"
-                    : "commandSequence.start",
+                requiresCredentialExecution && credentialAccess
+                  ? "commandSequence.reviewCredentialRun"
+                  : "commandSequence.start",
               )}
             </ScheduleStartButton>
           )}
@@ -1632,16 +1665,12 @@ export function CommandSequenceTool({
         </div>
       </div>
       <Dialog
-        open={!!credentialReview && !credentialReview.dismissed}
+        open={!!credentialReview}
         onOpenChange={(open) => {
-          if (open || busy) return;
-          // 退出未提交的确认可直接取消，回执未明时必须保留原请求号与提交内容。
-          setCredentialReview((review) =>
-            review?.packet ? { ...review, dismissed: true } : undefined,
-          );
+          if (!open && !busy) setCredentialReview(undefined);
         }}
       >
-        {credentialReview && !credentialReview.dismissed && (
+        {credentialReview && (
           <DialogContent
             className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg"
             initialFocusRef={credentialBack}
@@ -1649,7 +1678,13 @@ export function CommandSequenceTool({
           >
             <DialogHeader>
               <DialogTitle>
-                {t("commandSequence.confirmCredentialRun")}
+                {t(
+                  checking || readOnlyReceipt
+                    ? "commandSequence.checkSubmission"
+                    : credentialReview.packet
+                      ? "commandSequence.retryTitle"
+                      : "commandSequence.confirmCredentialRun",
+                )}
               </DialogTitle>
               <DialogDescription>
                 {t("credential.confirmTarget", {
@@ -1671,14 +1706,30 @@ export function CommandSequenceTool({
                 ),
               )}
             </dl>
-            {!reviewCurrent && (
+            {credentialReview.packet && original && (
+              <details className="min-w-0 text-sm">
+                <summary className="cursor-pointer">
+                  {t("commandSequence.originalPreview")}
+                </summary>
+                <Plan steps={original} />
+              </details>
+            )}
+            {!reviewCurrent && !checking && !readOnlyReceipt && (
               <p className="text-sm text-destructive" role="alert">
-                {t("credential.scopeChanged")}
+                {t(restriction ?? "credential.scopeChanged")}
               </p>
             )}
             {credentialReview.packet && !busy && (
               <p className="text-sm text-destructive" role="alert">
-                {t("credential.admissionUnconfirmed")}
+                {t(
+                  readOnlyReceipt
+                    ? "commandSequence.readOnlyReceipt"
+                    : credentialReview.receipt === "missing"
+                      ? "commandSequence.retryWarning"
+                      : credentialReview.receipt === "failed"
+                        ? "commandSequence.receiptFailed"
+                        : "commandSequence.pendingReceipt",
+                )}
               </p>
             )}
             {busy && (
@@ -1699,16 +1750,21 @@ export function CommandSequenceTool({
                 scope={JSON.stringify([
                   reviewCurrent,
                   !!credentialReview.packet,
+                  checking,
                   credentialAccess?.sessionRevision,
                   credentialAccess?.configurationRevision,
                 ])}
-                disabled={busy || !reviewCurrent}
+                disabled={
+                  busy || (checking ? !credentialAccess : !reviewCurrent)
+                }
                 onClick={() => void start(credentialReview)}
               >
                 {t(
-                  credentialReview.packet
-                    ? "credential.retry"
-                    : "commandSequence.confirmCredentialRun",
+                  checking
+                    ? "commandSequence.checkSubmission"
+                    : credentialReview.packet
+                      ? "commandSequence.retryOriginal"
+                      : "commandSequence.confirmCredentialRun",
                 )}
               </GuardedActionButton>
             </DialogFooter>

@@ -400,6 +400,7 @@
 | P0     | 发送式回放 → 确认并发送                            | [#1705](https://github.com/YanChao001/serial-workbench/pull/1705) 写权恢复时旧按压直接发出录制字节。已验[保留可读预览、重查目标与速率、再次确认](./acceptance/replay.md#发送式回放保护log-14)。                                                                                                                                                           |
 | P0     | 发送历史 → 预览重发与停止                          | [#1706](https://github.com/YanChao001/serial-workbench/pull/1706) 写权限恢复后松手会重发整批。已验[保留选择和预览、重新确认、会话刷新时仍可停止](./acceptance/io.md#发送历史io-06)。                                                                                                                                                                      |
 | P0     | 发送区 → RS-485 手动单发                           | [#1706](https://github.com/YanChao001/serial-workbench/pull/1706) 临时限写结束后旧按压会发出草稿。已验[中断提示、回焦、长按与方向参数](./acceptance/connections.md#rs-485-方向控制line-09)。                                                                                                                                                              |
+| P0     | 命令序列 → 关闭工具后查询上次运行                  | [#1707](https://github.com/YanChao001/serial-workbench/pull/1707) 原请求随面板丢失，照原稿重填并确认会重复执行。已验[保留原请求、只读查询、回执错配与明确重试](./acceptance/automation.md#命令序列io-10)。                                                                                                                                                |
 
 ### 跨界面复验
 

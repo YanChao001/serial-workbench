@@ -206,10 +206,17 @@ export type HostContextValue = {
     intent: LocalScriptIntent,
     signal: AbortSignal,
   ): Promise<Operation>;
-  runConfirmedCredentialSequence?(
-    intent: LocalCredentialSequenceIntent,
-    signal: AbortSignal,
-  ): Promise<Operation>;
+  credentialSequence?: {
+    pending(target: Target): LocalCredentialSequenceIntent | undefined;
+    run(
+      intent: LocalCredentialSequenceIntent,
+      signal: AbortSignal,
+    ): Promise<Operation>;
+    lookup(
+      intent: LocalCredentialSequenceIntent,
+      signal: AbortSignal,
+    ): Promise<Operation>;
+  };
   scriptDebug?(
     operation: Operation,
     intent: ScriptDebugIntent,
