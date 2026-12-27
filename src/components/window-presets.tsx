@@ -116,7 +116,9 @@ export function WindowPresets({
                 : t("settings.windowDefaultSize")}
             </span>{" "}
             {preset.id === "standard" && fittedDefault ? (
-              <span className="sr-only">{t("settings.windowSizeFitted")}</span>
+              <span className="text-xs text-muted-foreground">
+                {t("settings.windowSizeFitted")}
+              </span>
             ) : null}
             {unavailable ? (
               <span id={reasonId} className="sr-only">

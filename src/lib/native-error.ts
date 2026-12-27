@@ -145,6 +145,19 @@ export function nativeErrorCode(error: unknown): string | undefined {
     ? error.code
     : undefined;
 }
+/** 窗口通用错误用当前动作说明，保留可帮助恢复的具体原因。 */
+export function windowErrorText(
+  error: unknown,
+  t: Translate,
+  fallback: MessageKey,
+): string {
+  const code = nativeErrorCode(error);
+  const key =
+    code && code !== "WINDOW_ERROR" && Object.hasOwn(ERROR_KEYS, code)
+      ? ERROR_KEYS[code]
+      : undefined;
+  return t(key ?? fallback);
+}
 export function nativeErrorText(error: unknown, t: Translate): string {
   const key =
     isRecord(error) &&

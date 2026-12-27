@@ -81,41 +81,101 @@ test("window presets keep focus during writes and use the OS result", async ({
   expect(await sizes(page)).toEqual([[1280, 800]]);
 });
 
-test("window presets recover from failure without retrying a resize", async ({
-  page,
-}) => {
-  await openSettings(page);
-  await page.evaluate(() => {
-    window.workbenchFixture.writeWindowGeometry = async () => {
-      throw { code: "WINDOW_ERROR" };
-    };
+for (const language of ["zh", "en"] as const) {
+  const zh = language === "zh";
+  const t = zh ? zhCN : en;
+  test(`window presets distinguish reading from applying after failure (${language})`, async ({
+    page,
+  }, info) => {
+    await page.setViewportSize({ width: zh ? 360 : 840, height: 670 });
+    await seedWorkbenchFixture(page, {
+      language,
+      currentPage: "settings",
+      motion: "reduced",
+      theme: zh ? "light" : "dark",
+      sharedSettings: { fontSize: "lg" },
+    });
+    await page.goto("./#/settings?focus=window");
+    const section = page.locator("#settings-windowSize");
+    await expect(section).toBeFocused();
+    await page.evaluate(() => {
+      window.workbenchFixture.writeWindowGeometry = async () => {
+        throw { code: "WINDOW_ERROR" };
+      };
+    });
+    const target = section.locator('[data-window-preset="compact"]');
+    await expect(target).toBeEnabled();
+    await target.press("Enter");
+    const alert = section.getByRole("alert");
+    const retry = section.getByRole("button", {
+      name: t["settings.windowReadAgain"],
+      exact: true,
+    });
+    await expect(retry).toBeFocused();
+    await expect(alert).toHaveText(t["settings.windowResizeFailed"]);
+    await expect(retry).toBeInViewport({ ratio: 1 });
+    await page.screenshot({
+      path: info.outputPath("size-failure-" + language + ".png"),
+    });
+    const toasts = page.locator('[data-sonner-toast][data-type="error"]');
+    expect(await toasts.count()).toBe(0);
+    await page.evaluate(() => {
+      const f = window.workbenchFixture;
+      f.readWindowGeometry = async (g) => {
+        await new Promise<void>((resolve) => {
+          f.releaseWindowGeometry = resolve;
+        });
+        return {
+          ...g,
+          width: 1000,
+          height: 700,
+          maxWidth: 1000,
+          maxHeight: 700,
+        };
+      };
+    });
+    await retry.press("Enter");
+    await expect(retry).toBeDisabled();
+    await expect(retry).toBeFocused();
+    await expect(section.getByRole("status")).toHaveText(
+      t["settings.windowChecking"],
+    );
+    await expect(alert).toHaveCount(0);
+    await page.keyboard.press("Space");
+    await page.evaluate(() =>
+      window.workbenchFixture.releaseWindowGeometry?.(),
+    );
+    await expect(
+      section.getByText("1000 × 700", { exact: true }),
+    ).toBeVisible();
+    await expect(section).toBeFocused();
+    await expect(alert).toHaveCount(0);
+    await expect(
+      section.locator('[data-window-preset="comfortable"]'),
+    ).toBeDisabled();
+    await expect(
+      section.getByText(t["settings.windowSizeFitted"]),
+    ).toBeVisible();
+    await expect(
+      section.locator('[data-window-preset="standard"]'),
+    ).toHaveAttribute("aria-pressed", "true");
+    await page.screenshot({
+      path: info.outputPath("fitted-" + language + ".png"),
+    });
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Tab");
+    await expect(page.getByRole("tooltip")).toHaveText(
+      t["settings.windowPresetUnavailable"],
+    );
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Space");
+    expect(await sizes(page)).toEqual([[960, 640]]);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
   });
-  const target = page.locator('[data-window-preset="compact"]');
-  await target.press("Enter");
-  const retry = page
-    .locator("#settings-window")
-    .getByRole("button", { name: "Retry", exact: true });
-  await expect(retry).toBeVisible();
-  await expect(retry).toBeFocused({ timeout: 1800 });
-  await page.evaluate(() => {
-    const f = window.workbenchFixture;
-    f.readWindowGeometry = async (g) => {
-      await new Promise<void>((resolve) => {
-        f.releaseWindowGeometry = resolve;
-      });
-      return { ...g, width: 1000, height: 700, maxWidth: 1000, maxHeight: 700 };
-    };
-  });
-  await retry.press("Enter");
-  await expect(retry).toBeDisabled();
-  await page.evaluate(() => window.workbenchFixture.releaseWindowGeometry?.());
-  await expect(page.getByText("Current size 1000 × 700")).toBeVisible();
-  await expect(page.locator("#settings-windowSize")).toBeFocused();
-  await expect(
-    page.locator('[data-window-preset="comfortable"]'),
-  ).toBeDisabled();
-  expect(await sizes(page)).toEqual([[960, 640]]);
-});
+}
 
 test("window presets keep a keyboard destination when a screen change removes a choice", async ({
   page,
@@ -162,10 +222,16 @@ test("window presets leave a new target alone after a late failure", async ({
   const search = page.getByRole("searchbox", { name: "Search settings" });
   await search.focus();
   await page.evaluate(() => window.workbenchFixture.releaseWindowGeometry?.());
-  await expect(
-    page.locator("#settings-window").getByRole("button", { name: "Retry" }),
-  ).toBeVisible();
+  const reread = page
+    .locator("#settings-windowSize")
+    .getByRole("button", { name: en["settings.windowReadAgain"] });
+  const notice = page.locator('[data-sonner-toast][data-type="error"]');
+  await expect(reread).toBeVisible();
+  await expect(notice).toHaveText(en["settings.windowResizeFailed"]);
   await expect(search).toBeFocused();
+  await reread.press("Enter");
+  await expect(notice).toHaveCount(0);
+  await expect(page.locator("#settings-windowSize")).toBeFocused();
   expect(await sizes(page)).toEqual([[1280, 800]]);
 });
 

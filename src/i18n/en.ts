@@ -682,6 +682,10 @@ export const en = {
   "settings.windowDefaultSize": "Default size",
   "settings.windowChecking": "Checking display limits…",
   "settings.windowApplying": "Resizing window…",
+  "settings.windowReadAgain": "Read current size",
+  "settings.windowReadFailed":
+    "Could not read the window size and display limits.",
+  "settings.windowResizeFailed": "Could not resize the window.",
   "settings.windowSizeFitted": "Adapted to this screen",
   "settings.windowWatchFailed":
     "Could not track window moves or resizes. Try again.",

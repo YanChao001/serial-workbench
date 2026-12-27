@@ -60,7 +60,7 @@ import { showHelpLinkFailure } from "@/components/help-link-notice";
 import { useOpenExternal } from "@/hooks/use-external-links";
 import { useWindowMaximize } from "@/hooks/use-window-maximize";
 import { useFullscreen } from "@/hooks/use-fullscreen";
-import { nativeErrorCode, nativeErrorText } from "@/lib/native-error";
+import { nativeErrorText, windowErrorText } from "@/lib/native-error";
 import { closeWindow, isTauri, minimizeWindow, quitApp } from "@/lib/tauri";
 import { useSettings } from "@/providers/settings";
 import { APP_ROUTES, settingsLocation } from "@/routes";
@@ -418,14 +418,11 @@ export function CommandsProvider({ children }: { children: ReactNode }) {
         return true;
       } catch (error) {
         if (!running.current.has(id)) return false;
-        if (windowFailure) {
-          const code = nativeErrorCode(error);
-          const message =
-            code && code !== "WINDOW_ERROR"
-              ? nativeErrorText(error, t)
-              : t(windowFailure);
-          notifyMessage("error", message, { id });
-        } else notifyMessage("error", nativeErrorText(error, t));
+        if (windowFailure)
+          notifyMessage("error", windowErrorText(error, t, windowFailure), {
+            id,
+          });
+        else notifyMessage("error", nativeErrorText(error, t));
         return false;
       } finally {
         running.current.delete(id);

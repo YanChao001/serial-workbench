@@ -3,9 +3,30 @@ import { describe, expect, it } from "vitest";
 import { createTranslator } from "@/i18n/translate";
 import { en } from "@/i18n/en";
 import { zhCN } from "@/i18n/zh-CN";
-import { errorMessage, nativeErrorText } from "./native-error";
+import { errorMessage, nativeErrorText, windowErrorText } from "./native-error";
 
 describe("native error presentation", () => {
+  it.each([zhCN, en])(
+    "names the window action and keeps specific recovery advice",
+    (messages) => {
+      const t = createTranslator(messages);
+      for (const code of ["WINDOW_ERROR", "UNKNOWN_WINDOW_ERROR", undefined])
+        expect(
+          windowErrorText(
+            { code, message: "private detail" },
+            t,
+            "settings.windowResizeFailed",
+          ),
+        ).toBe(messages["settings.windowResizeFailed"]);
+      expect(
+        windowErrorText(
+          { code: "ACCESS_DENIED" },
+          t,
+          "desktop.openWindowFailed",
+        ),
+      ).toBe(messages["nativeError.accessDenied"]);
+    },
+  );
   it.each([zhCN, en])(
     "explains local service authentication failure without displaying raw details",
     (messages) => {
