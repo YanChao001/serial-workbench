@@ -572,7 +572,7 @@ export const zhCN = {
   "settings.terminalFontFamilyHint":
     "输入本机等宽字体，多个候选用英文逗号分隔，如 Cascadia Code, monospace。",
   "settings.terminalFontFamilyError":
-    "请输入不超过 128 个 Unicode 字符的字体名，不能包含控制字符。",
+    "请输入有效的字体名，多个候选用英文逗号分隔。最多 128 个字符，不能包含控制字符。",
   "settings.terminalFontSize": "终端字号（px）",
   "settings.terminalFontSizeHint": "8 至 48 像素的整数。",
   "settings.terminalFontSizeError": "请输入 8 至 48 之间的整数。",

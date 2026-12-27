@@ -625,7 +625,7 @@ export const en = {
   "settings.terminalFontFamilyHint":
     "Enter a local monospace font or fallback list, such as Cascadia Code, monospace.",
   "settings.terminalFontFamilyError":
-    "Enter a font name of up to 128 Unicode characters, without control characters.",
+    "Enter a valid comma-separated font list. Use up to 128 characters and no control characters.",
   "settings.terminalFontSize": "Terminal font size (px)",
   "settings.terminalFontSizeHint": "An integer from 8 to 48 pixels.",
   "settings.terminalFontSizeError": "Enter a whole number from 8 to 48.",
