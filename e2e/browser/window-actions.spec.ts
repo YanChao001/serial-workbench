@@ -6,10 +6,69 @@ import { en } from "../../src/i18n/en";
 import { zhCN } from "../../src/i18n/zh-CN";
 
 for (const language of ["en", "zh"] as const) {
+  const zh = language === "zh";
+  const t = zh ? zhCN : en;
+  test(`notification retries show only the latest result (${language})`, async ({
+    page,
+  }, info) => {
+    await page.setViewportSize({ width: zh ? 390 : 880, height: 635 });
+    await seedWorkbenchFixture(page, {
+      language,
+      currentPage: "settings",
+      motion: "reduced",
+      theme: zh ? "light" : "dark",
+    });
+    const probe = await mockNotifications(page, true, 2);
+    await page.goto("./#/settings?focus=notifications");
+    const row = page.locator("#settings-notifications");
+    const button = row.getByRole("button", {
+      name: t["desktop.testNotification"],
+    });
+    const toasts = page.locator("[data-sonner-toast]");
+    const error = page.locator('[data-sonner-toast][data-type="error"]');
+    await expect(row).toBeFocused();
+    await button.press("Enter");
+    await expect(error).toContainText(t["desktop.notificationFailed"]);
+    await button.press("Space");
+    await expect(button).toBeEnabled();
+    await page.screenshot({
+      path: info.outputPath("failure-" + language + ".png"),
+    });
+    await expect(toasts).toHaveCount(1);
+    await expect(error).toContainText(t["desktop.notificationFailed"]);
+    await expect(error).not.toContainText("private test detail");
+    expect(await probe()).toEqual({ requests: 0, sent: [] });
+    await button.press("Enter");
+    await expect(
+      toasts.filter({ hasText: t["desktop.notificationRequested"] }),
+    ).toBeVisible();
+    await page.screenshot({
+      path: info.outputPath("retry-" + language + ".png"),
+    });
+    await expect(toasts).toHaveCount(1);
+    await expect(error).toHaveCount(0);
+    await expect(button).toBeFocused();
+    expect(await probe()).toEqual({
+      requests: 0,
+      sent: [
+        {
+          title: t["shell.title"],
+          body: t["desktop.testNotificationBody"],
+          sound: "Default",
+        },
+      ],
+    });
+    expect(
+      await page.evaluate(() => [
+        window.workbenchFixture.settingsWrites,
+        window.workbenchFixture.sentBytes,
+      ]),
+    ).toEqual([[], []]);
+  });
+
   test(`desktop notification self-check fits beside window actions at large font size in ${language}`, async ({
     page,
   }, info) => {
-    const t = language === "en" ? en : zhCN;
     await page.setViewportSize({ width: 320, height: 620 });
     await seedWorkbenchFixture(page, {
       language,

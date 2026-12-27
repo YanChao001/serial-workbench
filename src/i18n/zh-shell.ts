@@ -97,6 +97,7 @@ export const zhShell = {
   "desktop.testNotificationBody": "这是一条测试通知。",
   "desktop.notificationRequested":
     "已请求发送测试通知。若未显示或没有声音，请检查系统通知、静音和勿扰设置。",
+  "desktop.notificationFailed": "测试通知失败。请检查系统通知设置后重试。",
   "desktop.notificationDenied": "未获通知权限。请在系统设置中允许通知后重试。",
   "desktop.windows": "多窗口",
   "desktop.windowsDescription":
