@@ -3,6 +3,7 @@ import { nativeErrorText } from "@/lib/native-error";
 import { isTauri, saveTextExport } from "@/lib/tauri";
 import { useToolAction } from "./transfer-capture-actions";
 import { Input } from "@/components/ui/input";
+import { SingleTokenInput } from "./single-token-input";
 import { Button } from "@/components/ui/button";
 import { OptionsSelect } from "@/components/options-select";
 import {
@@ -566,18 +567,24 @@ export function UartWaveformResult({
               onValueChange={setLookup}
             />
           ) : (
-            <Input
+            <SingleTokenInput
               id={label + "lookup"}
               value={lookup}
+              aria-invalid={(!!lookup && located === undefined) || undefined}
+              aria-describedby={lookup ? label + "lookup-status" : undefined}
               inputMode="numeric"
-              onChange={(event) => setLookup(event.target.value)}
+              onValueChange={setLookup}
               onKeyDown={(event) => {
                 if (event.key === "Enter") event.preventDefault();
               }}
             />
           )}
           {lookup && (
-            <p role="status" className="break-all font-mono text-xs">
+            <p
+              id={label + "lookup-status"}
+              role="status"
+              className="break-all font-mono text-xs"
+            >
               {located === undefined ? (
                 t("workbench.uart.locateRange")
               ) : (
@@ -736,16 +743,16 @@ export function UartWaveformResult({
                 className={field === "clockId" ? "col-span-2" : "min-w-0"}
               >
                 {t(`workbench.uart.${field}`)}
-                <Input
+                <SingleTokenInput
                   id={label + field}
                   value={markers[field]}
+                  inputMode={field === "clockId" ? "text" : "numeric"}
                   onFocus={() => {
                     // 用户也可以先填时间，再逐字输入首个时钟 ID。
                     enteringFirstClock.current =
                       field === "clockId" && !markers.clockId.trim();
                   }}
-                  onChange={(event) => {
-                    const value = event.target.value;
+                  onValueChange={(value) => {
                     if (field === "clockId") {
                       setLookup("");
                       const previous = markers.clockId.trim();

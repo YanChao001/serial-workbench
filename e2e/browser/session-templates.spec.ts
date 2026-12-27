@@ -1,3 +1,4 @@
+import { pasteLines } from "./automation-hex";
 import { builtinTcp, device } from "./transport.fixture";
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
@@ -197,6 +198,15 @@ test("an Arduino example prepares the bundled TCP client without opening or send
     name: en["sessionProject.prepareTcp"],
   });
   await expect(prepare).toBeEnabled();
+  await pasteLines(port, "1\n2");
+  await expect(port).toHaveValue("1 2");
+  await expect(prepare).toBeDisabled();
+  await expect(prepare).toHaveAccessibleDescription(
+    en["tcpConnection.invalidPort"],
+  );
+  await example.screenshot({
+    path: test.info().outputPath("example-invalid-port.png"),
+  });
   await port.fill("65536");
   await expect(port).toHaveAttribute("aria-invalid", "true");
   await expect(

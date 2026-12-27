@@ -1,3 +1,4 @@
+import { pasteLines } from "./automation-hex";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
@@ -647,6 +648,9 @@ test("live field chart rolls two million-point channels under an independent Raw
   await expect(
     chart.getByText(en["workbench.fieldChart.pausedSampling"]),
   ).toHaveCount(0);
+  await pasteLines(jumpFrame, "1\n2");
+  await expect(jumpFrame).toHaveValue("1 2");
+  await expect(jump).toBeDisabled();
   await jumpFrame.fill("999000");
   await expect(cursor).toHaveAttribute("aria-valuenow", String(count - 1));
   await jumpFrame.press("Enter");
@@ -821,6 +825,11 @@ test("live field chart rolls two million-point channels under an independent Raw
   await windowStart.pressSequentially("12");
   await expect(windowStart).toHaveValue("12");
   await expect(cursor).toHaveAttribute("aria-valuemin", "11");
+  await pasteLines(windowStart, "1\n2");
+  await expect(windowStart).toHaveAttribute("aria-invalid", "true");
+  await expect(cursor).toHaveAttribute("aria-valuemin", "11");
+  await windowStart.press("Enter");
+  await expect(windowStart).toHaveValue("12");
   await windowStart.fill("1");
   await windowStart.press("Tab");
   await expect(windowStart).toHaveValue("12");

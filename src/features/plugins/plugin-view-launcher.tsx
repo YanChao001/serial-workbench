@@ -10,7 +10,7 @@ import type { NodePackageView } from "@serial-workbench/contracts";
 import { guardActionEnter } from "@/commands/guard-action-enter";
 import { isOperationActive } from "@/lib/operation-state";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { SingleTokenInput } from "../workbench/single-token-input";
 import { isRecord } from "@/lib/settings-model";
 import { parseU64 } from "@/lib/u64";
 import { Label } from "@/components/ui/label";
@@ -520,14 +520,13 @@ export function PluginViewLauncher({
               <Label htmlFor={id + "-start"} className="text-xs">
                 {t("plugins.chartStart")}
               </Label>
-              <Input
+              <SingleTokenInput
                 id={id + "-start"}
                 className="w-[22ch] max-w-full font-mono"
                 inputMode="numeric"
-                autoComplete="off"
                 disabled={busy || !session}
                 value={range.start}
-                onChange={(e) => editRange({ start: e.currentTarget.value })}
+                onValueChange={(nextText) => editRange({ start: nextText })}
                 aria-invalid={!startValid}
                 aria-describedby={startValid ? undefined : id + "-start-error"}
               />
@@ -536,14 +535,13 @@ export function PluginViewLauncher({
               <Label htmlFor={id + "-count"} className="text-xs">
                 {t("plugins.chartCount")}
               </Label>
-              <Input
+              <SingleTokenInput
                 id={id + "-count"}
                 className="w-24 font-mono"
                 inputMode="numeric"
-                autoComplete="off"
                 disabled={busy || !session}
                 value={range.count}
-                onChange={(e) => editRange({ count: e.currentTarget.value })}
+                onValueChange={(nextText) => editRange({ count: nextText })}
                 aria-invalid={!countValid}
                 aria-describedby={countValid ? undefined : id + "-count-error"}
               />

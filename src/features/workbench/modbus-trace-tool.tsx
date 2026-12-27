@@ -7,7 +7,7 @@ import { formatHex } from "@serial-workbench/host-client";
 import type { RawEvent } from "@serial-workbench/contracts";
 import { OptionsSelect } from "@/components/options-select";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { SingleTokenInput } from "./single-token-input";
 import { parseU64 } from "@/lib/u64";
 import { useI18n } from "@/providers/i18n";
 import { timingMilliseconds } from "./modbus-timeline-model";
@@ -195,7 +195,7 @@ export default function ModbusTraceTool({ source }: { source: TraceSource }) {
         </div>
         <label>
           {t("workbench.trace.start")}
-          <Input
+          <SingleTokenInput
             ref={startField}
             aria-invalid={issue === "startInput"}
             aria-describedby={
@@ -205,15 +205,15 @@ export default function ModbusTraceTool({ source }: { source: TraceSource }) {
             onKeyDown={guardActionEnter}
             inputMode="numeric"
             value={start}
-            onChange={(event) => {
+            onValueChange={(nextText) => {
               edit();
-              setStart(event.target.value);
+              setStart(nextText);
             }}
           />
         </label>
         <label>
           {t("workbench.timeline.timeout")}
-          <Input
+          <SingleTokenInput
             ref={timeoutField}
             aria-invalid={issue === "timeoutInput"}
             aria-describedby={
@@ -223,9 +223,9 @@ export default function ModbusTraceTool({ source }: { source: TraceSource }) {
             onKeyDown={guardActionEnter}
             inputMode="numeric"
             value={timeout}
-            onChange={(event) => {
+            onValueChange={(nextText) => {
               edit();
-              setTimeoutText(event.target.value);
+              setTimeoutText(nextText);
             }}
           />
         </label>

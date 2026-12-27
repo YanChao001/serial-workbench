@@ -5,7 +5,7 @@ import type { SessionSnapshot } from "@serial-workbench/contracts";
 import { OptionsSelect } from "@/components/options-select";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
+import { SingleTokenInput } from "./single-token-input";
 import { saveTextExport } from "@/lib/tauri";
 import { parseU64 } from "@/lib/u64";
 import { useI18n } from "@/providers/i18n";
@@ -717,17 +717,17 @@ export function FieldChart({
               >
                 <label className="grid gap-1">
                   {t("workbench.fieldChart.sourceEvent")}
-                  <Input
+                  <SingleTokenInput
                     value={lookup.event}
                     aria-invalid={badEvent}
                     aria-describedby={
                       badEvent ? id + "-lookup-error" : undefined
                     }
                     inputMode="numeric"
-                    onChange={(event) => {
+                    onValueChange={(nextText) => {
                       setLookup({
                         ...lookup,
-                        event: event.currentTarget.value,
+                        event: nextText,
                       });
                       setLookupMissed(undefined);
                     }}
@@ -735,15 +735,15 @@ export function FieldChart({
                 </label>
                 <label className="grid gap-1">
                   {t("workbench.fieldChart.sourceByte")}
-                  <Input
+                  <SingleTokenInput
                     value={lookup.byte}
                     aria-invalid={badByte}
                     aria-describedby={
                       badByte ? id + "-lookup-error" : undefined
                     }
                     inputMode="numeric"
-                    onChange={(event) => {
-                      setLookup({ ...lookup, byte: event.currentTarget.value });
+                    onValueChange={(nextText) => {
+                      setLookup({ ...lookup, byte: nextText });
                       setLookupMissed(undefined);
                     }}
                   />

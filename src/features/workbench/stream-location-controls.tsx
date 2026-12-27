@@ -5,7 +5,7 @@ import {
   guardControlActivation,
 } from "@/commands/guard-action-enter";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { SingleTokenInput } from "./single-token-input";
 import {
   Popover,
   PopoverContent,
@@ -239,7 +239,7 @@ export function StreamLocationPopover({
             </Select>
           </label>
           <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] gap-2">
-            <Input
+            <SingleTokenInput
               ref={field}
               onKeyDown={guardActionEnter}
               aria-invalid={invalid || undefined}
@@ -247,8 +247,8 @@ export function StreamLocationPopover({
                 result && !bookmark ? id + "-status" : undefined
               }
               value={input}
-              onChange={(event) => {
-                setInput(event.target.value);
+              onValueChange={(nextText) => {
+                setInput(nextText);
                 setSelection(undefined);
               }}
               aria-label={choices[kind]}

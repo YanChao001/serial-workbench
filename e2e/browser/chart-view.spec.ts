@@ -1,3 +1,4 @@
+import { pasteLines } from "./automation-hex";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { checkDisplayScale } from "./display-scale";
 import { build } from "esbuild";
@@ -1129,10 +1130,15 @@ test("offline SDK chart ZIP plots its own parser output across locales", async (
   await launcher.keyboard.press("Enter");
   await expect(source).toHaveText(live);
   await expect(source).toBeFocused();
+  await pasteLines(start, "1\n2");
+  await expect(start).toHaveValue("1 2");
+  await expect(start).toHaveAttribute("aria-invalid", "true");
   await start.fill("11");
   const count = launcher.getByRole("textbox", {
     name: en["plugins.chartCount"],
   });
+  await pasteLines(count, "1\n2");
+  await expect(count).toHaveAttribute("aria-invalid", "true");
   await count.fill("129");
   const launch = launcher.getByRole("button", { name: en["plugins.openView"] });
   await expect(launch).toBeDisabled();

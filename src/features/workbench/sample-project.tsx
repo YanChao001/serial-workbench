@@ -9,7 +9,7 @@ import vectors from "../../../resources/examples/workbench/vectors.json";
 import peerSource from "../../../resources/examples/workbench/swb-example-peer.mjs?raw";
 import sketchSource from "../../../resources/examples/workbench/SwbExample.ino?raw";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { SingleTokenInput } from "./single-token-input";
 import { CodeBlock } from "@/components/code-block";
 import { nativeErrorText } from "@/lib/native-error";
 import {
@@ -203,14 +203,13 @@ export function SampleProject({
       <div className="grid gap-1">
         <div className="flex flex-wrap items-center gap-2">
           <label htmlFor={portId}>{t("sessionProject.port")}</label>
-          <Input
+          <SingleTokenInput
             id={portId}
             className="w-24"
             inputMode="numeric"
-            autoComplete="off"
             value={portText}
-            onChange={(event) => {
-              setPortText(event.target.value);
+            onValueChange={(nextText) => {
+              setPortText(nextText);
               setCopied(undefined);
             }}
             aria-invalid={port === undefined}
@@ -218,6 +217,21 @@ export function SampleProject({
               port === undefined ? portId + "-error" : undefined
             }
           />
+          {exampleTcp && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="w-fit max-w-full"
+              disabled={saving || port === undefined}
+              aria-describedby={
+                port === undefined ? portId + "-error" : undefined
+              }
+              onClick={() => void prepareTcp()}
+            >
+              {t("sessionProject.prepareTcp")}
+            </Button>
+          )}
         </div>
         {port === undefined ? (
           <p role="alert" id={portId + "-error"} className="text-destructive">
@@ -226,18 +240,6 @@ export function SampleProject({
         ) : (
           <>
             <p>{t("sessionProject.simulator", { port: String(port) })}</p>
-            {exampleTcp && (
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                className="w-fit max-w-full"
-                disabled={saving}
-                onClick={() => void prepareTcp()}
-              >
-                {t("sessionProject.prepareTcp")}
-              </Button>
-            )}
             <div className="flex min-w-0 items-center gap-2">
               <CodeBlock
                 code={command}

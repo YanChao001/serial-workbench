@@ -5,7 +5,7 @@ import type {
 } from "@serial-workbench/contracts";
 import { OptionsSelect } from "@/components/options-select";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { SingleTokenInput } from "./single-token-input";
 import { parseU64 } from "@/lib/u64";
 import { useI18n } from "@/providers/i18n";
 import { streamSourceKey } from "@/lib/stream-source";
@@ -180,28 +180,28 @@ export default function ReplayFieldChart({
         <div className="grid min-w-0 gap-2 @[440px]:grid-cols-2">
           <label className="grid gap-1">
             {t("workbench.fieldChart.replayOffset")}
-            <Input
+            <SingleTokenInput
               value={offset}
               inputMode="numeric"
               aria-invalid={invalidOffset}
               aria-describedby={
                 invalidOffset ? id + "-offset-error" : undefined
               }
-              onChange={(event) => {
-                setOffset(event.currentTarget.value);
+              onValueChange={(nextText) => {
+                setOffset(nextText);
                 setSampleError(false);
               }}
             />
           </label>
           <label className="grid gap-1">
             {t("workbench.framing.fixedLength")}
-            <Input
+            <SingleTokenInput
               value={width}
               inputMode="numeric"
               aria-invalid={invalidWidth}
               aria-describedby={invalidWidth ? id + "-width-error" : undefined}
-              onChange={(event) => {
-                setWidth(event.currentTarget.value);
+              onValueChange={(nextText) => {
+                setWidth(nextText);
                 setSampleError(false);
               }}
             />

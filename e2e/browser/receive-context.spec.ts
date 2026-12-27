@@ -1,3 +1,4 @@
+import { pasteLines } from "./automation-hex";
 import { holdEnter, repeatEnterAfterTab } from "./keyboard";
 import { expect, test, type Page } from "@playwright/test";
 import {
@@ -643,6 +644,10 @@ test("record location protects bookmarks and reports the exact selected event", 
   }
   await type.click();
   await page.getByRole("option", { name: "Event", exact: true }).click();
+  await pasteLines(input, "3\n4");
+  await input.press("Enter");
+  await expect(input).toHaveValue("3 4");
+  await expect(status).toHaveText(en["workbench.locationInvalid"]);
   const tooLong = "3" + " ".repeat(4095) + "4";
   await input.fill(tooLong);
   await input.press("Enter");

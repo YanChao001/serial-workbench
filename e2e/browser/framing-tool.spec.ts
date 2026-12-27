@@ -2465,6 +2465,11 @@ test("passive TCP trace pairs reversed replies without sending and clears on rev
   await scan.click();
   await expect(rows.first()).toContainText("ID 2");
   await expect(rows.last()).toContainText(en["workbench.trace.orphan"]);
+  await pasteLines(timeout, "1\n2");
+  await scan.click();
+  await expect(timeout).toHaveValue("1 2");
+  await expect(timeout).toBeFocused();
+  await expect(timeout).toHaveAccessibleDescription(/60000/);
   await timeout.fill("60001");
   await scan.click();
   await expect(timeout).toBeFocused();

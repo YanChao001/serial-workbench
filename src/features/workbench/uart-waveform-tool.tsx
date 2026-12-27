@@ -9,7 +9,7 @@ import type { Target } from "@serial-workbench/contracts";
 import { isInitialShortcutPress, isImeKey } from "@/commands/shortcuts";
 import { OptionsSelect } from "@/components/options-select";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { SingleTokenInput } from "./single-token-input";
 import { nativeErrorText } from "@/lib/native-error";
 import { parseU64 } from "@/lib/u64";
 import { useI18n } from "@/providers/i18n";
@@ -378,7 +378,7 @@ export function UartWaveformTool({
         {capture?.format === "csv" && (
           <label className="workbench-form-row">
             <span>{t("workbench.uart.sampleRate")}</span>
-            <Input
+            <SingleTokenInput
               inputMode="numeric"
               value={sampleRateHz}
               readOnly={action.busy}
@@ -387,9 +387,9 @@ export function UartWaveformTool({
               onKeyDown={(event) => {
                 if (!clock) enter(event, inspect);
               }}
-              onChange={(event) => {
+              onValueChange={(nextText) => {
                 setMeasurement(undefined);
-                setRate(event.target.value);
+                setRate(nextText);
                 setClock(undefined);
                 setPage(undefined);
               }}
@@ -502,14 +502,14 @@ export function UartWaveformTool({
               <div className="grid grid-cols-2 gap-3 @min-[32rem]:grid-cols-4">
                 <label className={labelStyle}>
                   {t("workbench.uart.baud")}
-                  <Input
+                  <SingleTokenInput
                     inputMode="numeric"
                     value={draft.baud}
                     aria-invalid={!!baudIssue}
                     aria-describedby={
                       baudIssue ? id + "-baud-error" : undefined
                     }
-                    onChange={(event) => update("baud", event.target.value)}
+                    onValueChange={(nextText) => update("baud", nextText)}
                     onKeyDown={(event) => enter(event, decodeFirst)}
                   />
                 </label>

@@ -1,3 +1,4 @@
+import { pasteLines } from "./automation-hex";
 import { expect, test } from "@playwright/test";
 import { auditAccessibility } from "./accessibility";
 import { checkChartSelection } from "./chart-selection";
@@ -149,6 +150,9 @@ test("recording range decodes a million paged frames and releases them on revoca
     exact: true,
   });
   await width.fill("2");
+  await pasteLines(offset, "1\n2");
+  await expect(offset).toHaveValue("1 2");
+  await expect(analyze).toBeDisabled();
   await offset.fill("100000000000000000001");
   await expect(offset).toHaveValue("100000000000000000001");
   await expect(offset).toHaveAccessibleDescription(/18446744073709551615/);
@@ -195,6 +199,8 @@ test("recording range decodes a million paged frames and releases them on revoca
     name: "Plot recording range",
     exact: true,
   });
+  await pasteLines(countInput, "1\n2");
+  await expect(countInput).toHaveAttribute("aria-invalid", "true");
   await countInput.fill("10000001");
   await expect(countInput).toHaveValue("10000001");
   await expect(countInput).toHaveAccessibleDescription(/1 to 1,000,000/);
@@ -233,6 +239,9 @@ test("recording range decodes a million paged frames and releases them on revoca
   ).toBeVisible();
 
   const plotWindow = range.getByRole("spinbutton", { name: "Plot window" });
+  await pasteLines(plotWindow, "1\n2");
+  await expect(plotWindow).toHaveAttribute("aria-invalid", "true");
+  await expect(cursor).toHaveValue("1");
   await plotWindow.fill("1.5");
   await expect(readout).toHaveAttribute("aria-live", "polite");
   await expect(cursor).toHaveValue("1");

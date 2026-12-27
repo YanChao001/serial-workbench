@@ -2,7 +2,7 @@ import { useId } from "react";
 import type { WorkspaceDocument } from "@serial-workbench/contracts";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
+import { SingleTokenInput } from "./single-token-input";
 import { useI18n } from "@/providers/i18n";
 
 type Layout = WorkspaceDocument["layout"];
@@ -75,7 +75,7 @@ export function FieldColumnsEditor({
         {widths.map(([key, label]) => (
           <label key={key} className="grid min-w-0 gap-1">
             {t(label)}
-            <Input
+            <SingleTokenInput
               aria-label={t("workbench.columns.width", { column: t(label) })}
               aria-describedby={id}
               aria-invalid={invalid[key] !== undefined}
@@ -83,7 +83,7 @@ export function FieldColumnsEditor({
               placeholder={t("workbench.columns.auto")}
               disabled={disabled}
               value={invalid[key] ?? fieldColumns?.[key] ?? ""}
-              onChange={(event) => setWidth(key, event.target.value)}
+              onValueChange={(nextText) => setWidth(key, nextText)}
             />
           </label>
         ))}
