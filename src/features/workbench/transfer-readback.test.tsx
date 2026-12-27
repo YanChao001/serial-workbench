@@ -1,4 +1,5 @@
 import { createHash, webcrypto } from "node:crypto";
+import type { ComponentProps } from "react";
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -113,7 +114,7 @@ it("submits two eligible operation IDs and displays each digest under its own so
       operations={[send, receiver, earlier, stale, foreign]}
       target={target}
       disabled={false}
-      canRetry={true}
+      retryAccess="allowed"
       revision="2"
       operationText={operationText(t, (error) => error ?? "Failed")}
       readCursor={readCursor}
@@ -235,7 +236,7 @@ it("submits two eligible operation IDs and displays each digest under its own so
   expect(readCursor).not.toHaveBeenCalled();
 });
 
-it("revoking and restoring write access leaves the selected comparison read-only", async () => {
+it("keeps the comparison but drops overwrite consent when retry is blocked or removed", async () => {
   const t = createTranslator(en);
   const send = { ...operation("sent"), actionId: kermitSend, target };
   const copy = {
@@ -251,19 +252,22 @@ it("revoking and restoring write access leaves the selected comparison read-only
     readFile: vi.fn(),
     watchActions: allowControlActions,
   };
-  const panel = (canRetry: boolean) => (
+  const panel = (
+    retryAccess: ComponentProps<typeof TransferReadback>["retryAccess"],
+  ) => (
     <TransferReadback
       t={t}
       host={host}
       operations={[send, copy]}
       target={target}
       disabled={false}
-      canRetry={canRetry}
+      retryAccess={retryAccess}
+      writeNotice={retryAccess === "restricted" ? "Read only" : undefined}
       operationText={operationText(t, () => "Failed")}
       readCursor={async () => "1"}
     />
   );
-  const view = render(panel(true));
+  const view = render(panel("allowed"));
   const user = userEvent.setup();
   for (const [label, id] of [
     ["Kermit send", "sent"],
@@ -280,9 +284,28 @@ it("revoking and restoring write access leaves the selected comparison read-only
   expect(
     screen.getByRole("button", { name: "Verify and allow one retry" }),
   ).toBeEnabled();
-  view.rerender(panel(false));
+  view.rerender(panel("restricted"));
+  const retry = screen.getByRole("checkbox");
+  expect(retry).toHaveAccessibleDescription(/Read only.*verify/i);
+  expect(retry).toHaveAttribute("aria-disabled", "true");
+  expect(retry).not.toBeChecked();
+  await user.click(retry);
+  expect(retry).not.toBeChecked();
+  expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Verify readback" })).toBeEnabled();
+  view.rerender(panel("allowed"));
+  expect(retry).not.toBeChecked();
+  expect(retry).not.toHaveAccessibleDescription();
+  await user.click(retry);
+  const name = screen.getByRole("textbox", { name: "Exact peer file name" });
+  expect(name).toHaveValue("");
+  await user.type(name, "NEXT.BIN");
+  view.rerender(panel("unsupported"));
+  expect(
+    screen.getByRole("combobox", { name: "Digest algorithm" }),
+  ).toHaveFocus();
   expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
-  view.rerender(panel(true));
+  view.rerender(panel("allowed"));
   expect(screen.getByRole("checkbox")).not.toBeChecked();
   expect(screen.getByRole("button", { name: "Verify readback" })).toBeEnabled();
   expect(

@@ -1,5 +1,7 @@
 /// <reference lib="dom" />
 import { expect, test, type Page } from "@playwright/test";
+import { publishSessionChange } from "./workbench.fixture";
+import { auditAccessibility } from "./accessibility";
 import {
   checkProtocolInput,
   openProtocolTransfer,
@@ -116,10 +118,89 @@ test("readback verification requires a Kermit transfer pair and fits a narrow lo
   });
 });
 
+test("read-only sessions explain retry loss and retain the comparison", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 375, height: 620 });
+  const dialog = await openProtocolTransfer(page, {
+    language: "zh",
+    theme: "dark",
+    transferSource: source,
+    watchSessionChanges: true,
+  });
+  await dialog.getByRole("tab", { name: "校验", exact: true }).click();
+  await showRetryForm(page, "zh");
+  const retry = dialog.getByRole("checkbox", { name: "不匹配时重传一次" });
+  const name = dialog.getByRole("textbox", { name: "对端完整文件名" });
+  const verify = dialog.getByRole("button", { name: "开始校验" });
+  const actions = () =>
+    page.evaluate(() =>
+      window.workbenchFixture.invocations
+        .filter(({ actionId }) => actionId.includes(".verify-readback"))
+        .map(({ actionId, params }) => ({ actionId, params })),
+    );
+  await name.focus();
+  await publishSessionChange(page, 2, { readOnly: true });
+  await expect(name).toHaveCount(0);
+  await expect(verify).toBeEnabled();
+  await dialog.screenshot({
+    path: info.outputPath("readback-restricted-zh.png"),
+  });
+  await expect(retry).toBeDisabled();
+  await expect(dialog.getByText(/只读.*校验.*重传/)).toBeInViewport({
+    ratio: 1,
+  });
+  expect(
+    await dialog.evaluate((node) => node.scrollWidth <= node.clientWidth),
+  ).toBe(true);
+  await expect(retry).not.toBeChecked();
+  await expect(retry).toHaveAccessibleDescription(/只读.*校验/);
+  await expect(retry).toBeFocused();
+  await page.keyboard.press("Space");
+  await expect(retry).not.toBeChecked();
+  await expect(verify).toBeInViewport({ ratio: 1 });
+  await auditAccessibility(page, info, "readback-read-only");
+  await publishSessionChange(page, 3);
+  await expect(retry).toBeEnabled();
+  await expect(retry).not.toBeChecked();
+  await expect(retry).toBeFocused();
+  await page.keyboard.press("Space");
+  await expect(name).toHaveValue("");
+  await expect(
+    dialog.getByRole("button", { name: "校验并允许重传一次" }),
+  ).toBeDisabled();
+  await name.fill("SOURCE.BIN");
+  const algorithm = dialog.getByRole("combobox", { name: "摘要算法" });
+  await algorithm.focus();
+  await publishSessionChange(page, 4, { txGate: "configuration_pending" });
+  await expect(retry).toHaveAccessibleDescription(/连接参数待确认.*校验/);
+  await expect(algorithm).toBeFocused();
+  await expect(algorithm).toHaveText("SHA-256");
+  await dialog.screenshot({
+    path: info.outputPath("readback-restricted-config-zh.png"),
+  });
+  await expect(name).toHaveCount(0);
+  expect(await actions()).toEqual([]);
+  await verify.click();
+  await expect.poll(actions).toEqual([
+    {
+      actionId: "swb.builtin.file-protocol.verify-readback",
+      params: {
+        sendOperationId: "sent-001",
+        readbackOperationId: "read-001",
+        algorithm: "sha256",
+      },
+    },
+  ]);
+});
+
 test("changing the readback algorithm disarms a prepared peer overwrite", async ({
   page,
 }) => {
-  const dialog = await openProtocolTransfer(page, { transferSource: source });
+  const dialog = await openProtocolTransfer(page, {
+    transferSource: source,
+    watchSessionChanges: true,
+  });
   await dialog.getByRole("tab", { name: "Verify", exact: true }).click();
   await showRetryForm(page, "en");
   await dialog.getByRole("combobox", { name: "Digest algorithm" }).click();
@@ -130,9 +211,20 @@ test("changing the readback algorithm disarms a prepared peer overwrite", async 
   await expect(
     dialog.getByRole("textbox", { name: "Exact peer file name" }),
   ).toHaveCount(0);
+  const verify = dialog.getByRole("button", { name: "Verify readback" });
+  await expect(verify).toBeEnabled();
+  await verify.focus();
+  await publishSessionChange(page, 2, { readOnly: true });
   await expect(
-    dialog.getByRole("button", { name: "Verify readback" }),
-  ).toBeEnabled();
+    dialog.getByRole("checkbox", { name: "Retry once on mismatch" }),
+  ).toHaveAccessibleDescription(/Read only.*verify/);
+  await expect(verify).toBeFocused();
+  await expect(
+    dialog.getByRole("combobox", { name: "Digest algorithm" }),
+  ).toHaveText("CRC-32");
+  await dialog.screenshot({
+    path: test.info().outputPath("readback-restricted-en.png"),
+  });
 });
 
 test("readback operations with equal suffixes remain distinguishable", async ({
