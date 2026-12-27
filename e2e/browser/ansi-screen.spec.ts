@@ -1,7 +1,11 @@
 /// <reference lib="dom" />
 import { expect, test } from "@playwright/test";
 import { session } from "../../src/features/workbench/test-fixtures";
-import { seedWorkbenchFixture } from "./workbench.fixture";
+import {
+  fixtureDevice,
+  publishSessionChange,
+  seedWorkbenchFixture,
+} from "./workbench.fixture";
 import { workbenchStreamItems } from "./workbench-stream.fixture";
 
 test("ANSI screen interprets split controls and starts a fresh screen after a receive gap", async ({
@@ -266,6 +270,8 @@ test("ANSI clipboard waits for confirmation and submits one paced paste", async 
   await seedWorkbenchFixture(page, {
     sidebarCollapsed: true,
     language: "en",
+    secondDevice: { ...fixtureDevice, deviceId: "peer" },
+    watchSessionChanges: true,
     openedConfiguration: {
       ...session().configuration,
       baudRate: "1200",
@@ -336,6 +342,12 @@ test("ANSI clipboard waits for confirmation and submits one paced paste", async 
 
   await paste();
   await expect(brackets).toBeChecked();
+  await group.screenshot({
+    path: test.info().outputPath("ansi-device-target.png"),
+  });
+  await expect(group.getByRole("status")).toContainText(
+    "Virtual serial · device",
+  );
   await expect(group.getByRole("status")).toContainText(
     "Bytes to send 1216 · Lines 3",
   );
@@ -480,5 +492,23 @@ test("ANSI clipboard waits for confirmation and submits one paced paste", async 
   await expect(screen.getByRole("status")).toHaveText(
     "Paste stopped. See Activity for details. Bytes written 12 · Bytes with unknown outcome 3",
   );
+  expect(await pasteCalls()).toHaveLength(6);
+  await paste("PENDING");
+  await publishSessionChange(page, 2, { deviceId: "peer" });
+  await expect(page.getByRole("tab", { selected: true })).toHaveAccessibleName(
+    "Virtual serial · peer",
+  );
+  await expect(group).toBeHidden();
+  await expect(
+    screen.getByRole("switch", { name: "Send keyboard input" }),
+  ).not.toBeChecked();
+  await publishSessionChange(page, 3);
+  await expect(page.getByRole("tab", { selected: true })).toHaveAccessibleName(
+    "Virtual serial · device",
+  );
+  await expect(group).toBeHidden();
+  await expect(
+    screen.getByRole("switch", { name: "Send keyboard input" }),
+  ).not.toBeChecked();
   expect(await pasteCalls()).toHaveLength(6);
 });

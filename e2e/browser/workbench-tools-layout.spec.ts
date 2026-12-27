@@ -2,7 +2,11 @@
 import { pasteLines } from "./automation-hex";
 import { defaults } from "./json-fixtures";
 import { expect, test, type Page } from "@playwright/test";
-import { seedWorkbenchFixture } from "./workbench.fixture";
+import {
+  fixtureDevice,
+  publishSessionChange,
+  seedWorkbenchFixture,
+} from "./workbench.fixture";
 import { en } from "../../src/i18n/en";
 import { zhCN } from "../../src/i18n/zh-CN";
 import { session } from "../../src/features/workbench/test-fixtures";
@@ -1616,11 +1620,18 @@ for (const sample of [
 test("send history defers filtering during composition and guards resend against IME confirmation", async ({
   page,
 }, info) => {
-  await seedWorkbenchFixture(page, { sendHistory: true });
+  await seedWorkbenchFixture(page, {
+    sendHistory: true,
+    secondDevice: { ...fixtureDevice, deviceId: "peer" },
+    watchSessionChanges: true,
+  });
   await page.goto("./#/");
   await page
-    .getByRole("button", { name: "Open Virtual serial", exact: true })
+    .getByRole("button", { name: "Open Virtual serial · device", exact: true })
     .click();
+  const selected = page.getByRole("tab", { selected: true });
+  await expect(selected).toBeVisible();
+  await expect(selected).toHaveAccessibleName("Virtual serial · device");
   await openTool(page, "Send history");
   const dialog = page.getByRole("dialog", {
     name: "Send history",
@@ -1628,10 +1639,22 @@ test("send history defers filtering during composition and guards resend against
   });
   const search = dialog.getByRole("searchbox");
   const row = dialog.getByRole("checkbox", { name: /ui-send/ });
+  await expect(row).toHaveAccessibleName(/Virtual serial · device/);
   await row.check();
   await dialog.getByRole("button", { name: en["sendHistory.preview"] }).click();
   const resend = dialog.getByRole("button", { name: en["sendHistory.resend"] });
   await expect(resend).toBeEnabled();
+  await dialog.screenshot({
+    path: info.outputPath("history-device-target.png"),
+  });
+  await expect(
+    dialog.getByText("Resend to Virtual serial · device · session [1]", {
+      exact: true,
+    }),
+  ).toBeInViewport({ ratio: 1 });
+  await expect(resend).toHaveAccessibleDescription(
+    "Resend to Virtual serial · device · session [1]",
+  );
   const prevented = await resend.evaluate(
     (button) =>
       !button.dispatchEvent(
@@ -1658,6 +1681,13 @@ test("send history defers filtering during composition and guards resend against
   await expect(outside).toHaveCount(0);
   await expect(row).toBeChecked();
   await expect(resend).toBeEnabled();
+  await publishSessionChange(page, 2, { deviceId: "peer" });
+  await expect(resend).toHaveCount(0);
+  await expect(row).not.toBeChecked();
+  await publishSessionChange(page, 3);
+  await expect(row).toHaveAccessibleName(/Virtual serial · device/);
+  await expect(row).not.toBeChecked();
+  await expect(resend).toHaveCount(0);
   expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
     [],
   );

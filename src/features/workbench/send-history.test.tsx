@@ -171,6 +171,33 @@ it("limits shared history to this actor and session epoch and drops input bytes"
   expect(sharedSendHistory(operations, own.actorId, undefined)).toEqual([]);
 });
 
+it("does not attribute an old send to a new session epoch or conflicting opens", () => {
+  function opened(id: string): Operation {
+    return tx("open-" + id, {
+      actionId: "device.open",
+      target: { hostId: "host", kind: "device", id },
+      revealTarget: { pageId: "workbench", sessionId: "session" },
+    });
+  }
+  function source(
+    sessions: ReturnType<typeof session>[],
+    ...opens: Operation[]
+  ) {
+    return historyRows(
+      [tx("sent"), ...opens],
+      sessions,
+      [],
+      "host",
+      new Set(),
+    )[0]?.port;
+  }
+  const current = { ...session(), sessionEpoch: "2", deviceId: "replacement" };
+  expect(source([current], opened("replacement"))).toBeUndefined();
+  expect(source([], opened("one"), opened("two"))).toBeUndefined();
+  expect(source([], opened("one"), opened("one"))).toBe("one");
+  expect(source([session()], opened("other"))).toBe("device");
+});
+
 it("orders pinned records first and only searches terminal sends from this Host", () => {
   const first = tx("old-first", { acceptedAt: "2026-11-24T00:00:00Z" });
   const second = tx("old-second", { acceptedAt: "2026-11-24T01:00:00Z" });

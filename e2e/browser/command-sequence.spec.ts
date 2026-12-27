@@ -28,7 +28,7 @@ async function selectSerial(page: Page, device = "Virtual serial") {
     .getByRole("button", { name: "Open " + device, exact: true })
     .click();
   await expect(
-    page.getByRole("tab", { name: "Virtual serial", exact: true }),
+    page.getByRole("tab", { name: device, exact: true }),
   ).toBeVisible();
 }
 

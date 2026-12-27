@@ -32,7 +32,7 @@ async function openConnectedRuleMenu(page: Page, device = "Virtual serial") {
     .click();
   // 建立会话会重建工具栏，等目标标签选中后再打开菜单。
   await expect(
-    page.getByRole("tab", { name: "Virtual serial", exact: true }),
+    page.getByRole("tab", { name: device, exact: true }),
   ).toHaveAttribute("aria-selected", "true");
   return openRuleMenu(page);
 }

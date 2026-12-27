@@ -41,7 +41,7 @@ import type {
   HostActionCheckInput,
   HostContextValue,
 } from "@/providers/host-context";
-import { operationDeviceLabel } from "./device-names";
+import { deviceNames, operationDeviceLabel } from "./device-names";
 import { ActivityNavigationContext } from "@/providers/commands-context";
 import { isEditableTarget } from "@/commands/shortcuts";
 import { nativeErrorCode } from "@/lib/native-error";
@@ -1499,6 +1499,10 @@ export function WorkspaceLayout({
     () => workspaceViewNames(initialWorkspace?.views ?? []).byView,
     [initialWorkspace?.views],
   );
+  const sessionNames = useMemo(
+    () => deviceNames(state.devices),
+    [state.devices],
+  );
   const tabNameSources = useMemo(
     () =>
       new Map(
@@ -1527,12 +1531,14 @@ export function WorkspaceLayout({
               labelHost && sessionKey
                 ? JSON.stringify([labelHost, sessionKey])
                 : undefined,
-            name: device?.systemName.trim() ? device.systemName : undefined,
+            name: device?.systemName.trim()
+              ? sessionNames.label(device)
+              : undefined,
           };
           return [tab, source] as const;
         }),
       ),
-    [tabs, state.sessions, state.devices, labelHost, labelHostId],
+    [tabs, state.sessions, state.devices, labelHost, labelHostId, sessionNames],
   );
   const [friendlyTabNames, setFriendlyTabNames] = useState<
     ReadonlyMap<SessionTab, FriendlyTabName>
@@ -2743,6 +2749,7 @@ export function WorkspaceLayout({
   const sessionDevice = state.devices.find(
     (value) => value.deviceId === session?.deviceId,
   );
+  const sessionDeviceName = sessionDevice && sessionNames.label(sessionDevice);
   const targetHostId =
     sessionDevice?.hostId ?? host.connection?.attachment.hostId;
   const targetSessionId = session?.sessionId;
@@ -3044,7 +3051,7 @@ export function WorkspaceLayout({
     !isClosing(session)
       ? {
           target,
-          port: sessionDevice?.systemName || session.deviceId,
+          port: sessionDeviceName || session.deviceId,
           send: submitManualBytes,
           wait: host.waitForOperation,
         }
@@ -3147,7 +3154,7 @@ export function WorkspaceLayout({
     cancelOperation &&
     mayAttempt("transfer.paste")
       ? {
-          destination: sessionDevice?.systemName || session.deviceId,
+          destination: sessionDeviceName || session.deviceId,
           start: (bytes: Uint8Array, pacing?: PastePacing) =>
             invoke({
               actionId: "transfer.paste",
@@ -3485,7 +3492,7 @@ export function WorkspaceLayout({
     [dialog, state.devices, state.sessions],
   );
   const takeoverPort = target
-    ? (describeTarget?.(target) ?? sessionDevice?.systemName)
+    ? (describeTarget?.(target) ?? sessionDeviceName)
     : undefined;
   const browserTakeover = Boolean(host.connection?.browser);
   const canTakeover =
@@ -3778,7 +3785,7 @@ export function WorkspaceLayout({
         : undefined,
     name: usesUnconnectedDraft
       ? labels.unconnectedDraft
-      : [selectedTab?.view?.name, sessionDevice?.systemName]
+      : [selectedTab?.view?.name, sessionDeviceName]
           .filter(Boolean)
           .join(" · ") ||
         sessionId ||
@@ -4429,6 +4436,7 @@ export function WorkspaceLayout({
                       scope: JSON.stringify([
                         captureOwnerScope,
                         target,
+                        session.deviceId,
                         session.configurationRevision,
                         writeWaitMode,
                       ]),
@@ -4545,7 +4553,7 @@ export function WorkspaceLayout({
             onFrameDraftGuard={frameDraft.observe}
             draftReadOnly={!draftsReady}
             formatError={formatError}
-            deviceName={sessionDevice?.systemName}
+            deviceName={sessionDeviceName}
             readOnly={isCapture || sharedAccessLost}
             accessStatus={
               sharedAccessLost
@@ -4899,7 +4907,7 @@ export function WorkspaceLayout({
                 {comparisonReadDenied && session && (
                   <>
                     <bdi className="wrap-anywhere">
-                      {sessionDevice?.systemName || session.deviceId}
+                      {sessionDeviceName || session.deviceId}
                     </bdi>
                     {" · "}
                   </>
@@ -5148,6 +5156,7 @@ export function WorkspaceLayout({
                   host.connection?.generation,
                   target?.id,
                   target?.sessionEpoch,
+                  session?.deviceId,
                   session?.configurationRevision,
                   writeWaitMode,
                   turnaround.enabled,

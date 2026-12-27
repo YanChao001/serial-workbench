@@ -337,6 +337,7 @@
 | P1     | 文件传输 → 裸传 → 发送受限                         | [#1645](https://github.com/YanChao001/serial-workbench/pull/1645) 发送禁用时曾只显示预计耗时。已验[六种限制、参数保留、恢复与零误发](./acceptance/transfer.md#文件发送与原始流传输)。                                                                                                                                                                     |
 | P0     | 文件传输 → 协议收发准备                            | [#1646](https://github.com/YanChao001/serial-workbench/pull/1646) 读取传输起点时写权变化，旧调用仍可能发出。已验[撤销准备、交错响应、重试、换设备和等待对端](./acceptance/transfer.md#文件协议独占会话xfer-10)。                                                                                                                                          |
 | P0     | 自动化 → 同名设备与短窗停止                        | [#1648](https://github.com/YanChao001/serial-workbench/pull/1648) 同名设备仅凭代次无法区分，规则命中后状态和停止按钮曾滚出。已验[命令序列的实际目标](./acceptance/automation.md#命令序列io-10)和[规则缩窗、只读与键盘停止](./acceptance/automation.md#规则触发auto-07)。                                                                                  |
+| P0     | 默认标签 → 历史重发与终端粘贴                      | [#1649](https://github.com/YanChao001/serial-workbench/pull/1649) 同名设备曾难以区分，换设备后旧确认仍显示，旧记录还可能误标为新设备。已验[标签与草稿](./acceptance/clients.md#会话标签sess-04)、[历史归属](./acceptance/io.md#发送历史io-06)和[粘贴与键盘撤销](./acceptance/io.md#大块粘贴与粘贴保护)。                                                  |
 
 ### 跨界面复验
 
