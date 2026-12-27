@@ -332,6 +332,7 @@
 | P0     | 浏览器入口 → 首次配对                              | [#1627](https://github.com/YanChao001/serial-workbench/pull/1627) 组字回车曾提交配对，失败后按住可能重试。已验[完整输入和独立按键](./acceptance/lan.md#配对浏览器)、等待与回焦，区分格式、无效码和主机不可用。                                                                                                                                            |
 | P1     | 工作区 → 视图图标                                  | [#1635](https://github.com/YanChao001/serial-workbench/pull/1635) [动效分场景复验](./acceptance/clients.md#会话标签sess-04)。减少动效时立即卸载，常规动效退场中可重开。已验 Esc 回焦和保存。                                                                                                                                                              |
 | P0     | 工作区 → 添加视图与设备绑定                        | [#1640](https://github.com/YanChao001/serial-workbench/pull/1640) 同名端口原先无法区分，列表打开后换板仍可选。已验[同名来源、序列号、过期、换板、键盘返回与保存](./acceptance/clients.md#工作区打开与恢复sess-02)，联查连接栏与无线选择。                                                                                                                 |
+| P1     | 设备库 → 在线、最近、收藏与刷新                    | [#1641](https://github.com/YanChao001/serial-workbench/pull/1641) 过期清单曾被当作无端口或离线。已验[跨页签提示、原位重试、筛选保留、重绑禁用与焦点](./acceptance/connections.md#串口热插拔conn-02)，实际插拔随实机验收。                                                                                                                                 |
 
 ### 跨界面复验
 
