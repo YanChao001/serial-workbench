@@ -1286,6 +1286,9 @@ describe("Serial Workbench 首页", () => {
       const progress = await screen.findByText(
         "Connecting to the local service…",
       );
+      const selector = screen.getByRole("combobox", { name: "Choose device" });
+      expect(selector).toBeDisabled();
+      expect(selector).toHaveTextContent("Connecting…");
       expect(progress.closest("[data-sonner-toast]")).not.toBeNull();
       expect(
         within(shell).queryByText("Waiting for the local service to respond."),
@@ -1335,6 +1338,7 @@ describe("Serial Workbench 首页", () => {
           "The local service could not connect. Please retry.",
         );
         expect(failure.closest("[data-sonner-toast]")).not.toBeNull();
+        expect(selector).toHaveTextContent("Service offline");
         expect(
           screen.getByRole("button", {
             name: "Retry local service connection",
@@ -2750,6 +2754,9 @@ describe("Serial Workbench 首页", () => {
     );
     const view = render(content());
     expect(screen.queryByRole("separator")).not.toBeInTheDocument();
+    const selector = () =>
+      screen.getByRole("combobox", { name: "Choose device" });
+    expect(selector()).toHaveTextContent("Connecting…");
     host.state = {
       ...host.state,
       status: "ready",
@@ -2771,12 +2778,14 @@ describe("Serial Workbench 首页", () => {
     expect(
       await screen.findByRole("button", { name: "Workspace" }),
     ).toBeInTheDocument();
+    expect(selector()).toHaveTextContent("No serial ports");
     host.state = {
       ...host.state,
       status: "error",
       error: new Error("connection closed"),
     };
     view.rerender(content());
+    expect(selector()).toHaveTextContent("Service offline");
     expect(
       screen.getByRole("button", { name: "Workspace" }),
     ).toBeInTheDocument();

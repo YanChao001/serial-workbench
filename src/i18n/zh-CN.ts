@@ -723,6 +723,8 @@ export const zhCN = {
   "workbench.openResetHint":
     "打开串口时，DTR 或 RTS 的变化可能使部分设备复位。",
   "workbench.opening": "正在打开",
+  "workbench.servicePending": "服务连接中…",
+  "workbench.serviceOffline": "服务离线",
   "workbench.noDevices": "未发现串口",
   "workbench.retryHost": "重试连接本机服务",
   "workbench.logs": "日志",

@@ -50,15 +50,23 @@ test("Host retry remains reachable after the transient failure notification expi
   const notification = page.getByRole("alert").filter({ hasText: zh.failed });
   await expect(notification).toBeVisible();
   await expect(notification).toHaveCount(0);
+  await page.setViewportSize({ width: 320, height: 640 });
+  const selector = page.locator(".workbench-device-select");
+  await expect(selector).toBeInViewport({ ratio: 1 });
+  await expect(selector).toBeDisabled();
+  await expect(selector).toHaveText("服务离线");
+  await expect(selector).toHaveAccessibleDescription(zh.retryHost);
   const retry = page
     .getByRole("main")
     .getByRole("button", { name: zh.retryHost, exact: true });
   await expect(retry).toBeEnabled();
+  await expect(retry).toBeInViewport({ ratio: 1 });
   expect(
     await page.evaluate(() => window.workbenchFixture.attachmentCalls),
   ).toBe(1);
   await page.evaluate(() => window.workbenchFixture.releaseHost());
   await retry.click();
+  await expect(selector).toContainText("Virtual serial");
   await expect(
     page.getByRole("button", { name: "Open Virtual serial", exact: true }),
   ).toBeEnabled();
@@ -102,6 +110,13 @@ test("startup keeps the complete workbench and editor geometry while local draft
       }),
     );
   const before = await rectangles();
+  // 草稿就绪不代表服务偏好已读取，连接状态应与当前界面语言一致。
+  const selector = page.locator(".workbench-device-select");
+  const pendingLabel = async () =>
+    (await page.locator("html").getAttribute("lang"))?.startsWith("zh")
+      ? "服务连接中…"
+      : "Connecting…";
+  await expect(selector).toHaveText(await pendingLabel());
   const progress = page
     .locator("[data-sonner-toast]")
     .filter({ hasText: /正在连接本机服务|Connecting to the local service/ });
@@ -121,6 +136,7 @@ test("startup keeps the complete workbench and editor geometry while local draft
   ).toBeDisabled();
   await page.evaluate(() => window.workbenchFixture.releaseDrafts());
   await expect(draft).toHaveValue("ORIGINAL BEFORE STARTUP");
+  await expect(selector).toHaveText(await pendingLabel());
   await expect(draft).toBeEditable();
   expect(
     await draft.evaluate((node, original) => node === original, originalNode),
@@ -682,6 +698,19 @@ test("an established Host losing its attachment preserves the current tab and dr
   await expect(connectionFailure.getByRole("alert")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(connectionFailure).toHaveAttribute("data-expanded", "false");
+  const selector = page.getByRole("combobox", {
+    name: "Choose device",
+    exact: true,
+  });
+  await expect(selector).toHaveText("Service offline");
+  expect(
+    await selector
+      .locator('[data-slot="select-value"]')
+      .evaluate((node) => node.scrollWidth <= node.clientWidth),
+  ).toBe(true);
+  await expect(selector).toHaveAccessibleDescription(
+    /Retry local service connection.*Virtual serial/,
+  );
   await expect(page.getByRole("tab", { selected: true })).toHaveAttribute(
     "id",
     tabId!,

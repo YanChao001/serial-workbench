@@ -294,10 +294,16 @@ export function WorkbenchConnection({
   const source = device && names.source(device);
   const endpoint = !unmatchedDeviceName && !source && tcpAddress;
   const showSource = !unmatchedDeviceName && (source || endpoint);
-  const lanStatus =
-    lan?.route && recovery
+  // 服务不可用时没有新的枚举结果。保留原目标，但不能把空清单当成无设备。
+  const serviceStatus = !recovery
+    ? undefined
+    : lan?.route
       ? t(recovery.busy ? "lanConnection.pending" : "workbench.disconnected")
-      : undefined;
+      : t(
+          recovery.busy
+            ? "workbench.servicePending"
+            : "workbench.serviceOffline",
+        );
   const selection = endpoint ? "TCP · " + endpoint : selectedName;
   const groups = [
     { label: t("workbench.tools.favorites"), entries: presets.favorites },
@@ -860,24 +866,31 @@ export function WorkbenchConnection({
                   : paneShortcut(commands?.commands, "device")
               }
               title={unmatchedDeviceName || selection}
+              data-service-status={serviceStatus ? "" : undefined}
               data-show-source={showSource ? "" : undefined}
               data-lan={lan?.route ? "" : undefined}
               aria-label={toolLabels?.chooseDevice ?? labels.devices}
               aria-description={
-                showSource
-                  ? [selection, lan?.description].filter(Boolean).join(" · ")
-                  : lan?.description
+                [
+                  recovery?.label,
+                  recovery || showSource
+                    ? unmatchedDeviceName || selection
+                    : undefined,
+                  lan?.description,
+                ]
+                  .filter(Boolean)
+                  .join(" · ") || undefined
               }
             >
               <SelectValue
                 placeholder={
-                  lanStatus ??
+                  serviceStatus ??
                   (devices.length
                     ? (toolLabels?.chooseDevice ?? labels.devices)
                     : labels.noDevices)
                 }
               >
-                {lanStatus ??
+                {serviceStatus ??
                   (unmatchedDeviceName ? (
                     `${unmatchedDeviceName} · ${labels.bindingUnmatched}`
                   ) : showSource && device ? (
