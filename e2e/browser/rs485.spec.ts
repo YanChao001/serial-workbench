@@ -120,7 +120,27 @@ test("RS-485 keeps a rejected delay visible and returns to the invalid field", a
   await page.keyboard.press("Escape");
   await trigger.press("Enter");
   await expect(before).toBeFocused();
+  // 在关闭状态提交后立即重开，同时覆盖旧回焦晚到和面板尚在退场的路径。
+  await trigger.evaluate((button) => {
+    if (!(button instanceof HTMLButtonElement))
+      throw new Error("Missing RS-485 trigger");
+    const observer = new MutationObserver(() => {
+      if (button.getAttribute("aria-expanded") !== "false") return;
+      observer.disconnect();
+      button.focus();
+      button.click();
+    });
+    observer.observe(button, {
+      attributes: true,
+      attributeFilter: ["aria-expanded"],
+    });
+  });
+  await page.keyboard.press("Escape");
+  await expect(trigger).toHaveAttribute("aria-expanded", "true");
+  await expect(before).toBeFocused();
+  await expect(before).toHaveValue("03");
   await auditAccessibility(page, info, "turnaround-before-delay");
+  await expect(before).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(send).toBeDisabled();
   expect(await writes()).toEqual([]);
