@@ -189,6 +189,8 @@ IO-12 和 TERM-10 共用 Host 的 `transfer.paste`。在可写会话的接收区
 
 ## 命令库变量与行尾（IO-05、IO-07）
 
+[#1668](https://github.com/YanChao001/serial-workbench/pull/1668) 在[命令库](../../e2e/browser/command-library.spec.ts)选中变量 `中`，按 Tab 到“使用空值”，按住空格再 Shift+Tab 回到变量。重复键不覆盖选区，两个引用的预览一致。直接在输入框内按住空格仍能连续输入。Esc 保留 `AT+STATUS`，零保存、零发送。取消文件替换保留 `41 42`，按住 Enter 确认后正文严格为 `00 FF 24 7B`，没有额外换行，撤销、重做和保存重开保持一致。
+
 **主发送区行尾。** 在[自定义行尾](../../e2e/browser/send-conversion.spec.ts)中分行粘贴 `A` 与 `B`，两个半字节仍分开，提示错误位置，发送快捷键只选中错误字符。关闭浮层后仍禁发。重新打开，分行粘贴 `0D` 与 `0A`，正文 `A` 主动发送一次得到 `41 0D 0A`。
 
 **编辑与装载上限。** [字段校验](../../src/features/workbench/command-library-validation.test.ts)按 UTF-8 计数，分组名和命令名最多 192 字节，备注最多 1,024 字节，正文最多 65,536 字节，与发送编码无关。在[命令库](../../e2e/browser/command-library.spec.ts)超限时保留原文，撤销和重做同步字段提示。按钮、回车和离开确认均不能保存无效命令。修正后保存，重新打开核对完整正文。

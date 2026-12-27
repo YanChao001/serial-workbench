@@ -85,6 +85,8 @@ Windows x64 无头 Chromium 用基线 `5fafacd9` 复现右侧读流撤权时，�
 
 ## 帧字段定义与报文构造（PROTO-02、PROTO-05、PROTO-07、PROTO-19）
 
+[#1668](https://github.com/YanChao001/serial-workbench/pull/1668) [报文编辑](../../e2e/browser/framing-tool.spec.ts)中按住 Enter 载入数值示例，光标落在首个 `{` 前。编辑框内重新按住可连续插入两个换行，再次载入并取消保留这两行和插入点，显式替换后只留下原示例。
+
 在原始或构造字节区按左右键，按偏移逐项查看字段。共用起点的位字段按定义顺序查看，跳过未分类字节，到边界停住。长帧应在字节区内显示目标。点击字节后再按方向键，焦点回到字节区。用字段按钮定位时焦点留在按钮上。Tab 仍可进入字段按钮。用 `pnpm test protocol-byte-map` 和 `pnpm test:ui e2e/browser/framing-tool.spec.ts -g "scans only visible"` 复验（UX-02）。
 
 在分帧结果选择一帧，然后选择 JSON 或 YAML，填写版本为字符串 `"1"` 的定义。`byteLength` 是整帧字节数。每个字段用 `id`、`kind`、`byteOffset` 和宽度或校验算法描述。字节偏移位于帧内，结果显示折算后的半开原始字节范围和实际 HEX。十进制比例 `scale` 与偏移 `bias` 使用字符串，枚举 `labels` 以原始整数为键，可选 `unit`。整数和位域使用指定端序与符号位。校验字段以 `coverageStart` 和 `coverageEnd` 选定计算区间。
@@ -221,6 +223,8 @@ Windows 本机的隔离 HTTPS 用例安装了签发工具输出的原始 ZIP，�
 - 实际设备时序、原生 Host 全链路和发行实装在对应环境另验。
 
 ## 协议学习模式（PROTO-12、FUT-05）
+
+[#1668](https://github.com/YanChao001/serial-workbench/pull/1668) [协议草案](../../e2e/browser/protocol-learning.spec.ts)在 420 和 1240 像素下选中末尾字符，放弃修改后按住 Enter 撤销。恢复原文、焦点、反向选择与滚动位置，重复按键不插入换行，输入法选词不保存。
 
 从工作台「协议分帧」扫描实时 RX 留存选区，再在「协议学习模式」勾选完整帧。工作台优先调用已安装启用的 `swb.market.protocol-learning.infer`。动作目录只有旧首方或参考包时，依次检查 `swb.builtin.protocol-learning.infer` 与 `swb.reference.protocol-learning.infer`。三种来源的 `samples` 都是按原顺序排列的 1–16 帧 canonical Base64，每帧 1–4096 字节。回执保留独立样本及重复计数。独立样本不足三帧时返回 `insufficient`。
 
