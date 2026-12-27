@@ -181,6 +181,8 @@ pnpm test:ui e2e/browser/ansi-interactions.spec.ts e2e/browser/ansi-screen.spec.
 
 ## 接收区右键操作（UX-08）
 
+[#1657](https://github.com/YanChao001/serial-workbench/pull/1657) 在 410 × 520 中文深色窗口中选 `4F 4B`，按 Shift+F10，[接收菜单](../../e2e/browser/receive-context.spec.ts)在选区下方显示。无选区时跟随焦点行。选「复制为」，按 ← 或 Esc 回到上级，长按 Esc 和组字不连退。再按 → 选 HEX，独立确认后仅复制一次。撤销读取权限应收起两层并回到接收区，不复制、不发送。恢复授权后旧菜单不自动打开。
+
 **逐行操作（UX-02／10／14）。** 在文本或 HEX 接收区按 Enter 暂停跟随，聚焦可见的定位结果，没有定位结果时从首个可见行开始。上下键逐行移动，Shift+F10 打开菜单，关闭后回到原行。再按 Esc 返回接收区，按 End 回到最新。非空选区仍可直接打开菜单，旧的折叠光标不能代替焦点行。用 `receive-context.spec.ts` 的只读分片报文和 `receive-history.spec.ts` 的 600 条记录验证复制、定位、回焦和零发送。
 
 消息型连接无选区时，右键非空 RX 报文，点「复制整条报文为 HEX」。从留存的原始分片重组，最多 65,536 字节。缺片、来源或配置变化时不复制部分内容。核对只读会话也能复制，剪贴板只含该条正文，发送区与 TX 记录保持不变。
@@ -317,6 +319,8 @@ Windows x64 使用 `5c9b71b2` 对应的界面资源。独立 Raw 查询与完整
 为保留正在运行的百万行测试，使用与 `capture_api_host.rs` 字节相同的临时 Cargo 测试入口生成独立程序。复跑可通过 `SWB_TEST_MAPPED_CAPTURE_ASSETS` 指定已构建的界面资源绝对路径，默认用 `dist-web`。59 项定向 Vitest、2 项无头 Chromium 回归与 Host 全目标 Clippy 通过。浏览器回归另覆盖跨记录正则、TX 专用过滤、隐藏匹配、非法正则及原事件定位。其余平台按阶段候选集中复验。 [交付 PR #281](https://github.com/YanChao001/serial-workbench/pull/281)
 
 ## 多格式复制（DISP-13）
+
+[复制格式菜单](#接收区右键操作ux-08)返回上级时保留选区。[失效选区回归](../../src/features/workbench/stream-context-menu.test.tsx)覆盖重新授权、原偏移和长度不变但内容已变化的情况，操作反馈应提示选区不可用。
 
 [#1563](https://github.com/YanChao001/serial-workbench/pull/1563) 复现按住回车移入复制按钮重复写入。已验长按移焦不写入、主动复制六种格式和两种时间来源。复制与[导出](#接收选区导出disp-20)共用写入前的方向、偏移和字节复核。原始数据失效不写入，只有时间信息失效时仍能复制普通字节。使用受控剪贴板。
 
