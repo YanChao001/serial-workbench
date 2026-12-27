@@ -3659,6 +3659,7 @@
   background: var(--muted);
   scroll-margin-block: 0.25rem;
 }
+.workbench-live-compare-log:focus-visible,
 .workbench-live-compare-detail:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: -2px;
