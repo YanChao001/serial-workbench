@@ -2810,6 +2810,19 @@ test("reopens saved views and starts only the explicitly selected connection or 
     transport: "serial",
     evidence: "unreliable",
   });
+  const peer = "second-adapter-with-a-long-identifier-02";
+  devices.push({ ...devices[0]!, deviceId: peer });
+  workspace.bindings.push({
+    ...workspace.bindings[1]!,
+    bindingId: "peer",
+    deviceId: peer,
+  });
+  workspace.views.push({
+    ...workspace.views[1]!,
+    bindingId: "peer",
+    id: "peer-view",
+    name: "Monitor",
+  });
   const binding = workspace.bindings[0]!;
   binding.configuration = { ...binding.configuration, baudRate: "9600" };
   workspace.bindings.push({
@@ -2901,7 +2914,11 @@ test("reopens saved views and starts only the explicitly selected connection or 
                       },
                       workspaceRevision: call.params.workspaceRevision,
                       scripts: [
-                        { reference, status: "matched", targetKinds: ["host"] },
+                        {
+                          reference,
+                          status: "matched",
+                          targetKinds: ["host", "device", "session"],
+                        },
                         {
                           reference: {
                             ...reference,
@@ -3058,7 +3075,36 @@ test("reopens saved views and starts only the explicitly selected connection or 
     .click();
   const run = startup.getByRole("button", { name: "Run script", exact: true });
   await expect(run).toBeDisabled();
-  await startup.getByRole("combobox", { name: "Run target" }).click();
+  await startup.screenshot({
+    path: info.outputPath("startup-connections.png"),
+  });
+  const target = startup.getByRole("combobox", { name: "Run target" });
+  await target.click();
+  await expect(
+    page.getByRole("option", { name: "Current Host", exact: true }),
+  ).toBeVisible();
+  await page.screenshot({ path: info.outputPath("startup-targets.png") });
+  await expect(
+    page.getByRole("option", { name: "Virtual serial · device", exact: true }),
+  ).toBeVisible();
+  await page
+    .getByRole("option", { name: "Virtual serial · " + peer, exact: true })
+    .click();
+  await expect(target).toContainText(peer);
+  await expect(target).toBeFocused();
+  expect(
+    await target.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+  ).toBe(true);
+  await expect(
+    startup.getByRole("button", {
+      name: "Connect Virtual serial · device",
+      exact: true,
+    }),
+  ).toBeEnabled();
+  await expect(
+    startup.getByRole("button", { name: "Connect Monitor", exact: true }),
+  ).toHaveAccessibleDescription("Virtual serial · " + peer);
+  await target.click();
   await page.getByRole("option", { name: "Current Host", exact: true }).click();
   const params = startup.getByRole("textbox", {
     name: "Script parameters (JSON object)",
@@ -3068,7 +3114,15 @@ test("reopens saved views and starts only the explicitly selected connection or 
   await params.fill('{"channel":2}');
   await run.scrollIntoViewIfNeeded();
   await expect(run).toBeInViewport();
-  await run.click();
+  await params.focus();
+  await page.keyboard.down("Enter");
+  await run.focus();
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  expect(
+    await page.evaluate(() => Reflect.get(window, "workspaceStartupLaunches")),
+  ).toEqual([]);
+  await run.press("Enter");
   const completed = startup.getByText(new RegExp(receipt.operationId));
   await expect(completed).toContainText("Completed");
   await completed.scrollIntoViewIfNeeded();
@@ -3100,7 +3154,7 @@ test("reopens saved views and starts only the explicitly selected connection or 
   await openStartup();
   await startup
     .getByRole("button", { name: "Connect COM5", exact: true })
-    .click();
+    .press("Enter");
   await expect
     .poll(() => page.evaluate(() => window.workbenchFixture.connectRequests))
     .toEqual([
@@ -3118,10 +3172,36 @@ test("reopens saved views and starts only the explicitly selected connection or 
   ).toBeEnabled();
   await expect(
     startup.getByRole("button", {
-      name: "Connect Virtual serial",
+      name: "Connect Virtual serial · device",
       exact: true,
     }),
   ).toBeEnabled();
+  const connectedRow = startup.getByRole("listitem").first();
+  await expect(connectedRow).toBeFocused();
+  await expect(connectedRow).toContainText("COM5");
+  await page.keyboard.press("Tab");
+  await expect(
+    startup.getByRole("button", {
+      name: "Connect Virtual serial · device",
+      exact: true,
+    }),
+  ).toBeFocused();
+  await startup
+    .getByRole("button", {
+      name: "Select script " + reference.actionId,
+      exact: true,
+    })
+    .click();
+  await target.click();
+  await page.screenshot({ path: info.outputPath("startup-sessions.png") });
+  await expect(
+    page.getByRole("option", { name: "Session · COM5", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("option", { name: "COM5", exact: true }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(target).toBeFocused();
   expect(
     await page.evaluate(() => Reflect.get(window, "workspaceStartupLaunches")),
   ).toEqual(launches);
