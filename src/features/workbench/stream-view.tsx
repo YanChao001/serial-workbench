@@ -618,9 +618,9 @@ export function StreamView({
   const [match, setMatch] = useState<StreamMatch | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const rawSearchOpen = searchOpen && !showMapped && !readDenied;
-  const [caseSensitive, setCaseSensitive] = useState(false);
-  const [wholeWord, setWholeWord] = useState(false);
-  const [regex, setRegex] = useState(false);
+  const [textCaseSensitive, setCaseSensitive] = useState(false);
+  const [textWholeWord, setWholeWord] = useState(false);
+  const [textRegex, setRegex] = useState(false);
   const [searchCount, setSearchCount] = useState(0);
   const [searchIndex, setSearchIndex] = useState(0);
   const searching = useRef<AbortController | null>(null);
@@ -944,16 +944,26 @@ export function StreamView({
     return projectMappedReceive(mappedSource, receiveCodec, receiveRules);
   }, [mappedSource, receiveCodec, receiveRules, showMapped]);
   const sendCodec = sendEncoding ?? terminalSettings?.sendEncoding ?? "utf-8";
+  // 文本偏好跨模式保留。HEX 按字节匹配，未参与查找的编码变化不能重新冻结画面。
+  const textSearch = queryMode === "text";
+  const caseSensitive = textSearch && textCaseSensitive;
+  const wholeWord = textSearch && textWholeWord;
+  const regex = textSearch && textRegex;
+  const searchReceive = textSearch && searchDirection !== "tx";
+  const manualEncoding = searchReceive ? encoding : undefined;
+  const searchReceiveCodec = searchReceive ? receiveCodec : undefined;
+  const searchSendCodec =
+    textSearch && searchDirection !== "rx" ? sendCodec : undefined;
   const queryKey = JSON.stringify([
     query,
     queryMode,
     caseSensitive,
     wholeWord,
     regex,
-    sendCodec,
     searchDirection,
   ]);
-  const searchKey = queryKey + ":" + receiveCodec;
+  const searchKey =
+    queryKey + ":" + (searchReceiveCodec ?? "") + ":" + (searchSendCodec ?? "");
   const currentSearch =
     searchRows?.key === searchKey && searchRows.source === displayed
       ? searchRows
@@ -1539,8 +1549,8 @@ export function StreamView({
             caseSensitive,
             wholeWord,
             regex,
-            encoding: receiveCodec,
-            transmitEncoding: sendCodec,
+            encoding: searchReceiveCodec,
+            transmitEncoding: searchSendCodec,
             direction: searchDirection,
           },
           controller.signal,
@@ -1605,8 +1615,8 @@ export function StreamView({
       caseSensitive,
       wholeWord,
       regex,
-      receiveCodec,
-      sendCodec,
+      searchReceiveCodec,
+      searchSendCodec,
       searchDirection,
       queryKey,
       searchKey,
@@ -1614,10 +1624,10 @@ export function StreamView({
   );
   const latestFind = useRef(find);
   latestFind.current = find;
-  // 恢复跟随后只由用户改条件、切换编码、重开查找或手动定位重新启用。自动识别变动不抢回画面。
+  // 用户改条件、手选相关编码、重开查找或手动定位才恢复搜索。自动识别变动不抢回画面。
   useEffect(() => {
     autoSearch.current = true;
-  }, [queryKey, encoding, rawSearchOpen]);
+  }, [queryKey, manualEncoding, searchSendCodec, rawSearchOpen]);
   useEffect(() => {
     searching.current?.abort();
     const cached = found.current;
@@ -1638,7 +1648,7 @@ export function StreamView({
       clearTimeout(delayedSearch.current);
       searching.current?.abort();
     };
-  }, [queryKey, searchKey, rawSearchOpen, query, encoding]);
+  }, [queryKey, searchKey, rawSearchOpen, query, manualEncoding]);
   useEffect(() => () => searching.current?.abort(), []);
   const visibleRows = useMemo(
     () =>
@@ -3017,7 +3027,7 @@ export function StreamView({
             <WorkbenchIconButton
               aria-pressed={caseSensitive}
               label={labels.searchCase}
-              disabled={queryMode === "hex"}
+              disabled={!textSearch}
               variant={caseSensitive ? "secondary" : "ghost"}
               onClick={() => setCaseSensitive((value) => !value)}
             >
@@ -3026,7 +3036,7 @@ export function StreamView({
             <WorkbenchIconButton
               aria-pressed={wholeWord}
               label={labels.searchWord}
-              disabled={queryMode === "hex"}
+              disabled={!textSearch}
               variant={wholeWord ? "secondary" : "ghost"}
               onClick={() => setWholeWord((value) => !value)}
             >
@@ -3035,7 +3045,7 @@ export function StreamView({
             <WorkbenchIconButton
               aria-pressed={regex}
               label={labels.searchRegex}
-              disabled={queryMode === "hex"}
+              disabled={!textSearch}
               variant={regex ? "secondary" : "ghost"}
               onClick={() => setRegex((value) => !value)}
             >

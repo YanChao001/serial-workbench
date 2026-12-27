@@ -1051,6 +1051,9 @@ it("describes invalid regex and HEX on the search input until the query changes"
   expect(status).toHaveTextContent(labels.noMatches);
   expect(input).not.toHaveAttribute("aria-invalid");
   fireEvent.click(screen.getByRole("radio", { name: "HEX Search bytes" }));
+  const regex = screen.getByRole("button", { name: labels.searchRegex });
+  expect(regex).toBeDisabled();
+  expect(regex).toHaveAttribute("aria-pressed", "false");
   await search("4");
   expect(input).toHaveAttribute("aria-invalid", "true");
   expect(input).toHaveAccessibleDescription(labels.invalidHex);
@@ -1059,6 +1062,11 @@ it("describes invalid regex and HEX on the search input until the query changes"
   expect(status).toHaveTextContent("1/1");
   expect(input).not.toHaveAttribute("aria-invalid");
   expect(input).not.toHaveAttribute("aria-describedby");
+  fireEvent.click(
+    screen.getByRole("radio", { name: labels.text + " " + labels.search }),
+  );
+  expect(regex).toBeEnabled();
+  expect(regex).toHaveAttribute("aria-pressed", "true");
 });
 
 it("reports search failures and partial matches without rejecting a valid query", async () => {

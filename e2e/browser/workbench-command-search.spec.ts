@@ -4,6 +4,7 @@ import { repeatEnterAfterTab } from "./keyboard";
 import { rxSource } from "./workbench-stream.fixture";
 import { quickActions } from "./quick-actions";
 import { en } from "../../src/i18n/en";
+import { zhCN } from "../../src/i18n/zh-CN";
 import { fixtureDevice, seedWorkbenchFixture } from "./workbench.fixture";
 
 test.describe("native editing shortcuts", () => {
@@ -307,6 +308,121 @@ test("pane shortcuts reveal the focused control beside a wrapped search error", 
 });
 
 for (const language of ["en", "zh"] as const) {
+  test(`byte search limits options and encoding changes to the current mode and direction (${language})`, async ({
+    page,
+  }, info) => {
+    const zh = language === "zh";
+    const t = zh ? zhCN : en;
+    await page.clock.install();
+    await page.setViewportSize({ width: zh ? 460 : 990, height: 700 });
+    await seedWorkbenchFixture(page, {
+      language,
+      theme: zh ? "dark" : "light",
+      sidebarCollapsed: true,
+    });
+    await page.goto("./#/");
+    const button = (name: string) =>
+      page.getByRole("button", { name, exact: true });
+    await button(t["workbench.open"] + " Virtual serial").click();
+    await expect
+      .poll(() =>
+        page.evaluate(() => window.workbenchFixture.rawSubscriptions.length),
+      )
+      .toBe(1);
+    await page.evaluate(
+      (event) => window.workbenchFixture.emitRaw([{ kind: "source", event }]),
+      {
+        ...rxSource(),
+        payload: { byteStart: "0", byteEnd: "5", bytesBase64: "SGVsbG8=" },
+      },
+    );
+    const log = page.getByRole("log");
+    await expect(log).toContainText("Hello");
+    const draft = page.locator("textarea.workbench-draft");
+    await draft.fill("KEEP");
+    await draft.press("Control+Shift+f");
+    const form = page.locator(".workbench-stream-search");
+    const query = form.getByRole("textbox");
+    const status = form.getByRole("status");
+    const options = [
+      t["workbench.searchCase"],
+      t["workbench.searchWord"],
+      t["workbench.searchRegex"],
+    ].map(button);
+    for (const option of options) await option.press("Space");
+    const hex = form.getByRole("radio", {
+      name: "HEX " + t["workbench.search"],
+      exact: true,
+    });
+    await hex.check();
+    for (const option of options) {
+      await expect(option).toBeDisabled();
+      expect.soft(await option.getAttribute("aria-pressed")).toBe("false");
+      expect.soft(await option.getAttribute("data-variant")).toBe("ghost");
+    }
+    await query.fill("6C");
+    await page.clock.fastForward(250);
+    await expect(status).toContainText("1/2");
+    await query.press("Enter");
+    await expect(status).toContainText("2/2");
+    await expect(status).toContainText("@3");
+    const choose = async (name: string, value: string) => {
+      await page.getByRole("combobox", { name, exact: true }).click();
+      await page.getByRole("option", { name: value, exact: true }).click();
+      await page.clock.fastForward(250);
+    };
+    const rx = t["workbench.receiveEncoding"];
+    const tx = t["workbench.sendEncoding"];
+    await choose(tx, "GBK");
+    await expect.soft(status).toContainText("2/2", { timeout: 1000 });
+    await expect.soft(status).toContainText("@3", { timeout: 1000 });
+    await form.screenshot({ path: info.outputPath(`hex-${language}.png`) });
+    const resume = button(t["workbench.resume"]);
+    await resume.click();
+    await expect(log).toHaveAttribute("data-following", "true");
+    await choose(rx, "GBK");
+    await choose(tx, "UTF-8");
+    await expect
+      .soft(log)
+      .toHaveAttribute("data-following", "true", { timeout: 1000 });
+    await expect.soft(status).toBeEmpty({ timeout: 1000 });
+    await form
+      .getByRole("radio", {
+        name: t["workbench.text"] + " " + t["workbench.search"],
+        exact: true,
+      })
+      .check();
+    for (const option of options) {
+      await expect(option).toBeEnabled();
+      await expect(option).toHaveAttribute("aria-pressed", "true");
+      await expect(option).toHaveAttribute("data-variant", "secondary");
+    }
+    await query.fill("Hello");
+    await page.clock.fastForward(250);
+    await expect(status).toContainText("1/1");
+    await form.screenshot({ path: info.outputPath(`text-${language}.png`) });
+    for (const direction of ["RX", "TX"]) {
+      await button(t["workbench.searchFilters"]).click();
+      await choose(t["workbench.searchDirection"], direction);
+      await page.keyboard.press("Escape");
+      await expect(resume).toBeEnabled();
+      await resume.click();
+      await expect(log).toHaveAttribute("data-following", "true");
+      if (direction === "RX") await choose(tx, "GBK");
+      else await choose(rx, "UTF-8");
+      await expect
+        .soft(log)
+        .toHaveAttribute("data-following", "true", { timeout: 1000 });
+    }
+    // 当前只查 TX，手选发送编码仍应按新条件执行查找。
+    await choose(tx, "UTF-8");
+    await expect(log).toHaveAttribute("data-following", "false");
+    await expect(draft).toHaveValue("KEEP");
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+  });
+
   test(
     "byte search follows incoming data until the IME commits (" +
       language +
