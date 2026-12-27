@@ -1,5 +1,13 @@
 import { useLayoutEffect, useRef } from "react";
 
+export function focusDraftIssue(
+  input: HTMLTextAreaElement | null,
+  range?: { start: number; end: number },
+) {
+  input?.focus();
+  if (range) input?.setSelectionRange(range.start, range.end);
+}
+
 export function useDraftInput(visible = true) {
   const input = useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(() => {

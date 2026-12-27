@@ -7,7 +7,11 @@ import {
   type FormEvent,
 } from "react";
 import { Link } from "react-router-dom";
-import { formatHex, parseHex } from "@serial-workbench/host-client";
+import {
+  formatHex,
+  parseHex,
+  HexInputError,
+} from "@serial-workbench/host-client";
 import { OptionsSelect } from "@/components/options-select";
 import {
   guardActionEnter,
@@ -22,7 +26,7 @@ import { useUnsavedWork } from "@/providers/unsaved-work";
 import { changedDraft, ProtocolDraftButton } from "./protocol-draft-button";
 import { ModbusWriteReview } from "./modbus-write-review";
 import { ModbusWriteValues } from "./modbus-write-values";
-import { useDraftInput } from "./use-draft-input";
+import { focusDraftIssue, useDraftInput } from "./use-draft-input";
 import {
   decodeModbusFrame,
   encodeModbusFrame,
@@ -174,6 +178,8 @@ function AttemptTiming({
   );
 }
 
+const requestTextLimit = 2048;
+
 export default function ModbusTimelineTool({
   access,
 }: {
@@ -206,7 +212,9 @@ export default function ModbusTimelineTool({
   >();
   const previousSamples = useRef<{ key: string; values: bigint[] }>(undefined);
   const action = useModbusAction(access);
-  const frame = useMemo(() => {
+  const parsed = useMemo(() => {
+    if (request.length > requestTextLimit) return;
+
     try {
       const bytes = parseHex(request);
       const { broadcast, packet } = decodeModbusFrame(
@@ -236,10 +244,12 @@ export default function ModbusTimelineTool({
         ),
         canRetry: pdu.functionCode >= 1 && pdu.functionCode <= 4,
       };
-    } catch {
-      return undefined;
+    } catch (error) {
+      if (error instanceof HexInputError) return error;
     }
   }, [request, transport]);
+  const frame = parsed instanceof HexInputError ? undefined : parsed;
+  const tooLong = request.length > requestTextLimit;
   const retries = frame?.canRetry ? retry : "0";
   const write = frame?.write;
   const minLate = transport !== "tcp" && retries !== "0" ? 50 : 0;
@@ -258,7 +268,7 @@ export default function ModbusTimelineTool({
   const draftKey = JSON.stringify([
     transport,
     transport === "tcp" ? routing : undefined,
-    request,
+    tooLong ? null : request,
     timeout,
     late,
     retries,
@@ -301,7 +311,14 @@ export default function ModbusTimelineTool({
     if (!access.available || action.busy || timingError) return;
     if (!frame) {
       setIssue(true);
-      input.current?.focus();
+      focusDraftIssue(
+        input.current,
+        tooLong
+          ? { start: requestTextLimit, end: request.length }
+          : parsed instanceof HexInputError
+            ? parsed
+            : undefined,
+      );
       return;
     }
     setIssue(false);
@@ -453,7 +470,7 @@ export default function ModbusTimelineTool({
                 className="font-mono"
                 required
                 rows={2}
-                maxLength={2048}
+                spellCheck={false}
                 value={request}
                 aria-invalid={issue || undefined}
                 aria-describedby={issue ? `${id}-invalid` : undefined}
@@ -468,7 +485,11 @@ export default function ModbusTimelineTool({
                   role="alert"
                   className="text-destructive"
                 >
-                  {t("workbench.timeline.invalidRequest")}
+                  {tooLong
+                    ? t("workbench.escape.textLimit", {
+                        textLimit: requestTextLimit,
+                      })
+                    : t("workbench.timeline.invalidRequest")}
                 </p>
               ) : null}
             </div>
