@@ -135,6 +135,7 @@ export function WorkbenchConnection({
   opening,
   closing,
   reconnect,
+  reconnectTarget,
   stoppingReconnect,
   canStopReconnect,
   recordedPeer = false,
@@ -201,6 +202,7 @@ export function WorkbenchConnection({
   opening: string | null;
   closing: boolean;
   reconnect?: ReconnectStatus;
+  reconnectTarget?: { deviceId: string; label?: string };
   stoppingReconnect: boolean;
   canStopReconnect: boolean;
   recordedPeer?: boolean;
@@ -294,6 +296,13 @@ export function WorkbenchConnection({
       ? t("workbench.deviceRefreshError")
       : labels.noDevices;
   const target = unmatchedDeviceName || selection;
+  const reconnectName = reconnectTarget?.label;
+  const reconnectDescription =
+    reconnectName &&
+    (reconnectTarget.deviceId !== deviceId ||
+      (selectedName && selectedName !== reconnectName))
+      ? t("workbench.reconnect.originalPort", { name: reconnectName })
+      : reconnectName;
   const bindingStatus = devicesStale
     ? t("workbench.deviceListOutdated")
     : labels.bindingUnmatched;
@@ -477,14 +486,21 @@ export function WorkbenchConnection({
       return recovery.busy
         ? undefined
         : { name: recovery.label, icon: RotateCw };
-    if (stopping)
-      return stopDisabled ? undefined : { name: stopLabel, icon: CircleStop };
-    if (reviewing)
-      return reviewDisabled ? undefined : { name: reviewLabel, icon: Usb };
+    if (stopping || reviewing) {
+      if (stopping ? stopDisabled : reviewDisabled) return;
+      return {
+        name: stopping ? stopLabel : reviewLabel,
+        icon: stopping ? CircleStop : Usb,
+        deviceId: reconnectTarget?.deviceId,
+        description: reconnectDescription,
+      };
+    }
     if (disconnecting) {
       if (canRestoreAccess && !restoreDisabled && !closing)
         return {
           name: menuLabel + " · " + labels.restoreAccess,
+          deviceId,
+          description: selection,
           icon: Plug,
           menu: true,
         };
@@ -493,6 +509,7 @@ export function WorkbenchConnection({
     if (!device || disabled || opening !== null) return;
     return {
       name: openLabel,
+      deviceId,
       icon: Plug,
       reason: staleHint,
     };
@@ -501,6 +518,8 @@ export function WorkbenchConnection({
   const focusAction = action?.name;
   const focusMenu = action?.menu;
   const focusIcon = action?.icon;
+  const focusTarget = action?.description;
+  const searchId = action?.deviceId;
   const unavailableReason = action?.reason;
   const focusLabel =
     focusAction && t("workbench.focusAction", { name: focusAction });
@@ -514,12 +533,18 @@ export function WorkbenchConnection({
           viewCommandScope,
           actionScope,
           focusAction,
+          focusTarget,
         ]),
         group: "tools",
         labelKey: "commands.groupTools",
         label: focusLabel,
         icon: focusIcon,
-        keywords: [deviceId, focusAction],
+        description: focusTarget,
+        keywords: [
+          focusAction,
+          ...(searchId ? [searchId] : []),
+          ...(focusTarget ? [focusTarget] : []),
+        ],
         unavailableReason,
         run: () => {
           if (!button.isConnected || button.disabled) return;
@@ -541,7 +566,8 @@ export function WorkbenchConnection({
     focusIcon,
     focusMenu,
     unavailableReason,
-    deviceId,
+    searchId,
+    focusTarget,
     actionScope,
     viewCommandScope,
   ]);
@@ -843,9 +869,9 @@ export function WorkbenchConnection({
       </WorkbenchNotice>
       {announcement && !recovery && (
         <div className="workbench-reconnect-status text-xs">
-          {target && (
-            <bdi className="truncate font-mono" title={target}>
-              {target}
+          {reconnectDescription && (
+            <bdi className="truncate font-mono" title={reconnectDescription}>
+              {reconnectDescription}
             </bdi>
           )}
           <span

@@ -2774,24 +2774,56 @@ export function WorkspaceLayout({
     ? reconnectSession?.sessionId
     : undefined;
   const reconnectEpoch = reconnectSession?.sessionEpoch;
+  const reconnectDevice =
+    reconnectSession &&
+    state.devices.find((value) => value.deviceId === reconnectSession.deviceId);
   const reconnectHost =
-    state.devices.find((value) => value.deviceId === reconnectSession?.deviceId)
-      ?.hostId ??
+    reconnectDevice?.hostId ??
     host.connection?.attachment.hostId ??
     (reconnectSession === session
       ? selectedTab?.source?.device.hostId
       : undefined);
-  function reviewReconnectBinding(trigger?: HTMLElement) {
+  function findReconnectBinding() {
+    if (!reconnectSession?.reconnect) return;
     const matches = savedWorkspace?.bindings.filter(
       (item) =>
         item.deviceId === reconnectSession?.deviceId &&
         item.hostId === reconnectHost,
     );
-    const binding =
+    return (
       matches?.find(
         (item) => item.bindingId === selectedRebind?.binding.bindingId,
-      ) ?? matches?.[0];
-    showDialog("devices", trigger, undefined, binding?.bindingId);
+      ) ?? matches?.[0]
+    );
+  }
+  const reconnectBinding = findReconnectBinding();
+  function reconnectTarget() {
+    if (!reconnectSession?.reconnect) return;
+    const { deviceId, sessionId, sessionEpoch, reconnect } = reconnectSession;
+    // 选择器可跟随换号后的设备，停止仍针对原会话，复核则打开已保存的绑定。
+    const source = tabs.find(
+      ({ source }) =>
+        source?.session.sessionId === sessionId &&
+        source.session.sessionEpoch === sessionEpoch &&
+        source.device.deviceId === deviceId &&
+        source.device.hostId === reconnectHost,
+    )?.source?.device;
+    const port =
+      (reconnect.state === "requires_rebind"
+        ? reconnectBinding?.portName
+        : undefined) ??
+      source?.systemName ??
+      reconnectBinding?.portName ??
+      reconnectDevice?.systemName;
+    if (!port) return { deviceId };
+    const label =
+      reconnectDevice?.systemName === port
+        ? sessionNames.label(reconnectDevice)
+        : port;
+    return { deviceId, label };
+  }
+  function reviewReconnectBinding(trigger?: HTMLElement) {
+    showDialog("devices", trigger, undefined, reconnectBinding?.bindingId);
   }
   const reconnectCloseInput = useMemo<HostActionCheckInput | undefined>(
     () =>
@@ -4065,6 +4097,7 @@ export function WorkspaceLayout({
           isReplayPeer ? session : connectionSessionForFeedback,
         )}
         reconnect={reconnectSession?.reconnect}
+        reconnectTarget={reconnectTarget()}
         stoppingReconnect={isClosing(reconnectSession)}
         canStopReconnect={
           draftsReady &&
