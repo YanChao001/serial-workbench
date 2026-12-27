@@ -489,6 +489,8 @@ Windows 双 Host 还用 65,553 字节文件核对「传输选项」。预览从 
 
 ### 本机接管
 
+[#1625](https://github.com/YanChao001/serial-workbench/pull/1625) 打开「活动」，[加载中关闭并重开](../../e2e/browser/workbench-startup.spec.ts)应看到活动记录状态，Esc 返回入口。无记录、所选客户端暂无活动和[只有后台操作](../../src/features/workbench/activity-panel.test.tsx)分别提示。可选客户端存在时，[选择前说明自动跟随](../../e2e/browser/activity-takeover.spec.ts)，切换后核对跟随状态、原接管回执消失且不新增接管请求。
+
 [#1544](https://github.com/YanChao001/serial-workbench/pull/1544) 用 `pnpm test:ui e2e/browser/activity-takeover.spec.ts` 验证 420 px 中文深色和 1240 px 英文浅色。选择客户端，按住回车再用 Tab 移到接管，模拟主机收到零次接管请求。暂停跟随也不修改写权。独立按下回车仅向选中客户端和当前串口代次发起一次请求。等主机结算后核对影响数量，再选另一客户端，原回执消失。
 
 FUT-03 由外部客户端把意图转换为已登记动作。工作台在「活动」选择 MCP 客户端，只有绑定窗口跟随。编辑草稿时暂缓跳转，并发活动按开始顺序定位，轮询不重复打开工具。暂停跟随后客户端仍可执行已授权动作。要收回写权，选择当前串口和对应客户端发起接管，等在途操作结算后再看终态。
