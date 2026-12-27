@@ -516,6 +516,8 @@ export function useLiveFieldAlarm(
   return {
     rule,
     invalid,
+    sound,
+    trayEnabled,
     controls,
     log,
     observe,

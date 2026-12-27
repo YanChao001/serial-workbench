@@ -135,8 +135,12 @@ it("explains an empty channel selection before sampling", () => {
   expect(start).toBeDisabled();
   expect(start).toHaveAccessibleDescription(/Select at least one channel/);
   fireEvent.click(channel);
-  expect(start).not.toHaveAttribute("aria-describedby");
-  expect(start).toBeEnabled();
+  expect(start).not.toBeInTheDocument();
+  const ready = screen.getByRole("button", {
+    name: en["workbench.fieldChart.liveStart"],
+  });
+  expect(ready).not.toHaveAttribute("aria-describedby");
+  expect(ready).toBeEnabled();
 });
 
 it("invalidates a pending reveal only when the paused frame expires", () => {

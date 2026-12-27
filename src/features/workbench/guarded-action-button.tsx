@@ -15,16 +15,23 @@ export function GuardedActionButton({
   ...props
 }: Omit<ComponentProps<typeof Button>, "ref" | "asChild"> & {
   scope: string;
-  focusTargetId: string;
+  // 省略时，焦点跟随同一位置的替换按钮（例如开始与停止采样）。
+  focusTargetId?: string;
   onInterrupt?: () => void;
   ref?: RefObject<HTMLButtonElement | null>;
 }) {
+  const restoreFocus = useRef(false);
   const interrupt = useRef(onInterrupt);
   interrupt.current = onInterrupt;
   const bind = useCallback(
     (button: HTMLButtonElement | null) => {
       if (!button) return;
       if (ref) ref.current = button;
+      if (restoreFocus.current) {
+        restoreFocus.current = false;
+        if (button.ownerDocument.activeElement === button.ownerDocument.body)
+          button.focus({ preventScroll: true });
+      }
       // 按住鼠标时用 Tab 去编辑，浏览器会提前清掉 :active。跟踪到释放，只用于中断提示。
       const view = button.ownerDocument.defaultView;
       let held: AbortController | undefined;
@@ -48,8 +55,9 @@ export function GuardedActionButton({
         release();
         if (ref) ref.current = null;
         if (wasActive) interrupt.current?.();
-        if (button.ownerDocument.activeElement === button)
-          button.ownerDocument.getElementById(focusTargetId)?.focus();
+        if (button.ownerDocument.activeElement !== button) return;
+        if (focusTargetId === undefined) restoreFocus.current = true;
+        else button.ownerDocument.getElementById(focusTargetId)?.focus();
       };
     },
     [focusTargetId, ref],
