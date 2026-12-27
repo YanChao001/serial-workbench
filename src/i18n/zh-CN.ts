@@ -2692,8 +2692,7 @@ export const zhCN = {
   "workbench.tools.invalidRange": "请在文件范围内选择至少 1 个字节。",
   "workbench.tools.pacing":
     "共 {chunks} 块 · 预计节流等待 {delayMs} 毫秒（不含读写耗时）",
-  "workbench.tools.invalidTransferOptions":
-    "请检查高级设置。分块大小 1–16384 字节，速率 1–16777216 字节/秒，块间隔 0–2147483647 毫秒，写入等待 1–2147483647 毫秒。",
+
   "workbench.tools.browserFile.unavailable":
     "浏览器发送文件需要当前会话的写入权限。",
   "workbench.tools.browserFile.invalidFile":

@@ -8,7 +8,7 @@ import {
 } from "@serial-workbench/contracts";
 import { useTransferSample } from "./use-transfer-sample";
 import { WorkbenchFileField } from "./workbench-file-field";
-import { Input } from "@/components/ui/input";
+import { SingleTokenInput } from "./single-token-input";
 import {
   Select,
   SelectContent,
@@ -136,14 +136,14 @@ export function AsciiTransfer(props: FileProtocolProps) {
             {t("workbench.tools.bytesPerSecond")}
           </label>
           <div className="grid min-w-0 gap-1">
-            <Input
+            <SingleTokenInput
               id={id + "-rate"}
               inputMode="numeric"
               value={rate}
               disabled={busy}
               aria-invalid={invalidRate}
               aria-describedby={invalidRate ? id + "-rate-error" : undefined}
-              onChange={(event) => setRate(event.target.value)}
+              onValueChange={setRate}
             />
             {invalidRate && (
               <p id={id + "-rate-error"}>
@@ -159,14 +159,14 @@ export function AsciiTransfer(props: FileProtocolProps) {
             {t("workbench.ascii.lineDelay")}
           </label>
           <div className="grid min-w-0 gap-1">
-            <Input
+            <SingleTokenInput
               id={id + "-delay"}
               inputMode="numeric"
               value={delay}
               disabled={busy}
               aria-invalid={invalidDelay}
               aria-describedby={invalidDelay ? id + "-delay-error" : undefined}
-              onChange={(event) => setDelay(event.target.value)}
+              onValueChange={setDelay}
             />
             {invalidDelay && (
               <p id={id + "-delay-error"}>

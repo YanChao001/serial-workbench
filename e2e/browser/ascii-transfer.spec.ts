@@ -1,4 +1,5 @@
 /// <reference lib="dom" />
+import { pasteLines } from "./automation-hex";
 import { createHash } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import { transferFileLocators } from "../transfer-file-locators";
@@ -56,6 +57,16 @@ test("ASCII separates raw transfer, validates pace and uses an explicit send", a
   await expect(start).toBeEnabled();
   const rate = panel.getByRole("textbox", { name: "Bytes per second" });
   const delay = panel.getByRole("textbox", { name: "Between lines (ms)" });
+  for (const input of [rate, delay]) {
+    const original = await input.inputValue();
+    await pasteLines(input, "2\n4");
+    await expect(input).toHaveValue("2 4");
+    await expect(input).toHaveAttribute("aria-invalid", "true");
+    await expect(input).toHaveAccessibleDescription(/.+/);
+    await expect(start).toBeDisabled();
+    await input.press("Enter");
+    await input.fill(original);
+  }
   await rate.fill("0");
   await expect(rate).toHaveAttribute("aria-invalid", "true");
   await expect(start).toBeDisabled();

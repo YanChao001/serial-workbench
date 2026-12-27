@@ -109,6 +109,8 @@ Windows x64 候选 `2bcf3f337c21e2a9d29da871c7fd302576ab175a` 通过 Host 的录
 
 ## 磁盘保护（LOG-11）
 
+[#1610](https://github.com/YanChao001/serial-workbench/pull/1610) [录制容量回归](../../e2e/browser/m1b-observability.spec.ts)分别向容量和磁盘预留粘贴两行数字。旧有控件已保留分隔，核对字段标错、启动禁用和改回后的准确 MiB 换算。
+
 **输入与定位。** [#1533](https://github.com/YanChao001/serial-workbench/pull/1533) 运行 `pnpm test:ui e2e/browser/m1b-observability.spec.ts -g "capture limits"`。容量与预留按整数 MiB 校验，下限分别为 1 和 0。容量输入 2.5 时仅该字段报错，回到录制页后开始按钮旁仍可定位到高级页的容量项。修正后对照授权与调用中的字节数，覆盖还需确认当前目标。
 
 用 `cargo test --locked -p serial-workbench-host --test capture_storage_limits` 核对录制的容量、预留、记录数及卷数。夹具读取目标盘的实际可用空间，并调整测试预警阈值验证空闲时先告警。分别触发三个硬限制，独立扫描已提交前缀并检查原件指纹，核对并行录制仍继续。跨卷用例比较保护前卷数与归档实际可读的记录数。 [Host 磁盘保护测试](../../crates/host/tests/capture_storage_limits.rs)

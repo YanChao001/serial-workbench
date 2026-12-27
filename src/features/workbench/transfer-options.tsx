@@ -1,4 +1,11 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { guardControlActivation } from "@/commands/guard-action-enter";
 import { formatHex } from "@serial-workbench/host-client";
 import { matchesSessionOperation } from "@/lib/host-target";
@@ -15,7 +22,7 @@ import type {
 } from "@serial-workbench/contracts";
 import type { SelectedFileResource } from "@/lib/tauri";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { SingleTokenInput } from "./single-token-input";
 import { Progress } from "@/components/ui/progress";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { formatByteSize } from "./metric-format";
@@ -45,6 +52,21 @@ import { useBrowserFileDrop } from "./use-browser-file-drop";
 
 const TRANSFER_SAMPLE_BYTES = 16n;
 
+// 上限对齐 Host 的 validate_pacing 和 DurationMs，校验与提示共用。
+const pacingLimits = {
+  chunkBytes: [1n, 16_384n],
+  bytesPerSecond: [1n, 16_777_216n],
+  interChunkMs: [0n, 2_147_483_647n],
+  writeWaitMs: [1n, 2_147_483_647n],
+} as const;
+
+function within(
+  value: bigint | undefined,
+  [min, max]: readonly [bigint, bigint],
+): value is bigint {
+  return value !== undefined && value >= min && value <= max;
+}
+
 export type TransferOptionsLabels = Record<
   | "transferOptions"
   | "selectSource"
@@ -59,7 +81,6 @@ export type TransferOptionsLabels = Record<
   | "preview"
   | "sendFile"
   | "invalidRange"
-  | "invalidTransferOptions"
   | "transferEvidence"
   | "unavailable"
   | "draft"
@@ -72,6 +93,7 @@ export type TransferOptionsLabels = Record<
   advanced: string;
   fileSize: string;
   writeRestricted: string;
+  integerRange: (min: string, max: string) => string;
   pacing: (chunks: string, delayMs: string) => string;
   operationText: OperationText;
   browserFile: {
@@ -239,11 +261,11 @@ function TransferOptionsForm({
     length > 0n &&
     offset + length <= total &&
     offset + length <= U64_MAX;
-  // 与 Host validate_pacing 和 DurationMs 保持一致，在上传或提交前提示越界参数。
-  const validChunk = chunk !== undefined && chunk > 0n && chunk <= 16_384n;
-  const validRate = rate !== undefined && rate > 0n && rate <= 16_777_216n;
-  const validInterval = interval !== undefined && interval <= 2_147_483_647n;
-  const validWait = wait !== undefined && wait > 0n && wait <= 2_147_483_647n;
+  const issueId = useId();
+  const validChunk = within(chunk, pacingLimits.chunkBytes);
+  const validRate = within(rate, pacingLimits.bytesPerSecond);
+  const validInterval = within(interval, pacingLimits.interChunkMs);
+  const validWait = within(wait, pacingLimits.writeWaitMs);
   const validOptions = validChunk && validRate && validInterval && validWait;
   const invalidFields: Partial<Record<keyof TransferDraft, boolean>> = {
     offset: total !== undefined && (offset === undefined || offset >= total),
@@ -442,12 +464,19 @@ function TransferOptionsForm({
     return keys.map((field) => (
       <label key={field} className="grid min-w-0 content-end gap-1 text-sm">
         <span>{labels[field]}</span>
-        <Input
+        <SingleTokenInput
           inputMode="numeric"
           aria-invalid={invalidFields[field]}
+          aria-describedby={
+            invalidFields[field]
+              ? issueId +
+                "-" +
+                (field === "offset" || field === "length" ? "range" : field)
+              : undefined
+          }
           value={draft[field] ?? ""}
-          onChange={(event) =>
-            setDraft((current) => ({ ...current, [field]: event.target.value }))
+          onValueChange={(value) =>
+            setDraft((current) => ({ ...current, [field]: value }))
           }
         />
       </label>
@@ -470,7 +499,7 @@ function TransferOptionsForm({
         )}
       </div>
       {!validRange ? (
-        <p className="text-destructive" role="status">
+        <p id={issueId + "-range"} className="text-destructive" role="status">
           {labels.invalidRange}
         </p>
       ) : sampleLoading ? (
@@ -656,9 +685,25 @@ function TransferOptionsForm({
       {!active &&
         !browserProgress &&
         (!validOptions ? (
-          <p role="status" className="text-sm text-destructive">
-            {labels.invalidTransferOptions}
-          </p>
+          <div role="status" className="text-sm text-destructive wrap-anywhere">
+            {(
+              [
+                "chunkBytes",
+                "bytesPerSecond",
+                "interChunkMs",
+                "writeWaitMs",
+              ] as const
+            ).map((field) => {
+              if (!invalidFields[field]) return null;
+              const [min, max] = pacingLimits[field];
+              return (
+                <p key={field} id={issueId + "-" + field}>
+                  {labels.advanced} · {labels[field]} ·{" "}
+                  {labels.integerRange(String(min), String(max))}
+                </p>
+              );
+            })}
+          </div>
         ) : pacing ? (
           <p
             role="status"
