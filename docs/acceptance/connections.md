@@ -110,6 +110,8 @@ Windows 原生枚举测试、39 项 Chromium 用例和 78 项组件用例通过�
 
 ## 设备身份与重绑定（CONN-03／CONN-18）
 
+[#1721](https://github.com/YanChao001/serial-workbench/pull/1721) [设备选择器回归](../../e2e/browser/workspace-workflow.spec.ts)让已保存的 COM99 缺席，视图改用不含端口号的长名称。在 320、420、520 和 820 像素中英文窗口用 F4 聚焦，检查原端口、未匹配状态的真实文字边界和当前标签名称宽度。悬停标题和辅助说明保留全名。目录过期后显示过期，恢复后再判定未匹配。菜单中的旧项不可选，另选普通 COM5 后焦点回到选择器，旧状态清除，零连接、零发送、零工作区写入。
+
 [#1716](https://github.com/YanChao001/serial-workbench/pull/1716) [切换绑定](../../e2e/browser/workbench-tool-layout.spec.ts)在 420 px 中文深色和 1240 px 英文浅色下为绑定 1 选 COM4，再切到绑定 2。确认框默认聚焦取消，核对原绑定与候选端口。取消保留原稿，放弃后切换，再切回时未选。按住收藏切换绑定、按住保存遇到换板、长按回车移焦及组字均不得写入。显式保存或保存并继续只改绑定 1 一次，不打开串口或发送。[组件测试](../../src/features/workbench/device-library.test.tsx)核对取消后旧错误不影响同目标重试、设备或工作区回执不符保留草稿、卸载后旧保存入口失效。
 
 [#1642](https://github.com/YanChao001/serial-workbench/pull/1642) 在[重绑下拉列表](../../e2e/browser/workbench-tool-layout.spec.ts)内聚焦 COM4，模拟同编号换板。变化项不可选，旧焦点按回车不能带入新板，COM5 仍可选。目录过期时关闭列表并聚焦「新设备」区域。同名端口按来源区分。恢复后明确重选并保存，核对一次工作区写入的绑定 ID、设备 ID 和指纹，未发起连接。中英文分别验证 420 和 1240 像素宽度。
