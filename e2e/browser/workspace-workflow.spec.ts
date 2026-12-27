@@ -2897,28 +2897,10 @@ for (const language of ["en", "zh"] as const) {
       await bar.screenshot({
         path: info.outputPath(`unmatched-${language}-${width}.png`),
       });
-      const result = await picker
-        .locator('[data-slot="select-value"]')
-        .evaluate((value, status) => {
-          const walker = document.createTreeWalker(value, NodeFilter.SHOW_TEXT);
-          for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-            const start = node.textContent?.indexOf(status) ?? -1;
-            if (start < 0) continue;
-            const range = document.createRange();
-            range.setStart(node, start);
-            range.setEnd(node, start + status.length);
-            const text = range.getBoundingClientRect();
-            const box = value.getBoundingClientRect();
-            return (
-              text.width > 0 &&
-              text.left >= box.left - 1 &&
-              text.right <= box.right + 1 &&
-              text.top >= box.top - 1 &&
-              text.bottom <= box.bottom + 1
-            );
-          }
-          return false;
-        }, status);
+      const result = await tailVisible(
+        picker.locator('[data-slot="select-value"]'),
+        status,
+      );
       expect.soft(result, "Visible status at " + width).toBe(true);
       const tabName = bar
         .getByRole("tab", { selected: true })

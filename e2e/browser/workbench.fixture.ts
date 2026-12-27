@@ -191,6 +191,7 @@ export type WorkbenchFixture = {
   ) => number;
   browserTakeoverDecisions: { takeoverId: string; approve: boolean }[];
   lanCommands: LanAccessParams[];
+  sharedDirectory: { devices: DeviceDescriptor[]; stale: boolean };
   lanTakeovers: { target: Query["target"]; actorId: string }[];
   nextLanControlResult?: LanAccessResult;
   lanStatus: () => LanAccessResult;
@@ -1815,6 +1816,7 @@ export async function seedWorkbenchFixture(
       },
       browserTakeoverDecisions: [],
       lanCommands: [],
+      sharedDirectory: { devices: [sharedDevice], stale: false },
       lanTakeovers: [],
       lanStatus: () => lanAccess,
       setLanStatus(status) {
@@ -3745,7 +3747,7 @@ export async function seedWorkbenchFixture(
                       ok: true,
                       result: {
                         kind: "devices",
-                        value: { devices: [sharedDevice], stale: false },
+                        value: fixture.sharedDirectory,
                       },
                     };
                   case "session.get":

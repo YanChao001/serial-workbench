@@ -420,6 +420,7 @@
 | P0     | 双会话对比 → 设备时间轴 → 固定、缺口与本机监听     | [#1720](https://github.com/YanChao001/serial-workbench/pull/1720) 按住期间新增接收记录曾改写固定目标，新缺口可把取消固定变为跳转。现在按下时记住记录键和动作。远端读流重建不打断本机监听，实际换代取消旧按压。见[时间轴交互与回焦](./acceptance/charts.md#多设备时间轴viz-15)。                                                                           |
 | P1     | 工作台 → 设备选择器 → 长视图名与未匹配状态         | [#1721](https://github.com/YanChao001/serial-workbench/pull/1721) 长名会挤掉「未匹配」，悬停也看不到状态。现在给状态独立留位，补回已保存的原端口，目录过期时标明过期。已验[中英文窄窗、F4、切换与零写入](./acceptance/connections.md#设备身份与重绑定conn-03conn-18)。                                                                                    |
 | P1     | 连接栏与快捷操作 → 按端口查找重连与访问恢复        | [#1722](https://github.com/YanChao001/serial-workbench/pull/1722) 同一设备从 COM5 换到 COM9 后，停止重连曾显示新端口，按端口名也搜不到旧会话。现在停止、查看绑定与恢复访问分别标明并索引实际目标，Enter 只定位。见[换号与确认](./acceptance/connections.md#自动重连conn-07)。                                                                             |
+| P1     | 连接栏 → 局域网设备选择                            | [#1723](https://github.com/YanChao001/serial-workbench/pull/1723) 选择长路径后只看见相同前缀，难以辨别端口。收起时保留尾号和来源，窄窗给当前会话单独留行。共用长标签空间紧张时仍保留工位号。见[原端口、目录状态与远端选择](./acceptance/lan.md#双-host)。                                                                                                 |
 
 ### 跨界面复验
 

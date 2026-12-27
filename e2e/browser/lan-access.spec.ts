@@ -1,4 +1,6 @@
 import { pasteLines } from "./automation-hex";
+import { checkDisplayScale } from "./display-scale";
+import { tailVisible } from "./visible-label";
 import { expect, test, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
@@ -1525,6 +1527,165 @@ for (const language of ["zh", "en"] as const) {
     hostId: "bench-".padEnd(128, "a"),
     address: "[2001:0db8:0001:0002:0003:0004:0005:0006]:8022",
   };
+  test(`LAN picker keeps the original target, status and remote suffix visible (${language})`, async ({
+    page,
+  }, info) => {
+    const port = "COM99";
+    const alias =
+      language === "zh"
+        ? "实验台 · 右柜温度采集控制器 08"
+        : "Assembly bench · Right cabinet · Controller 08";
+    const remoteName = "/dev/serial/by-id/usb-SensorStation_Rack04_UART-09";
+    await page.setViewportSize({ width: 680, height: 680 });
+    await seedWorkbenchFixture(page, {
+      language,
+      lanOwner: owner,
+      sidebarCollapsed: true,
+      theme: language === "zh" ? "dark" : "light",
+      sharedSettings: { fontSize: "lg" },
+      workspace: {
+        ...defaults.workspace,
+        bindings: [
+          {
+            bindingId: "bench-local",
+            hostId: fixtureDevice.hostId,
+            deviceId: "old-port",
+            portName: port,
+            fingerprint: { transport: "serial", evidence: "unreliable" },
+            configuration: session().configuration,
+            reconnect: { enabled: false, maxDelayMs: "1000", maxAttempts: "3" },
+          },
+        ],
+        views: [
+          {
+            id: "bench-view",
+            name: alias,
+            bindingId: "bench-local",
+            color: "#2266AA",
+            icon: "terminal",
+            pinned: false,
+            receiveMode: "text",
+            sendMode: "text",
+          },
+        ],
+      },
+    });
+    await page.goto("./#/");
+    const updateDirectory = async (stale: boolean) =>
+      page.evaluate(
+        ({ stale, remoteName }) => {
+          const fixture = window.workbenchFixture;
+          fixture.sharedDirectory = {
+            devices: fixture.sharedDirectory.devices.map((device) => ({
+              ...device,
+              systemName: remoteName,
+            })),
+            stale,
+          };
+        },
+        { stale, remoteName },
+      );
+    await expect(page.locator(".workbench-device-select")).toContainText(port);
+    await updateDirectory(false);
+    await sharedConnection(page, language, owner).connect();
+    const picker = page.locator(".workbench-device-select[data-lan]");
+    const value = picker.locator('[data-slot="select-value"]');
+    const bar = page.locator(".workbench-connection");
+    const check = async (phase: string, label: string, width: number) => {
+      await page.setViewportSize({ width, height: 680 });
+      await expect(picker).toContainText(text["lanConnection.source"]);
+      await expect(value).toContainText(label);
+      const hint = await picker.getAttribute("aria-description");
+      expect.soft(hint).toContain(owner.address);
+      const activeName = bar
+        .getByRole("tab", { selected: true })
+        .locator(":scope > span.truncate")
+        .first();
+      expect
+        .soft(await tailVisible(activeName, "08"), "Active station at " + width)
+        .toBe(true);
+      await bar.screenshot({
+        path: info.outputPath(`picker-${language}-${phase}-${width}.png`),
+      });
+      expect
+        .soft(
+          await tailVisible(value, label),
+          phase + " " + width + " " + label,
+        )
+        .toBe(true);
+      if (phase !== "selected")
+        expect
+          .soft(
+            await tailVisible(value, port),
+            phase + " " + width + " " + port,
+          )
+          .toBe(true);
+      expect
+        .soft(
+          await tailVisible(picker, text["lanConnection.source"]),
+          "route " + width,
+        )
+        .toBe(true);
+      expect
+        .soft(await bar.evaluate((el) => el.scrollWidth - el.clientWidth))
+        .toBeLessThanOrEqual(1);
+      await expect(
+        page.getByRole("button", {
+          name: text["workbench.tools.more"],
+          exact: true,
+        }),
+      ).toBeInViewport({ ratio: 1 });
+    };
+    for (const width of [320, 520, 800])
+      await check("missing", text["workbench.bindingUnmatched"], width);
+    await updateDirectory(true);
+    await picker.press("ArrowDown");
+    await expect(value).toContainText(text["workbench.deviceListOutdated"]);
+    await page.keyboard.press("Escape");
+    await expect(picker).toBeFocused();
+    for (const width of [420, 520, 680])
+      await check("stale", text["workbench.deviceListOutdated"], width);
+    await updateDirectory(false);
+    await picker.press("ArrowDown");
+    await expect(value).toContainText(text["workbench.bindingUnmatched"]);
+    await page.getByRole("option", { name: remoteName, exact: true }).focus();
+    await page.keyboard.press("Enter");
+    await expect(picker).toBeFocused();
+    await expect(value).toHaveText(remoteName);
+    await expect(picker).toHaveAttribute("title", remoteName);
+    await expect(picker).toHaveAccessibleDescription(new RegExp(remoteName));
+    for (const width of [320, 520, 800])
+      await check("selected", "UART-09", width);
+    await checkDisplayScale(page, [1, 1.25, 2], async () => {
+      expect.soft(await tailVisible(value, "UART-09")).toBe(true);
+      await expect(picker).toBeFocused();
+    });
+    expect(
+      await page.evaluate((hostId) => {
+        const f = window.workbenchFixture;
+        return [
+          f.connectCalls,
+          f.sentBytes,
+          f.workspaceWrites,
+          f.invocations.filter(({ actionId }) =>
+            [
+              "session.open",
+              "session.tx",
+              "session.configure",
+              "session.control",
+            ].includes(actionId),
+          ),
+          f.queryInputs.filter(
+            (q) =>
+              q.hostId === hostId &&
+              ["device.refresh", "settings.read", "workspace.read"].includes(
+                q.actionId,
+              ),
+          ),
+        ];
+      }, owner.hostId),
+    ).toEqual([[], [], [], [], []]);
+  });
   test(`LAN route keeps an admitted switch identifiable through failure and retry (${language})`, async ({
     page,
   }, info) => {
