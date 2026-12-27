@@ -893,6 +893,15 @@ test("market searches, cites ratings, binds pagination and installs the selected
   await expect(
     market.getByRole("button", { name: /Additional Terminal/ }),
   ).toBeVisible();
+  const result = page.getByRole("group", { name: "Market installation" });
+  await expect(result).toContainText(terminalManifest.id);
+  await expect(result).toContainText("Installed Serial Monitor 0.1.3.");
+  await expect(
+    result.getByRole("button", { name: "Cancel installation" }),
+  ).toHaveCount(0);
+  await result.getByRole("button", { name: "Dismiss result" }).press("Enter");
+  await expect(input).toBeFocused();
+  await expect(result).toHaveCount(0);
   expect(
     await page.evaluate(() => window.workbenchFixture.marketReads),
   ).toHaveLength(2);
@@ -911,6 +920,104 @@ test("market searches, cites ratings, binds pagination and installs the selected
     },
   ]);
 });
+
+for (const language of ["en", "zh"] as const) {
+  test(`market download remains identifiable after dismissing details and replacing the search (${language})`, async ({
+    page,
+  }, info) => {
+    const zh = language === "zh";
+    await page.setViewportSize({ width: zh ? 360 : 780, height: 520 });
+    await seedWorkbenchFixture(page, {
+      plugin: terminalMarket(true),
+      language,
+      theme: zh ? "dark" : "light",
+    });
+    await page.goto("./#/plugins");
+    const market = page.getByRole("tab", {
+      name: zh ? "插件市场" : "Plugin market",
+    });
+    await market.click();
+    const search = page.getByRole("searchbox");
+    await search.press("Enter");
+    const card = page.getByRole("button", { name: /Serial Terminal Market/ });
+    await card.press("Enter");
+    const dialog = page.getByRole("dialog", { name: "Serial Terminal Market" });
+    const stop = zh ? "取消安装" : "Cancel installation";
+    await dialog
+      .getByRole("button", { name: zh ? "安装 0.1.3" : "Install 0.1.3" })
+      .press("Enter");
+    await expect(dialog.getByRole("button", { name: stop })).toBeEnabled();
+    await page.keyboard.press("Escape");
+    await expect(card).toBeFocused();
+    await card.press("Enter");
+    await expect(dialog.getByRole("button", { name: stop })).toBeEnabled();
+    await page.keyboard.press("Escape");
+    await expect(card).toBeFocused();
+    await search.fill("another device");
+    await expect(card).toHaveCount(0);
+    await page.screenshot({
+      path: info.outputPath("market-pending-search.png"),
+    });
+    const task = page.getByRole("group", {
+      name: zh ? "市场安装任务" : "Market installation",
+    });
+    const cancel = task.getByRole("button", { name: stop });
+    await expect(cancel).toBeEnabled();
+    await expect(cancel).toHaveAccessibleDescription(
+      /swb\.reference\.terminal.*0\.1\.3/,
+    );
+    await expect(search).toBeFocused();
+    await page
+      .getByRole("tab", { name: zh ? "已安装" : "Installed", exact: true })
+      .click();
+    await expect(cancel).toBeEnabled();
+    await expect(task).toContainText(terminalManifest.id);
+    await expect(task).toContainText(terminalManifest.version);
+    await expect(task).toBeInViewport({ ratio: 1 });
+    expect(
+      await task.evaluate((node) => node.scrollWidth - node.clientWidth),
+    ).toBeLessThanOrEqual(1);
+    const cancels = () =>
+      page.evaluate(() => window.workbenchFixture.marketCancels);
+    expect(await cancels()).toEqual([]);
+    const beforeStop = await cancel.boundingBox();
+    await cancel.press("Enter");
+    await expect(cancel).toBeDisabled();
+    await expect(task.getByRole("status")).toBeFocused();
+    if (zh) expect(await cancel.boundingBox()).toEqual(beforeStop);
+    await expect(task).toContainText(
+      zh ? "正在等待安装停止" : "Waiting for installation to stop",
+    );
+    await page.screenshot({ path: info.outputPath("market-stop-wait.png") });
+    await expect.poll(cancels).toEqual(["fixture-market-install"]);
+    if (!zh) await search.focus();
+    await page.evaluate(() =>
+      window.workbenchFixture.finishMarketCancellation(),
+    );
+    await expect(task).toContainText(
+      zh ? "安装已取消。" : "Installation canceled.",
+    );
+    await expect(zh ? task.getByRole("status") : search).toBeFocused();
+    if (!zh) await page.setViewportSize({ width: 320, height: 480 });
+    expect(
+      await task.evaluate((node) => node.scrollWidth - node.clientWidth),
+    ).toBeLessThanOrEqual(1);
+    await page.screenshot({ path: info.outputPath("market-stop-done.png") });
+    await task
+      .getByRole("button", {
+        name: zh ? "关闭安装结果" : "Dismiss result",
+      })
+      .press("Enter");
+    await expect(search).toBeFocused();
+    await expect(task).toHaveCount(0);
+    await market.click();
+    await expect(search).toHaveValue("another device");
+    expect(await cancels()).toEqual(["fixture-market-install"]);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.pluginIntents),
+    ).toHaveLength(1);
+  });
+}
 
 test("narrow Chinese market waits for the original download to cancel", async ({
   page,
@@ -3431,15 +3538,19 @@ test("install, trust and enable a plugin without exposing internal identifiers",
   const row = page.getByRole("button", {
     name: /Serial Monitor.*Needs your approval/,
   });
+  const details = page.getByRole("dialog", {
+    name: "Serial Monitor",
+    exact: true,
+  });
+  await expect(details).toBeVisible();
   await expect(
-    page.getByRole("dialog", { name: "Serial Monitor" }),
+    details.getByText(`Version ${terminalManifest.version}`, { exact: true }),
   ).toBeVisible();
   await expect(
-    page.getByText(`Version ${terminalManifest.version}`, { exact: true }),
+    details.getByText("Signature verified · Workbench"),
   ).toBeVisible();
-  await expect(page.getByText("Signature verified · Workbench")).toBeVisible();
   await expect(
-    page.getByRole("button", { name: "Enable", exact: true }),
+    details.getByRole("button", { name: "Enable", exact: true }),
   ).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath("installed-dark.png") });
 

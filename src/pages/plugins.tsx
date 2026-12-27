@@ -68,6 +68,7 @@ import {
   pluginEnablement,
   PluginCard,
   PluginGrid,
+  PluginId,
   pluginName,
 } from "@/features/plugins/plugin-card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -195,6 +196,7 @@ const PluginManager = memo(function PluginManager({
     useState<MarketInstallation>();
   const sourceButton = useRef<HTMLButtonElement>(null);
   const marketStatus = useRef<HTMLParagraphElement>(null);
+  const marketTargetId = useId();
   const [tab, setTab] = useState<"installed" | "market">("installed");
   const showMarket = !connection.browser && !connection.lanRoute;
   const marketSelected = showMarket && tab === "market";
@@ -654,10 +656,29 @@ const PluginManager = memo(function PluginManager({
     }
   }
 
+  // 详情只展示所选归档的任务，列表上的任务标识来自已提交的请求，不随搜索变化。
+  const target = marketInstallation?.target;
+  const showMarketTask =
+    !market.openId &&
+    target &&
+    (marketInstallation?.phase !== "installed" ||
+      installed?.packages.some(
+        (item) =>
+          item.id === target.packageId &&
+          item.version === target.version &&
+          item.archiveSha256 === target.archiveSha256,
+      ));
+  const taskDescription = showMarketTask ? marketTargetId : undefined;
   const marketActivity = marketInstallation && (
-    <div className="grid gap-2 text-sm">
-      <div className="flex flex-wrap items-center gap-2">
-        <p ref={marketStatus} role="status" tabIndex={-1}>
+    <div className="@container/task grid min-w-0 gap-2 text-sm">
+      <div className="flex min-w-0 flex-col items-start gap-2 @min-[23rem]/task:flex-row @min-[23rem]/task:items-center">
+        <p
+          ref={marketStatus}
+          role="status"
+          tabIndex={-1}
+          aria-describedby={taskDescription}
+          className="min-w-0 wrap-anywhere"
+        >
           {marketInstallation.phase === "installed"
             ? t("plugins.market.installed", {
                 name: marketInstallation.name,
@@ -678,10 +699,23 @@ const PluginManager = memo(function PluginManager({
           <Button
             size="sm"
             variant="outline"
+            aria-describedby={taskDescription}
             disabled={marketInstallation.phase === "stopping"}
             onClick={() => void cancelMarketInstallation()}
           >
             {t("plugins.market.stop")}
+          </Button>
+        ) : showMarketTask && marketInstallation.phase !== "submitting" ? (
+          <Button
+            size="sm"
+            variant="ghost"
+            aria-describedby={marketTargetId}
+            onClick={() => {
+              setMarketInstallation(undefined);
+              search.current?.focus();
+            }}
+          >
+            {t("plugins.market.dismiss")}
           </Button>
         ) : null}
       </div>
@@ -862,6 +896,25 @@ const PluginManager = memo(function PluginManager({
             ) : null}
           </div>
         </div>
+        {showMarketTask && (
+          <div
+            role="group"
+            aria-label={t("plugins.market.task")}
+            data-surface="solid"
+            className="grid min-w-0 gap-1 rounded-lg border p-2"
+          >
+            <div
+              id={marketTargetId}
+              className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs"
+            >
+              <PluginId id={target.packageId} />
+              <span className="wrap-anywhere">
+                {t("plugins.version", { version: target.version })}
+              </span>
+            </div>
+            {marketActivity}
+          </div>
+        )}
         <TabsContent value="installed" forceMount hidden={tab !== "installed"}>
           <p className="sr-only" role="status">
             {busy

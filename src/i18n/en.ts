@@ -60,8 +60,9 @@ export const en = {
   "plugins.market.sourceRequired":
     "Trust this exact publisher key in Manage sources before installing.",
   "plugins.market.submitting": "Submitting installation…",
-  "plugins.market.installing":
-    "Downloading and verifying the selected release…",
+  "plugins.market.installing": "Downloading and verifying the package…",
+  "plugins.market.task": "Market installation",
+  "plugins.market.dismiss": "Dismiss result",
   "plugins.market.stop": "Cancel installation",
   "plugins.market.stopping": "Waiting for installation to stop…",
   "plugins.market.cancelled": "Installation canceled.",
