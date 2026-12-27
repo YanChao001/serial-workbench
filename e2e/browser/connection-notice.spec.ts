@@ -125,6 +125,81 @@ for (const wireless of [false, true]) {
 }
 
 for (const language of ["zh", "en"] as const) {
+  test(
+    "a restored directory needs a fresh press before opening (" +
+      language +
+      ")",
+    async ({ page }, info) => {
+      const t = language === "zh" ? zhCN : en;
+      await page.setViewportSize({
+        width: language === "zh" ? 420 : 1050,
+        height: 620,
+      });
+      await seedWorkbenchFixture(page, {
+        language,
+        watchDeviceDirectory: true,
+        theme: language === "zh" ? "dark" : "light",
+        sidebarCollapsed: true,
+      });
+      await page.goto("./#/");
+      const picker = page.locator(".workbench-device-select");
+      const open = page.getByRole("button", {
+        name: t["workbench.open"] + " Virtual serial",
+        exact: true,
+      });
+      const draft = page.getByRole("textbox", {
+        name: t["workbench.draft"],
+        exact: true,
+      });
+      await draft.fill("KEEP");
+      const publish = async (stale: boolean) =>
+        expect(
+          await page.evaluate(
+            ({ device, stale }) =>
+              window.workbenchFixture.publishDeviceDirectory([device], stale),
+            { device: fixtureDevice, stale },
+          ),
+        ).toBe(1);
+      await open.hover();
+      await page.mouse.down();
+      try {
+        await expect(open).toBeFocused();
+        await publish(true);
+        await expect(open).toBeDisabled();
+        await expect(picker).toHaveAccessibleDescription(
+          t["workbench.tools.deviceListStale"],
+        );
+        await publish(false);
+        await expect(open).toBeEnabled();
+        await expect(picker).not.toHaveAccessibleDescription(
+          t["workbench.tools.deviceListStale"],
+        );
+      } finally {
+        await page.mouse.up();
+      }
+      await page.screenshot({
+        path: info.outputPath("restore-open-" + language + ".png"),
+      });
+      expect(
+        await page.evaluate(() => window.workbenchFixture.connectRequests),
+      ).toEqual([]);
+      await expect(draft).toHaveValue("KEEP");
+      await expect(picker).toBeFocused();
+      await open.press("Enter");
+      await expect(
+        page.getByRole("button", {
+          name: t["workbench.closeSession"],
+          exact: true,
+        }),
+      ).toBeEnabled();
+      expect(
+        await page.evaluate(() => [
+          window.workbenchFixture.connectCalls,
+          window.workbenchFixture.sentBytes,
+        ]),
+      ).toEqual([[fixtureDevice.deviceId], []]);
+    },
+  );
   test(`stale directory keeps the target and distinguishes a failed refresh from an empty list (${language})`, async ({
     page,
   }, info) => {

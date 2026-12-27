@@ -103,6 +103,9 @@ import { useSessionAnnouncement } from "./use-session-announcement";
 import { sameOpenDevice } from "./workspace-model";
 import { useDeviceChoices } from "./use-device-choices";
 
+const selectedTabSelector =
+  '.workbench-view-tabs [role="tab"][aria-selected="true"]';
+
 export function WorkbenchConnection({
   connectionScope,
   viewCommandScope,
@@ -354,7 +357,7 @@ export function WorkbenchConnection({
     return (
       header.current?.querySelector<HTMLElement>(
         id === "closeOtherViews"
-          ? '.workbench-view-tabs [role="tab"][aria-selected="true"]'
+          ? selectedTabSelector
           : ".workbench-device-select:not(:disabled)",
       ) ?? null
     );
@@ -363,17 +366,25 @@ export function WorkbenchConnection({
   const register = commands?.register;
   const paletteReturnFocus = commands?.paletteReturnFocus;
   const actionButton = useRef<HTMLButtonElement | null>(null);
-  // 改变操作或目标时更换按钮，避免按在旧操作上、松开却命中新会话。
+  // 目标换代或中途失效时撤销旧按压，原设备恢复可用也需要重新按下。
+  function actionKey(kind: string, availability: boolean | number) {
+    return JSON.stringify([kind, actionScope, availability]);
+  }
   const bindAction = useCallback(
     (button: HTMLButtonElement | null) => {
       actionButton.current = button;
       if (!button) return;
       return () => {
         actionButton.current = null;
-        if (document.activeElement === button) onUnavailableFocus?.();
+        if (document.activeElement !== button) return;
+        if (recordedPeer)
+          header.current
+            ?.querySelector<HTMLElement>(selectedTabSelector)
+            ?.focus();
+        else onUnavailableFocus?.();
       };
     },
-    [onUnavailableFocus],
+    [onUnavailableFocus, recordedPeer],
   );
   const stopping = reconnectPending(reconnect) || stoppingReconnect;
   const reviewing = reconnect?.state === "requires_rebind";
@@ -388,6 +399,18 @@ export function WorkbenchConnection({
   const reviewDisabled = !toolsAvailable || disabled;
   const restoreDisabled = disabled || opening !== null || devicesStale;
   const openDisabled = restoreDisabled || !device;
+  const closeDisabled =
+    !canClose || closing || (!recordedPeer && opening !== null);
+  // 初次授权完成时保留已经展示的关闭按钮。只有从可用转为不可用才需要撤销按压。
+  const [closeGate, setCloseGate] = useState({
+    disabled: closeDisabled,
+    revision: 0,
+  });
+  if (closeGate.disabled !== closeDisabled)
+    setCloseGate({
+      disabled: closeDisabled,
+      revision: closeGate.revision + (closeDisabled ? 1 : 0),
+    });
   const wireless = useMemo(
     () => wirelessRoutes(devices, catalog, hostId),
     [devices, catalog, hostId],
@@ -849,10 +872,12 @@ export function WorkbenchConnection({
       </WorkbenchIconButton>
       {recordedPeer ? (
         <WorkbenchIconButton
+          key={actionKey("peer-close", closeGate.revision)}
+          ref={bindAction}
           label={closing ? labels.closing : labels.closeSession}
           className="workbench-device-action"
           aria-busy={closing || undefined}
-          disabled={!canClose || closing}
+          disabled={closeDisabled}
           onClick={onClose}
         >
           {closing ? (
@@ -1062,7 +1087,7 @@ export function WorkbenchConnection({
             <WorkbenchIconButton
               variant="outline"
               className="workbench-device-action"
-              key={"stop:" + actionScope}
+              key={actionKey("stop", stopDisabled)}
               ref={bindAction}
               label={stopLabel}
               tooltip={
@@ -1088,7 +1113,7 @@ export function WorkbenchConnection({
             <WorkbenchIconButton
               variant="outline"
               className="workbench-device-action"
-              key={"review:" + actionScope}
+              key={actionKey("review", reviewDisabled)}
               ref={bindAction}
               label={reviewLabel}
               tooltip={reconnectText}
@@ -1100,7 +1125,7 @@ export function WorkbenchConnection({
             </WorkbenchIconButton>
           ) : disconnecting ? (
             <WorkbenchIconButton
-              key={"close:" + actionScope}
+              key={actionKey("close", closeGate.revision)}
               ref={bindAction}
               label={closing ? labels.closing : labels.closeSession}
               tooltip={closing ? labels.closing : labels.disconnect}
@@ -1108,7 +1133,7 @@ export function WorkbenchConnection({
               variant="default"
               aria-pressed="true"
               aria-busy={closing || undefined}
-              disabled={!canClose || closing || opening !== null}
+              disabled={closeDisabled}
               onClick={(event) =>
                 runConnectionAction(event.currentTarget, onClose)
               }
@@ -1128,7 +1153,7 @@ export function WorkbenchConnection({
               className="workbench-device-action"
               aria-busy={opening === deviceId || undefined}
               aria-description={openDescription}
-              key={"open:" + actionScope}
+              key={actionKey("open", openDisabled)}
               ref={bindAction}
               disabled={openDisabled}
               label={openLabel}
