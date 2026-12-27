@@ -1,4 +1,8 @@
 import { repeatEnterAfterTab } from "./keyboard";
+import {
+  releaseAfterChange,
+  releaseAfterGateChange,
+} from "./schedule-activation";
 import { expect, test, type Page } from "@playwright/test";
 import { session } from "../../src/features/workbench/test-fixtures";
 import {
@@ -88,6 +92,112 @@ async function prepareBroadcast(
     }),
   };
 }
+
+async function broadcastCalls(page: Page) {
+  return page.evaluate(() =>
+    window.workbenchFixture.invocations.filter(
+      (item) => item.actionId === "session.tx",
+    ),
+  );
+}
+
+for (const input of ["pointer", "Space", "pointer-configuration"] as const) {
+  test(`broadcast confirmation press expires after a selected port changes (${input})`, async ({
+    page,
+  }, info) => {
+    const { panel, first, second, editor, confirm, receipts } =
+      await prepareBroadcast(page, "zh");
+    await page.setViewportSize({ width: 480, height: 710 });
+    await first.check();
+    await second.check();
+    await editor.fill("00 FF");
+    if (input === "pointer-configuration") {
+      await releaseAfterChange(page, confirm, "pointer", async () => {
+        await publishSessionChange(page, 2, {
+          configurationRevision: "2",
+          configuration: { ...session().configuration, baudRate: "9600" },
+        });
+        await expect(first).toHaveAccessibleName(/9600 \/ 8N1/);
+      });
+    } else {
+      await releaseAfterGateChange(page, confirm, input);
+    }
+
+    await panel.screenshot({
+      path: info.outputPath(`broadcast-${input}-released.png`),
+    });
+    expect(await broadcastCalls(page)).toHaveLength(0);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+    await expect(receipts).toHaveCount(0);
+    await expect(editor).toHaveValue("00 FF");
+    await expect(first).toBeChecked();
+    await expect(second).toBeChecked();
+    const summary = panel.locator('[id$="-summary"]');
+    const notice = "未发送。请核对目标和内容后重新确认。";
+    await expect(summary).toBeFocused();
+    await expect(summary).toContainText(notice);
+
+    await confirm.press("Enter");
+    await expect(
+      receipts.getByText("已接纳 2 字节 · 未确认 0 字节"),
+    ).toHaveCount(2);
+    await expect(summary).not.toContainText(notice);
+    const calls = await broadcastCalls(page);
+    expect(calls.map(({ target }) => target.sessionId).sort()).toEqual([
+      "second-session",
+      "session",
+    ]);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual(["AP8=", "AP8="]);
+  });
+}
+
+test("broadcast confirmation press expires when the editor replaces a valid byte", async ({
+  page,
+}, info) => {
+  const { panel, first, second, editor, confirm, receipts } =
+    await prepareBroadcast(page);
+  await first.check();
+  await second.check();
+  await editor.fill("00 F0");
+  await confirm.hover();
+  await page.mouse.down();
+  try {
+    await editor.hover();
+  } finally {
+    await page.mouse.up();
+  }
+  await editor.fill("00 FF");
+  await expect(confirm).not.toHaveAccessibleDescription(/Not sent\./);
+  await releaseAfterChange(page, confirm, "pointer", async () => {
+    await page.keyboard.press("Shift+Tab");
+    await expect(editor).toBeFocused();
+    await page.keyboard.press("End");
+    await page.keyboard.press("Shift+ArrowLeft");
+    await page.keyboard.press("E");
+    await expect(editor).toHaveValue("00 FE");
+  });
+  await panel.screenshot({
+    path: info.outputPath("broadcast-edit-released.png"),
+  });
+  expect(await broadcastCalls(page)).toHaveLength(0);
+  await expect(editor).toBeFocused();
+  await expect(receipts).toHaveCount(0);
+  await expect(confirm).toHaveAccessibleDescription(/Not sent\./);
+  await expect(confirm).toBeEnabled();
+  await confirm.press("Enter");
+  await expect(
+    receipts.getByText("2 bytes accepted · 0 bytes unconfirmed"),
+  ).toHaveCount(2);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual([
+    "AP4=",
+    "AP4=",
+  ]);
+});
+
 test("broadcast confirms one payload for two ports and restores their independent receipts", async ({
   page,
 }, info) => {
@@ -123,11 +233,7 @@ test("broadcast confirms one payload for two ports and restores their independen
   await expect(
     receipts.getByText("2 bytes accepted · 0 bytes unconfirmed"),
   ).toHaveCount(2);
-  const calls = await page.evaluate(() =>
-    window.workbenchFixture.invocations.filter(
-      (item) => item.actionId === "session.tx",
-    ),
-  );
+  const calls = await broadcastCalls(page);
   expect(calls.map(({ target }) => target.sessionId).sort()).toEqual([
     "second-session",
     "session",

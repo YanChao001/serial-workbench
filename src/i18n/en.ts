@@ -1629,6 +1629,8 @@ export const en = {
   "workbench.emptyDraft": "Enter text or HEX bytes to send",
   "workbench.sendLimit":
     "Send up to {limit} at once, including the line ending. Use Send file for larger content.",
+  "workbench.sendPressInterrupted":
+    "Not sent. Check the target and data, then confirm.",
   "workbench.sendNotAllowed":
     "Sending is not permitted for this session or byte sequence",
   "workbench.accessLost": "Access revoked",

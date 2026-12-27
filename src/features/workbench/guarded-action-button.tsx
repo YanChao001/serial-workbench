@@ -25,9 +25,29 @@ export function GuardedActionButton({
     (button: HTMLButtonElement | null) => {
       if (!button) return;
       if (ref) ref.current = button;
+      // 按住鼠标时用 Tab 去编辑，浏览器会提前清掉 :active。跟踪到释放，只用于中断提示。
+      const view = button.ownerDocument.defaultView;
+      let held: AbortController | undefined;
+      const release = () => {
+        held?.abort();
+        held = undefined;
+      };
+      const press = (event: PointerEvent) => {
+        if (!view || event.button !== 0 || !event.isPrimary) return;
+        release();
+        held = new AbortController();
+        const options = { capture: true, signal: held.signal };
+        view.addEventListener("pointerup", release, options);
+        view.addEventListener("pointercancel", release, options);
+        view.addEventListener("blur", release, { signal: held.signal });
+      };
+      button.addEventListener("pointerdown", press);
       return () => {
+        button.removeEventListener("pointerdown", press);
+        const wasActive = !!held || button.matches(":active");
+        release();
         if (ref) ref.current = null;
-        if (button.matches(":active")) interrupt.current?.();
+        if (wasActive) interrupt.current?.();
         if (button.ownerDocument.activeElement === button)
           button.ownerDocument.getElementById(focusTargetId)?.focus();
       };
