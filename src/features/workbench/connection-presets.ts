@@ -6,7 +6,7 @@ import type {
   WorkspaceDocument,
 } from "@serial-workbench/contracts";
 import { sameSerialConfiguration } from "./serial-configuration";
-import { resolveViewDevice } from "./view-device";
+import { resolvePresetDevice } from "./view-device";
 import { sameJsonValue } from "./workspace-model";
 
 export type ConnectionPreset = {
@@ -54,11 +54,18 @@ export function resolveRecentDevice(
     /[^\p{White_Space}]/u.test(entry.fingerprint.topologyPath)
       ? entry.portName
       : undefined;
-  return resolveViewDevice(
-    { ...entry, hostId, portName },
-    devices.filter(
-      (device) => device.fingerprint.transport === entry.fingerprint.transport,
-    ),
+  return resolvePresetDevice({ ...entry, hostId, portName }, devices);
+}
+
+export function presetDevices(
+  devices: readonly DeviceDescriptor[],
+  hostId: string,
+) {
+  return devices.filter(
+    (device) =>
+      device.hostId === hostId &&
+      device.fingerprint.transport !== "plugin" &&
+      device.fingerprint.transport !== "replay",
   );
 }
 
@@ -72,12 +79,7 @@ export function connectionPresets(
   const history: ConnectionPreset[] = [];
   if (!hostId) return { favorites, history };
 
-  const eligible = devices.filter(
-    (device) =>
-      device.hostId === hostId &&
-      device.fingerprint.transport !== "plugin" &&
-      device.fingerprint.transport !== "replay",
-  );
+  const eligible = presetDevices(devices, hostId);
   const bindings = new Map(
     workspace?.bindings.map((item) => [item.bindingId, item]),
   );
@@ -89,7 +91,7 @@ export function connectionPresets(
     const binding = bindings.get(id);
     if (!binding) continue;
     const name = names.get(id);
-    const device = resolveViewDevice(binding, eligible, false, name);
+    const device = resolvePresetDevice(binding, eligible, name);
     if (device)
       favorites.push({
         key: `preset/favorite/${id}`,

@@ -694,6 +694,7 @@ for (const { width, language, words } of [
       name: words["workbench.tools.replacementDevice"],
     });
     await expect(old.getByText(stored)).toBeVisible();
+    await expect(old).toContainText(words["workbench.tools.portCandidate"]);
     const confirm = dialog.getByRole("button", {
       name: new RegExp(words["workbench.tools.rebind"]),
     });
@@ -1018,7 +1019,7 @@ test("stale catalog stays visible across device tabs and supports a focused refr
   });
   await recent.click();
   await expect(warning).toBeVisible();
-  await expect(panel).not.toContainText(en["workbench.tools.offlineDevice"]);
+  await expect(panel).not.toContainText(en["workbench.bindingUnmatched"]);
   const online = panel.getByRole("tab", {
     name: en["workbench.tools.onlineDevices"],
   });
@@ -1391,6 +1392,8 @@ for (const { width, height, language, theme, t } of [
     await seedWorkbenchFixture(page, {
       language,
       theme,
+      // 末段恢复系统动画时，应用自身也必须允许菜单退场。
+      motion: "full",
       captureTarget: {
         reference,
         name,
@@ -2039,6 +2042,7 @@ for (const { width, height, language, theme, t } of [
       animation.finish();
     });
     await expect(closingMenu).toHaveCount(0);
+    await page.emulateMedia({ reducedMotion: "reduce" });
     const workerFields = [
       [t["workbench.operation.liveWorkers"], "0"],
       [t["workbench.operation.peakWorkers"], "3"],

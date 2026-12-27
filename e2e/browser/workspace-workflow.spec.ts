@@ -622,6 +622,173 @@ for (const mode of ["saved", "recent"] as const) {
   });
 }
 
+for (const language of ["zh", "en"] as const) {
+  test(
+    "device evidence separates the old port from a fresh match (" +
+      language +
+      ")",
+    async ({ page }, info) => {
+      const zh = language === "zh";
+      const t = zh ? zhCN : en;
+      const workspace = preset("Controller");
+      const binding = workspace.bindings[0]!;
+      const board: DeviceDescriptor = {
+        hostId: binding.hostId,
+        deviceId: binding.deviceId,
+        systemName: "COM7",
+        fingerprint: {
+          transport: "serial",
+          evidence: "serialNumber",
+          serialNumber: "ADAPTER-A",
+        },
+        capabilities: session().capabilities,
+      };
+      const moved = { ...board, deviceId: "moved", systemName: "COM9" };
+      const replacement = {
+        ...board,
+        deviceId: "spare",
+        fingerprint: { ...board.fingerprint, serialNumber: "ADAPTER-B" },
+      };
+      const other = { ...board, deviceId: "other", systemName: "COM15" };
+      Object.assign(binding, {
+        portName: board.systemName,
+        fingerprint: board.fingerprint,
+        configuration: savedConfiguration,
+      });
+      workspace.favoriteBindingIds = [binding.bindingId];
+      await page.setViewportSize({ width: zh ? 420 : 1024, height: 640 });
+      await seedWorkbenchFixture(page, {
+        workspace,
+        language,
+        theme: zh ? "dark" : "light",
+        sidebarCollapsed: true,
+        watchDeviceDirectory: true,
+        device: moved,
+        secondDevice: replacement,
+        recentConnections: {
+          revision: "1",
+          entries: [
+            {
+              deviceId: board.deviceId,
+              portName: board.systemName,
+              fingerprint: board.fingerprint,
+              configuration: { ...session().configuration, baudRate: "57600" },
+              openedAt: "2026-11-10T06:15:00Z",
+            },
+          ],
+        },
+      });
+      await page.goto("./#/");
+      const publish = async (devices: DeviceDescriptor[], stale = false) =>
+        expect(
+          await page.evaluate(
+            ({ devices, stale }) =>
+              window.workbenchFixture.publishDeviceDirectory(devices, stale),
+            { devices, stale },
+          ),
+        ).toBe(1);
+      const choose = page.getByRole("combobox", {
+        name: zh ? "选择设备" : "Choose device",
+        exact: true,
+      });
+      await expect(choose).toHaveText("COM9");
+      await choose.press("ArrowDown");
+      await expect(
+        page.getByRole("option", { name: /COM9.*57600/ }),
+      ).toBeVisible();
+      await expect(
+        page.getByRole("option", { name: /Controller.*COM9.*19200/ }),
+      ).toBeVisible();
+      await page.keyboard.press("Escape");
+      const title = t["workbench.tools.devices"];
+      const trigger = page.getByRole("button", { name: title, exact: true });
+      if (await trigger.isVisible()) await trigger.click();
+      else {
+        await page
+          .getByRole("button", { name: t["workbench.tools.more"], exact: true })
+          .press("ArrowDown");
+        await page.getByRole("menuitem", { name: title, exact: true }).click();
+      }
+      const dialog = page.getByRole("dialog", { name: title, exact: true });
+      const history = dialog.getByRole("tab", {
+        name: t["workbench.tools.recentConnections"],
+        exact: true,
+      });
+      const favorites = dialog.getByRole("tab", {
+        name: t["workbench.tools.favorites"],
+        exact: true,
+      });
+      await history.click();
+      const entry = dialog.getByRole("listitem").filter({ hasText: "57600" });
+      await expect(entry).toBeVisible();
+      await dialog.screenshot({
+        path: info.outputPath("recent-" + language + ".png"),
+      });
+      const match = t["workbench.tools.serialMatch"];
+      for (const text of ["COM7", match, "COM9"])
+        await expect(entry).toContainText(text);
+      await favorites.click();
+      const saved = dialog.getByRole("region", {
+        name: t["workbench.tools.originalBinding"],
+      });
+      await expect(saved).toContainText("ADAPTER-A");
+      await dialog.screenshot({
+        path: info.outputPath("saved-" + language + ".png"),
+      });
+      for (const text of ["COM7", match, "COM9"])
+        await expect(saved).toContainText(text);
+      await publish([moved, replacement], true);
+      await expect(saved).toContainText(
+        t["workbench.tools.deviceAvailabilityUnknown"],
+      );
+      await expect(saved).not.toContainText("COM9");
+      await history.click();
+      await expect(entry).toContainText("COM7");
+      await expect(entry).not.toContainText("COM9");
+      await expect(entry).toContainText(
+        t["workbench.tools.deviceAvailabilityUnknown"],
+      );
+      await publish([moved, other]);
+      await expect(
+        dialog.getByText(t["workbench.tools.deviceListStale"]),
+      ).toBeHidden();
+      const unmatched = t["workbench.bindingUnmatched"];
+      await expect(entry).toContainText(unmatched);
+      await publish([{ ...replacement, deviceId: board.deviceId }]);
+      await favorites.click();
+      await expect(saved).toContainText("ADAPTER-A");
+      await expect(saved).toContainText(unmatched);
+      await history.click();
+      await expect(entry).toContainText(unmatched);
+      await page.keyboard.press("Escape");
+      await expect(dialog).toBeHidden();
+      await choose.press("ArrowDown");
+      const list = page.getByRole("listbox");
+      const plain = list.getByRole("option", { name: "COM7", exact: true });
+      await expect(plain).toBeEnabled();
+      await list.screenshot({
+        path: info.outputPath("conflict-" + language + ".png"),
+      });
+      await expect(
+        list.getByRole("option", { disabled: true, name: /Controller/ }),
+      ).toContainText(unmatched);
+      await expect(list.getByRole("option", { disabled: false })).toHaveCount(
+        1,
+      );
+      await expect(
+        list.getByRole("option", { name: /19200|57600/ }),
+      ).toHaveCount(0);
+      await plain.press("Enter");
+      await expect(choose).toBeFocused();
+      const result = await page.evaluate(() => {
+        const f = window.workbenchFixture;
+        return [f.connectRequests, f.workspaceWrites, f.sentBytes];
+      });
+      expect(result).toEqual([[], [], []]);
+    },
+  );
+}
+
 test("a favorite requires explicit rebinding when another adapter takes its port", async ({
   page,
 }) => {

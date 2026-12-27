@@ -59,6 +59,86 @@ test("a recent connection survives a directory rebuild using the original locati
   ).toBeUndefined();
 });
 
+test("a weak favorite may locate a compatible port but cannot carry settings to a conflicting model", () => {
+  const saved = {
+    ...entry,
+    hostId: port.hostId,
+    bindingId: "old",
+    fingerprint: {
+      ...port.fingerprint,
+      evidence: "unreliable" as const,
+      topologyPath: undefined,
+    },
+    reconnect: { enabled: false, maxDelayMs: "1000", maxAttempts: "3" },
+  };
+  const workspace = {
+    ...defaults.workspace,
+    bindings: [saved],
+    favoriteBindingIds: [saved.bindingId],
+  };
+  const favorites = (current: DeviceDescriptor) =>
+    connectionPresets(workspace, undefined, [current], port.hostId).favorites;
+  expect(favorites(port)[0]?.device).toBe(port);
+  for (const deviceId of [saved.deviceId, port.deviceId]) {
+    expect(
+      favorites({
+        ...port,
+        deviceId,
+        fingerprint: { ...port.fingerprint, vid: 0x1234 },
+      }),
+    ).toEqual([]);
+  }
+});
+
+test("a reused ID cannot inherit a conflicting identity, and ambiguous serials stay unmatched", () => {
+  const strong: DeviceDescriptor = {
+    ...port,
+    fingerprint: {
+      ...port.fingerprint,
+      evidence: "serialNumber",
+      serialNumber: "A",
+    },
+  };
+  const saved = {
+    ...entry,
+    deviceId: port.deviceId,
+    fingerprint: strong.fingerprint,
+  };
+  const changed = {
+    ...strong,
+    fingerprint: { ...strong.fingerprint, serialNumber: "B" },
+  };
+  expect(resolveRecentDevice(saved, "local", [changed])).toBeUndefined();
+  expect(
+    resolveRecentDevice(saved, "local", [
+      strong,
+      { ...strong, deviceId: "other" },
+    ]),
+  ).toBeUndefined();
+  expect(
+    resolveRecentDevice(saved, "local", [
+      strong,
+      { ...strong, hostId: "other" },
+    ]),
+  ).toBe(strong);
+  const moved = { ...strong, deviceId: "fresh", systemName: "COM9" };
+  expect(resolveRecentDevice(saved, "local", [moved, changed])).toBe(moved);
+  const byLocation = { ...entry, deviceId: port.deviceId };
+  expect(
+    resolveRecentDevice(byLocation, "local", [
+      {
+        ...port,
+        fingerprint: { ...port.fingerprint, topologyPath: "usb-root/3" },
+      },
+    ]),
+  ).toBeUndefined();
+  expect(
+    resolveRecentDevice(byLocation, "local", [
+      { ...port, fingerprint: { ...port.fingerprint, pid: 52 } },
+    ]),
+  ).toBeUndefined();
+});
+
 test("a selected history entry follows its Host and device, without silently switching to newer parameters", () => {
   const list = { revision: "1", entries: [entry] };
   const selected = connectionPresets(undefined, list, [port], "local")
