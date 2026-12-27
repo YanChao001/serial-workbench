@@ -366,6 +366,7 @@
 | P0     | 设置 → 终端排版与自动保存                          | [#1675](https://github.com/YanChao001/serial-workbench/pull/1675) 粘贴混合字符会静默改写字号，非法字体列表可保存却无法预览。已验[输入、失焦、复原与步进](./acceptance/display.md#终端字体与-hex-对齐disp-16term-14)，无效草稿不写入。                                                                                                                     |
 | P1     | 设置 → 外观 → 插件主题                             | [#1676](https://github.com/YanChao001/serial-workbench/pull/1676) 按住回车移动选项会误保存，刷新替换控件会失焦，窄窗截断回退说明。已验[中英长名称、目录恢复与改用基础色](./acceptance/desktop.md#签名主题)。                                                                                                                                              |
 | P1     | 设置 → 主题色与配色导入                            | [#1677](https://github.com/YanChao001/serial-workbench/pull/1677) 深色下 12 个预设仍用浅色样本，文件名只露出后缀。已核对[13 组深浅色、跟随系统、原色和实际颜色](./acceptance/desktop.md#配色导入与导出ux-03)，替换预览不改插件选择。                                                                                                                      |
+| P0     | 设置 → 图库同名壁纸与连续移除                      | [#1678](https://github.com/YanChao001/serial-workbench/pull/1678) 同名目标和带编号的文件在窄卡片中难以区分。已验[识别、取消与按住回车移除](./acceptance/desktop.md#配色导入与导出ux-03)，刷新后保留正确资源和背景。                                                                                                                                       |
 
 ### 跨界面复验
 
