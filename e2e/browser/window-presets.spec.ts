@@ -201,6 +201,46 @@ test("window presets distinguish startup position from resizing", async ({
 });
 
 for (const language of ["en", "zh"] as const) {
+  test(`short settings search keeps the preset heading visible and returns to search (${language})`, async ({
+    page,
+  }, info) => {
+    const t = language === "en" ? en : zhCN;
+    await page.setViewportSize({
+      width: language === "en" ? 360 : 400,
+      height: 260,
+    });
+    await openSettings(page, language);
+    const input = page.getByRole("searchbox", { name: t["settings.search"] });
+    const target = page.locator("#settings-windowSize");
+    const first = target.locator('[data-window-preset="compact"]');
+    await input.fill(t["settings.windowSize"]);
+    await page.keyboard.down("Enter");
+    try {
+      await expect(target).toBeFocused();
+      await page.screenshot({
+        path: info.outputPath("short-preset.png"),
+        animations: "disabled",
+      });
+      await expect(
+        target.getByText(t["settings.windowSize"], { exact: true }),
+      ).toBeInViewport({ ratio: 1 });
+      await expect(
+        target.getByText(t["settings.windowSizeHint"]),
+      ).toBeInViewport({ ratio: 1 });
+      await page.keyboard.press("Tab");
+      await expect(first).toBeFocused();
+      await expect(first).toBeInViewport({ ratio: 1 });
+      await page.keyboard.down("Enter");
+    } finally {
+      await page.keyboard.up("Enter");
+    }
+    await page.keyboard.press("Control+,");
+    await expect(input).toBeFocused();
+    await expect(input).toHaveValue("");
+    await expect(input).toBeInViewport({ ratio: 1 });
+    expect(await sizes(page)).toEqual([]);
+  });
+
   test(`window presets show timing and search targets in ${language}`, async ({
     page,
   }, info) => {

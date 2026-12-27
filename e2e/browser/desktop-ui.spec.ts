@@ -23,8 +23,11 @@ for (const desktop of [false, true]) {
       page,
     }) => {
       const text = language === "zh" ? zhCN : en;
+      const compact = desktop ? language === "zh" : language === "en";
+      if (compact)
+        await page.setViewportSize({ width: desktop ? 400 : 340, height: 260 });
       if (desktop) await seedWorkbenchFixture(page, { language });
-      else await seed(page, { language });
+      else await seed(page, { language, fontSize: compact ? "lg" : "md" });
       await page.goto("./#/settings?focus=search");
       const name = text["settings.search"];
       const input = page.getByRole("searchbox", { name });
@@ -51,6 +54,13 @@ for (const desktop of [false, true]) {
             const target = page.locator("#" + entry.anchor);
             await expect(target).toBeFocused();
             await expect(target).toBeInViewport();
+            expect(
+              await target.evaluate(
+                (node) =>
+                  node.getBoundingClientRect().top -
+                  node.closest("main")!.getBoundingClientRect().top,
+              ),
+            ).toBeGreaterThanOrEqual(0);
           }
           await expect(results).toHaveCount(0);
           await expect(input).toHaveValue("");
