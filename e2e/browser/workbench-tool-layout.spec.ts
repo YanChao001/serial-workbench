@@ -4,6 +4,7 @@ import type {
   Operation,
   VirtualSerialPair,
 } from "@serial-workbench/contracts";
+import { withComposition } from "./keyboard";
 import { en } from "../../src/i18n/en";
 import { zhCN } from "../../src/i18n/zh-CN";
 import {
@@ -1048,14 +1049,7 @@ test("device filter waits for confirmed input before replacing the visible devic
   await search.dispatchEvent("keydown", { key: "Escape" });
   await expect(search).toBeFocused();
   await search.dispatchEvent("compositionend");
-  const ime = await page.context().newCDPSession(page);
-  const compose = (text: string) =>
-    ime.send("Input.imeSetComposition", {
-      text,
-      selectionStart: text.length,
-      selectionEnd: text.length,
-    });
-  try {
+  await withComposition(page, async (compose, commit) => {
     await compose("chuan");
     await expect(search).toHaveValue("chuan");
     await expect(kept).toHaveAttribute("aria-pressed", "true");
@@ -1068,7 +1062,7 @@ test("device filter waits for confirmed input before replacing the visible devic
     await expect(search).toHaveValue("");
     await expect(kept).toHaveAttribute("aria-pressed", "true");
     await compose("chuan");
-    await ime.send("Input.insertText", { text: "串" });
+    await commit("串");
     await expect(search).toHaveValue("串");
     await expect(kept).toHaveCount(0);
     await search.dispatchEvent("keydown", { key: "ArrowDown", keyCode: 229 });
@@ -1090,9 +1084,7 @@ test("device filter waits for confirmed input before replacing the visible devic
         window.workbenchFixture.workspaceWrites,
       ]),
     ).toEqual([[], [], []]);
-  } finally {
-    await ime.detach();
-  }
+  });
 });
 
 test("stale catalog stays visible across device tabs and supports a focused refresh", async ({

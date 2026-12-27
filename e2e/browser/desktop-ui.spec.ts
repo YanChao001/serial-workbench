@@ -16,6 +16,7 @@ import { SETTINGS_SEARCH_ENTRIES } from "../../src/commands/settings-search";
 import { en } from "../../src/i18n/en";
 import { zhCN } from "../../src/i18n/zh-CN";
 import { seedWorkbenchFixture } from "./workbench.fixture";
+import { renderedPixel } from "./rendered-pixel";
 
 for (const desktop of [false, true]) {
   for (const language of ["zh", "en"] as const) {
@@ -341,23 +342,15 @@ async function expectRouteReady(page: Page, route: string) {
 async function renderedControlPixel(page: Page, locator: Locator) {
   await locator.scrollIntoViewIfNeeded();
   const bounds = (await locator.boundingBox())!;
-  const rendered = await page.screenshot({ animations: "disabled" });
-  return page.evaluate(
-    async ({ encoded, x, y }) => {
-      const image = new Image();
-      image.src = `data:image/png;base64,${encoded}`;
-      await image.decode();
-      const canvas = document.createElement("canvas");
-      canvas.width = canvas.height = 1;
-      const context = canvas.getContext("2d")!;
-      context.drawImage(image, x, y, 1, 1, 0, 0, 1, 1);
-      return [...context.getImageData(0, 0, 1, 1).data].slice(0, 3);
-    },
-    {
-      encoded: rendered.toString("base64"),
-      x: bounds.x + bounds.width - 24,
-      y: bounds.y + bounds.height / 2,
-    },
+  const rendered = await page.screenshot({
+    animations: "disabled",
+    scale: "css",
+  });
+  return renderedPixel(
+    page,
+    rendered,
+    bounds.x + bounds.width - 24,
+    bounds.y + bounds.height / 2,
   );
 }
 

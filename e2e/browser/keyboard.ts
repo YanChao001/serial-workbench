@@ -1,5 +1,32 @@
 import { expect, type Page, type Locator } from "@playwright/test";
 
+// 让 Chromium 产生实际的候选输入。传空串取消候选，提交时由输入法替换预编辑文字。
+export async function withComposition(
+  page: Page,
+  run: (
+    compose: (text: string) => Promise<void>,
+    commit: (text: string) => Promise<void>,
+  ) => Promise<void>,
+) {
+  const ime = await page.context().newCDPSession(page);
+  try {
+    await run(
+      async (text) => {
+        await ime.send("Input.imeSetComposition", {
+          text,
+          selectionStart: text.length,
+          selectionEnd: text.length,
+        });
+      },
+      async (text) => {
+        await ime.send("Input.insertText", { text });
+      },
+    );
+  } finally {
+    await ime.detach();
+  }
+}
+
 // 输入法用回车完成选词后，系统仍可能重复派发同一按键。
 export async function holdCompositionEnter(page: Page, field: Locator) {
   await field.focus();

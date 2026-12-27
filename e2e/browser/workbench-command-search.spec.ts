@@ -1,6 +1,6 @@
 /// <reference lib="dom" />
 import { expect, type Page, test } from "@playwright/test";
-import { repeatEnterAfterTab } from "./keyboard";
+import { repeatEnterAfterTab, withComposition } from "./keyboard";
 import { rxSource } from "./workbench-stream.fixture";
 import { quickActions } from "./quick-actions";
 import { en } from "../../src/i18n/en";
@@ -454,14 +454,7 @@ for (const language of ["en", "zh"] as const) {
       await draft.press("Control+Shift+f");
       const query = page.locator("input.workbench-search");
       await expect(query).toBeFocused();
-      const ime = await page.context().newCDPSession(page);
-      const compose = (text: string) =>
-        ime.send("Input.imeSetComposition", {
-          text,
-          selectionStart: text.length,
-          selectionEnd: text.length,
-        });
-      try {
+      await withComposition(page, async (compose, commit) => {
         await compose("zhong");
         await expect(query).toHaveValue("zhong");
         await page.clock.fastForward(250);
@@ -489,7 +482,7 @@ for (const language of ["en", "zh"] as const) {
         await page.clock.fastForward(250);
         await expect(log).toHaveAttribute("data-following", "true");
         await compose("zhong");
-        await ime.send("Input.insertText", { text: "中" });
+        await commit("中");
         await expect(query).toHaveValue("中");
         await page.clock.fastForward(250);
         await expect(log).toHaveAttribute("data-following", "false");
@@ -504,9 +497,7 @@ for (const language of ["en", "zh"] as const) {
         expect(
           await page.evaluate(() => window.workbenchFixture.sentBytes),
         ).toEqual([]);
-      } finally {
-        await ime.detach();
-      }
+      });
     },
   );
 }

@@ -1,4 +1,6 @@
 /// <reference lib="dom" />
+import { withComposition } from "./keyboard";
+import { renderedPixel } from "./rendered-pixel";
 import { pasteLines } from "./automation-hex";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { checkDisplayScale } from "./display-scale";
@@ -2317,6 +2319,87 @@ test("ANSI search changes and size requests announce only in the foreground wind
   }
   await other.close();
 });
+
+for (const language of ["zh", "en"] as const) {
+  test(`ANSI search keeps its second result and highlight through composition (${language})`, async ({
+    page,
+  }, info) => {
+    const zh = language === "zh";
+    await page.setViewportSize({ width: zh ? 470 : 940, height: 720 });
+    await seedWorkbenchFixture(page, {
+      sidebarCollapsed: true,
+      language,
+      theme: zh ? "dark" : "light",
+    });
+    await page.goto("./#/");
+    const ansi = await showAnsi(page, zh);
+    await ansi.feed("First X42\r\nSecond X43\r\n");
+    await expect(ansi.rows).toContainText("Second X43");
+    const search = ansi.viewer.locator(".workbench-ansi-search");
+    const summary = search.locator("summary");
+    await summary.click();
+    const input = search.getByRole("textbox");
+    const status = search.locator('[aria-live="polite"]');
+    const selection = ansi.terminal.locator(".xterm-selection > div");
+    const pattern = "X[0-9]{2}";
+    await search
+      .getByRole("switch", { name: zh ? "正则表达式" : "Regular expression" })
+      .click();
+    await input.fill(pattern);
+    await input.press("Enter");
+    await expect(status).toHaveText("1/2");
+    await input.press("Enter");
+    await expect(status).toHaveText("2/2");
+    await expect(selection.first()).toBeVisible();
+    await input.press("End");
+    await withComposition(page, async (compose, commit) => {
+      await compose("zhong");
+      await expect(input).toHaveValue(pattern + "zhong");
+      await expect(status).toHaveText("2/2");
+      await expect(selection.first()).toBeVisible();
+      const bounds = (await selection.first().boundingBox())!;
+      const rendered = await page.screenshot({
+        path: info.outputPath(`ansi-candidate-${language}.png`),
+        scale: "css",
+      });
+      // 同一行避开字形取样，透明白选区叠在白底上时，DOM 仍会报告可见。
+      const selected = await renderedPixel(
+        page,
+        rendered,
+        bounds.x + 2,
+        bounds.y + 2,
+      );
+      const plain = await renderedPixel(
+        page,
+        rendered,
+        bounds.x + bounds.width + 4,
+        bounds.y + 2,
+      );
+      expect(
+        Math.max(
+          ...selected.map((channel, i) => Math.abs(channel - plain[i]!)),
+        ),
+      ).toBeGreaterThan(40);
+      await compose("");
+      await expect(input).toHaveValue(pattern);
+      await expect(input).toBeFocused();
+      await expect(status).toHaveText("2/2", { timeout: 1500 });
+      await expect(selection.first()).toBeVisible();
+      await input.press("Enter");
+      await expect(status).toHaveText("1/2");
+      await compose("zhong");
+      await commit("中");
+      await expect(input).toHaveValue(pattern + "中");
+      await expect(status).toBeEmpty();
+      await expect(selection).toHaveCount(0);
+    });
+    await input.press("Escape");
+    await expect(summary).toBeFocused();
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+  });
+}
 
 test("ANSI screen search highlights rendered results and leaves overwritten bytes searchable", async ({
   page,

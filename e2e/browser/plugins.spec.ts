@@ -1,4 +1,4 @@
-import { holdCompositionEnter } from "./keyboard";
+import { holdCompositionEnter, withComposition } from "./keyboard";
 import { pasteLines } from "./automation-hex";
 import { en } from "../../src/i18n/en";
 import { auditAccessibility } from "./accessibility";
@@ -670,14 +670,7 @@ for (const language of ["zh", "en"] as const) {
     await expect(installed).toHaveCount(1);
     const reads = () =>
       page.evaluate(() => window.workbenchFixture.marketReads);
-    const ime = await page.context().newCDPSession(page);
-    const compose = (text: string) =>
-      ime.send("Input.imeSetComposition", {
-        text,
-        selectionStart: text.length,
-        selectionEnd: text.length,
-      });
-    try {
+    await withComposition(page, async (compose, commit) => {
       await search.press("End");
       await compose("zhong");
       await expect(search).toHaveValue(input + "zhong");
@@ -721,7 +714,7 @@ for (const language of ["zh", "en"] as const) {
         path: info.outputPath(`market-kept-${language}.png`),
       });
       await compose("wen");
-      await ime.send("Input.insertText", { text: "温" });
+      await commit("温");
       await expect(search).toHaveValue(input + "温");
       await expect(cards).toHaveCount(0);
       expect(await reads()).toHaveLength(2);
@@ -733,9 +726,7 @@ for (const language of ["zh", "en"] as const) {
       expect(
         await page.evaluate(() => window.workbenchFixture.pluginIntents),
       ).toEqual([]);
-    } finally {
-      await ime.detach();
-    }
+    });
   });
 
   test(`market keyboard separates search, same-name pages and install (${language})`, async ({

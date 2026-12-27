@@ -4,6 +4,7 @@ import { searchEnterStep } from "@/commands/guard-action-enter";
 import { handleAnsiPanelKey } from "./ansi-panel-key";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useQueryInput } from "@/hooks/use-query-input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import {
@@ -103,6 +104,14 @@ export function AnsiSearchControls({
     job.current = undefined;
     setReport(undefined);
   }
+
+  const { composing, inputProps: queryInput } = useQueryInput(
+    query,
+    (value) => {
+      setQuery(value);
+      discard();
+    },
+  );
 
   function showMatch(current: Job, index: number) {
     const { terminal, lines, matches, truncated } = current;
@@ -213,7 +222,7 @@ export function AnsiSearchControls({
           className="flex flex-wrap items-center gap-2"
           onSubmit={(event) => {
             event.preventDefault();
-            void search();
+            if (!composing) void search();
           }}
         >
           <Label className="sr-only" htmlFor={id}>
@@ -226,17 +235,13 @@ export function AnsiSearchControls({
             aria-describedby={id + "-status"}
             onKeyDown={(event) => {
               const direction = searchEnterStep(event);
-              if (!direction) return;
+              if (composing || !direction) return;
               if (results?.count) step(direction);
               else if (visible?.kind !== "searching")
                 void search(direction < 0);
             }}
-            value={query}
+            {...queryInput}
             aria-invalid={tooLong || undefined}
-            onChange={(event) => {
-              setQuery(event.target.value);
-              discard();
-            }}
           />
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <label className="flex items-center gap-2">
