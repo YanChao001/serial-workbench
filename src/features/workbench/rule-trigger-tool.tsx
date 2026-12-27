@@ -53,7 +53,10 @@ import {
 } from "./stream-chart-selection";
 import { MonitorStatus, ThresholdPanel } from "./threshold-panel";
 import type { ThresholdAccess } from "./threshold-task";
-import { ScheduleDestination } from "./schedule-destination";
+import {
+  ScheduleDestination,
+  ScheduleStartButton,
+} from "./schedule-destination";
 import { ScheduleStatus } from "./schedule-status";
 import {
   useScheduleGuard,
@@ -528,18 +531,6 @@ export function RuleTriggerTool({
   const statusRegion = useRef<HTMLDivElement>(null);
   const focusStatus = useRef(false);
   const destinationId = id + "-destination";
-  // 限制变化再恢复时，不让松手命中已恢复可用的新动作。
-  const bindArm = useCallback(
-    (button: HTMLButtonElement | null) => {
-      if (!button) return;
-      return () => {
-        if (button.matches(":active")) setInterrupted(true);
-        if (button.ownerDocument.activeElement === button)
-          button.ownerDocument.getElementById(destinationId)?.focus();
-      };
-    },
-    [destinationId],
-  );
   useLayoutEffect(() => {
     if (!focusStatus.current) return;
     focusStatus.current = false;
@@ -849,22 +840,14 @@ export function RuleTriggerTool({
                     : "commandSequence.download",
                 )}
               </Button>
-              <Button
-                type="button"
-                size="sm"
-                key={JSON.stringify([
-                  actionId,
-                  restriction,
-                  access?.session.revision,
-                  access?.session.configurationRevision,
-                ])}
-                ref={bindArm}
-                aria-describedby={destinationId}
+              <ScheduleStartButton
+                access={access}
+                actionId={actionId}
+                restriction={restriction}
+                destinationId={destinationId}
+                onInterrupt={() => setInterrupted(true)}
                 onClick={() => void arm()}
                 disabled={
-                  !access ||
-                  !!restriction ||
-                  !actionId ||
                   !observations ||
                   !validated ||
                   Boolean(definitionError) ||
@@ -873,7 +856,7 @@ export function RuleTriggerTool({
                 }
               >
                 {t("ruleTrigger.arm")}
-              </Button>
+              </ScheduleStartButton>
             </>
           )}
           {starting === "preparing" ||

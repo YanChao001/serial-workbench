@@ -1,3 +1,4 @@
+import { releaseAfterGateChange } from "./schedule-activation";
 import { createRequire } from "node:module";
 import { mockNotifications } from "./notifications.fixture";
 import {
@@ -847,23 +848,7 @@ for (const input of ["pointer", "Space"] as const) {
       name: en["ruleTrigger.definition"],
     });
     const definition = await draft.inputValue();
-    if (input === "Space") {
-      await arm.focus();
-      await page.keyboard.down("Space");
-    } else {
-      await arm.hover();
-      await page.mouse.down();
-    }
-    try {
-      await publishSessionChange(page, 2, { txGate: "configuration_pending" });
-      await expect(arm).toBeDisabled();
-      await publishSessionChange(page, 3);
-      await expect(arm).toBeEnabled();
-      if (input === "pointer") await arm.hover();
-    } finally {
-      if (input === "Space") await page.keyboard.up("Space");
-      else await page.mouse.up();
-    }
+    await releaseAfterGateChange(page, arm, input);
     await dialog.screenshot({
       path: info.outputPath("auto-reply-released.png"),
     });
