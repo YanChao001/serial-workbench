@@ -12,8 +12,8 @@
 
 **当前专注界面审查。** 功能补齐队列暂缓。逐项发现、修复、证据和平台待验范围统一维护在[界面审查进度](./ui-layout.md#界面审查进度)。同步核对仅命令可达的入口。
 
-- **最近完成**　[文件菜单回焦](./acceptance/desktop.md#可访问性矩阵ux-14)、[首行高亮](./acceptance/display.md#文本高亮规则disp-07)、[视图图标重开](./acceptance/clients.md#会话标签sess-04)、[命令库键盘翻页](./acceptance/io.md#命令库归档io-07)、[服务离线与设备清单过期](./acceptance/connections.md#端口枚举与友好名conn-01)、[添加视图时的设备核对](./acceptance/clients.md#工作区打开与恢复sess-02)和[设备库刷新](./acceptance/connections.md#串口热插拔conn-02)与[重绑目标复核](./acceptance/connections.md#设备身份与重绑定conn-03conn-18)。
-- **下一项**　按[回扫清单](./ui-layout.md#界面审查进度)检查新增入口，优先处理手动体验中影响目标、数据与焦点的问题。在独立原生环境复核收发选区和输入法、跨窗草稿与通知定位。实体接线留待专用设备可用后复验。
+- **最近完成**　[视图图标重开](./acceptance/clients.md#会话标签sess-04)、[命令库键盘翻页](./acceptance/io.md#命令库归档io-07)、[服务离线与设备清单过期](./acceptance/connections.md#端口枚举与友好名conn-01)、[添加视图时的设备核对](./acceptance/clients.md#工作区打开与恢复sess-02)、[设备库刷新](./acceptance/connections.md#串口热插拔conn-02)、[重绑目标复核](./acceptance/connections.md#设备身份与重绑定conn-03conn-18)和[发送式回放目标失效](./acceptance/replay.md#发送式回放保护log-14)。
+- **下一项**　按[回扫清单](./ui-layout.md#界面审查进度)检查新增入口，优先处理手动体验中影响目标、数据与焦点的问题。继续核对文件传输和自动化操作中可写目标的变化。在独立原生环境复核收发选区和输入法、跨窗草稿与通知定位。实体接线留待专用设备可用后复验。
 
 **下次联验。** [局域网共享](./acceptance/lan.md#配对浏览器与-lan)已通过受控双页和四目标双 Host 回环。获准初始化隔离测试身份后，在 Windows 原生双窗口中确认旧草稿不能恢复已撤权限或解除新配对，原会话仍可收发。[更新流程](./acceptance/release.md#更新与安装确认)已用受控测试核对启动时旧快照失效、窗口恢复与手动刷新共用读取、新操作独立刷新、安装前活动清单，以及处理草稿时会话换代或任务替换后的再次确认。用签名候选在多窗口推迟安装，确认会话不中断，再安装并重启复核状态。按[许可清单](./acceptance/release.md#许可清单sec-06)对照同次构建的 `dist/` 和安装包摘要，在安装版「关于」复核八份随包文件、前端依赖清单及导出原文。
 
