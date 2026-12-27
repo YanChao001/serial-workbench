@@ -164,6 +164,8 @@ export type WorkbenchFixture = {
   publishSession: (snapshot: SessionSnapshot) => number;
   holdOpenSessionClose?: boolean;
   finishSessionClose?: () => void;
+  holdRecentList?: boolean;
+  resumeRecentList?: (updated: RecentList) => void;
   publishDeviceDirectory: (
     devices: DeviceDescriptor[],
     stale?: boolean,
@@ -7035,11 +7037,17 @@ export async function seedWorkbenchFixture(
                   result: hostQueryResults["device.list"],
                 };
               }
-              if (query.actionId === "recent.list")
-                return {
-                  ok: true,
-                  result: hostQueryResults["recent.list"],
-                };
+              if (query.actionId === "recent.list") {
+                if (fixture.holdRecentList) {
+                  fixture.holdRecentList = false;
+                  hostQueryResults["recent.list"].value =
+                    await new Promise<RecentList>((resolve) => {
+                      fixture.resumeRecentList = resolve;
+                    });
+                  delete fixture.resumeRecentList;
+                }
+                return { ok: true, result: hostQueryResults["recent.list"] };
+              }
               if (query.actionId === "state.snapshot") {
                 const scopeId = query.params.scopeId;
                 if (

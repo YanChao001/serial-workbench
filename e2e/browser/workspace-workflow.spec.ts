@@ -531,7 +531,7 @@ for (const mode of ["saved", "recent"] as const) {
             deviceId: port.deviceId,
             portName: "COM7",
             fingerprint: port.fingerprint,
-            configuration: recentConfiguration,
+            configuration: { ...recentConfiguration, writeWaitMs: "123" },
             openedAt: "2026-11-10T06:15:00Z",
           },
         ],
@@ -566,6 +566,65 @@ for (const mode of ["saved", "recent"] as const) {
       saved ? 1050 : 420,
     );
     await evidence(page, info, `connection-picker-${mode}`);
+    // 重新展开时先看见旧项。新历史只改变摘要中未显示的等待时间。
+    await page.keyboard.press("Escape");
+    await expect(choose).toBeFocused();
+    await page.evaluate(() => {
+      window.workbenchFixture.holdRecentList = true;
+    });
+    await choose.press("ArrowDown");
+    await expect
+      .poll(() =>
+        page.evaluate(() => !!window.workbenchFixture.resumeRecentList),
+      )
+      .toBe(true);
+    await recentOption.focus();
+    const oldText = await recentOption.innerText();
+    await page.evaluate(
+      ({ port, configuration }) =>
+        window.workbenchFixture.resumeRecentList?.({
+          revision: "2",
+          entries: [
+            {
+              deviceId: port.deviceId,
+              portName: port.systemName,
+              fingerprint: port.fingerprint,
+              configuration,
+              openedAt: "2026-11-10T07:15:00Z",
+            },
+          ],
+        }),
+      { port, configuration: recentConfiguration },
+    );
+    await expect
+      .poll(() =>
+        page.evaluate(() => !!window.workbenchFixture.resumeRecentList),
+      )
+      .toBe(false);
+    await expect(recentOption).toBeDisabled();
+    await expect(menu).toContainText(
+      (saved ? en : zhCN)["workbench.presetChanged"],
+    );
+    await expect(recentOption).toBeFocused();
+    expect(await recentOption.innerText()).toBe(oldText);
+    await expect(savedOption).toBeEnabled();
+    await expect(plain).toBeEnabled();
+    await menu.screenshot({
+      path: info.outputPath("refreshed-preset-" + mode + ".png"),
+    });
+    await page.keyboard.press("Enter");
+    await expect(menu).toBeVisible();
+    await page.keyboard.press("End");
+    await expect(plain).toBeFocused();
+    await page.keyboard.press("ArrowUp");
+    await expect(savedOption).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(choose).toBeFocused();
+    await choose.press("ArrowDown");
+    await expect(recentOption).toBeEnabled();
+    await expect(menu).not.toContainText(
+      (saved ? en : zhCN)["workbench.presetChanged"],
+    );
     const presetOption = saved ? savedOption : recentOption;
     await presetOption.press("Enter");
     await expect(choose).toHaveText("COM7");

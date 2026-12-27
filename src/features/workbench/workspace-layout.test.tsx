@@ -1784,6 +1784,61 @@ it.each(["9600", "19200"])(
   },
 );
 
+it.each(["name", "wait"])(
+  "requires a fresh choice when a favorite changes its %s while focused",
+  async (field) => {
+    const { adapter, document } = deviceSelectionFixture();
+    adapter.connection = await namedSessionConnection();
+    adapter.state.sessions = [];
+    const user = userEvent.setup();
+    const favorite = document.bindings[1]!;
+    const saved = { ...document, favoriteBindingIds: [favorite.bindingId] };
+    const layout = workbenchLayoutLabels(workbenchI18n.t).layout;
+    const content = (workspace: WorkspaceDocument) => (
+      <WorkspaceLayout
+        host={adapter}
+        labels={labels}
+        toolLabels={layout}
+        initialWorkspace={workspace}
+        savedWorkspace={workspace}
+        workspaceId="default"
+      />
+    );
+    const view = render(content(saved));
+    const picker = screen.getByRole("combobox", { name: layout.chooseDevice });
+    await user.click(picker);
+    const option = await screen.findByRole("option", {
+      name: /COM14 secondary.*115200/,
+    });
+    option.focus();
+    view.rerender(content(structuredClone(saved)));
+    expect(option).not.toHaveAttribute("aria-disabled", "true");
+    const next = structuredClone(saved);
+    if (field === "name") next.views[1]!.name = "Scope";
+    else next.bindings[1]!.configuration.writeWaitMs = "567";
+    view.rerender(content(next));
+    expect(option).toHaveFocus();
+    expect(option).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("option", { name: "COM14" })).not.toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    view.rerender(content(saved));
+    expect(option).toHaveAttribute("aria-disabled", "true");
+    await user.keyboard("{Enter}");
+    expect(screen.getByRole("listbox")).toBeVisible();
+    await user.keyboard("{Escape}");
+    expect(picker).toHaveTextContent("COM5");
+    await user.click(picker);
+    await user.click(
+      await screen.findByRole("option", { name: /COM14 secondary.*115200/ }),
+    );
+    expect(picker).toHaveTextContent("COM14");
+    expect(adapter.open).not.toHaveBeenCalled();
+    expect(adapter.send).not.toHaveBeenCalled();
+  },
+);
+
 it.each(["removed", "rebound", "reconfigured", "opened read-only"])(
   "checks the selected favorite after it is %s while the old port is online",
   async (change) => {

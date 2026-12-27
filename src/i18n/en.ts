@@ -1832,6 +1832,7 @@ export const en = {
   "workbench.retryDrafts": "Retry draft recovery",
   "workbench.unboundDraft":
     "The current draft has no device binding. Connect before saving the window layout. Drafts can be saved separately.",
+  "workbench.presetChanged": "Preset changed. Reopen to review.",
   "workbench.deviceChanged":
     "Device identity changed. Reopen the list to review and select the device.",
   "workbench.bindingUnmatched": "Unmatched",
