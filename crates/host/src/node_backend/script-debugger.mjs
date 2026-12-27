@@ -54,6 +54,15 @@ function scriptDebuggerText(value, limit) {
   return typeof value === "string" ? value.slice(0, limit).toWellFormed() : "";
 }
 
+// “…” 不能出现在 JS 标识符里。用它标记有界预览，避免前端把前缀当成完整监视目标。
+function scriptVariableName(value) {
+  if (typeof value !== "string" || value.length <= 96)
+    return scriptDebuggerText(value, 96);
+  const start = value.slice(0, 64).replace(/[\uD800-\uDBFF]$/, "");
+  const end = value.slice(-31).replace(/^[\uDC00-\uDFFF]/, "");
+  return (start + "…" + end).toWellFormed();
+}
+
 function scriptDebuggerPreview(value) {
   if (!value) return { type: "unavailable", preview: "" };
   const { type, subtype, unserializableValue, description } = value;
@@ -243,7 +252,7 @@ export class ConfirmedScriptDebugger {
         if (!descriptor.name || visited.has(descriptor.name)) continue;
         visited.add(descriptor.name);
         variables.push({
-          name: scriptDebuggerText(descriptor.name, 96),
+          name: scriptVariableName(descriptor.name),
           ...scriptDebuggerPreview(descriptor.value),
         });
       }

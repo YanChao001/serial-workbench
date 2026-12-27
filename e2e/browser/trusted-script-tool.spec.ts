@@ -820,9 +820,54 @@ test("wide debugger confirms the exact breakpoints, steps, inspects a caller and
     "function compute",
   );
   await dialog.screenshot({ path: info.outputPath("script-debug-wide.png") });
+  const exact = "sensor_".padEnd(96, "x");
+  const shortened = exact.slice(0, 64) + "…" + exact.slice(-30) + "Z";
+  await page.evaluate(
+    ({ exact, shortened }) => {
+      window.workbenchFixture.debugStepVariables = [
+        { name: exact, type: "number", preview: "17" },
+        { name: shortened, type: "number", preview: "27" },
+      ];
+    },
+    { exact, shortened },
+  );
   await dialog.getByRole("button", { name: "Step out", exact: true }).click();
   await expect(dialog.getByRole("status")).toHaveText("Paused on line 5");
   await expect(watched).toContainText("number · 18");
+  await filter.fill("sensor_");
+  const complete = variables.getByRole("checkbox", {
+    name: "Watch " + exact,
+    exact: true,
+  });
+  await complete.check();
+  await expect(watched).toContainText("number · 17");
+  await expect(watched).not.toContainText("number · 27");
+  await expect(variables.getByText("number · 27")).toBeVisible();
+  await expect(
+    variables.getByText("Shortened name. Exact watch unavailable."),
+  ).toBeVisible();
+  await dialog.screenshot({ path: info.outputPath("debug-names.png") });
+  await expect(variables.getByText(shortened, { exact: true })).toBeInViewport({
+    ratio: 1,
+  });
+  await filter.fill(shortened);
+  await expect(variables.getByRole("checkbox")).toHaveCount(0);
+  await page.setViewportSize({ width: 420, height: 530 });
+  await variables.scrollIntoViewIfNeeded();
+  await expect(variables.getByText(shortened, { exact: true })).toBeInViewport({
+    ratio: 1,
+  });
+  expect(
+    await dialog.evaluate((el) => el.scrollWidth - el.clientWidth),
+  ).toBeLessThanOrEqual(1);
+  await dialog.screenshot({ path: info.outputPath("debug-names-narrow.png") });
+  await page.setViewportSize({ width: 1240, height: 760 });
+  await filter.fill("SENSOR_…");
+  await expect(variables.getByRole("checkbox")).toHaveCount(0);
+  await filter.fill(exact);
+  await expect(complete).toBeChecked();
+  await complete.uncheck();
+  await filter.clear();
   await expect(watch).toBeChecked();
   const watchValue = variables.getByRole("checkbox", { name: "Watch value" });
   await watchValue.check();

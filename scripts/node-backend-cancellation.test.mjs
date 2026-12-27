@@ -465,9 +465,12 @@ async function runDebuggerTask(t, cancel) {
     .update("serial-workbench-script-v1\0js\0")
     .update(warmup)
     .digest("hex");
+  const exact = "sensor_".padEnd(96, "x");
+  // 两个非 BMP 字符分别跨过预览的首尾切分点。
+  const unicode = "a".repeat(63) + "𐐀" + "ab" + "𐐀" + "z".repeat(30);
   const source = [
     "export default async ({ serial }: { serial: { read(sequence: string): Promise<unknown> } }) => {",
-    "  const data = 14;",
+    `  const data = 14, ${exact} = 17, ${exact}Z = 27, ${unicode} = 37;`,
     "  function compute(value: number) {",
     "    const count = increment(value);",
     "    return count;",
@@ -593,6 +596,20 @@ async function runDebuggerTask(t, cancel) {
           if (!firstPause) {
             firstPause = snapshot.revision;
             assert.equal(snapshot.frames[0].line, 7);
+            assert.deepEqual(
+              snapshot.variables
+                .filter(({ name }) => name === exact)
+                .map(({ preview }) => preview),
+              ["17"],
+            );
+            assert.equal(
+              snapshot.variables.find(({ preview }) => preview === "27")?.name,
+              exact.slice(0, 64) + "…" + exact.slice(-30) + "Z",
+            );
+            assert.equal(
+              snapshot.variables.find(({ preview }) => preview === "37")?.name,
+              "a".repeat(63) + "…" + "z".repeat(30),
+            );
             assert.equal(
               snapshot.variables.find(({ name }) => name === "data").preview,
               "14",

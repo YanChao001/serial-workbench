@@ -26,6 +26,17 @@ import type { HostContextValue } from "@/providers/host-context";
 // Host 的调试快照使用 UTF-16 计量变量名。
 const maxWatchNameLength = 96;
 
+// 短名称与值并排，长名称单独占一行，便于核对首尾。
+const variableRow =
+  "flex min-w-0 flex-wrap gap-x-2 gap-y-0.5 py-1 wrap-anywhere";
+const variableName = "max-w-full min-w-[33%] grow";
+const variableValue = "min-w-0 grow basis-3/5";
+
+// 与 Node 调试器约定，超长标识符的中间省略号只用于展示和筛选。
+function shortenedName(name: string) {
+  return name.includes("…");
+}
+
 type DebugScope = { id: string };
 type DebugWatch = {
   scope: DebugScope;
@@ -183,7 +194,12 @@ export function useScriptDebug(
       const names = known.names ?? [];
       if (names.includes(name))
         return { ...known, names: names.filter((item) => item !== name) };
-      if (!name.trim() || name.length > maxWatchNameLength) return known;
+      if (
+        !name.trim() ||
+        name.length > maxWatchNameLength ||
+        shortenedName(name)
+      )
+        return known;
       return { ...known, names: [...names, name] };
     });
   }
@@ -381,11 +397,8 @@ export function ScriptDebugDetails({
                 (variable) => variable.name === name,
               );
               return (
-                <li
-                  key={name}
-                  className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-2 py-1 font-mono wrap-anywhere"
-                >
-                  <label className="flex min-w-0 items-start gap-2">
+                <li key={name} className={`${variableRow} font-mono`}>
+                  <label className={`${variableName} flex items-start gap-2`}>
                     <Checkbox
                       id={id + "-watch-" + watchIndex}
                       checked
@@ -395,7 +408,7 @@ export function ScriptDebugDetails({
                     />
                     <span className="min-w-0">{name}</span>
                   </label>
-                  <div className="min-w-0 whitespace-pre-wrap">
+                  <div className={`${variableValue} whitespace-pre-wrap`}>
                     {current.length
                       ? current.map((variable, index) => (
                           <VariablePreview variable={variable} key={index} />
@@ -485,7 +498,11 @@ function FrameVariables({
       </div>
       {exactName &&
         !matches.some(({ name }) => name === exactName) &&
-        (exactName.length > maxWatchNameLength ? (
+        (shortenedName(exactName) ? (
+          <p className="text-xs text-muted-foreground">
+            {t("scriptDebug.shortened")}
+          </p>
+        ) : exactName.length > maxWatchNameLength ? (
           <p className="text-xs text-muted-foreground">
             {t("scriptDebug.watchTooLong", { limit: maxWatchNameLength })}
           </p>
@@ -507,21 +524,32 @@ function FrameVariables({
             return (
               <div
                 key={index}
-                className="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-2 border-b border-border/60 py-1"
+                className={`${variableRow} border-b border-border/60`}
               >
-                <dt className="wrap-anywhere">
-                  <label className="flex items-start gap-1">
-                    <Checkbox
-                      title={t("scriptDebug.watch", { name })}
-                      aria-label={t("scriptDebug.watch", { name })}
-                      checked={variablesWatch.names.includes(name)}
-                      onCheckedChange={() => variablesWatch.toggleName(name)}
-                    />
-                    <span className="min-w-0">{name}</span>
-                  </label>
+                <dt className={variableName}>
+                  {shortenedName(name) ? (
+                    <span className="select-text">{name}</span>
+                  ) : (
+                    <label className="flex items-start gap-1">
+                      <Checkbox
+                        title={t("scriptDebug.watch", { name })}
+                        aria-label={t("scriptDebug.watch", { name })}
+                        checked={variablesWatch.names.includes(name)}
+                        onCheckedChange={() => variablesWatch.toggleName(name)}
+                      />
+                      <span className="min-w-0">{name}</span>
+                    </label>
+                  )}
                 </dt>
-                <dd>
+                <dd
+                  className={`${variableValue} flex flex-wrap items-baseline gap-x-2`}
+                >
                   <VariablePreview variable={variable} />
+                  {shortenedName(name) && (
+                    <p className="font-sans text-muted-foreground">
+                      {t("scriptDebug.shortened")}
+                    </p>
+                  )}
                 </dd>
               </div>
             );

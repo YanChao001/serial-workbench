@@ -3268,6 +3268,7 @@ export const en = {
   "scriptDebug.watch": "Watch {name}",
   "scriptDebug.removeWatch": "Stop watching {name}",
   "scriptDebug.watchExact": "Watch exact name “{name}”",
+  "scriptDebug.shortened": "Shortened name. Exact watch unavailable.",
   "scriptDebug.watchTooLong":
     "A watched name can contain up to {limit} UTF-16 code units.",
   "scriptDebug.watched": "Watched names",

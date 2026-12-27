@@ -502,6 +502,8 @@ AUTO-01 软件验收通过。[`e5fb052e` 四目标预检](https://github.com/Yan
 
 ## 用户脚本调试（AUTO-03）
 
+[#1734](https://github.com/YanChao001/serial-workbench/pull/1734) [Node 断点](../../scripts/node-backend-cancellation.test.mjs)核对同前缀变量。完整名称恰好占 96 个 UTF-16 代码单元，值为 17。再加一个字符的变量值为 27，预览保留首尾，切分处不拆代理对。[调试界面](../../e2e/browser/trusted-script-tool.spec.ts)可查到两个值，勾选完整名称仅监视 17。粘贴含 `…` 的预览不提供精确监视。宽窗和 420 像素窄窗核对名称、值和提示。
+
 [#1733](https://github.com/YanChao001/serial-workbench/pull/1733) [调试失效](../../e2e/browser/trusted-script-tool.spec.ts)分别在变量筛选期间撤权、挂起一次快照查询后拒绝继续命令。焦点落在状态，空格或回车未发出取消请求。Tab 仍可到停止，恢复后不抢焦点，旧快照不能带回变量。英文宽窗主动继续后，确认运行才聚焦停止。按住回车不取消，松开再按只取消一次。
 
 [#1731](https://github.com/YanChao001/serial-workbench/pull/1731) [变量筛选](../../e2e/browser/trusted-script-tool.spec.ts)输入 `COUNT` 后，预输入拼音再取消。结果仍为 `1 / 1`，保留 `count` 的勾选状态与区分大小写的精确监视名称。确认新词才更新，未新增调试命令或发送。切换调用帧期间回到筛选框，新快照清空旧词并保留输入焦点。仍在调用栈时不抢焦点。

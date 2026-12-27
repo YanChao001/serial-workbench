@@ -316,6 +316,10 @@ export type WorkbenchFixture = {
   credentialReceipt: "missing" | "available" | "unrelated" | "before";
   sequenceReceipt: "missing" | "available" | "unrelated";
   debugCommands: ScriptDebugCommand[];
+  debugStepVariables?: Extract<
+    ScriptDebugSnapshot,
+    { phase: "paused" }
+  >["variables"];
   debugDenied: boolean;
   deviceRefreshGate?: Promise<void>;
   nextDeviceRefresh?: DeviceDescriptor[];
@@ -2500,6 +2504,7 @@ export async function seedWorkbenchFixture(
                     type: "number",
                     preview: requested.action === "stepOut" ? "18" : "16",
                   },
+                  ...(fixture.debugStepVariables ?? []),
                 ],
               };
             }
