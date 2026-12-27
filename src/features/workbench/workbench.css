@@ -3676,6 +3676,18 @@
 .workbench-live-compare-status:empty {
   display: none;
 }
+/* 会话名折行时，两列首条记录仍从同一高度开始。 */
+@container workbench-tool (width > 35rem) {
+  .workbench-live-compare-pane {
+    grid-row: span 3;
+    grid-template-rows: subgrid;
+    align-self: stretch;
+  }
+  .workbench-live-compare-pane > label {
+    grid-template-rows: auto 1fr;
+    align-items: start;
+  }
+}
 @container workbench-tool (max-width: 35rem) {
   .workbench-live-compare-actions {
     display: grid;
