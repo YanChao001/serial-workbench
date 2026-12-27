@@ -505,6 +505,15 @@ async function mockLibrary(
   return { entry, dialog };
 }
 
+function libraryReadCount(page: Page) {
+  return page.evaluate(
+    () =>
+      window.workbenchFixture.queryInputs.filter(
+        (item) => item.actionId === "workspace.commands.read",
+      ).length,
+  );
+}
+
 async function moveCaretToEnd(field: Locator) {
   // macOS 的 End 可以只滚动视图。先全选，再用右方向键将选区折叠到末尾。
   await field.press("ControlOrMeta+a");
@@ -865,15 +874,8 @@ test("command filtering keeps page boundaries and restores move targets without 
     dialog.getByRole("button", { name, exact: true });
   await expect(filter).toBeDisabled();
   await button("Modem").click();
-  const reads = () =>
-    page.evaluate(
-      () =>
-        window.workbenchFixture.queryInputs.filter(
-          (item) => item.actionId === "workspace.commands.read",
-        ).length,
-    );
   await expect(button("Command 31")).toBeVisible();
-  const initial = await reads();
+  const initial = await libraryReadCount(page);
   await filter.fill(" STATUS ");
   await expect(button("Command 1")).toHaveCount(0);
   await filter.press("ArrowDown");
@@ -893,14 +895,61 @@ test("command filtering keeps page boundaries and restores move targets without 
     dialog.getByText("No matching commands on this page."),
   ).toBeVisible();
   await dialog.screenshot({ path: info.outputPath("filtered-page.png") });
-  expect(await reads()).toBe(initial);
+  expect(await libraryReadCount(page)).toBe(initial);
   await button("Next page").click();
   await expect(button("Command 32")).toBeVisible();
   await expect(filter).toHaveValue("command 32");
-  expect(await reads()).toBe(initial + 1);
+  expect(await libraryReadCount(page)).toBe(initial + 1);
   await button("Controller").click();
   await expect(filter).toHaveValue("");
   await expect(dialog.getByText("This group has no commands")).toBeVisible();
+  expect(
+    await page.evaluate(() => window.commandLibraryFixture.acceptedWrites),
+  ).toBe(0);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
+test("command filter pages by keyboard without opening a command or changing the draft", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 420, height: 580 });
+  const { entry, dialog } = await mockLibrary(page, { language: "zh" });
+  await entry.click();
+  const button = (name: string) =>
+    dialog.getByRole("button", { name, exact: true });
+  await button("Modem").click();
+  const filter = dialog.getByRole("searchbox");
+  await expect(filter).toHaveAttribute("aria-keyshortcuts", "PageUp PageDown");
+  await filter.fill("Command 32");
+  const initial = await libraryReadCount(page);
+  await filter.press("PageUp");
+  await filter.press("Shift+PageDown");
+  await filter.dispatchEvent("keydown", { key: "PageDown", repeat: true });
+  await filter.dispatchEvent("compositionstart", { data: "" });
+  await filter.press("PageDown");
+  await filter.dispatchEvent("compositionend", { data: "" });
+  await expect(filter).toBeFocused();
+  expect(await libraryReadCount(page)).toBe(initial);
+  await filter.press("PageDown");
+  await expect(button("Command 32")).toBeVisible();
+  await expect(filter).toBeFocused();
+  await expect(filter).toHaveValue("Command 32");
+  await filter.press("PageDown");
+  expect(await libraryReadCount(page)).toBe(initial + 1);
+  await filter.press("ArrowDown");
+  await expect(button("Command 32")).toBeFocused();
+  await filter.focus();
+  await filter.press("PageUp");
+  await expect(button("Command 32")).toHaveCount(0);
+  await expect(filter).toBeFocused();
+  await expect(dialog.getByText(/Page Up.*Page Down/)).toBeInViewport();
+  await dialog.screenshot({ path: info.outputPath("keyboard-pages-zh.png") });
+  await filter.press("Escape");
+  await expect(filter).toHaveValue("");
+  await expect(button("Command 0")).toBeVisible();
+  expect(await libraryReadCount(page)).toBe(initial + 2);
   expect(
     await page.evaluate(() => window.commandLibraryFixture.acceptedWrites),
   ).toBe(0);

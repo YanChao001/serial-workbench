@@ -5682,6 +5682,7 @@ export const zhCN = {
   "commandLibrary.addGroup": "新建分组",
   "commandLibrary.editGroup": "编辑分组",
   "commandLibrary.filterPage": "筛选本页命令名称或备注",
+  "commandLibrary.filterPaging": "筛选框内按 Page Up / Page Down 翻页。",
   "commandLibrary.noMatch": "本页没有匹配的命令。",
   "commandLibrary.chooseGroup": "选择分组后查看命令。",
   "commandLibrary.noGroups": "暂无分组",
