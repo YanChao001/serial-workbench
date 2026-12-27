@@ -947,6 +947,15 @@ test("previews local text and resumes matching after a highlight timeout without
   await rule(1).getByRole("combobox", { name: "Match type" }).click();
   await page.getByRole("option", { name: "Regular expression" }).click();
   const pattern = rule(1).getByRole("textbox", { name: "Pattern" });
+  // 脚本首载比一次匹配预算更长，简单规则仍应成功。
+  await page.route(
+    "**/assets/stream-search.worker-*.js",
+    async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 680));
+      await route.continue();
+    },
+    { times: 1 },
+  );
   await pattern.fill("ERR\\d+$");
   await expect(preview.locator("[data-stream-highlight]")).toHaveText("ERR42");
   await sample.fill("x".repeat(256));
@@ -975,7 +984,7 @@ test("previews local text and resumes matching after a highlight timeout without
     requested = true;
     return route.fulfill({
       contentType: "text/javascript",
-      body: "self.onmessage = () => {};",
+      body: 'self.onmessage = () => {}; self.postMessage("ready");',
     });
   });
   await pattern.fill("ERR\\d+");

@@ -87,6 +87,10 @@ export function requestStreamHighlights(
   return runSearchWorker<StreamHighlightResult>(request, signal);
 }
 
+// 冷启动不占用匹配预算，脚本无法启动时仍要释放等待的请求。
+const WORKER_START_MS = 2000;
+const SEARCH_MS = 500;
+
 function runSearchWorker<Result>(
   request:
     | AnsiSearchRequest
@@ -115,24 +119,30 @@ function runSearchWorker<Result>(
       finish();
       reject(new DOMException("Search cancelled", "AbortError"));
     };
-    const timeout = setTimeout(() => {
-      finish();
-      reject(new Error("SEARCH_TIMEOUT"));
-    }, 500);
-    signal.addEventListener("abort", abort, { once: true });
-    worker.onmessage = (event: MessageEvent<Result>) => {
-      finish();
-      resolve(event.data);
-    };
-    worker.onerror = () => {
+    const failed = () => {
       finish();
       reject(new Error("SEARCH_FAILED"));
     };
-    try {
-      worker.postMessage(request);
-    } catch (error) {
-      finish();
-      reject(error);
-    }
+    let timeout = setTimeout(failed, WORKER_START_MS);
+    signal.addEventListener("abort", abort, { once: true });
+    worker.onerror = failed;
+    worker.onmessage = (event: MessageEvent<unknown>) => {
+      if (event.data !== "ready") return failed();
+      clearTimeout(timeout);
+      timeout = setTimeout(() => {
+        finish();
+        reject(new Error("SEARCH_TIMEOUT"));
+      }, SEARCH_MS);
+      worker.onmessage = (reply: MessageEvent<Result>) => {
+        finish();
+        resolve(reply.data);
+      };
+      try {
+        worker.postMessage(request);
+      } catch (error) {
+        finish();
+        reject(error);
+      }
+    };
   });
 }

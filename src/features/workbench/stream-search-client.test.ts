@@ -10,7 +10,10 @@ import { txItem } from "./test-fixtures";
 const options = { caseSensitive: false, wholeWord: false, regex: true };
 class SearchWorker {
   static instances: SearchWorker[] = [];
-  onmessage?: (event: MessageEvent<StreamSearchResult>) => void;
+  onmessage?: (event: MessageEvent<StreamSearchResult | "ready">) => void;
+  ready() {
+    this.onmessage?.(new MessageEvent("message", { data: "ready" as const }));
+  }
   onerror?: () => void;
   postMessage = vi.fn();
   terminate = vi.fn();
@@ -43,6 +46,8 @@ it("copies only receive data and continuity boundaries, then restores original d
     new AbortController().signal,
   );
   const worker = SearchWorker.instances[0]!;
+  expect(worker.postMessage).not.toHaveBeenCalled();
+  worker.ready();
   expect(worker.postMessage).toHaveBeenCalledWith(
     expect.objectContaining({ items: [rx] }),
   );
@@ -65,6 +70,7 @@ it("terminates an unresponsive regex worker at the budget rather than leaving a 
     options,
     new AbortController().signal,
   );
+  SearchWorker.instances[0]!.ready();
   const rejected = expect(result).rejects.toThrow("SEARCH_TIMEOUT");
   await vi.advanceTimersByTimeAsync(500);
   await rejected;
@@ -92,7 +98,9 @@ it("cancels obsolete searches and clears the timer after a successful response",
     options,
     new AbortController().signal,
   );
+  expect(SearchWorker.instances[0]!.postMessage).not.toHaveBeenCalled();
   const worker = SearchWorker.instances[1]!;
+  worker.ready();
   worker.onmessage?.(new MessageEvent("message", { data: { matches: [] } }));
   expect(await current).toEqual({ matches: [] });
   await vi.advanceTimersByTimeAsync(1000);
@@ -111,6 +119,7 @@ it("terminates an obsolete ANSI screen search and detaches its result handler", 
   } as const;
   const pending = requestAnsiSearch(request, controller.signal);
   const worker = SearchWorker.instances[0]!;
+  worker.ready();
   expect(worker.postMessage).toHaveBeenCalledWith(request);
   const cancelled = expect(pending).rejects.toMatchObject({
     name: "AbortError",
@@ -122,15 +131,38 @@ it("terminates an obsolete ANSI screen search and detaches its result handler", 
   expect(worker.onerror).toBeNull();
 });
 
+it("releases an unstarted worker without handing off a search or reporting a slow pattern", async () => {
+  vi.useFakeTimers();
+  vi.stubGlobal("Worker", SearchWorker);
+  const request = requestStreamSearch(
+    [],
+    "ERR",
+    "text",
+    options,
+    new AbortController().signal,
+  );
+  const worker = SearchWorker.instances[0]!;
+  const rejected = expect(request).rejects.toThrow("SEARCH_FAILED");
+  await vi.advanceTimersByTimeAsync(2000);
+  await rejected;
+  worker.ready();
+  expect(worker.postMessage).not.toHaveBeenCalled();
+  expect(worker.terminate).toHaveBeenCalledOnce();
+});
 it("stops an over-budget display highlight request and releases its worker", async () => {
   vi.useFakeTimers();
   vi.stubGlobal("Worker", SearchWorker);
   const input = { mode: "highlight", texts: ["LOG 12"], rules: [] } as const;
   const pending = requestStreamHighlights(input, new AbortController().signal);
   const worker = SearchWorker.instances[0]!;
+  await vi.advanceTimersByTimeAsync(680);
+  expect(worker.postMessage).not.toHaveBeenCalled();
+  worker.ready();
   expect(worker.postMessage).toHaveBeenCalledWith(input);
+  await vi.advanceTimersByTimeAsync(499);
+  expect(worker.terminate).not.toHaveBeenCalled();
   const timeout = expect(pending).rejects.toThrow("SEARCH_TIMEOUT");
-  await vi.advanceTimersByTimeAsync(500);
+  await vi.advanceTimersByTimeAsync(1);
   await timeout;
   expect(worker.terminate).toHaveBeenCalledTimes(1);
   expect(worker.onmessage).toBeNull();
