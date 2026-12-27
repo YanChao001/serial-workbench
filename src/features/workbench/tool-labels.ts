@@ -186,6 +186,7 @@ export function workbenchToolLabels(t: Translate) {
     originalBinding: t("workbench.tools.originalBinding"),
     replacementDevice: t("workbench.tools.replacementDevice"),
     rebindTargetChanged: t("workbench.tools.rebindTargetChanged"),
+    deviceChanged: t("workbench.deviceChanged"),
     noRecent: t("workbench.tools.noRecent"),
     noBindings: t("workbench.tools.noBindings"),
     addFavorite: t("workbench.tools.addFavorite"),
