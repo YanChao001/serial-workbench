@@ -308,6 +308,7 @@ export type WorkbenchFixture = {
   credentialWrites: string[];
   credentialSequences: import("../../src/lib/tauri").LocalCredentialSequenceIntent[];
   credentialSequenceWrites: string[];
+  sequenceReceipt: "missing" | "available" | "unrelated";
   debugCommands: ScriptDebugCommand[];
   debugDenied: boolean;
   deviceRefreshGate?: Promise<void>;
@@ -2049,6 +2050,7 @@ export async function seedWorkbenchFixture(
       credentialSends: [],
       credentialSequences: [],
       credentialSequenceWrites: [],
+      sequenceReceipt: "missing",
       credentialWrites: [],
       debugCommands: [],
       debugDenied: false,
@@ -2604,15 +2606,11 @@ export async function seedWorkbenchFixture(
             }
             const operationId =
               "fixture-credential-sequence-" + intent.requestId;
-            if (!fixture.credentialSequenceWrites.includes(intent.requestId)) {
+            const initial = !fixture.credentialSequenceWrites.includes(
+              intent.requestId,
+            );
+            if (initial)
               fixture.credentialSequenceWrites.push(intent.requestId);
-              if (loseFirstCredentialReply)
-                throw {
-                  code: "DISCONNECTED",
-                  message: "Lost sequence admission reply",
-                  retryable: true,
-                };
-            }
             automationFile = JSON.stringify({
               outcome: "completed",
               completedSteps: 3,
@@ -2639,6 +2637,12 @@ export async function seedWorkbenchFixture(
                 },
               },
             };
+            if (initial && loseFirstCredentialReply)
+              throw {
+                code: "UNAUTHENTICATED",
+                message: "Lost sequence admission reply",
+                retryable: false,
+              };
             return automationOperation;
           }
           if (command === "host_run_confirmed_script") {
@@ -5497,6 +5501,40 @@ export async function seedWorkbenchFixture(
               const query = request.params;
               fixture.hostQueries.push(query.actionId);
               fixture.queryInputs.push(query);
+              if (
+                query.actionId === "operation.get" &&
+                query.params.requestId &&
+                automationOperation?.actionId ===
+                  "swb.builtin.automation.sequence"
+              ) {
+                if (
+                  query.params.requestContext !==
+                    hostAttachment.attachment.requestContext ||
+                  query.params.actorId !== hostAttachment.attachment.actorId ||
+                  query.params.requestId !== automationOperation.requestId
+                )
+                  throw new Error("Wrong credential sequence lookup");
+                if (fixture.sequenceReceipt === "missing")
+                  return {
+                    ok: false,
+                    error: {
+                      code: "NOT_FOUND",
+                      message: "No receipt yet",
+                      retryable: false,
+                    },
+                  };
+                const operation =
+                  fixture.sequenceReceipt === "available"
+                    ? automationOperation
+                    : {
+                        ...automationOperation,
+                        requestId: crypto.randomUUID(),
+                      };
+                return {
+                  ok: true,
+                  result: { kind: "operation", value: { operation } },
+                };
+              }
               if (
                 query.actionId === "operation.get" &&
                 fixture.controlOperation &&

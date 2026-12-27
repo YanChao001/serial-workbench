@@ -1,7 +1,7 @@
 import { pasteLines } from "./automation-hex";
 import { auditAccessibility } from "./accessibility";
 import { repeatEnterAfterTab } from "./keyboard";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { validateActionSpec } from "../../packages/contracts/src/generated/validators.mjs";
 import { session } from "../../src/features/workbench/test-fixtures";
 import { builtinAutomation } from "./json-fixtures";
@@ -398,9 +398,101 @@ test("records a credential as a portable slot between ordinary sends", async ({
   });
 });
 
-test("requires both file and credential bindings and recovers the same confirmed sequence", async ({
+test("Chinese narrow credential receipt lookup never retries a missing request in read-only mode", async ({
   page,
 }, info) => {
+  const action = builtinAutomation.contributes.actions.find(
+    ({ actionId }) => actionId === "swb.builtin.automation.sequence",
+  );
+  if (!validateActionSpec(action))
+    throw new Error("Missing signed command-sequence action");
+  await page.setViewportSize({ width: 392, height: 560 });
+  await seedWorkbenchFixture(page, {
+    language: "zh",
+    theme: "dark",
+    watchSessionChanges: true,
+    loseFirstCredentialReply: true,
+    automation: { action, state: "ready" },
+    device: {
+      deviceId: "device",
+      hostId: "workbench-gui-host",
+      systemName: "TEST",
+      fingerprint: { transport: "serial", evidence: "unreliable" },
+      capabilities: session().capabilities,
+    },
+  });
+  await page.goto("./#/");
+  await page.evaluate(() => {
+    window.workbenchFixture.credentialSaves.push({
+      name: "demo",
+      hostId: "workbench-gui-host",
+      bytes: 1,
+    });
+  });
+  await page.getByRole("button", { name: "打开 TEST", exact: true }).click();
+  await page
+    .getByRole("button", { name: "工作区菜单", exact: true })
+    .press("ArrowDown");
+  await page
+    .getByRole("menuitem", { name: "命令序列", exact: true })
+    .press("Enter");
+  const tool = page.getByRole("dialog", { name: "命令序列", exact: true });
+  await tool.getByRole("textbox", { name: "序列定义（JSON）" }).fill(
+    JSON.stringify({
+      version: 3,
+      steps: [{ kind: "credential", input: "login", writeWaitMs: 500 }],
+    }),
+  );
+  await tool
+    .getByRole("textbox", { name: "login 的本机凭据名称" })
+    .fill("demo");
+  await tool.getByRole("button", { name: "核对凭据序列…" }).press("Enter");
+  await page
+    .getByRole("button", { name: "确认运行凭据序列", exact: true })
+    .press("Enter");
+  const check = page.getByRole("button", {
+    name: "查询上次运行回执",
+    exact: true,
+  });
+  await expect(check).toBeEnabled();
+  await publishSessionChange(page, 2, { readOnly: true });
+  await check.press("Enter");
+  const retry = page.getByRole("button", { name: "重试原请求", exact: true });
+  await expect(retry).toBeDisabled();
+  await expect(page.getByRole("alert")).toContainText("当前会话只读，无法重试");
+  await expect(
+    page.getByRole("button", { name: "返回", exact: true }),
+  ).toBeFocused();
+  await page.screenshot({ path: info.outputPath("receipt-readonly-zh.png") });
+  await page.keyboard.press("Escape");
+  await expect(check).toBeFocused();
+  await expect(tool.getByText("只读", { exact: true })).toBeVisible();
+  await page.screenshot({ path: info.outputPath("receipt-pending-zh.png") });
+  await page.evaluate(() => {
+    window.workbenchFixture.sequenceReceipt = "available";
+  });
+  await check.press("Enter");
+  await expect(tool.getByText("命令序列已完成。")).toBeVisible();
+  expect(
+    await page.evaluate(() => window.workbenchFixture.credentialSequences),
+  ).toHaveLength(1);
+  await expect(
+    tool.getByRole("textbox", { name: "login 的本机凭据名称" }),
+  ).toHaveValue("demo");
+});
+
+for (const receipt of ["available", "missing"] as const)
+  test(`requires both file and credential bindings and recovers the same confirmed sequence (${receipt})`, async ({
+    page,
+  }, info) => {
+    await recoverSequence(page, info, receipt);
+  });
+
+async function recoverSequence(
+  page: Page,
+  info: TestInfo,
+  receipt: "available" | "missing",
+) {
   const action = builtinAutomation.contributes.actions.find(
     ({ actionId }) => actionId === "swb.builtin.automation.sequence",
   );
@@ -414,6 +506,7 @@ test("requires both file and credential bindings and recovers the same confirmed
   };
   await page.setViewportSize({ width: 430, height: 620 });
   await seedWorkbenchFixture(page, {
+    theme: receipt === "available" ? "dark" : "light",
     automation: { action, state: "ready" },
     watchSessionChanges: true,
     loseFirstCredentialReply: true,
@@ -490,7 +583,7 @@ test("requires both file and credential bindings and recovers the same confirmed
     name: "Local credential name for login",
   });
   const confirm = page.getByRole("dialog", {
-    name: "Confirm credential sequence",
+    name: /^(Confirm credential sequence|Check previous run receipt|Retry credential sequence\?)$/,
   });
   const confirmRun = confirm.getByRole("button", {
     name: "Confirm credential sequence",
@@ -572,7 +665,17 @@ test("requires both file and credential bindings and recovers the same confirmed
     await page.evaluate(() => window.workbenchFixture.credentialSequenceWrites),
   ).toEqual([]);
   await confirmRun.press("Enter");
-  const retry = confirm.getByRole("button", { name: "Retry original request" });
+  const checkInside = confirm.getByRole("button", {
+    name: "Check previous run receipt",
+  });
+  await expect(checkInside).toBeEnabled();
+  await checkInside.click();
+  await expect(confirm.getByRole("alert")).toContainText(
+    "Retrying will run the original sequence",
+  );
+  const retry = confirm.getByRole("button", {
+    name: "Retry original request",
+  });
   await expect(retry).toBeEnabled();
   await releaseAfterGateChange(page, retry, "pointer", 4);
   await page.screenshot({
@@ -589,24 +692,90 @@ test("requires both file and credential bindings and recovers the same confirmed
   });
   await expect(check).toBeFocused();
   await expect(sequence.getByRole("status")).toContainText(
-    "Retry the original request",
+    "Checking the receipt sends no data",
   );
   await check.click();
   await expect(retry).toBeEnabled();
   await expect(back).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(check).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(sequence).toBeHidden();
+  await page
+    .getByRole("button", { name: "Workspace menu", exact: true })
+    .press("ArrowDown");
+  await page
+    .getByRole("menuitem", { name: "Command sequence", exact: true })
+    .click();
+  await expect(editor).toBeVisible();
+  await page.screenshot({ path: info.outputPath("receipt-reopen.png") });
+
+  await expect(check).toBeEnabled();
+  await expect(editor).toHaveValue("");
+  await expect(sequence.getByRole("status")).toContainText(
+    "Checking the receipt sends no data",
+  );
+  await expect(confirm).toBeHidden();
+  expect(
+    await page.evaluate(() => window.workbenchFixture.credentialSequences),
+  ).toHaveLength(2);
+  const lookups = () =>
+    page.evaluate(
+      () =>
+        window.workbenchFixture.queryInputs.filter(
+          (q) => q.actionId === "operation.get" && q.params.requestId,
+        ).length,
+    );
+  expect(await lookups()).toBe(2);
+  await editor.fill(definition);
   await binding.fill("next-login");
+  await page.evaluate(() => {
+    window.workbenchFixture.sequenceReceipt = "unrelated";
+  });
   await check.press("Enter");
+  await expect(checkInside).toBeEnabled();
+  await expect(retry).toHaveCount(0);
+  await expect(confirm.getByRole("alert")).toContainText(
+    "Could not verify the original receipt",
+  );
   await expect(
     confirm.getByText("alternate-login", { exact: true }),
   ).toBeVisible();
-  await expect(retry).toBeEnabled();
-  expect(
-    await page.evaluate(() => window.workbenchFixture.credentialSequenceWrites),
-  ).toHaveLength(1);
-  await retry.click();
+  await confirm.getByText("Original sequence preview").click();
+  await expect(confirm.getByText("A1", { exact: true })).toBeVisible();
+  await confirm.screenshot({
+    path: info.outputPath("receipt-unrelated.png"),
+  });
+  await back.click();
+  await expect(check).toBeFocused();
+  await page.evaluate((state) => {
+    window.workbenchFixture.sequenceReceipt = state;
+  }, receipt);
+  if (receipt === "available") {
+    await publishSessionChange(page, 6, { readOnly: true });
+    await expect(
+      sequence.getByText("Read only", { exact: true }),
+    ).toBeVisible();
+    await expect(check).toBeEnabled();
+  }
+  await check.press("Enter");
+  await expect.poll(lookups).toBe(4);
+  if (receipt === "missing") {
+    await expect(back).toBeFocused();
+    await expect(retry).toBeEnabled();
+    await expect(confirm.getByRole("alert")).toContainText(
+      "Retrying will run the original sequence",
+    );
+    expect(
+      await page.evaluate(
+        () => window.workbenchFixture.credentialSequenceWrites,
+      ),
+    ).toHaveLength(1);
+    await retry.click();
+  }
   await expect(confirm).toBeHidden();
+  await expect(check).toHaveCount(0);
+  if (receipt === "available") await publishSessionChange(page, 7);
   const calls = await page.evaluate(() => ({
     intents: window.workbenchFixture.credentialSequences,
     writes: window.workbenchFixture.credentialSequenceWrites,
@@ -614,8 +783,8 @@ test("requires both file and credential bindings and recovers the same confirmed
       ({ actionId }) => actionId === "swb.builtin.automation.sequence",
     ),
   }));
-  expect(calls.intents).toHaveLength(3);
-  expect(calls.intents[2]).toEqual(calls.intents[1]);
+  expect(calls.intents).toHaveLength(receipt === "available" ? 2 : 3);
+  if (receipt === "missing") expect(calls.intents[2]).toEqual(calls.intents[1]);
   expect(calls.intents[1]).toMatchObject({
     definition,
     fileBindings: [{ input: "payload", sourceRef }],
@@ -629,7 +798,9 @@ test("requires both file and credential bindings and recovers the same confirmed
   });
   expect(calls.writes).toEqual([calls.intents[1]?.requestId]);
   await expect(binding).toHaveValue("next-login");
+  await expect(review).toBeDisabled();
+  await sequence.getByRole("button", { name: "Bind file for payload" }).click();
   await expect(review).toBeEnabled();
   expect(calls.genericCalls).toEqual([]);
   await expect(editor).toHaveValue(definition);
-});
+}

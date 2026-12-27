@@ -3704,6 +3704,16 @@ export const zhCN = {
   "commandSequence.sequenceFileSmall": "请选择至少 {bytes} 字节的文件。",
   "commandSequence.browserFilesTooLarge": "所选文件总大小须在 1 GiB 以内。",
   "commandSequence.checkSubmission": "查询上次运行回执",
+  "commandSequence.pendingReceipt":
+    "上次运行是否接纳尚未确认。查询回执不会发送数据。",
+  "commandSequence.retryWarning":
+    "未查到回执。若原请求尚未接纳，重试会执行原序列。",
+  "commandSequence.readOnlyReceipt": "未查到回执。当前会话只读，无法重试。",
+  "commandSequence.retryTitle": "重试原凭据序列？",
+  "commandSequence.receiptFailed":
+    "无法核实上次运行回执，请重新查询。本次查询没有发送数据。",
+  "commandSequence.retryOriginal": "重试原请求",
+  "commandSequence.originalPreview": "原序列预览",
   "commandSequence.sequenceFileUnavailable": "当前客户端无法绑定文件。",
   "commandSequence.previewFile":
     "发送文件输入 {name} · 从偏移 {offset} 起的 {length} 字节",

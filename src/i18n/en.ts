@@ -4082,6 +4082,17 @@ export const en = {
   "commandSequence.browserFilesTooLarge":
     "Choose files that total 1 GiB or less.",
   "commandSequence.checkSubmission": "Check previous run receipt",
+  "commandSequence.pendingReceipt":
+    "Previous run unconfirmed. Checking the receipt sends no data.",
+  "commandSequence.retryWarning":
+    "No receipt found. Retrying will run the original sequence if it was not accepted.",
+  "commandSequence.readOnlyReceipt":
+    "No receipt found. This session is read only, so retry is unavailable.",
+  "commandSequence.retryTitle": "Retry credential sequence?",
+  "commandSequence.receiptFailed":
+    "Could not verify the original receipt. Check again. No data was sent by this check.",
+  "commandSequence.retryOriginal": "Retry original request",
+  "commandSequence.originalPreview": "Original sequence preview",
   "commandSequence.sequenceFileUnavailable":
     "File binding is unavailable in this client.",
   "commandSequence.previewFile":

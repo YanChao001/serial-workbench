@@ -71,16 +71,22 @@ function setup(credential = false) {
     cancel,
     browserSequence: credential ? undefined : { send, recover, hasPending },
     credentials: credential
-      ? { sessionRevision: "1", configurationRevision: "1", run }
+      ? {
+          sessionRevision: "1",
+          configurationRevision: "1",
+          run,
+          pending: () => undefined,
+          lookup: vi.fn(),
+        }
       : undefined,
   };
-  function panel(readOnly: boolean) {
+  function panel(readOnly: boolean, operations: Operation[] = []) {
     return (
       <I18nContext.Provider value={{ t, language: "en" }}>
         <CommandSequenceTool
           access={{ ...access, session: { ...session(), readOnly } }}
           actionId={builtinCommandSequenceAction}
-          operations={[]}
+          operations={operations}
           beforeReplace={async () => true}
           draft={{ definition, saved: definition }}
           onDraftChange={() => {}}
@@ -102,7 +108,8 @@ function setup(credential = false) {
     });
   }
   return {
-    update: (readOnly: boolean) => view.rerender(panel(readOnly)),
+    update: (readOnly: boolean, operations?: Operation[]) =>
+      view.rerender(panel(readOnly, operations)),
     bind,
     send,
     recover,
@@ -193,6 +200,22 @@ it("allows receipt-only recovery in read-only mode without another browser submi
   expect(ui.invoke).not.toHaveBeenCalled();
 });
 
+it("reveals the stop control if a running sequence arrives during credential review", async () => {
+  const ui = setup(true);
+  fireEvent.change(
+    screen.getByRole("textbox", { name: "Local credential name for login" }),
+    { target: { value: "original" } },
+  );
+  fireEvent.click(button("Review credential run…"));
+  await screen.findByRole("dialog");
+  ui.update(false, [accepted]);
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(button("Stop sequence")).toBeEnabled();
+  await waitFor(() => expect(screen.getByRole("status")).toHaveFocus());
+  expect(ui.run).not.toHaveBeenCalled();
+  fireEvent.click(button("Stop sequence"));
+  expect(ui.cancel).toHaveBeenCalledWith(accepted, expect.any(AbortSignal));
+});
 it("expires a confirmed credential intent while the stream cursor is pending", async () => {
   const ui = setup(true);
   let release!: (value: string) => void;

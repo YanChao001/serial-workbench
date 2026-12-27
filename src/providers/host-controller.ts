@@ -70,6 +70,7 @@ import {
   hostConnectionSequenceIntent,
   hostRunConfirmedScript,
   hostRunConfirmedCredentialSequence,
+  type LocalCredentialSequenceIntent,
   hostSaveSerialCredential,
   hostSendConfirmedCredential,
   hostScriptDebug,
@@ -192,6 +193,11 @@ export function createHostWorkspace(
   const serialBridgeRequest = userActions?.manageSerialBridge;
   const lifetime = new AbortController();
   const listeners = new Set<(streamOnly: boolean) => void>();
+  // 接纳未明的请求只归本窗口的当前连接所有，关闭工具不等于撤销交接。
+  const sequenceRequests = new Map<
+    string,
+    { intent: LocalCredentialSequenceIntent }
+  >();
   const pendingOpens = new Map<string, Promise<SessionSnapshot>>();
   const pendingTrustedConnections = new Map<string, Promise<SessionSnapshot>>();
   const replaySessionsLoading = new Set<string>();
@@ -255,6 +261,19 @@ export function createHostWorkspace(
   ) => {
     if (lifetime.signal.aborted) return;
     state = { ...state, ...patch };
+    if (patch.sessions && sequenceRequests.size) {
+      for (const [id, { intent }] of sequenceRequests) {
+        if (
+          !patch.sessions.some(
+            (session) =>
+              session.sessionId === id &&
+              session.sessionEpoch === intent.target.sessionEpoch &&
+              session.state !== "closed",
+          )
+        )
+          sequenceRequests.delete(id);
+      }
+    }
     if (patch.operations && state.scriptStops?.size) {
       const stops = new Map(state.scriptStops);
       for (const id of stops.keys()) {
@@ -2183,34 +2202,91 @@ export function createHostWorkspace(
   const debugScript = connection.lanRoute
     ? undefined
     : userActions?.scriptDebug;
-  const runSequence = connection.lanRoute
-    ? undefined
-    : userActions?.runConfirmedCredentialSequence;
-  const runConfirmedCredentialSequence: HostContextValue["runConfirmedCredentialSequence"] =
-    runSequence &&
-    ((intent, signal) => {
-      const waiting = AbortSignal.any([signal, lifetime.signal]);
-      waiting.throwIfAborted();
-      const pending = runSequence(connection.generation, intent).then(
-        (operation) => {
-          lifetime.signal.throwIfAborted();
-          if (
-            operation.requestId !== intent.requestId ||
-            operation.actionId !== "swb.builtin.automation.sequence" ||
-            operation.actorId !== connection.attachment.actorId ||
-            operation.executionHostId !== intent.target.hostId ||
-            !sameTarget(operation.target, intent.target)
-          ) {
-            throw new ContractValidationError(
-              "Credential sequence admission belongs to another request",
-            );
-          }
-          updateOperation(operation);
-          return operation;
-        },
+  const runSequence = userActions?.runConfirmedCredentialSequence;
+  function checkedSequence(
+    intent: LocalCredentialSequenceIntent,
+    operation: Operation,
+    signal: AbortSignal,
+  ) {
+    lifetime.signal.throwIfAborted();
+    if (
+      operation.requestId !== intent.requestId ||
+      operation.actionId !== "swb.builtin.automation.sequence" ||
+      operation.executionMode !== "independent" ||
+      operation.actorId !== connection.attachment.actorId ||
+      operation.executionHostId !== intent.target.hostId ||
+      !sameTarget(operation.target, intent.target)
+    )
+      throw new ContractValidationError(
+        "Credential sequence admission belongs to another request",
       );
-      return waitForHost(pending, waiting);
-    });
+    // 关闭面板后到达的回执仍归原任务。保留入口，供用户再次打开后只读核对。
+    if (
+      !signal.aborted &&
+      sequenceRequests.get(intent.target.id)?.intent === intent
+    )
+      sequenceRequests.delete(intent.target.id);
+    updateOperation(operation);
+    return operation;
+  }
+  const credentialSequence: HostContextValue["credentialSequence"] =
+    runSequence && {
+      pending(target) {
+        const intent = sequenceRequests.get(target.id)?.intent;
+        return intent && sameTarget(intent.target, target) ? intent : undefined;
+      },
+      async lookup(intent, signal) {
+        requireSessionTarget(intent.target);
+        if (sequenceRequests.get(intent.target.id)?.intent !== intent)
+          throw new ContractValidationError();
+        const { actorId, requestContext } = connection.attachment;
+        const result = await queryCurrent(
+          connection.buildQuery("operation.get", connection.hostTarget, {
+            actorId,
+            requestContext,
+            requestId: intent.requestId,
+          }),
+          signal,
+        );
+        if (result.kind !== "operation") throw new ContractValidationError();
+        return checkedSequence(intent, result.value.operation, signal);
+      },
+      async run(intent, signal) {
+        const waiting = AbortSignal.any([signal, lifetime.signal]);
+        waiting.throwIfAborted();
+        requireSessionTarget(intent.target);
+        const id = intent.target.id;
+        const previous = sequenceRequests.get(id);
+        if (previous && previous.intent !== intent)
+          throw new ContractValidationError();
+        // 重试沿用原请求。每次交接单独标记，拒绝晚到时只能清理其所属的那次。
+        const attempt = { intent };
+        sequenceRequests.set(id, attempt);
+        const pending = runSequence(connection.generation, intent).then(
+          (operation) => checkedSequence(intent, operation, signal),
+          (error: unknown) => {
+            // 断连、冲突和过期均不能证明未执行。只有明确的提交拒绝才释放原请求。
+            if (
+              error instanceof HostRequestError &&
+              [
+                "NOT_FOUND",
+                "INVALID_ARGUMENT",
+                "PERMISSION_DENIED",
+                "REVISION_CONFLICT",
+                "READ_ONLY",
+                "CONFIGURATION_PENDING",
+                "CONTROL_UNKNOWN",
+                "UNSUPPORTED_CAPABILITY",
+              ].includes(error.code) &&
+              sequenceRequests.get(id) === attempt
+            )
+              sequenceRequests.delete(id);
+            throw error;
+          },
+        );
+        return waitForHost(pending, waiting);
+      },
+    };
   const scriptDebug: HostContextValue["scriptDebug"] =
     debugScript &&
     ((operation, intent, signal) => {
@@ -2879,7 +2955,7 @@ export function createHostWorkspace(
     connectionSequenceIntent,
     runConfirmedScript,
     stopScript,
-    runConfirmedCredentialSequence,
+    credentialSequence,
     scriptDebug,
     readFile,
     fileMetadata,
@@ -2972,6 +3048,7 @@ export function createHostWorkspace(
     },
     dispose() {
       lifetime.abort();
+      sequenceRequests.clear();
       clearTimeout(deferredNotification);
       pendingStreamViews.clear();
       state = { ...state, streams: new Map() };

@@ -1273,13 +1273,11 @@ export function WorkbenchTools({
                 ? host.browserSequence
                 : undefined,
               credentials:
-                credentialSupport &&
-                session &&
-                host.runConfirmedCredentialSequence
+                credentialSupport && session && host.credentialSequence
                   ? {
                       sessionRevision: session.revision,
                       configurationRevision: session.configurationRevision,
-                      run: host.runConfirmedCredentialSequence,
+                      ...host.credentialSequence,
                     }
                   : undefined,
             }

@@ -742,6 +742,7 @@ describe("HostProvider lifecycle", () => {
       });
       expect(attached?.pickDroppedFile).toBeUndefined();
       expect(attached?.runConfirmedScript).toBeUndefined();
+      expect(attached?.credentialSequence).toBeUndefined();
       expect(attached?.takeover).toBeUndefined();
       await expect(attached?.pickFile("source")).rejects.toMatchObject({
         code: "UNSUPPORTED_CAPABILITY",
@@ -826,6 +827,177 @@ describe("HostProvider lifecycle", () => {
       });
     return { connection, session, operation, invoke, query };
   }
+
+  async function sequenceFixture() {
+    const { connection, operation, session, query } = await openFixture();
+    const target = {
+      kind: "session",
+      hostId: connection.attachment.hostId,
+      id: session.sessionId,
+      sessionId: session.sessionId,
+      sessionEpoch: session.sessionEpoch,
+    };
+    const intent = {
+      target,
+      requestId: crypto.randomUUID(),
+      definition: "{}",
+      startEventSeq: "7",
+      fileBindings: [],
+      credentials: [],
+      configurationRevision: "2",
+      sessionRevision: "3",
+    };
+    const accepted = {
+      ...operation,
+      target,
+      requestId: intent.requestId,
+      actionId: "swb.builtin.automation.sequence",
+      executionMode: "independent" as const,
+      actorId: connection.attachment.actorId,
+      executionHostId: target.hostId,
+    };
+    const run = vi.fn<() => Promise<typeof accepted>>();
+    const actions = {
+      connectDevice: vi.fn(),
+      chooseFile: vi.fn(),
+      applyDocumentIntent: vi.fn(),
+      runConfirmedCredentialSequence: run,
+    };
+    const workspace = createHostWorkspace(connection, actions);
+    return {
+      workspace,
+      actions,
+      intent,
+      target,
+      run,
+      service: workspace.getSnapshot().credentialSequence!,
+      accepted,
+      query,
+    };
+  }
+  it.each(["READ_ONLY", "CONFIGURATION_PENDING", "CONTROL_UNKNOWN"])(
+    "releases a credential request after a definite %s refusal",
+    async (code) => {
+      const { workspace, intent, target, run, service } =
+        await sequenceFixture();
+      try {
+        run.mockRejectedValueOnce(
+          new HostRequestError({ code, retryable: false, message: code }),
+        );
+        await expect(
+          service.run(intent, new AbortController().signal),
+        ).rejects.toMatchObject({ code });
+        expect(service.pending(target)).toBeUndefined();
+      } finally {
+        workspace.dispose();
+      }
+    },
+  );
+  it("keeps the retried request when the previous wait is rejected late", async () => {
+    const { workspace, intent, target, run, service } = await sequenceFixture();
+    try {
+      let rejectFirst!: (error: unknown) => void;
+      run
+        .mockImplementationOnce(
+          () =>
+            new Promise((_, reject) => {
+              rejectFirst = reject;
+            }),
+        )
+        .mockRejectedValueOnce(
+          new HostRequestError({
+            code: "UNAUTHENTICATED",
+            retryable: false,
+            message: "disconnected",
+          }),
+        );
+      const wait = new AbortController();
+      const first = service.run(intent, wait.signal);
+      wait.abort();
+      await expect(first).rejects.toMatchObject({ name: "AbortError" });
+      const retry = service.run(intent, new AbortController().signal);
+      rejectFirst(
+        new HostRequestError({
+          code: "NOT_FOUND",
+          retryable: false,
+          message: "old rejection",
+        }),
+      );
+      await expect(retry).rejects.toMatchObject({ code: "UNAUTHENTICATED" });
+      expect(service.pending(target)).toBe(intent);
+    } finally {
+      workspace.dispose();
+    }
+    expect(service.pending(target)).toBeUndefined();
+  });
+  it("keeps a credential sequence scoped to its attachment after closing the wait", async () => {
+    const {
+      workspace,
+      actions,
+      intent,
+      target,
+      run,
+      service,
+      accepted,
+      query,
+    } = await sequenceFixture();
+    let release!: () => void;
+    run.mockImplementation(
+      () =>
+        new Promise<typeof accepted>((resolve) => {
+          release = () => resolve(accepted);
+        }),
+    );
+    const other = createHostWorkspace(
+      await createHostConnection(port()),
+      actions,
+    );
+    try {
+      const waiting = new AbortController();
+      const result = service.run(intent, waiting.signal);
+      waiting.abort();
+      await expect(result).rejects.toMatchObject({ name: "AbortError" });
+      expect(service.pending(target)).toBe(intent);
+      expect(
+        service.pending({ ...target, sessionEpoch: "99" }),
+      ).toBeUndefined();
+      expect(
+        other.getSnapshot().credentialSequence!.pending(target),
+      ).toBeUndefined();
+      const signal = new AbortController().signal;
+      await expect(
+        service.run({ ...intent, requestId: crypto.randomUUID() }, signal),
+      ).rejects.toThrow(ContractValidationError);
+      release();
+      await waitFor(() =>
+        expect(workspace.getSnapshot().state.operations).toContainEqual(
+          accepted,
+        ),
+      );
+      expect(service.pending(target)).toBe(intent);
+      query.mockResolvedValueOnce({
+        kind: "operation",
+        value: { operation: { ...accepted, actorId: "someone-else" } },
+      });
+      await expect(service.lookup(intent, signal)).rejects.toThrow(
+        ContractValidationError,
+      );
+      expect(service.pending(target)).toBe(intent);
+      query.mockResolvedValueOnce({
+        kind: "operation",
+        value: { operation: accepted },
+      });
+      await expect(service.lookup(intent, signal)).resolves.toEqual(accepted);
+      expect(service.pending(target)).toBeUndefined();
+      expect(run).toHaveBeenCalledOnce();
+      await expect(service.lookup(intent, signal)).rejects.toThrow(
+        ContractValidationError,
+      );
+    } finally {
+      workspace.dispose();
+      other.dispose();
+    }
+  });
 
   it.each(["sessionId", "sessionEpoch", "deviceId", "revision"] as const)(
     "rejects an inconsistent %s on open and permits retry",
