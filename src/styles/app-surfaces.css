@@ -73,19 +73,19 @@
   overflow-wrap: anywhere;
 }
 
-/* 本地控件统一单线焦点；只移除焦点环，保留选中项和浮层原有阴影。 */
+/* 分段项沿用组内的焦点轮廓，避免与外框重叠。其他控件保留选中和浮层阴影。 */
 :is(
-  input,
-  select,
-  textarea,
-  button,
-  a[data-surface],
-  [role="combobox"],
-  [role="radio"],
-  [role="checkbox"],
-  [role="switch"],
-  [role="tab"]
-):focus-visible {
+    input,
+    select,
+    textarea,
+    button,
+    a[data-surface],
+    [role="combobox"],
+    [role="radio"],
+    [role="checkbox"],
+    [role="switch"],
+    [role="tab"]
+  ):not(:where(.ui-segmented-item)):focus-visible {
   --tw-ring-shadow: 0 0 #0000;
   --tw-ring-offset-shadow: 0 0 #0000;
   outline: 1px solid var(--ui-focus-color);
@@ -131,7 +131,9 @@
   }
 }
 @media (forced-colors: active) {
-  :is(button, input, select, textarea, [tabindex]):focus-visible {
+  :is(button, input, select, textarea, [tabindex]):not(
+      :where(.ui-segmented-item)
+    ):focus-visible {
     outline-color: Highlight;
   }
   :is(

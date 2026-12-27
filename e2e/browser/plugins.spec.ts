@@ -4450,8 +4450,14 @@ test("professional XY displays the verified result and inspects calibrated sampl
   await expect(style).toHaveClass(/\bui-segmented-control\b/);
   await expect(connected).toBeChecked();
   await expect(trace).toHaveCount(1);
-  await connected.press("ArrowRight");
+  await connected.focus();
+  await page.keyboard.down("Enter");
+  await page.keyboard.press("ArrowRight");
   await expect(scatter).toBeFocused();
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect(connected).toBeChecked();
+  await expect(trace).toHaveCount(1);
   await scatter.press("Space");
   await expect(trace).toHaveCount(0);
   await scatter.click();

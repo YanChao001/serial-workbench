@@ -172,6 +172,62 @@ test("ANSI and HEX share the original RX bytes and restore display without keybo
   ).toBe(1);
 });
 
+test("ANSI holds a pending paste and the draft until an independent switch to raw HEX", async ({
+  page,
+  context,
+}, info) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const ansi = await openAnsi(page, "light");
+  await ansi.feed("OK");
+  await expect(ansi.rows).toContainText("OK");
+  const receive = page.getByRole("region", { name: "Receive", exact: true });
+  const draft = page.getByRole("textbox", { name: "Send draft", exact: true });
+  await draft.fill("still editing");
+  const keyboard = ansi.viewer.getByRole("switch", {
+    name: "Send keyboard input",
+  });
+  await keyboard.click();
+  await page.evaluate(() => navigator.clipboard.writeText("not-yet\n"));
+  await ansi.input.press("ControlOrMeta+v");
+  const review = ansi.viewer.getByRole("group", { name: "Send paste" });
+  await expect(review).toBeFocused();
+  const hex = receive.getByRole("radio", { name: "HEX", exact: true });
+  await page.keyboard.down("Enter");
+  await hex.focus();
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect(hex).not.toBeChecked();
+  await expect(review).toBeVisible();
+  await hex.dispatchEvent("compositionstart");
+  await page.keyboard.press("Enter");
+  await hex.dispatchEvent("compositionend");
+  await expect(review).toBeVisible();
+  await expect(keyboard).toBeChecked();
+  await page.screenshot({ path: info.outputPath("mode-pending.png") });
+  await page.keyboard.press("Enter");
+  await expect(hex).toBeChecked();
+  await expect(hex).toBeFocused();
+  await expect(ansi.viewer).toHaveCount(0);
+  await expect(receive.getByRole("log")).toContainText("4F 4B");
+  const options = receive.getByRole("button", { name: "Display options" });
+  await options.click();
+  await page.getByRole("button", { name: "ANSI terminal" }).click();
+  await page.keyboard.press("Escape");
+  await expect(options).toBeFocused();
+  await expect(keyboard).not.toBeChecked();
+  await expect(review).toHaveCount(0);
+  await expect(ansi.rows).toContainText("OK");
+  await expect(draft).toHaveValue("still editing");
+  expect(
+    await page.evaluate(() =>
+      window.workbenchFixture.invocations.filter(
+        (call) =>
+          call.actionId === "transfer.paste" || call.actionId === "session.tx",
+      ),
+    ),
+  ).toEqual([]);
+});
+
 test("clearing ANSI leaves held Enter outside terminal input", async ({
   page,
 }) => {

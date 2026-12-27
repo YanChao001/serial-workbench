@@ -349,8 +349,11 @@
 | P0     | ANSI 终端 → 粘贴预览时移除粘贴能力                 | [#1659](https://github.com/YanChao001/serial-workbench/pull/1659) 只保留键盘发送时，Ctrl+V 曾写入 `16`。已验[撤销预览、快捷键、恢复和原任务回执](./acceptance/io.md#大块粘贴与粘贴保护)。                                                                                                                                                                 |
 | P0     | ANSI 链接、更新说明与浏览器访问地址                | [#1660](https://github.com/YanChao001/serial-workbench/pull/1660) 组字时的回车曾触发外链，终端链接独占一行且 Esc 无法返回。已验[共享控件、折叠布局、长地址与键盘返回](./acceptance/display.md#不可信终端序列sec-08)。                                                                                                                                     |
 | P1     | ANSI 正文 → 对端切换链接目标                       | [#1661](https://github.com/YanChao001/serial-workbench/pull/1661) 文件和含用户信息的地址曾带链接下划线。已验[连续切换、拆包、文字样式、零误开与原始字节](./acceptance/display.md#vim鼠标与链接term-02term-11)。                                                                                                                                           |
+| P0     | 终端粘贴确认区 → HEX 模式                          | [#1662](https://github.com/YanChao001/serial-workbench/pull/1662) 长按 Enter 移焦曾丢失预览，焦点框被组边框遮挡。已验[跨模式保护、主动退出与草稿归属](./acceptance/display.md#ansi-与原始字节disp-06)，另验[XY 图的方向键和空格](./acceptance/analysis.md#专业跨源-xy-与李萨如viz-06)。                                                                   |
 
 ### 跨界面复验
+
+[#1662](https://github.com/YanChao001/serial-workbench/pull/1662) 回扫 15 处 [ToggleGroup](../src/components/ui/toggle-group.tsx) 调用，收发、设置和专业 XY 的外层按键处理不同。抽查[中英收发、插件页签、强制颜色下的设置](../e2e/browser/ui-spacing-final.spec.ts)和[连线切散点](../e2e/browser/plugins.spec.ts)。键盘焦点轮廓内收 3 px，横向移动焦点与切换选中项分别验证。其他工具仍按各自操作验收。
 
 [#1656](https://github.com/YanChao001/serial-workbench/pull/1656) 清单补查了键盘捕获、展开属性、事件监听与嵌套菜单。沿新增位置复验[命令分组拖放与跨页取消](../e2e/browser/command-library.spec.ts)、[仪表拖动移焦](../e2e/browser/workspace-configuration.spec.ts)、[接收区复制与时间戳](../e2e/browser/receive-context.spec.ts)共 6 项，均在无头 Chromium 通过。复验只覆盖这些操作。
 
