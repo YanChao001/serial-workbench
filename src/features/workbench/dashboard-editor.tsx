@@ -4,7 +4,7 @@ import type {
   DashboardWidget,
   WorkspaceChartBinding,
 } from "@serial-workbench/contracts";
-import { guardActionEnter } from "@/commands/guard-action-enter";
+import { guardActionEnter, guardDragKey } from "@/commands/guard-action-enter";
 import { ChartConfirmation, ChartEditDialog } from "./chart-edit-dialog";
 import { Button } from "@/components/ui/button";
 
@@ -309,10 +309,18 @@ function PageEditor({
                 data-drop={over === i}
                 data-occupied={!!widget}
                 onClick={(event) => {
-                  if (!suppress.current || event.detail === 0)
+                  if (
+                    !drag.current &&
+                    (!suppress.current || event.detail === 0)
+                  )
                     choose(i, widget);
                 }}
                 onKeyDown={(event) => {
+                  if (
+                    drag.current &&
+                    guardDragKey(event, neighbor(i, event.key) !== undefined)
+                  )
+                    return;
                   guardActionEnter(event);
                   if (
                     !widget ||

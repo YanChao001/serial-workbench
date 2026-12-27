@@ -7,7 +7,10 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { GripVertical } from "lucide-react";
-import { guardControlActivation } from "@/commands/guard-action-enter";
+import {
+  guardControlActivation,
+  guardDragKey,
+} from "@/commands/guard-action-enter";
 import {
   Tooltip,
   TooltipTrigger,
@@ -103,12 +106,7 @@ export function SidebarDockHandle({
           data-surface="transparent"
           className="app-sidebar-dock flex w-full cursor-grab touch-none select-none items-center gap-1 rounded-md text-start active:cursor-grabbing focus-visible:outline-1 focus-visible:-outline-offset-1"
           onKeyDown={(event) => {
-            // 拖动期间由松开指针或取消决定停靠。空格在松键时才会合成点击。
-            if (start.current && (event.key === "Enter" || event.key === " ")) {
-              event.preventDefault();
-              event.stopPropagation();
-              return;
-            }
+            if (start.current && guardDragKey(event)) return;
             guardControlActivation(event);
           }}
           onPointerDown={(event) => {

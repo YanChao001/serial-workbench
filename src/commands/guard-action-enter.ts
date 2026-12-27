@@ -1,6 +1,17 @@
 import type { KeyboardEvent } from "react";
 import { isInitialShortcutPress } from "./shortcuts";
 
+// 指针仍在决定落点时，不让键盘同时触发同一控件。空格可能在松键时才合成点击。
+export function guardDragKey(
+  event: KeyboardEvent<HTMLElement>,
+  handleKey = false,
+) {
+  if (!handleKey && event.key !== "Enter" && event.key !== " ") return false;
+  event.preventDefault();
+  event.stopPropagation();
+  return true;
+}
+
 // 仅用于需要独立按键确认的操作。换行、按住发送与键盘导航各自处理。
 export function guardActionEnter(event: KeyboardEvent<HTMLElement>) {
   if (event.key === "Enter" && !isInitialShortcutPress(event.nativeEvent))

@@ -1,4 +1,4 @@
-import { guardActionEnter } from "@/commands/guard-action-enter";
+import { guardActionEnter, guardDragKey } from "@/commands/guard-action-enter";
 import { isContextMenuShortcut, isImeKey } from "@/commands/shortcuts";
 import { DEFAULT_CUSTOM_ACCENT } from "@/lib/accent-colors";
 import type { PointerEvent, ReactElement } from "react";
@@ -112,6 +112,16 @@ function WindowTab({
         aria-haspopup="menu"
         onKeyDownCapture={(event) => {
           if (
+            drag.current &&
+            guardDragKey(
+              event,
+              ["Delete", "ArrowLeft", "ArrowRight", "Home", "End"].includes(
+                event.key,
+              ) || isContextMenuShortcut(event.nativeEvent),
+            )
+          )
+            return;
+          if (
             event.defaultPrevented ||
             !isContextMenuShortcut(event.nativeEvent)
           )
@@ -137,13 +147,17 @@ function WindowTab({
           // 指针捕获不转移键盘焦点。仅在当前手势期间监听整个窗口。
           const finish = () => {
             window.removeEventListener("keydown", onEscape, true);
+            window.removeEventListener("blur", abandon);
             drag.current = null;
           };
-          const onEscape = (key: KeyboardEvent) => {
-            if (key.key !== "Escape") return;
+          const abandon = () => {
             suppressClick.current = true;
             finish();
           };
+          const onEscape = (key: KeyboardEvent) => {
+            if (key.key === "Escape") abandon();
+          };
+          window.addEventListener("blur", abandon);
           window.addEventListener("keydown", onEscape, true);
           drag.current = {
             finish,
@@ -175,7 +189,7 @@ function WindowTab({
         }}
         onClickCapture={(event) => {
           // 捕获指针后浏览器可能仍向原标签发送 click，保留键盘激活。
-          if (suppressClick.current && event.detail > 0) {
+          if (drag.current || (suppressClick.current && event.detail > 0)) {
             event.preventDefault();
             event.stopPropagation();
           }

@@ -427,7 +427,25 @@ test("dashboard pages retain bindings after dragging, keyboard movement and relo
   await newName.press("Enter");
   await select("Channel", "voltage");
   await button("Add widget").click();
-  await button("Cell 1 voltage Value").dragTo(button("Cell 6"));
+  const cell = button("Cell 1 voltage Value");
+  await cell.hover();
+  await page.mouse.down();
+  const target = await button("Cell 6").boundingBox();
+  if (!target) throw Error("Missing destination cell");
+  await page.mouse.move(
+    target.x + target.width / 2,
+    target.y + target.height / 2,
+    { steps: 4 },
+  );
+  await expect(button("Cell 6")).toHaveAttribute("data-drop", "true");
+  await page.keyboard.press("ArrowRight");
+  await expect(cell).toBeFocused({ timeout: 1500 });
+  await expect(button("Cell 6")).toHaveAttribute("data-drop", "true");
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  await expect(cell).toBeVisible();
+  await expect(button("Cell 6")).toHaveAttribute("data-drop", "false");
+  await cell.dragTo(button("Cell 6"));
   await button("Cell 6 voltage Value").press("ArrowRight");
   await expect(button("Cell 7 voltage Value")).toBeFocused();
   await expect(

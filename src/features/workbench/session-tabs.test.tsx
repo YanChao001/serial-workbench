@@ -112,6 +112,33 @@ it("仅在窗口外释放时打开一次，吞掉捕获后的点击并保留普�
   expect(open).toHaveBeenCalledTimes(1);
 });
 
+it("拖动时不接受标签操作，窗口失焦后不再跨窗打开", () => {
+  const { button, down, up, open, click, onSelect, onClose } = mouseSetup();
+  down();
+  fireEvent.pointerMove(button, { clientX: -12 });
+  for (const key of [
+    "Enter",
+    " ",
+    "Delete",
+    "ArrowRight",
+    "Home",
+    "End",
+    "ContextMenu",
+  ]) {
+    expect(fireEvent.keyDown(button, { key })).toBe(false);
+  }
+  fireEvent.click(button, { detail: 0 });
+  fireEvent.blur(window);
+  up();
+  click();
+  expect(open).not.toHaveBeenCalled();
+  expect(onSelect).not.toHaveBeenCalled();
+  expect(onClose).not.toHaveBeenCalled();
+  down();
+  up();
+  expect(open).toHaveBeenCalledExactlyOnceWith(tab);
+});
+
 it("窗口内释放、位移不足、取消、捕获丢失、禁用和目标切换均不打开", () => {
   const { button, open, down, up, update } = mouseSetup();
   down();
