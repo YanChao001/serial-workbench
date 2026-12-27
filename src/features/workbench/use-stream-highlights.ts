@@ -71,7 +71,8 @@ export function useStreamHighlights(
       const batch = new Set<string>();
       const oversized = new Set<string>();
       // New data has priority. Exact strings can reuse ranges as rows move after eviction.
-      for (const text of active.texts) {
+      const requestedTexts = active.texts;
+      for (const text of requestedTexts) {
         if (!text || active.result?.rows.has(text) || batch.has(text)) continue;
         if (text.length > HIGHLIGHT_BATCH_UNITS) {
           oversized.add(text);
@@ -131,7 +132,8 @@ export function useStreamHighlights(
       }
       active.pending = false;
       setResult(active.result);
-      if (batch.size) schedule(active);
+      // 无正文时也会异步校验规则，等待期间收到的首行不能等下一次收数才着色。
+      if (batch.size || active.texts !== requestedTexts) schedule(active);
     }
     schedule(current);
   }, [enabled, rules, texts]);
