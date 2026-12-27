@@ -133,23 +133,27 @@ export function useSessionWindow(
   )
     return;
   const { hostId, instanceEpoch } = connection.attachment;
-  function target(tab: SessionTab) {
+  function destination(tab: SessionTab) {
     const session = !tab.captureRef && localSession(host, tab.sessionId);
+    // 设备身份仅用于作废旧手势或菜单，跨窗契约仍使用原会话目标。
     if (session && !isClosing(session))
       return {
-        hostId,
-        instanceEpoch,
-        sessionId: session.sessionId,
-        sessionEpoch: session.sessionEpoch,
+        deviceId: session.deviceId,
+        target: {
+          hostId,
+          instanceEpoch,
+          sessionId: session.sessionId,
+          sessionEpoch: session.sessionEpoch,
+        },
       };
   }
   return {
     label: t("workbench.openSessionWindow"),
-    canOpen: (tab: SessionTab) => !!target(tab),
+    canOpen: (tab: SessionTab) => !!destination(tab),
     scope: (tab: SessionTab) =>
-      JSON.stringify([connection.generation, target(tab)]),
+      JSON.stringify([connection.generation, destination(tab)]),
     open(tab: SessionTab) {
-      const value = target(tab);
+      const value = destination(tab)?.target;
       if (value)
         void openSessionWindow(value).catch(() =>
           notifyMessage("error", t("workbench.sessionWindowFailed")),

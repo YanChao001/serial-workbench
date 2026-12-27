@@ -77,6 +77,7 @@ function WindowTab({
     x: number;
     y: number;
     finish: () => void;
+    abandon: () => void;
   } | null>(null);
   const suppressClick = useRef(false);
 
@@ -84,8 +85,7 @@ function WindowTab({
   useLayoutEffect(() => {
     return () => {
       menuValid.current = false;
-      if (drag.current) suppressClick.current = true;
-      drag.current?.finish();
+      drag.current?.abandon();
     };
   }, [enabled, scope, tab.sessionId, tab.source?.session.sessionEpoch]);
 
@@ -97,7 +97,7 @@ function WindowTab({
     );
   }
   function cancel(event: PointerEvent) {
-    if (drag.current?.id === event.pointerId) drag.current.finish();
+    if (drag.current?.id === event.pointerId) drag.current.abandon();
   }
 
   return (
@@ -138,13 +138,17 @@ function WindowTab({
             }),
           );
         }}
+        onBlur={() => drag.current?.abandon()}
         onPointerDown={(event) => {
           suppressClick.current = false;
           drag.current?.finish();
           if (!enabled || event.button !== 0 || event.pointerType !== "mouse")
             return;
-          event.currentTarget.setPointerCapture(event.pointerId);
-          // 指针捕获不转移键盘焦点。仅在当前手势期间监听整个窗口。
+          const button = event.currentTarget;
+          const pointerId = event.pointerId;
+          button.focus({ preventScroll: true });
+          button.setPointerCapture(pointerId);
+          // 标签失焦或窗口失焦都终止拖动，松手不能再把会话送到另一个窗口。
           const finish = () => {
             window.removeEventListener("keydown", onEscape, true);
             window.removeEventListener("blur", abandon);
@@ -153,6 +157,8 @@ function WindowTab({
           const abandon = () => {
             suppressClick.current = true;
             finish();
+            if (button.hasPointerCapture(pointerId))
+              button.releasePointerCapture(pointerId);
           };
           const onEscape = (key: KeyboardEvent) => {
             if (key.key === "Escape") abandon();
@@ -161,6 +167,7 @@ function WindowTab({
           window.addEventListener("keydown", onEscape, true);
           drag.current = {
             finish,
+            abandon,
             id: event.pointerId,
             x: event.clientX,
             y: event.clientY,
