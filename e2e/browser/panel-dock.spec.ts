@@ -156,6 +156,12 @@ test("narrow receive handle explains both sides and cancelling a drag leaves the
   });
   const preview = page.locator('[data-panel-drop="bottom"]');
   await expect(preview).toContainText(zhCN["workbench.panels.rightStacked"]);
+  for (const key of ["Enter", "ArrowDown", "Space"]) {
+    await page.keyboard.press(key);
+    await expect(page.getByRole("menu")).toHaveCount(0, { timeout: 1500 });
+    await expect(trigger).toBeFocused();
+    await expect(preview).toBeVisible();
+  }
   await page.screenshot({ path: info.outputPath("receive-narrow-zh.png") });
   await page.keyboard.press("Escape");
   await page.mouse.up();

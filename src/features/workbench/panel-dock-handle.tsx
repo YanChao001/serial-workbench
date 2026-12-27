@@ -18,7 +18,10 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { guardControlActivation } from "@/commands/guard-action-enter";
+import {
+  guardControlActivation,
+  guardDragKey,
+} from "@/commands/guard-action-enter";
 import { useI18n } from "@/providers/i18n";
 import { WorkbenchIconButton } from "./workbench-icon-button";
 
@@ -214,7 +217,14 @@ export function PanelDockHandle({
           <WorkbenchIconButton
             ref={buttonRef}
             data-dock-handle={panel}
-            onKeyDownCapture={guardControlActivation}
+            onKeyDownCapture={(event) => {
+              if (
+                drag.current &&
+                guardDragKey(event, event.key === "ArrowDown")
+              )
+                return;
+              guardControlActivation(event);
+            }}
             label={t(`workbench.panels.${panel}`)}
             className="cursor-grab touch-none active:cursor-grabbing"
             onPointerDown={(event) => {
@@ -266,7 +276,11 @@ export function PanelDockHandle({
               if (event.pointerId === drag.current?.id) cancel();
             }}
             onClick={(event) => {
-              if (event.detail === 0 || !suppressClick.current) setOpen(true);
+              if (
+                !drag.current &&
+                (event.detail === 0 || !suppressClick.current)
+              )
+                setOpen(true);
             }}
           >
             <GripVertical aria-hidden="true" />

@@ -95,6 +95,16 @@ for (const switchPort of [false, true]) {
     await assertNoTransmissionOrClose(page);
     await expect(tab).toBeFocused();
     if (switchPort) {
+      await tab.hover();
+      await page.mouse.down();
+      await page.mouse.move(580, 180, { steps: 3 });
+      await page.keyboard.press("ArrowRight");
+      await expect(tab).toHaveAttribute("aria-selected", "true", {
+        timeout: 1500,
+      });
+      await page.keyboard.press("Escape");
+      await page.mouse.up();
+      await expect(tab).toBeFocused();
       // 焦点刚移到会话标签时，输入法的残留按键不能切换或关闭视图。
       for (const ime of [{ isComposing: true }, { keyCode: 229 }]) {
         for (const key of ["ArrowRight", "Delete"]) {
@@ -525,11 +535,28 @@ for (const mode of ["menu", "stale", "left", "right"] as const) {
         const x = box.x + box.width / 2;
         const y = box.y + box.height / 2;
         const outside = mode === "left" ? -20 : width + 20;
-        for (const cancel of [true, false]) {
+        for (const end of ["escape", "blur", "release"]) {
+          const cancel = end !== "release";
           await page.mouse.move(x, y);
           await page.mouse.down();
           await page.mouse.move(outside, y, { steps: 5 });
-          if (cancel) {
+          if (end === "blur") {
+            await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+          } else if (cancel) {
+            await expect(tab).toBeFocused();
+            if (mode === "left") {
+              await page.keyboard.press("Delete");
+              await expect(tab).toHaveAttribute("aria-selected", "true", {
+                timeout: 1500,
+              });
+              await expect(page.getByRole("dialog")).toHaveCount(0);
+              await assertNoTransmissionOrClose(page);
+            } else {
+              await page.keyboard.press("Shift+F10");
+              await expect(page.getByRole("menu")).toHaveCount(0, {
+                timeout: 1500,
+              });
+            }
             // 鼠标捕获不保证键盘焦点也在标签上。
             if (mode === "right") {
               await draft.focus();
