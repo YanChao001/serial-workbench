@@ -3,11 +3,13 @@ import { useI18n, type DictKey } from "@/providers/i18n";
 import type { ScheduleAccess } from "./use-schedule-admission";
 
 export function ScheduleDestination({
+  id,
   access,
   restriction,
   changed,
   changedMessage = "repeatSend.changed",
 }: {
+  id?: string;
   access?: Pick<ScheduleAccess, "target" | "port">;
   restriction?: DictKey;
   changed: boolean;
@@ -27,7 +29,12 @@ export function ScheduleDestination({
       element.focus();
   }, [changed]);
   return (
-    <div ref={header} tabIndex={-1} className="grid gap-1 wrap-anywhere">
+    <div
+      id={id}
+      ref={header}
+      tabIndex={-1}
+      className="grid gap-1 wrap-anywhere"
+    >
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <span className="font-medium">
           {access

@@ -54,6 +54,7 @@ import {
 import { MonitorStatus, ThresholdPanel } from "./threshold-panel";
 import type { ThresholdAccess } from "./threshold-task";
 import { ScheduleDestination } from "./schedule-destination";
+import { ScheduleStatus } from "./schedule-status";
 import {
   useScheduleGuard,
   type ScheduleAccess,
@@ -546,151 +547,152 @@ export function RuleTriggerTool({
 
   return (
     <section
-      className="grid min-w-0 gap-3"
+      className="workbench-tool-form workbench-tool-form-fixed min-w-0"
       onKeyDownCapture={guardControlActivation}
     >
       <ScheduleDestination
+        id={id + "-destination"}
         access={destination}
         restriction={restriction}
         changed={interrupted}
       />
-      {monitor &&
-        observations &&
-        (monitor.actionId || observations.monitors.has(monitor.scope)) && (
-          <ThresholdPanel
-            key={monitor.scope}
-            access={monitor}
+      <div className="workbench-tool-page grid min-w-0 flex-1 content-start">
+        {monitor &&
+          observations &&
+          (monitor.actionId || observations.monitors.has(monitor.scope)) && (
+            <ThresholdPanel
+              key={monitor.scope}
+              access={monitor}
+              chart={chart}
+              observations={observations}
+            />
+          )}
+        {!actionId ? (
+          <p className="text-sm">{t("ruleTrigger.unavailable")}</p>
+        ) : null}
+        {!following && chart && !hasDefinition && actionId && (
+          <ChartFieldRule
+            key={JSON.stringify([chart.format, chart.definition, chart.fields])}
             chart={chart}
-            observations={observations}
+            disabled={busy || saving}
+            onCreate={loadExample}
           />
         )}
-      {!actionId ? (
-        <p className="text-sm">{t("ruleTrigger.unavailable")}</p>
-      ) : null}
-      {!following && chart && !hasDefinition && actionId && (
-        <ChartFieldRule
-          key={JSON.stringify([chart.format, chart.definition, chart.fields])}
-          chart={chart}
-          disabled={busy || saving}
-          onCreate={loadExample}
-        />
-      )}
-      {watched && !following && (
-        <p id={id + "-draft"} className="text-sm text-muted-foreground">
-          {t("ruleTrigger.localDraft")}
-        </p>
-      )}
-      {!following && (
-        <div className="workbench-form-grid workbench-sequence-form">
-          <div className="grid min-w-0 content-start gap-1">
-            <label className="grid gap-2 text-sm">
-              {t("ruleTrigger.definition")}
-              <Textarea
-                ref={editor}
-                className="workbench-sequence-source min-w-0 font-mono text-xs"
-                spellCheck={false}
-                value={definition}
-                readOnly={busy || saving}
-                aria-invalid={Boolean(definitionError) || undefined}
-                aria-describedby={
-                  definitionError
-                    ? id + "-invalid"
-                    : watched
-                      ? id + "-draft"
-                      : undefined
-                }
-                onChange={(event) => {
-                  setDefinition(event.currentTarget.value);
-                  setNotice(undefined);
-                }}
-              />
-            </label>
-            {definitionError && (
-              <p
-                id={id + "-invalid"}
-                className="text-sm text-destructive wrap-anywhere"
-              >
-                {definitionError}
-              </p>
-            )}
-          </div>
-          <RulePreview rule={validated} invalid={!!definitionError} />
-        </div>
-      )}
-      {offerBackgroundAlert && (
-        <div className="grid gap-1 text-sm">
-          <div className="flex flex-wrap items-center gap-2">
-            <Switch
-              id={id + "-background-alert"}
-              aria-describedby={id + "-background-alert-hint"}
-              checked={
-                enableBackgroundAlert &&
-                (backgroundAlert || alertStatus === "armed")
-              }
-              disabled={!enableBackgroundAlert || busy || saving}
-              onCheckedChange={setBackgroundAlert}
-            />
-            <label htmlFor={id + "-background-alert"}>
-              {t("ruleTrigger.backgroundAlert")}
-            </label>
-          </div>
-          <p
-            id={id + "-background-alert-hint"}
-            className="text-muted-foreground wrap-anywhere"
-          >
-            {t(
-              enableBackgroundAlert
-                ? "ruleTrigger.backgroundAlertHint"
-                : "ruleTrigger.backgroundAlertEnable",
-            )}
+        {watched && !following && (
+          <p id={id + "-draft"} className="text-sm text-muted-foreground">
+            {t("ruleTrigger.localDraft")}
           </p>
-        </div>
-      )}
-      {watched && alternatives.length > 0 ? (
-        <Select
-          value={watched.operationId}
-          disabled={
-            Boolean(starting) || (cancelling === observedId && !finished)
-          }
-          onValueChange={(value) => {
-            const next = alternatives.find(
-              (item) => item.operationId === value,
-            );
-            if (!next) return;
-            setUnavailableId(undefined);
-            setNotice(undefined);
-            admitted.current = undefined;
-            setInterrupted(false);
-            setSelected(next);
-          }}
-        >
-          <SelectTrigger
-            className="w-full min-w-0"
-            aria-label={t("ruleTrigger.task")}
+        )}
+        {!following && (
+          <div className="workbench-form-grid workbench-sequence-form">
+            <div className="grid min-w-0 content-start gap-1">
+              <label className="grid gap-2 text-sm">
+                {t("ruleTrigger.definition")}
+                <Textarea
+                  ref={editor}
+                  className="workbench-sequence-source min-w-0 font-mono text-xs"
+                  spellCheck={false}
+                  value={definition}
+                  readOnly={busy || saving}
+                  aria-invalid={Boolean(definitionError) || undefined}
+                  aria-describedby={
+                    definitionError
+                      ? id + "-invalid"
+                      : watched
+                        ? id + "-draft"
+                        : undefined
+                  }
+                  onChange={(event) => {
+                    setDefinition(event.currentTarget.value);
+                    setNotice(undefined);
+                  }}
+                />
+              </label>
+              {definitionError && (
+                <p
+                  id={id + "-invalid"}
+                  className="text-sm text-destructive wrap-anywhere"
+                >
+                  {definitionError}
+                </p>
+              )}
+            </div>
+            <RulePreview rule={validated} invalid={!!definitionError} />
+          </div>
+        )}
+        {offerBackgroundAlert && (
+          <div className="grid gap-1 text-sm">
+            <div className="flex flex-wrap items-center gap-2">
+              <Switch
+                id={id + "-background-alert"}
+                aria-describedby={id + "-background-alert-hint"}
+                checked={
+                  enableBackgroundAlert &&
+                  (backgroundAlert || alertStatus === "armed")
+                }
+                disabled={!enableBackgroundAlert || busy || saving}
+                onCheckedChange={setBackgroundAlert}
+              />
+              <label htmlFor={id + "-background-alert"}>
+                {t("ruleTrigger.backgroundAlert")}
+              </label>
+            </div>
+            <p
+              id={id + "-background-alert-hint"}
+              className="text-muted-foreground wrap-anywhere"
+            >
+              {t(
+                enableBackgroundAlert
+                  ? "ruleTrigger.backgroundAlertHint"
+                  : "ruleTrigger.backgroundAlertEnable",
+              )}
+            </p>
+          </div>
+        )}
+        {watched && alternatives.length > 0 ? (
+          <Select
+            value={watched.operationId}
+            disabled={
+              Boolean(starting) || (cancelling === observedId && !finished)
+            }
+            onValueChange={(value) => {
+              const next = alternatives.find(
+                (item) => item.operationId === value,
+              );
+              if (!next) return;
+              setUnavailableId(undefined);
+              setNotice(undefined);
+              admitted.current = undefined;
+              setInterrupted(false);
+              setSelected(next);
+            }}
           >
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {[watched, ...alternatives].map((task) => (
-              <SelectItem key={task.operationId} value={task.operationId}>
-                <span className="whitespace-normal wrap-anywhere">
-                  {t(
-                    tasks?.matches.has(task.operationId)
-                      ? "ruleTrigger.matchedTask"
-                      : tasks?.interrupted.has(task.operationId)
-                        ? "ruleTrigger.interruptedTask"
-                        : "repeatSend.task",
-                    { id: task.operationId },
-                  )}
-                </span>
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      ) : null}
-      <div className="flex flex-wrap items-start gap-2 [&>button]:h-auto [&>button]:min-h-(--control-height) [&>button]:max-w-full [&>button]:py-1 [&>button]:whitespace-normal">
+            <SelectTrigger
+              className="w-full min-w-0"
+              aria-label={t("ruleTrigger.task")}
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {[watched, ...alternatives].map((task) => (
+                <SelectItem key={task.operationId} value={task.operationId}>
+                  <span className="whitespace-normal wrap-anywhere">
+                    {t(
+                      tasks?.matches.has(task.operationId)
+                        ? "ruleTrigger.matchedTask"
+                        : tasks?.interrupted.has(task.operationId)
+                          ? "ruleTrigger.interruptedTask"
+                          : "repeatSend.task",
+                      { id: task.operationId },
+                    )}
+                  </span>
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        ) : null}
         {!following && !hasDefinition && (
-          <>
+          <div className="flex flex-wrap items-start gap-2 [&>button]:h-auto [&>button]:min-h-(--control-height) [&>button]:max-w-full [&>button]:py-1 [&>button]:whitespace-normal">
             <Button
               type="button"
               size="sm"
@@ -720,189 +722,192 @@ export function RuleTriggerTool({
                 {t("ruleTrigger.sqliteExample")}
               </Button>
             )}
-          </>
+          </div>
         )}
-        {!following && (
-          <>
+      </div>
+      <div className="workbench-tool-footer">
+        <ScheduleStatus
+          statusRef={statusRegion}
+          changed={interrupted}
+          initialFocus={!!matched && observedId === revealedOperationId}
+        >
+          {starting ? (
+            <p>
+              {t(
+                starting === "preparing"
+                  ? "ruleTrigger.preparing"
+                  : stopQueued
+                    ? "ruleTrigger.stopQueued"
+                    : "ruleTrigger.submitting",
+              )}
+            </p>
+          ) : null}
+          {refreshing && !starting ? (
+            <p>
+              {t(
+                cancelling === observedId || shown?.state === "cancel_requested"
+                  ? "repeatSend.cancelling"
+                  : shown?.progress?.unit === "matches"
+                    ? shown.progress.completed === "1"
+                      ? "ruleTrigger.matched"
+                      : "ruleTrigger.armed"
+                    : "ruleTrigger.preparing",
+              )}
+            </p>
+          ) : null}
+          {alertStatus ? (
+            <p>
+              {t(
+                alertStatus === "armed" &&
+                  finished &&
+                  "error" in finished &&
+                  !finished.terminal
+                  ? "ruleTrigger.interruptedAlert"
+                  : `ruleTrigger.backgroundAlert.${alertStatus}`,
+              )}
+            </p>
+          ) : null}
+          {watched ? (
+            <p id={id + "-task"}>
+              {t("repeatSend.task", { id: watched.operationId })}
+            </p>
+          ) : null}
+          {finished && "stopped" in finished ? (
+            <p>{t("repeatSend.cancelled")}</p>
+          ) : null}
+          {finished && "error" in finished ? (
+            <p>{nativeErrorText(finished.error, t)}</p>
+          ) : null}
+          {notice ? <p>{notice}</p> : null}
+          {finished && "report" in finished ? (
+            <>
+              <p>{t(`ruleTrigger.outcome.${finished.report.outcome}`)}</p>
+              {"message" in finished.report ? (
+                <p>{finished.report.message}</p>
+              ) : null}
+              {matchSource ? (
+                <p>
+                  {t("commandSequence.rxRange", {
+                    start: matchSource.byteStart,
+                    end: matchSource.byteEnd,
+                  })}
+                </p>
+              ) : null}
+              {"operationId" in finished.report ? (
+                <p>
+                  {t("ruleTrigger.effectId", {
+                    id: finished.report.operationId,
+                  })}
+                </p>
+              ) : null}
+            </>
+          ) : null}
+          {matchSource && observedId && unavailableId === observedId ? (
+            <p>{t("ruleTrigger.sourceUnavailable")}</p>
+          ) : null}
+        </ScheduleStatus>
+        <div className="flex min-w-0 flex-wrap justify-end gap-2 empty:hidden">
+          {!following && (
+            <>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => void save()}
+                disabled={!validated || busy}
+                aria-disabled={saving || undefined}
+              >
+                {t(
+                  isTauri()
+                    ? "commandSequence.save"
+                    : "commandSequence.download",
+                )}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                aria-describedby={id + "-destination"}
+                onClick={() => void arm()}
+                disabled={
+                  !access ||
+                  !!restriction ||
+                  !actionId ||
+                  !observations ||
+                  !validated ||
+                  Boolean(definitionError) ||
+                  busy ||
+                  saving
+                }
+              >
+                {t("ruleTrigger.arm")}
+              </Button>
+            </>
+          )}
+          {starting === "preparing" ||
+          (access?.cancel &&
+            (starting === "submitting" ||
+              (shown &&
+                isOperationActive(shown.state) &&
+                !finished?.terminal))) ? (
             <Button
               type="button"
               size="sm"
               variant="outline"
-              onClick={() => void save()}
-              disabled={!validated || busy}
-              aria-disabled={saving || undefined}
+              onClick={stop}
+              aria-describedby={watched && !starting ? id + "-task" : undefined}
+              disabled={
+                stopQueued ||
+                (!starting &&
+                  (shown?.state === "cancel_requested" ||
+                    (shown && cancelling === shown.operationId)))
+              }
             >
-              {t(
-                isTauri() ? "commandSequence.save" : "commandSequence.download",
-              )}
+              {t("ruleTrigger.stop")}
             </Button>
+          ) : null}
+          {alertStatus === "armed" && observations && access && watched && (
             <Button
               type="button"
               size="sm"
-              onClick={() => void arm()}
-              disabled={
-                !access ||
-                !!restriction ||
-                !actionId ||
-                !observations ||
-                !validated ||
-                Boolean(definitionError) ||
-                busy ||
-                saving
-              }
+              variant="outline"
+              onClick={() => {
+                observations.muteBackgroundAlert(access, watched);
+                statusRegion.current?.focus();
+              }}
             >
-              {t("ruleTrigger.arm")}
+              {t("ruleTrigger.muteAlert")}
             </Button>
-          </>
-        )}
-        {starting === "preparing" ||
-        (access?.cancel &&
-          (starting === "submitting" ||
-            (shown &&
-              isOperationActive(shown.state) &&
-              !finished?.terminal))) ? (
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={stop}
-            aria-describedby={watched && !starting ? id + "-task" : undefined}
-            disabled={
-              stopQueued ||
-              (!starting &&
-                (shown?.state === "cancel_requested" ||
-                  (shown && cancelling === shown.operationId)))
-            }
-          >
-            {t("ruleTrigger.stop")}
-          </Button>
-        ) : null}
-        {alertStatus === "armed" && observations && access && watched && (
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={() => {
-              observations.muteBackgroundAlert(access, watched);
-              statusRegion.current?.focus();
-            }}
-          >
-            {t("ruleTrigger.muteAlert")}
-          </Button>
-        )}
-        {finished && "error" in finished && !finished.terminal && watched ? (
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={() => {
-              statusRegion.current?.focus();
-              setResult(undefined);
-              setRetry((value) => value + 1);
-            }}
-          >
-            {t("commandSequence.retryObservation")}
-          </Button>
-        ) : null}
+          )}
+          {finished && "error" in finished && !finished.terminal && watched ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                statusRegion.current?.focus();
+                setResult(undefined);
+                setRetry((value) => value + 1);
+              }}
+            >
+              {t("commandSequence.retryObservation")}
+            </Button>
+          ) : null}
+          {alertStatus === "permissionRequired" && (
+            <NotificationTestButton key={observedId} />
+          )}
+          {matchSource && access && onRevealSource ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={Boolean(starting)}
+              onClick={revealMatch}
+            >
+              {t("ruleTrigger.revealSource")}
+            </Button>
+          ) : null}
+        </div>
       </div>
-      <div
-        ref={statusRegion}
-        data-workbench-initial-focus={
-          matched && observedId === revealedOperationId ? "" : undefined
-        }
-        tabIndex={-1}
-        role="status"
-        data-surface="reading"
-        className="grid min-w-0 scroll-mb-14 gap-1 rounded-md border p-3 text-sm wrap-anywhere empty:hidden"
-      >
-        {starting ? (
-          <p>
-            {t(
-              starting === "preparing"
-                ? "ruleTrigger.preparing"
-                : stopQueued
-                  ? "ruleTrigger.stopQueued"
-                  : "ruleTrigger.submitting",
-            )}
-          </p>
-        ) : null}
-        {refreshing && !starting ? (
-          <p>
-            {t(
-              cancelling === observedId || shown?.state === "cancel_requested"
-                ? "repeatSend.cancelling"
-                : shown?.progress?.unit === "matches"
-                  ? shown.progress.completed === "1"
-                    ? "ruleTrigger.matched"
-                    : "ruleTrigger.armed"
-                  : "ruleTrigger.preparing",
-            )}
-          </p>
-        ) : null}
-        {alertStatus ? (
-          <p>
-            {t(
-              alertStatus === "armed" &&
-                finished &&
-                "error" in finished &&
-                !finished.terminal
-                ? "ruleTrigger.interruptedAlert"
-                : `ruleTrigger.backgroundAlert.${alertStatus}`,
-            )}
-          </p>
-        ) : null}
-        {watched ? (
-          <p id={id + "-task"}>
-            {t("repeatSend.task", { id: watched.operationId })}
-          </p>
-        ) : null}
-        {finished && "stopped" in finished ? (
-          <p>{t("repeatSend.cancelled")}</p>
-        ) : null}
-        {finished && "error" in finished ? (
-          <p>{nativeErrorText(finished.error, t)}</p>
-        ) : null}
-        {notice ? <p>{notice}</p> : null}
-        {finished && "report" in finished ? (
-          <>
-            <p>{t(`ruleTrigger.outcome.${finished.report.outcome}`)}</p>
-            {"message" in finished.report ? (
-              <p>{finished.report.message}</p>
-            ) : null}
-            {matchSource ? (
-              <p>
-                {t("commandSequence.rxRange", {
-                  start: matchSource.byteStart,
-                  end: matchSource.byteEnd,
-                })}
-              </p>
-            ) : null}
-            {"operationId" in finished.report ? (
-              <p>
-                {t("ruleTrigger.effectId", { id: finished.report.operationId })}
-              </p>
-            ) : null}
-          </>
-        ) : null}
-        {matchSource && observedId && unavailableId === observedId ? (
-          <p>{t("ruleTrigger.sourceUnavailable")}</p>
-        ) : null}
-      </div>
-      {alertStatus === "permissionRequired" && (
-        <NotificationTestButton key={observedId} />
-      )}
-      {matchSource && access && onRevealSource ? (
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          disabled={Boolean(starting)}
-          className="mb-1"
-          onClick={revealMatch}
-        >
-          {t("ruleTrigger.revealSource")}
-        </Button>
-      ) : null}
     </section>
   );
 }

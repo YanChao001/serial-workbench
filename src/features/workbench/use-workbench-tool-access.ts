@@ -1,9 +1,25 @@
-import { useCallback } from "react";
+import { useCallback, useMemo } from "react";
 import type { Target } from "@serial-workbench/contracts";
 import type {
   HostContextValue,
   HostInvocation,
 } from "@/providers/host-context";
+import { deviceNames } from "./device-names";
+
+// 用完整目录消歧。展示名不参与命令路由，设备缺失时由调用方保留原会话标识。
+export function useToolDevice(
+  host: HostContextValue,
+  hostId?: string,
+  deviceId?: string,
+) {
+  const devices = host.state.devices;
+  return useMemo(() => {
+    const device = devices.find(
+      (item) => item.hostId === hostId && item.deviceId === deviceId,
+    );
+    return { device, label: device && deviceNames(devices).label(device) };
+  }, [devices, hostId, deviceId]);
+}
 
 export function toolAttachmentKey(connection: HostContextValue["connection"]) {
   return JSON.stringify([

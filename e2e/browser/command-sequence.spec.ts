@@ -3,6 +3,7 @@ import { repeatEnterAfterTab } from "./keyboard";
 import { holdWorkbenchChunk } from "./hold-workbench-chunk";
 import { expect, test, type Page } from "@playwright/test";
 import {
+  fixtureDevice,
   seedWorkbenchFixture,
   publishSessionChange,
   waitForAutomationCancellation,
@@ -21,10 +22,10 @@ const action = builtinAutomation.contributes.actions.find(
 if (!validateActionSpec(action))
   throw new Error("Missing built-in command-sequence action");
 
-async function selectSerial(page: Page) {
+async function selectSerial(page: Page, device = "Virtual serial") {
   await page.goto("./#/");
   await page
-    .getByRole("button", { name: "Open Virtual serial", exact: true })
+    .getByRole("button", { name: "Open " + device, exact: true })
     .click();
   await expect(
     page.getByRole("tab", { name: "Virtual serial", exact: true }),
@@ -800,11 +801,13 @@ test("sequence rejects a long paste without turning its valid prefix into a runn
 test("sequence retains its draft when a gate changes and allows stopping after read-only", async ({
   page,
 }, info) => {
+  await page.setViewportSize({ width: 410, height: 540 });
   await seedWorkbenchFixture(page, {
     watchSessionChanges: true,
+    secondDevice: { ...fixtureDevice, deviceId: "peer" },
     automation: { action, state: "held", delayAutomationCheck: 1 },
   });
-  await selectSerial(page);
+  await selectSerial(page, "Virtual serial · device");
   const dialog = await openSequence(page);
   await dialog.getByRole("button", { name: "Load example" }).click();
   const editor = dialog.getByRole("textbox", {
@@ -821,12 +824,24 @@ test("sequence retains its draft when a gate changes and allows stopping after r
       builtinCommandSequenceAction,
     );
   await publishSessionChange(page, 2, { txGate: "configuration_pending" });
-  await page.screenshot({ path: info.outputPath("sequence-restricted.png") });
+
+  const destination = dialog.getByText(
+    "Destination Virtual serial · device · session generation 1",
+    { exact: true },
+  );
+  await expect(destination).toBeInViewport({ ratio: 1, timeout: 2000 });
   await expect(run).toBeDisabled();
   await expect(
     dialog.getByText("Connection parameters need confirmation"),
   ).toBeVisible();
+  await expect(run).toHaveAccessibleDescription(
+    /Virtual serial · device.*Connection parameters need confirmation/,
+  );
+  await dialog.screenshot({ path: info.outputPath("sequence-restricted.png") });
   await publishSessionChange(page, 3);
+  await expect(run).toHaveAccessibleDescription(
+    "Destination Virtual serial · device · session generation 1",
+  );
   await run.click();
   await expect
     .poll(() =>
@@ -846,7 +861,10 @@ test("sequence retains its draft when a gate changes and allows stopping after r
   await expect(dialog.getByRole("status")).toContainText("Completed steps 1");
   await publishSessionChange(page, 6, { readOnly: true });
   await expect(dialog.getByText("Read only", { exact: true })).toBeVisible();
+  await expect(destination).toBeInViewport({ ratio: 1 });
   const stop = dialog.getByRole("button", { name: "Stop sequence" });
+  await expect(stop).toBeInViewport({ ratio: 1 });
+  await dialog.screenshot({ path: info.outputPath("sequence-running.png") });
   await stop.click();
   await expect(dialog.getByRole("status")).toContainText(
     "Waiting for Host to stop",
@@ -860,6 +878,14 @@ test("sequence retains its draft when a gate changes and allows stopping after r
   );
   await expect(run).toBeDisabled();
   expect(await submitted()).toBe(1);
+  expect(
+    await page.evaluate(
+      (id) =>
+        window.workbenchFixture.invocations.find((call) => call.actionId === id)
+          ?.target,
+      builtinCommandSequenceAction,
+    ),
+  ).toMatchObject({ sessionId: "session", sessionEpoch: "1" });
 });
 
 test("sequence abandons pending approval before asking about unsaved edits", async ({

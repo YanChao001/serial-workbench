@@ -1051,6 +1051,7 @@ export function CommandSequenceTool({
       onKeyDownCapture={guardControlActivation}
     >
       <ScheduleDestination
+        id={id + "-destination"}
         access={access}
         restriction={restriction}
         changed={run.phase === "changed" && !current}
@@ -1545,6 +1546,7 @@ export function CommandSequenceTool({
         <div className="flex min-w-0 flex-wrap justify-end gap-2">
           <Button
             ref={startButton}
+            aria-describedby={recoveryPending ? undefined : id + "-destination"}
             type="button"
             size="sm"
             disabled={
