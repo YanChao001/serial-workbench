@@ -94,16 +94,32 @@ export function AppSidebar({
         preload();
       }, 150);
   }
+  const toggle = useRef<HTMLButtonElement>(null);
+  const returnFocusOnRemoval = useCallback((handle: HTMLElement | null) => {
+    if (!handle) return;
+    return () => {
+      const doc = handle.ownerDocument;
+      if (doc.activeElement !== handle) return;
+      // 提示层更新也可能解绑 ref。等本次提交结束，只接回随控件一起消失的焦点。
+      queueMicrotask(() => {
+        if (!handle.isConnected && doc.activeElement === doc.body)
+          toggle.current?.focus({ preventScroll: true });
+      });
+    };
+  }, []);
   const resizeHandle = useCallback(
     (node: HTMLDivElement | null) => {
-      if (!node) {
+      if (!node) return;
+      const restore = returnFocusOnRemoval(node);
+      return () => {
+        restore?.();
         drag.current = null;
         cancelResizeFrame();
         setPreviewWidth(null);
         onWidthPreview?.(null);
-      }
+      };
     },
-    [cancelResizeFrame, onWidthPreview],
+    [cancelResizeFrame, onWidthPreview, returnFocusOnRemoval],
   );
   const collapsed = settings.sidebarCollapsed;
   const preferredWidth = workspaceWidth ?? settings.sidebarWidth;
@@ -261,7 +277,11 @@ export function AppSidebar({
           >
             <span className="app-sidebar-label min-w-0 truncate">
               {onDock && !collapsed ? (
-                <SidebarDockHandle right={dockRight} move={onDock}>
+                <SidebarDockHandle
+                  ref={returnFocusOnRemoval}
+                  right={dockRight}
+                  move={onDock}
+                >
                   {t("navGroup.experience")}
                 </SidebarDockHandle>
               ) : (
@@ -272,6 +292,7 @@ export function AppSidebar({
         ) : null}
         <SidebarActionHint right={dockRight} label={toggleLabel}>
           <Button
+            ref={toggle}
             className="absolute"
             variant="ghost"
             size="icon-sm"

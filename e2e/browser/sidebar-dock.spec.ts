@@ -1,4 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
+import { en } from "../../src/i18n/en";
+import { zhCN } from "../../src/i18n/zh-CN";
 import { defaults } from "./json-fixtures";
 import { seedWorkbenchFixture } from "./workbench.fixture";
 
@@ -169,6 +171,13 @@ test("Chinese narrow dock preserves keyboard hints, the draft and icon position"
   await expect(tooltip).toContainText("侧栏停靠在右侧");
   await page.keyboard.press("Tab");
   await expect(tooltip).toHaveText("折叠侧栏");
+  // 不等提示完成打开就换焦，侧栏只应保留最后一个控件的提示。
+  for (let i = 0; i < 3; i++) {
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("Tab");
+  }
+  await expect(toggle).toBeFocused();
+  await expect(tooltip).toHaveText("折叠侧栏");
   await page.keyboard.press("Escape");
   await expect(toggle).toBeFocused();
   const icon = link.locator("svg");
@@ -217,6 +226,79 @@ test("sidebar drag Escape restores the width and ignores the subsequent release"
     [],
   );
 });
+
+for (const language of ["zh", "en"] as const) {
+  test(`sidebar shortcut only redirects focus from disappearing controls (${language})`, async ({
+    page,
+  }, info) => {
+    const t = language === "zh" ? zhCN : en;
+    await page.setViewportSize({
+      width: language === "zh" ? 550 : 940,
+      height: 640,
+    });
+    await seedWorkbenchFixture(page, {
+      language,
+      theme: language === "zh" ? "dark" : "light",
+      drafts: { unconnected: "KEEP" },
+    });
+    await page.goto("./#/");
+    const bar = page.locator("#app-sidebar");
+    const draft = page.getByRole("textbox", {
+      name: t["workbench.draft"],
+      exact: true,
+    });
+    await expect(draft).toHaveValue("KEEP");
+    const toggle = bar.getByRole("button", {
+      name: t["layout.expandSidebar"],
+      exact: true,
+    });
+    const dock = (right: boolean) =>
+      bar.getByRole("button", {
+        name: t[right ? "workbench.dockLeft" : "workbench.dockRight"],
+      });
+    for (const side of ["left", "right"] as const) {
+      if (side === "right") await dock(false).press("Enter");
+      await expectDock(page, side);
+      for (const [index, control] of [
+        dock(side === "right"),
+        bar.getByRole("separator"),
+      ].entries()) {
+        await control.press("Control+b");
+        await expect(bar).toHaveAttribute("data-collapsed", "true");
+        await bar.screenshot({
+          path: info.outputPath(`collapse-${language}-${side}-${index}.png`),
+        });
+        await expect(toggle).toBeFocused({ timeout: 1500 });
+        await page.keyboard.press("Enter");
+        await expect(bar).toHaveAttribute("data-collapsed", "false");
+        await expect(
+          bar.getByRole("button", {
+            name: t["layout.collapseSidebar"],
+            exact: true,
+          }),
+        ).toBeFocused();
+        await expectDock(page, side);
+      }
+    }
+    const link = bar.getByRole("link").first();
+    for (const collapsed of ["true", "false"]) {
+      await link.press("Control+b");
+      await expect(bar).toHaveAttribute("data-collapsed", collapsed);
+      await expect(link).toBeFocused();
+    }
+    // 草稿内的组合键不应触发侧栏命令。
+    await draft.press("Control+b");
+    await expect(draft).toBeFocused();
+    await expect(bar).toHaveAttribute("data-collapsed", "false");
+    await expect(draft).toHaveValue("KEEP");
+    expect(
+      await page.evaluate(() => [
+        window.workbenchFixture.sentBytes,
+        window.workbenchFixture.workspaceWrites,
+      ]),
+    ).toEqual([[], []]);
+  });
+}
 
 test("sidebar held Enter changes docking and collapse only once", async ({
   page,

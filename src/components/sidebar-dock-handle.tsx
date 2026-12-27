@@ -4,6 +4,7 @@ import {
   useState,
   type PointerEvent,
   type ReactNode,
+  type Ref,
 } from "react";
 import { createPortal } from "react-dom";
 import { GripVertical } from "lucide-react";
@@ -31,7 +32,10 @@ export function SidebarActionHint({
   const [open, setOpen] = useState(false);
   return (
     <Tooltip disableHoverableContent open={open} onOpenChange={setOpen}>
-      <TooltipTrigger asChild>{children}</TooltipTrigger>
+      {/* 快速换焦时，上一帧的打开请求可能还没渲染。失焦也要明确撤回。 */}
+      <TooltipTrigger asChild onBlur={() => setOpen(false)}>
+        {children}
+      </TooltipTrigger>
       {open && (
         <TooltipContent side={right ? "left" : "right"}>{label}</TooltipContent>
       )}
@@ -40,11 +44,13 @@ export function SidebarActionHint({
 }
 
 export function SidebarDockHandle({
+  ref,
   right,
   move,
   children,
 }: {
   right: boolean;
+  ref?: Ref<HTMLButtonElement>;
   move: () => void;
   children: ReactNode;
 }) {
@@ -105,6 +111,7 @@ export function SidebarDockHandle({
         }
       >
         <button
+          ref={ref}
           type="button"
           data-surface="transparent"
           className="app-sidebar-dock flex w-full cursor-grab touch-none select-none items-center gap-1 rounded-md text-start active:cursor-grabbing focus-visible:outline-1 focus-visible:-outline-offset-1"
