@@ -3049,6 +3049,17 @@
   line-height: 1.35;
   padding-block: 0.125rem;
 }
+.workbench-command-lists li[data-moving] {
+  background: color-mix(in oklab, var(--primary) 10%, transparent);
+  box-shadow: inset 2px 0 var(--primary);
+}
+.workbench-command-lists li[data-command-drop="before"] {
+  box-shadow: inset 0 2px var(--primary);
+}
+.workbench-command-lists li[data-command-drop="group"] {
+  outline: 2px dashed var(--ring);
+  outline-offset: -2px;
+}
 .workbench-command-lists li:last-child {
   border-bottom: 0;
 }

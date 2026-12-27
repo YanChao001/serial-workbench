@@ -5737,7 +5737,7 @@ export const zhCN = {
   "commandLibrary.unsaved": "命令库更改尚未保存",
   "commandLibrary.move": "移动",
   "commandLibrary.moveName": "移动 {name}",
-  "commandLibrary.moving": "正在移动 {name}",
+  "commandLibrary.moving": "待移动 · {group} / {name}",
   "commandLibrary.placeBefore": "放到前面",
   "commandLibrary.placeBeforeName": "放到 {name} 前面",
   "commandLibrary.placeLast": "放到组末尾",
