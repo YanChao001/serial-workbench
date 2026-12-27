@@ -1,5 +1,5 @@
-import { useCallback, useLayoutEffect, useRef, type ReactNode } from "react";
-import { Button } from "@/components/ui/button";
+import { useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
+import { GuardedActionButton } from "./guarded-action-button";
 import { useI18n, type DictKey } from "@/providers/i18n";
 import type { ScheduleAccess } from "./use-schedule-admission";
 
@@ -12,6 +12,8 @@ export function ScheduleStartButton({
   onInterrupt,
   onClick,
   disabled,
+  size = "sm",
+  ref,
   children,
 }: {
   access?: ScheduleAccess;
@@ -21,38 +23,28 @@ export function ScheduleStartButton({
   onInterrupt: () => void;
   onClick: () => void;
   disabled: boolean;
+  size?: "sm" | "default";
+  ref?: RefObject<HTMLButtonElement | null>;
   children: ReactNode;
 }) {
-  const interrupt = useRef(onInterrupt);
-  interrupt.current = onInterrupt;
-  const bind = useCallback(
-    (button: HTMLButtonElement | null) => {
-      if (!button) return;
-      return () => {
-        if (button.matches(":active")) interrupt.current();
-        if (button.ownerDocument.activeElement === button)
-          button.ownerDocument.getElementById(destinationId)?.focus();
-      };
-    },
-    [destinationId],
-  );
   return (
-    <Button
-      type="button"
-      size="sm"
-      key={JSON.stringify([
+    <GuardedActionButton
+      size={size}
+      ref={ref}
+      focusTargetId={destinationId}
+      onInterrupt={onInterrupt}
+      scope={JSON.stringify([
         actionId,
         restriction,
         access?.session.revision,
         access?.session.configurationRevision,
       ])}
-      ref={bind}
       aria-describedby={destinationId}
       onClick={onClick}
       disabled={!access || !actionId || !!restriction || disabled}
     >
       {children}
-    </Button>
+    </GuardedActionButton>
   );
 }
 

@@ -49,7 +49,11 @@ import type {
   HostInvocation,
 } from "@/providers/host-context";
 import { SequenceDefinitionLimitError } from "./sequence-definition";
-import { ScheduleDestination } from "./schedule-destination";
+import { GuardedActionButton } from "./guarded-action-button";
+import {
+  ScheduleDestination,
+  ScheduleStartButton,
+} from "./schedule-destination";
 import { ScheduleStatus } from "./schedule-status";
 import {
   useScheduleAdmission,
@@ -132,6 +136,7 @@ type CredentialReview = {
   intent: Omit<LocalCredentialSequenceIntent, "startEventSeq">;
   port: string;
   packet?: LocalCredentialSequenceIntent;
+  dismissed?: boolean;
 };
 
 function sameCredentialDestination(a: Target, b: Target) {
@@ -336,6 +341,7 @@ export function CommandSequenceTool({
   const [credentialNames, setCredentialNames] = useState(
     new Map<string, string>(),
   );
+  const [pressInterrupted, setPressInterrupted] = useState(false);
   const [credentialReview, setCredentialReview] = useState<CredentialReview>();
   const credentialBack = useRef<HTMLButtonElement>(null);
   const startButton = useRef<HTMLButtonElement>(null);
@@ -357,7 +363,6 @@ export function CommandSequenceTool({
     setProvided(undefined);
     setSequenceFiles(undefined);
     setCredentialNames(new Map());
-    setCredentialReview(undefined);
   }
   const setDefinition = (value: string) => {
     resetInputBindings();
@@ -608,6 +613,11 @@ export function CommandSequenceTool({
   }, [onDraftRegistered]);
 
   function reviewCredentials() {
+    if (credentialReview?.packet) {
+      setPressInterrupted(false);
+      setCredentialReview({ ...credentialReview, dismissed: false });
+      return;
+    }
     if (
       !access ||
       restriction ||
@@ -618,6 +628,7 @@ export function CommandSequenceTool({
       busy
     )
       return;
+    setPressInterrupted(false);
     setCredentialReview({
       assertions: sequenceAssertions(plan ?? []),
       port: access.port,
@@ -652,6 +663,7 @@ export function CommandSequenceTool({
     )
       return;
     const controller = new AbortController();
+    setPressInterrupted(false);
     if (!review) statusField.current?.focus({ preventScroll: true });
     command.current = controller;
     const { signal } = controller;
@@ -749,7 +761,9 @@ export function CommandSequenceTool({
         target: access.target,
         assertions: review?.assertions ?? sequenceAssertions(plan ?? []),
       });
-      resetInputBindings();
+      // 重查期间编辑器可能已换成别的草稿，原回执不能清空新绑定。
+      if (!review?.packet) resetInputBindings();
+      setCredentialReview(undefined);
       setRun({ phase: "accepted", operation: accepted });
     } catch (error) {
       if (!signal.aborted) {
@@ -1038,6 +1052,7 @@ export function CommandSequenceTool({
       choose();
   }
 
+  const changed = (pressInterrupted || run.phase === "changed") && !current;
   const progressText = t(
     run.phase === "starting" && run.submitted
       ? "commandSequence.submitting"
@@ -1054,7 +1069,7 @@ export function CommandSequenceTool({
         id={id + "-destination"}
         access={access}
         restriction={restriction}
-        changed={run.phase === "changed" && !current}
+        changed={changed}
       />
       <div className="workbench-tool-page grid min-w-0 flex-1 content-start">
         {!actionId && (
@@ -1454,10 +1469,7 @@ export function CommandSequenceTool({
         )}
       </div>
       <div className="workbench-tool-footer">
-        <ScheduleStatus
-          statusRef={statusField}
-          changed={run.phase === "changed" && !current}
-        >
+        <ScheduleStatus statusRef={statusField} changed={changed}>
           {stopState?.failure && (
             <p role="alert" className="text-destructive">
               {stopState.failure}
@@ -1500,9 +1512,11 @@ export function CommandSequenceTool({
           )}
           {run.phase === "failed" && (
             <p>
-              {run.cancelled
-                ? t("repeatSend.cancelled")
-                : nativeErrorText({ code: run.code }, t)}
+              {credentialReview?.packet
+                ? t("credential.admissionUnconfirmed")
+                : run.cancelled
+                  ? t("repeatSend.cancelled")
+                  : nativeErrorText({ code: run.code }, t)}
             </p>
           )}
           {run.phase === "finished" && (
@@ -1544,35 +1558,43 @@ export function CommandSequenceTool({
           )}
         </ScheduleStatus>
         <div className="flex min-w-0 flex-wrap justify-end gap-2">
-          <Button
-            ref={startButton}
-            aria-describedby={recoveryPending ? undefined : id + "-destination"}
-            type="button"
-            size="sm"
-            disabled={
-              !access ||
-              !actionId ||
-              (!recoveryPending &&
-                (!!restriction ||
-                  !credentialsReady ||
-                  !runtimeDefinition ||
-                  !filesReady)) ||
-              busy
-            }
-            onClick={() =>
-              requiresCredentialExecution && !recoveryPending
-                ? reviewCredentials()
-                : void start()
-            }
-          >
-            {t(
-              recoveryPending
-                ? "commandSequence.checkSubmission"
-                : requiresCredentialExecution && credentialAccess
-                  ? "commandSequence.reviewCredentialRun"
-                  : "commandSequence.start",
-            )}
-          </Button>
+          {recoveryPending ? (
+            <Button
+              type="button"
+              size="sm"
+              disabled={!actionId || busy}
+              onClick={() => void start()}
+            >
+              {t("commandSequence.checkSubmission")}
+            </Button>
+          ) : (
+            <ScheduleStartButton
+              ref={startButton}
+              access={access}
+              actionId={actionId}
+              restriction={restriction}
+              destinationId={id + "-destination"}
+              onInterrupt={() => setPressInterrupted(true)}
+              disabled={
+                busy ||
+                (!credentialReview?.packet &&
+                  (!credentialsReady || !runtimeDefinition || !filesReady))
+              }
+              onClick={() =>
+                credentialReview?.packet || requiresCredentialExecution
+                  ? reviewCredentials()
+                  : void start()
+              }
+            >
+              {t(
+                credentialReview?.packet
+                  ? "commandSequence.checkSubmission"
+                  : requiresCredentialExecution && credentialAccess
+                    ? "commandSequence.reviewCredentialRun"
+                    : "commandSequence.start",
+              )}
+            </ScheduleStartButton>
+          )}
           {uploadPercent !== undefined && (
             <Button
               type="button"
@@ -1610,12 +1632,16 @@ export function CommandSequenceTool({
         </div>
       </div>
       <Dialog
-        open={!!credentialReview}
+        open={!!credentialReview && !credentialReview.dismissed}
         onOpenChange={(open) => {
-          if (!open && !busy) setCredentialReview(undefined);
+          if (open || busy) return;
+          // 退出未提交的确认可直接取消，回执未明时必须保留原请求号与提交内容。
+          setCredentialReview((review) =>
+            review?.packet ? { ...review, dismissed: true } : undefined,
+          );
         }}
       >
-        {credentialReview && (
+        {credentialReview && !credentialReview.dismissed && (
           <DialogContent
             className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg"
             initialFocusRef={credentialBack}
@@ -1661,11 +1687,21 @@ export function CommandSequenceTool({
               </p>
             )}
             <DialogFooter>
-              <DialogCancel ref={credentialBack} disabled={busy}>
+              <DialogCancel
+                id={id + "-credential-back"}
+                ref={credentialBack}
+                disabled={busy}
+              >
                 {t("credential.back")}
               </DialogCancel>
-              <Button
-                type="button"
+              <GuardedActionButton
+                focusTargetId={id + "-credential-back"}
+                scope={JSON.stringify([
+                  reviewCurrent,
+                  !!credentialReview.packet,
+                  credentialAccess?.sessionRevision,
+                  credentialAccess?.configurationRevision,
+                ])}
                 disabled={busy || !reviewCurrent}
                 onClick={() => void start(credentialReview)}
               >
@@ -1674,7 +1710,7 @@ export function CommandSequenceTool({
                     ? "credential.retry"
                     : "commandSequence.confirmCredentialRun",
                 )}
-              </Button>
+              </GuardedActionButton>
             </DialogFooter>
           </DialogContent>
         )}

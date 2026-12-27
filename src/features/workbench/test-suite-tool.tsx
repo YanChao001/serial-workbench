@@ -21,7 +21,10 @@ import {
 } from "./use-schedule-admission";
 import { useDraftInput } from "./use-draft-input";
 import { useFileActionFocus } from "./use-file-action-focus";
-import { ScheduleDestination } from "./schedule-destination";
+import {
+  ScheduleDestination,
+  ScheduleStartButton,
+} from "./schedule-destination";
 import {
   SuiteResponseFault,
   initialFaultSettings,
@@ -137,7 +140,28 @@ const dataExample = JSON.stringify(
   2,
 );
 
-export function TestSuiteTool({
+type TestSuiteToolProps = TestSuiteWorkspace & {
+  access?: Access;
+  actionId?: SequenceActionId;
+  beforeReplace: () => Promise<boolean>;
+  scopeKey: string;
+  sessionKey: string;
+};
+
+export function TestSuiteTool(props: TestSuiteToolProps) {
+  // 同一会话重配时保留按压中断提示，执行与结果仍按配置版本隔离。
+  const [pressInterrupted, setPressInterrupted] = useState(false);
+  return (
+    <TestSuitePanel
+      key={props.scopeKey}
+      {...props}
+      pressInterrupted={pressInterrupted}
+      setPressInterrupted={setPressInterrupted}
+    />
+  );
+}
+
+function TestSuitePanel({
   access,
   actionId,
   beforeReplace,
@@ -149,12 +173,11 @@ export function TestSuiteTool({
   sessionKey,
   unresolvedSessions,
   onUnresolvedSessionsChange,
-}: TestSuiteWorkspace & {
-  access?: Access;
-  actionId?: SequenceActionId;
-  beforeReplace: () => Promise<boolean>;
-  scopeKey: string;
-  sessionKey: string;
+  pressInterrupted,
+  setPressInterrupted,
+}: TestSuiteToolProps & {
+  pressInterrupted: boolean;
+  setPressInterrupted: (value: boolean) => void;
 }) {
   const { t } = useI18n();
   const id = useId();
@@ -275,6 +298,7 @@ export function TestSuiteTool({
     controller.current = current;
     setImportIssue(undefined);
     setProgress(undefined);
+    setPressInterrupted(false);
     setInterrupted(false);
     setBusy(true);
     setNotice(undefined);
@@ -509,7 +533,11 @@ export function TestSuiteTool({
           )}
     </p>
   );
-  const changed = report?.cases.some((item) => item.reason === "scope_changed");
+  const reportInterrupted = report?.cases.some(
+    (item) => item.reason === "scope_changed",
+  );
+  const changed =
+    !busy && !simulate && (pressInterrupted || !!reportInterrupted);
   const status = busy
     ? t(
         stopping
@@ -524,7 +552,7 @@ export function TestSuiteTool({
       )
     : access && needsNewSession && !simulate
       ? t("testSuite.needsNewSession")
-      : report && !changed
+      : report && !reportInterrupted
         ? t("testSuite.sample", {
             passed: suiteCounts(report).passed,
             total: report.cases.length,
@@ -538,13 +566,16 @@ export function TestSuiteTool({
     >
       {access ? (
         <ScheduleDestination
+          id={id + "-destination"}
           access={access}
           restriction={restriction}
-          changed={!!changed && !busy}
-          changedMessage="testSuite.interrupted"
+          changed={changed}
+          changedMessage={
+            pressInterrupted ? "repeatSend.changed" : "testSuite.interrupted"
+          }
         />
       ) : (
-        <p>{t("testSuite.unavailable")}</p>
+        <p id={id + "-destination"}>{t("testSuite.unavailable")}</p>
       )}
       <div className="workbench-tool-page grid flex-1 min-w-0 content-start">
         <div className="grid min-w-0 gap-1">
@@ -722,32 +753,32 @@ export function TestSuiteTool({
       <div className="workbench-tool-footer">
         <p
           role={
-            simulate || (!busy && changed && !needsNewSession)
-              ? undefined
-              : "status"
+            simulate || (changed && !needsNewSession) ? undefined : "status"
           }
           tabIndex={-1}
           ref={executionStatus}
           className="me-auto min-w-0 flex-1 basis-44 text-sm wrap-anywhere"
         >
+          {pressInterrupted && report && !needsNewSession && status && (
+            <span className="font-medium">{t("commandSequence.lastRun")} </span>
+          )}
           {status}
         </p>
         <div className="flex min-w-0 flex-wrap justify-end gap-2">
-          <Button
+          <ScheduleStartButton
+            size="default"
+            access={access}
+            actionId={actionId}
+            restriction={restriction}
+            destinationId={id + "-destination"}
+            onInterrupt={() => setPressInterrupted(true)}
             disabled={
-              simulate ||
-              !!restriction ||
-              !access ||
-              !actionId ||
-              !parsed.suite ||
-              needsNewSession ||
-              busy ||
-              fileBusy
+              simulate || !parsed.suite || needsNewSession || busy || fileBusy
             }
             onClick={() => void start()}
           >
             {t("testSuite.run")}
-          </Button>
+          </ScheduleStartButton>
           {busy && (
             <Button variant="outline" disabled={stopping} onClick={stop}>
               {t("testSuite.stop")}

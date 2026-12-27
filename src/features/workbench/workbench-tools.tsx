@@ -1194,7 +1194,7 @@ export function WorkbenchTools({
         return (
           <TestSuiteTool
             {...context.testSuiteWorkspace}
-            key={scopeKey}
+            key={key}
             scopeKey={scopeKey}
             sessionKey={JSON.stringify([
               connection?.attachment.hostId,

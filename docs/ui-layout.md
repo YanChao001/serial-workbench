@@ -394,6 +394,8 @@
 | P0     | 规则触发 → 武装自动应答、停止后重新启动            | [#1702](https://github.com/YanChao001/serial-workbench/pull/1702) 写入限制解除后松手曾启动自动应答，准备新任务时还会显示上次停止回执。已验[鼠标、空格、未提交提示和停止目标](./acceptance/automation.md#规则触发auto-07)。                                                                                                                                |
 | P0     | 定时发送 → 开始定时发送                            | [#1703](https://github.com/YanChao001/serial-workbench/pull/1703) 写入限制解除后松手会意外启动循环。已验[按压中断、保留周期与发送内容、重新确认](./acceptance/io.md#定时与循环发送io-09)。                                                                                                                                                                |
 | P0     | 日历定时任务 → 启用计划与停止                      | [#1703](https://github.com/YanChao001/serial-workbench/pull/1703) 解除限制后松手会启用计划，全部时隙结算后仍提示等待执行。已验[时间保留、停止终态和焦点](./acceptance/automation.md#日历定时任务auto-08)。                                                                                                                                                |
+| P0     | 命令序列 → 运行与凭据确认                          | [#1704](https://github.com/YanChao001/serial-workbench/pull/1704) 临时限写后松手会启动序列或重查，丢失凭据回执后返回再确认还会重复写入。已验[未提交提示、取消、焦点和原请求身份](./acceptance/automation.md#命令序列io-10)。                                                                                                                              |
+| P0     | 测试套件 → 运行与报告                              | [#1704](https://github.com/YanChao001/serial-workbench/pull/1704) 恢复写入后松手误跑用例并生成报告，重配后焦点丢失。已验[草稿保留、零派发、上次结果与重新启动](./acceptance/automation.md#测试套件与报告auto-06)。                                                                                                                                        |
 
 ### 跨界面复验
 

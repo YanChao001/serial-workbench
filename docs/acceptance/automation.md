@@ -59,6 +59,10 @@ cargo test --locked -p serial-workbench-cli --test commands headless_offline_ --
 
 ## 命令序列（IO-10）
 
+[#1704](https://github.com/YanChao001/serial-workbench/pull/1704) [命令序列](../../e2e/browser/command-sequence.spec.ts)与[测试套件](#测试套件与报告auto-06)共用[按压步骤](../../e2e/browser/schedule-activation.ts)。按住运行按钮，让虚拟会话进入参数待确认再恢复。松开鼠标或空格均未提交、未写入，焦点移到目标说明，原稿保留。重新按回车只提交一次，核对会话、代次与原定义。另验文件读取晚到和只读时[仅取原上传回执](../../src/features/workbench/command-sequence-tool.test.tsx)。
+
+[模拟凭据确认](../../e2e/browser/credential-send.spec.ts)中按 Esc 返回核对入口，目标变化时旧确认保持禁用，焦点落在「返回」。保留输入和文件引用。模拟接纳回执丢失，按住「重查原请求」期间限写再恢复，松手没有新增请求。在同一序列面板中按「返回」和 Esc 退出确认，入口改为「查询上次运行回执」。将本机名称改成下一轮的值，再打开确认仍显示原引用。明确重查时沿用原请求号、文件引用和游标，只有一条模拟写入，重查结果不清空下一轮的输入。
+
 [#1648](https://github.com/YanChao001/serial-workbench/pull/1648) 在 [410 × 540 浅色窗口](../../e2e/browser/command-sequence.spec.ts)连接两个同名候选中的 `device`。目标显示设备标识和代次，运行按钮与目标和限制说明关联。参数待确认时不能运行，等待授权时写入状态变为未知再恢复，迟到答复不触发提交。保留原稿，主动重试只向原会话提交一次。转为只读后仍能按原任务停止。
 
 [#1521](https://github.com/YanChao001/serial-workbench/pull/1521) 在受控任务中让查询暂时失败，确认状态显示待核实，目标和重新查询、停止操作在 375 × 420 窄窗仍可见。按住 Enter 重新查询再 Tab 到停止不应请求取消。主动停止后焦点落在状态区。单测让重新查询先返回已取消，再分别返回停止成功和失败，确认不追加查询、不覆盖终态或补报旧错误。
@@ -393,6 +397,8 @@ SEC-05 的候选 `90ade42b` 在 Windows x64、Linux x64、macOS arm64 和 macOS 
 用 `node --test scripts/command-sequence.test.mjs` 核对迟到旧应答、部分写入、缺失 TX 证据、重试之间的外部写入、预算和最终超时分支。用 `pnpm test:ui e2e/browser/command-sequence.spec.ts --workers 1` 核对预览、重叠应答拒绝、显式运行和逐次结果。原生用例 `native_node_bundled_protocol_registers_on_first_start_and_restart` 中，独立对端确认收到两次不同写入，首次超时、重试匹配。用例收据来自 `a7792a62` 的 [Windows](https://github.com/YanChao001/serial-workbench/actions/runs/49577744862/job/152714612772)、[macOS ARM](https://github.com/YanChao001/serial-workbench/actions/runs/49577744862/job/152714612977)、[macOS Intel](https://github.com/YanChao001/serial-workbench/actions/runs/49577744862/job/152714612724) 和 `5502ef12` 的 [Ubuntu](https://github.com/YanChao001/serial-workbench/actions/runs/49560296628/job/152655054663)。实际串口对端和正式离线发行继续专项验收。
 
 ## 测试套件与报告（AUTO-06）
+
+[#1704](https://github.com/YanChao001/serial-workbench/pull/1704) 在 420 × 560 中文深色窗对单用例套件执行[按压复验](#命令序列io-10)。[运行检查](../../e2e/browser/test-suite.spec.ts)确认首次中断没有报告，重新运行才出现通过结果。再次中断保留上次运行记录，未产生第二次提交或新增报告。与执行途中跳过未提交用例的反馈分开。同一会话切换配置版本，面板重建后保留按压中断提示和草稿，回焦目标说明，执行与报告仍按配置隔离。
 
 在 375 × 420 视口载入示例。按住 Enter 运行，焦点转到进度，Tab 到停止按钮，松开前不得取消。权限转为只读后继续核对已接纳的用例。重新按 Enter 请求停止，焦点回到等待状态，回执前没有“已取消”行。收到真实终态后首项取消、后项跳过，滚动结果仍可见目标、状态和操作。[#1518](https://github.com/YanChao001/serial-workbench/pull/1518)
 

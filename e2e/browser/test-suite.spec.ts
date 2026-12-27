@@ -1,6 +1,7 @@
 import { pasteLines } from "./automation-hex";
 import { expect, test, type Page } from "@playwright/test";
 import { repeatEnterAfterTab } from "./keyboard";
+import { releaseAfterGateChange } from "./schedule-activation";
 import {
   publishSessionChange,
   seedWorkbenchFixture,
@@ -423,6 +424,15 @@ test("the workbench runs ordered cases and exports reports and trends from two a
   await expect(history.getByRole("listitem")).toHaveCount(2);
 });
 
+function singleCaseSuite(name: string) {
+  const step = { kind: "send", hex: "53", expect: { hex: "53" } };
+  return JSON.stringify({
+    version: 1,
+    name: "设备巡检",
+    cases: [{ name, sequence: { version: 1, steps: [step] } }],
+  });
+}
+
 test("Chinese narrow results keep a long case name, timeout and operation together", async ({
   page,
 }, info) => {
@@ -434,14 +444,9 @@ test("Chinese narrow results keep a long case name, timeout and operation togeth
   });
   const dialog = await openSuite(page, true);
   const name = "传感器_" + "UART".repeat(9);
-  const step = { kind: "send", hex: "53", expect: { hex: "53" } };
-  await dialog.getByRole("textbox", { name: "套件定义（JSON）" }).fill(
-    JSON.stringify({
-      version: 1,
-      name: "设备巡检",
-      cases: [{ name, sequence: { version: 1, steps: [step] } }],
-    }),
-  );
+  await dialog
+    .getByRole("textbox", { name: "套件定义（JSON）" })
+    .fill(singleCaseSuite(name));
   await dialog.getByRole("button", { name: "运行套件" }).click();
   const result = dialog.getByRole("table", { name: "用例结果" });
   await expect(result.getByText(name)).toBeVisible();
@@ -683,6 +688,97 @@ test("suite keeps overlong text without enabling its truncated prefix", async ({
   await editor.fill(valid);
   await expect(run).toBeEnabled();
   expect(await suiteCalls(page)).toHaveLength(0);
+});
+
+for (const input of ["pointer", "Space"] as const) {
+  test(`test suite start press expires when the write gate closes and reopens (${input})`, async ({
+    page,
+  }, info) => {
+    await page.setViewportSize({ width: 420, height: 560 });
+    await seedWorkbenchFixture(page, {
+      language: "zh",
+      theme: "dark",
+      watchSessionChanges: true,
+      automation: { action, state: "ready", sequenceSuiteOutcomes: ["passed"] },
+    });
+    const dialog = await openSuite(page, true);
+    const editor = dialog.getByRole("textbox", { name: "套件定义（JSON）" });
+    const run = dialog.getByRole("button", { name: "运行套件", exact: true });
+    const results = dialog.getByRole("table", { name: "用例结果" });
+    const draft = singleCaseSuite("回环检查");
+    await editor.fill(draft);
+    await releaseAfterGateChange(page, run, input);
+
+    await dialog.screenshot({
+      path: info.outputPath(`test-suite-${input}-released.png`),
+    });
+    expect(await suiteCalls(page)).toHaveLength(0);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+    await expect(results).toHaveCount(0);
+    await expect(editor).toHaveValue(draft);
+    const destination = dialog.locator('[id$="-destination"]');
+    await expect(destination).toBeFocused();
+    await expect(destination.getByRole("status")).toHaveText(
+      "任务未提交。请核对目标和权限后重新启动。",
+    );
+
+    await run.press("Enter");
+    await expect(
+      results.getByRole("row", { name: /回环检查 通过 suite-case-1/ }),
+    ).toBeVisible();
+    await expect(destination.getByRole("status")).toHaveCount(0);
+    expect(await suiteCalls(page)).toHaveLength(1);
+
+    await releaseAfterGateChange(page, run, input, 4);
+    await expect(destination).toBeFocused();
+    await expect(destination.getByRole("status")).toContainText("任务未提交");
+    await expect(dialog.getByText("上次运行", { exact: true })).toBeVisible();
+    await expect(results).toContainText("suite-case-1");
+    await expect(dialog.getByRole("list", { name: "运行历史" })).toHaveCount(0);
+    expect(await suiteCalls(page)).toHaveLength(1);
+    await dialog.screenshot({
+      path: info.outputPath(`test-suite-${input}-previous.png`),
+    });
+  });
+}
+
+test("suite preserves its draft and explains an interrupted press across reconfiguration", async ({
+  page,
+}, info) => {
+  await seedWorkbenchFixture(page, {
+    watchSessionChanges: true,
+    automation: { action, state: "ready", sequenceSuiteOutcomes: ["passed"] },
+  });
+  const dialog = await openSuite(page);
+  const editor = dialog.getByRole("textbox", {
+    name: "Test suite definition (JSON)",
+  });
+  const run = dialog.getByRole("button", { name: "Run suite", exact: true });
+  const draft = singleCaseSuite("Loopback");
+  await editor.fill(draft);
+  const original = await run.getAttribute("aria-describedby");
+  await run.hover();
+  await page.mouse.down();
+  try {
+    await publishSessionChange(page, 2, { configurationRevision: "2" });
+    await expect
+      .poll(() => run.getAttribute("aria-describedby"))
+      .not.toBe(original);
+    await expect(run).toBeEnabled();
+    await run.hover();
+  } finally {
+    await page.mouse.up();
+  }
+  await dialog.screenshot({ path: info.outputPath("suite-reconfigured.png") });
+  expect(await suiteCalls(page)).toHaveLength(0);
+  await expect(editor).toHaveValue(draft);
+  await expect(dialog.getByRole("table", { name: "Case results" })).toHaveCount(
+    0,
+  );
+  await expect(dialog.locator('[id$="-destination"]')).toBeFocused();
+  await expect(run).toHaveAccessibleDescription(/Nothing was submitted/);
 });
 
 for (const closing of [true, false]) {

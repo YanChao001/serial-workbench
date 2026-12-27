@@ -6,6 +6,7 @@ export async function releaseAfterGateChange(
   page: Page,
   button: Locator,
   input: "Space" | "pointer",
+  revision = 2,
 ) {
   await expect(button).toBeEnabled();
   if (input === "Space") {
@@ -16,9 +17,11 @@ export async function releaseAfterGateChange(
     await page.mouse.down();
   }
   try {
-    await publishSessionChange(page, 2, { txGate: "configuration_pending" });
+    await publishSessionChange(page, revision, {
+      txGate: "configuration_pending",
+    });
     await expect(button).toBeDisabled();
-    await publishSessionChange(page, 3);
+    await publishSessionChange(page, revision + 1);
     await expect(button).toBeEnabled();
     if (input === "pointer") await button.hover();
   } finally {
