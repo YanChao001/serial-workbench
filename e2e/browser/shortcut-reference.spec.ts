@@ -1,6 +1,7 @@
 /// <reference lib="dom" />
 import { expect, test, type Page } from "@playwright/test";
 import { seedWorkbenchFixture } from "./workbench.fixture";
+import { withComposition } from "./keyboard";
 import { en } from "../../src/i18n/en";
 import { zhCN } from "../../src/i18n/zh-CN";
 
@@ -189,6 +190,21 @@ for (const language of ["en", "zh"] as const) {
     await page.screenshot({ path: info.outputPath("shortcuts-full.png") });
     const top = () => search.evaluate((el) => el.getBoundingClientRect().top);
     const y = await top();
+    const size = page.viewportSize()!;
+    await page.setViewportSize({ width: 320, height: 330 });
+    await search.press("ArrowUp");
+    await page.keyboard.press("ArrowDown");
+    await expect(search).toBeFocused();
+    const list = help.getByRole("list");
+    const scroll = () => list.evaluate((el) => el.parentElement!.scrollTop);
+    expect(await scroll()).toBeGreaterThan(0);
+    await search.fill("Ctrl");
+    await page.screenshot({ path: info.outputPath("shortcuts-first.png") });
+    expect(await scroll()).toBe(0);
+    await expect(list.getByRole("listitem").first()).toBeInViewport({
+      ratio: 0.98,
+    });
+    await page.setViewportSize(size);
     await search.fill(t["commands.openWindow"]);
     await expect(change).toBeVisible();
     await page.screenshot({ path: info.outputPath("shortcuts-one.png") });
@@ -242,6 +258,20 @@ test("replacing the searched binding restores the search without acting on a sta
   );
   await search.fill("Ctrl+Shift+F7");
   await expect(change).toBeVisible();
+  const announcement = help.locator('p[aria-live="polite"]');
+  const result = await announcement.textContent();
+  await search.press("End");
+  await withComposition(page, async (compose) => {
+    await compose("zhong");
+    await expect(search).toHaveValue("Ctrl+Shift+F7zhong");
+    await page.screenshot({ path: info.outputPath("shortcuts-candidate.png") });
+    expect(await announcement.textContent()).toBe(result);
+    await expect(change).toBeVisible();
+    await compose("");
+    await expect(search).toBeFocused();
+    await expect(search).toHaveValue("Ctrl+Shift+F7");
+    await expect(capture).toHaveCount(0);
+  });
   await search.dispatchEvent("compositionstart", { data: "" });
   await search.press("ArrowDown");
   await search.press("Enter");
