@@ -104,6 +104,8 @@ HTTP 监听器和配对浏览器 WebSocket 文件发送用例共用 [Virtual Ech
 
 ## 工作区打开与恢复（SESS-02）
 
+[#1640](https://github.com/YanChao001/serial-workbench/pull/1640) [添加视图](../../e2e/browser/workspace-workflow.spec.ts)与连接栏共用[展开期间的身份核对](../../src/features/workbench/use-device-choices.ts)。用两个同名 COM5 核验来源和序列号。在第二项聚焦时替换同编号设备，旧选择不能添加，第一项仍可选。目录过期时暂停新增绑定。Esc 返回后重开，组字和长按回车不选择，独立确认后焦点回到「添加视图」。检查主动移焦、单项与多项绑定、实际保存的设备和序列号，确认没有连接或发送。
+
 [#1609](https://github.com/YanChao001/serial-workbench/pull/1609) [工作区与工具布局回归](../../e2e/browser/workbench-tools-layout.spec.ts)使用前 128 位相同的三个名称，分别另存、新建、重开。核对原名和每个后缀，窄窗收起可辨后缀、展开可读全名，取消与组字不写入。图表绑定区属于滚动正文，独立核对首屏入口和固定页脚。切换文件传输与录制页签时保持窗口和操作条位置，裸传高级页核对六项网格，其余表单按行核对。
 
 [目录与删除回归](../../e2e/browser/workspace-workflow.spec.ts)用不同视图名保存两份同名副本，切回第一份。确认区和删除按钮的辅助说明应保留目录里的同名编号。取消或 Esc 不写入。确认后只归档第一份，回到默认工作区，目录可继续用键盘切换。另一份仍有自己的视图名，全程零连接、零发送。
