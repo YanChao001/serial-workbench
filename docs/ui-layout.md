@@ -387,6 +387,7 @@
 | P1     | 工作区、共享录制 → 只读录制标签与详情              | [#1695](https://github.com/YanChao001/serial-workbench/pull/1695) 关闭前一项会改变后续编号，同一录制的不同版本难以分辨，读取失败后仅剩空白。已验[标签与正文对应、键盘切换、版本核对、原目标重试、撤权和草稿](./acceptance/logging.md#只读录制标签与读取恢复)。                                                                                            |
 | P1     | 只读录制 → 日志诊断 → 核对样本                     | [#1696](https://github.com/YanChao001/serial-workbench/pull/1696) 等待时曾丢失键盘焦点，超限和样本不符难以区分。已验[输入边界、版本、重读、短窗键盘、关闭重开及撤权](./acceptance/host.md#日志诊断fut-02)。                                                                                                                                               |
 | P1     | 工作区菜单 → 故障定位 → 读取共享日志诊断           | [#1697](https://github.com/YanChao001/serial-workbench/pull/1697) 读取时曾丢焦，同事件同作者的建议难以区分。已验[原因摘要、按住回车、样本展开与收起、窗口淘汰和撤权](./acceptance/host.md#日志诊断fut-02)。                                                                                                                                               |
+| P1     | 工作区菜单 → 故障定位 → 乱码                       | [#1698](https://github.com/YanChao001/serial-workbench/pull/1698) 自动识别等待或失败时曾丢失当前编码、样本字节数与 HEX 入口。已验[中英窄窗、键盘回原会话、候选应用、撤权、换代与草稿](./acceptance/desktop.md#故障向导diag-02)。                                                                                                                          |
 
 ### 跨界面复验
 
