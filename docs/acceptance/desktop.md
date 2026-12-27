@@ -76,6 +76,8 @@
 
 **工作区命名（UX-02）。** 用[工作区管理场景](../../e2e/browser/workbench-tools-layout.spec.ts)分别新建和另存副本。名称输入框组字时按 Enter 和 Esc，焦点、名称和原工作区不变，目录没有写入。结束组字后重新按 Enter，只保存一次并切到新工作区，不连接设备。[组件测试](../../src/features/workbench/workspace-picker.test.tsx)另验组字标记、键码 229、长按和正常 Esc 退出。系统输入法另验。
 
+[#1674](https://github.com/YanChao001/serial-workbench/pull/1674) 在[设置搜索](../../e2e/browser/desktop-ui.spec.ts)按中英文逐条核对 29 个索引项。含 340 × 260 大字号浏览器和 400 × 260 桌面模拟，目标上缘位于正文内，浏览器隐藏 3 个桌面专属项。在 [360 × 260 英文和 400 × 260 中文窗口](../../e2e/browser/window-presets.spec.ts)搜索窗口大小，标题和说明完整可见。按住 Enter 后 Tab 到紧凑预设，重复回车不改尺寸，Ctrl+, 返回已清空的搜索框。
+
 **设置搜索定位（UX-01、UX-02）。** 在[设置页](../../e2e/browser/desktop-ui.spec.ts)按[注册表](../../src/commands/settings-search.ts)逐项搜索中英文标题，确认首项匹配，回车后目标获得焦点且可见。浏览器不列桌面专用入口。输入 `font`，用 ↑ ↓ 在搜索框、字体、字号和终端排版间移动。越过边界回到输入框且保留原词，Esc 清空并返回。空结果时按住 Enter，再输入匹配词。重复回车不能跳转，松开后重新按下才定位首项。对照[快捷键搜索](../../e2e/browser/smoke.spec.ts)复验多项匹配不改键、唯一可编辑项可直达。
 
 **设置搜索选词（UX-02）。** 在[设置搜索](../../e2e/browser/desktop-ui.spec.ts)输入有匹配结果的词。模拟组字开始，用浏览器键盘依次按 ↓、Enter、Esc，搜索词、焦点和结果列表应保留。结束组字后再按 Esc 应正常关闭列表。用[组件测试](../../src/components/settings-search.test.tsx)补验标有 `isComposing` 和键码 229 的 Esc，以及普通回车选中结果。实际输入法候选另验。
