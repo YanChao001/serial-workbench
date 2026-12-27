@@ -52,6 +52,7 @@ function renderMenu() {
   const retained = vi.fn(
     (): typeof selection.sample | undefined => selection.sample,
   );
+  const onCopyFeedback = vi.fn();
   const menu = (available: boolean, destination = sender) => (
     <StreamContextMenu
       viewport={viewport}
@@ -62,7 +63,7 @@ function renderMenu() {
       sourceAvailable={available}
       read={read}
       retained={() => (available ? retained() : undefined)}
-      onCopyFeedback={vi.fn()}
+      onCopyFeedback={onCopyFeedback}
       onBookmark={vi.fn()}
       onSplit={vi.fn()}
     >
@@ -76,8 +77,31 @@ function renderMenu() {
       </I18nContext.Provider>
     ),
   });
-  return { view, menu, read, sender, viewport, retained };
+  return { view, menu, read, sender, viewport, retained, onCopyFeedback };
 }
+
+it("does not resume the copy menu on access recovery or copy a replaced sample", async () => {
+  const { view, menu, viewport, sender, retained, onCopyFeedback } =
+    renderMenu();
+  async function openHex() {
+    fireEvent.contextMenu(viewport.current!);
+    const trigger = await screen.findByRole("menuitem", {
+      name: labels.contextCopyAs,
+    });
+    fireEvent.keyDown(trigger, { key: "ArrowRight" });
+    return screen.findByRole("menuitem", { name: "HEX" });
+  }
+  await openHex();
+  view.rerender(menu(false));
+  view.rerender(menu(true));
+  expect(screen.queryAllByRole("menu")).toHaveLength(0);
+  const hex = await openHex();
+  const sample = retained()!;
+  retained.mockReturnValue({ ...sample, bytes: new Uint8Array([0x41, 0x43]) });
+  fireEvent.click(hex);
+  expect(onCopyFeedback).toHaveBeenLastCalledWith(labels.selectionUnavailable);
+  expect(sender.send).not.toHaveBeenCalled();
+});
 
 it("reserves held Shift+F10 but leaves Ctrl+Shift+F10 available", () => {
   const { viewport } = renderMenu();

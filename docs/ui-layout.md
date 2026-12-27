@@ -344,6 +344,7 @@
 | P0     | 会话标签 → 跨窗拖动期间打开快速操作或换设备        | [#1653](https://github.com/YanChao001/serial-workbench/pull/1653) 标签移焦或切回原设备后，松手仍会使另一窗口跳页。已验[左右边缘撤销、设置页与草稿保留、重新请求](./acceptance/clients.md#跨窗查看会话sess-01)。                                                                                                                                           |
 | P1     | 工作区 → 实时图表绑定 → 仪表格拖动中移焦           | [#1654](https://github.com/YanChao001/serial-workbench/pull/1654) Tab 移焦后松手仍改布局，选中格与焦点难区分。失焦取消拖动，短线标识编辑格，虚线标出落点。已验[切页、取消和重新拖放](./acceptance/clients.md#分页仪表viz-11)。                                                                                                                            |
 | P0     | 命令库 → 跨页、跨组移动和分组编辑                  | [#1655](https://github.com/YanChao001/serial-workbench/pull/1655) 选中一条后还能拖走另一条，跨组取消丢原页，编辑后旧移动仍有效。已验[移动来源、目标提示、撤销与回执后焦点](./acceptance/io.md#命令库归档io-07)。                                                                                                                                          |
+| P1     | 接收区 → Shift+F10 → 复制为                        | [#1657](https://github.com/YanChao001/serial-workbench/pull/1657) 键盘菜单遮住选区，Esc 退出两层，撤权后仍显示复制选项。已验[定位、逐层退出、保持选区和撤权归焦](./acceptance/display.md#接收区右键操作ux-08)。                                                                                                                                           |
 
 ### 跨界面复验
 

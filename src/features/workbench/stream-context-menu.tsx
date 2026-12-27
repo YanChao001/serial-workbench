@@ -1,5 +1,8 @@
 import { guardControlActivation } from "@/commands/guard-action-enter";
-import { isContextMenuShortcut } from "@/commands/shortcuts";
+import {
+  isContextMenuShortcut,
+  isInitialShortcutPress,
+} from "@/commands/shortcuts";
 import {
   useEffect,
   useId,
@@ -115,6 +118,11 @@ export function StreamContextMenu({
   onSplit: (anchor: StreamBookmark) => void;
 }) {
   const [context, setContext] = useState<ScopedContext>();
+  const [menu, setMenu] = useState<"actions" | "copy">();
+  const copyTrigger = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!sourceAvailable) setMenu(undefined);
+  }, [sourceAvailable]);
   const [annotation, setAnnotation] = useState<{
     anchor: StreamBookmark;
     source: Pick<AnnotationSource, "instanceEpoch" | "target">;
@@ -223,7 +231,9 @@ export function StreamContextMenu({
   return (
     <>
       <ContextMenu
+        open={menu !== undefined}
         onOpenChange={(open) => {
+          setMenu(open ? "actions" : undefined);
           if (open) {
             copyGeneration.current++;
             onCopyFeedback(undefined);
@@ -261,12 +271,29 @@ export function StreamContextMenu({
                 ? selected
                 : event.target;
             if (!(target instanceof HTMLElement)) return;
+            // 键盘菜单跟随可见选区或焦点行，折叠的旧光标不参与定位。
+            const range =
+              target === selected && selection?.rangeCount
+                ? selection.getRangeAt(0).getBoundingClientRect()
+                : undefined;
+            const anchor =
+              range ?? returnTarget.current?.getBoundingClientRect();
+            const visible =
+              anchor &&
+              anchor.height > 0 &&
+              anchor.bottom > bounds.top &&
+              anchor.top < bounds.bottom;
             target.dispatchEvent(
               new MouseEvent("contextmenu", {
                 bubbles: true,
                 cancelable: true,
-                clientX: bounds.left + Math.min(20, bounds.width / 2),
-                clientY: bounds.top + Math.min(20, bounds.height / 2),
+                clientX:
+                  visible && range
+                    ? Math.max(bounds.left, Math.min(range.left, bounds.right))
+                    : bounds.left + Math.min(20, bounds.width / 2),
+                clientY: visible
+                  ? Math.min(bounds.bottom, anchor.bottom + 4)
+                  : bounds.top + Math.min(20, bounds.height / 2),
               }),
             );
           }}
@@ -275,6 +302,9 @@ export function StreamContextMenu({
         </ContextMenuTrigger>
         <ContextMenuContent
           onKeyDownCapture={guardControlActivation}
+          onEscapeKeyDown={(event) => {
+            if (!isInitialShortcutPress(event)) event.preventDefault();
+          }}
           aria-label={labels.receiveContext}
           aria-describedby={describedBy}
           onCloseAutoFocus={(event) => {
@@ -291,14 +321,28 @@ export function StreamContextMenu({
             openingPreview.current = false;
           }}
         >
-          <ContextMenuSub>
+          <ContextMenuSub
+            open={menu === "copy"}
+            onOpenChange={(open) =>
+              setMenu((current) => current && (open ? "copy" : "actions"))
+            }
+          >
             <ContextMenuSubTrigger
+              ref={copyTrigger}
               disabled={!sourceAvailable || (!context?.bytes && !context?.text)}
             >
               {labels.contextCopyAs}{" "}
               <ChevronRight size={14} aria-hidden="true" />
             </ContextMenuSubTrigger>
-            <ContextMenuSubContent onKeyDownCapture={guardControlActivation}>
+            <ContextMenuSubContent
+              onKeyDownCapture={guardControlActivation}
+              onEscapeKeyDown={(event) => {
+                event.preventDefault();
+                if (!isInitialShortcutPress(event)) return;
+                setMenu("actions");
+                copyTrigger.current?.focus({ preventScroll: true });
+              }}
+            >
               {STREAM_COPY_FORMATS.map((format) => (
                 <ContextMenuItem
                   key={format}
