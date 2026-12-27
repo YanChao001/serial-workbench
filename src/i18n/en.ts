@@ -1768,6 +1768,8 @@ export const en = {
   "browserPairing.unavailable":
     "Could not connect. Check that Serial Workbench is running and try again.",
   "workbench.hostConnecting": "Connecting to the local service…",
+  "workbench.deviceRefreshFailed":
+    "Refresh failed. Showing the previous device list.",
   "workbench.refreshFailed": "Some workbench data could not be refreshed",
   "workbench.hostUnavailable":
     "The local service could not connect. Please retry.",

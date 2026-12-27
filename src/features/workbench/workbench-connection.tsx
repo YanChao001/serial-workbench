@@ -13,6 +13,7 @@ import type { LucideIcon } from "lucide-react";
 import {
   useContext,
   useEffect,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -95,6 +96,7 @@ import {
 } from "./connection-presets";
 import { reconnectPending, reconnectStatusLabels } from "./reconnect-status";
 import type { WorkbenchTool, WorkspaceLayoutProps } from "./workspace-layout";
+import { WorkbenchNotice } from "./workbench-notice";
 import { useSessionAnnouncement } from "./use-session-announcement";
 import { sameOpenDevice } from "./workspace-model";
 
@@ -128,13 +130,14 @@ function useDeviceChoices(
       entries.set(preset.key, preset.device);
     setInitial(entries);
   }
-  return { changed: changed?.keys, toggle };
+  return { changed: changed?.keys, open: !!initial, toggle };
 }
 
 export function WorkbenchConnection({
   connectionScope,
   viewCommandScope,
   recovery,
+  notice,
   draftRecovery,
   labels,
   toolLabels,
@@ -194,6 +197,12 @@ export function WorkbenchConnection({
   connectionScope: string;
   viewCommandScope: string;
   recovery?: WorkspaceLayoutProps["connectionRecovery"];
+  notice: {
+    key: string;
+    log?: WorkspaceLayoutProps["connectionLog"];
+    forDevices: boolean;
+    content: ReactNode;
+  };
   draftRecovery?: WorkspaceLayoutProps["draftRecovery"];
   labels: WorkbenchLabels;
   toolLabels: WorkspaceLayoutProps["toolLabels"];
@@ -364,8 +373,21 @@ export function WorkbenchConnection({
     [devices, catalog, hostId],
   );
   const choices = useDeviceChoices(devices, presets);
+  // 模态菜单会隔离后台通知，刷新错误就地显示，仍由同一个通知实例入账。
+  const inlineRefresh = notice.forDevices && choices.open && choosing;
+  // 说明关联到菜单本身，避免把提示当成可操作的选项。
+  const refreshDescriptionId = useId();
+  const refreshHint =
+    inlineRefresh && notice.content ? (
+      <div
+        id={refreshDescriptionId}
+        className="max-w-72 px-2 py-1 text-sm wrap-anywhere whitespace-normal"
+      >
+        {notice.content}
+      </div>
+    ) : null;
   const changedHint = choices.changed?.size ? (
-    <p role="status" className="max-w-72 px-2 py-1 text-xs whitespace-normal">
+    <p className="max-w-72 px-2 py-1 text-xs whitespace-normal">
       {t("workbench.deviceChanged")}
     </p>
   ) : null;
@@ -760,6 +782,17 @@ export function WorkbenchConnection({
       onKeyDownCapture={guardControlActivation}
       data-surface="transparent"
     >
+      <WorkbenchNotice
+        noticeKey={notice.key}
+        log={notice.log}
+        level={recovery?.busy ? "info" : (notice.log?.level ?? "error")}
+        duration={recovery?.busy ? Infinity : 5000}
+        inline={inlineRefresh}
+      >
+        {notice.content && (
+          <div role={recovery?.busy ? "status" : "alert"}>{notice.content}</div>
+        )}
+      </WorkbenchNotice>
       {announcement && (
         <span role="status" aria-live={live} className="sr-only">
           {announcement}
@@ -867,6 +900,8 @@ export function WorkbenchConnection({
             <SelectContent
               position="popper"
               className="workbench-port-menu"
+              aria-live="polite"
+              aria-describedby={refreshHint ? refreshDescriptionId : undefined}
               onCloseAutoFocus={(event) => {
                 if (disabled && onUnavailableFocus) {
                   event.preventDefault();
@@ -882,6 +917,7 @@ export function WorkbenchConnection({
                 }
               }}
             >
+              {refreshHint}
               {changedHint}
               {/* 选项变为禁用时保留程序焦点，使方向键仍能继续导航。 */}
               {groups.map(
@@ -929,7 +965,7 @@ export function WorkbenchConnection({
                   {unmatchedDeviceName} · {labels.bindingUnmatched}
                 </SelectItem>
               )}
-              {devices.length === 0 && (
+              {devices.length === 0 && !inlineRefresh && (
                 <p className="px-3 py-2 text-sm text-muted-foreground">
                   {labels.noDevices}
                 </p>
@@ -1162,7 +1198,13 @@ export function WorkbenchConnection({
                   {t("workbench.wireless.title")}
                 </DropdownMenuSubTrigger>
                 <DropdownMenuPortal>
-                  <DropdownMenuSubContent>
+                  <DropdownMenuSubContent
+                    aria-live="polite"
+                    aria-describedby={
+                      refreshHint ? refreshDescriptionId : undefined
+                    }
+                  >
+                    {refreshHint}
                     {(wireless.ports.some((port) =>
                       choices.changed?.has(port.deviceId),
                     ) ||

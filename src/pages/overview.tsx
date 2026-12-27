@@ -376,16 +376,21 @@ export default function Overview({
           },
         }
       : undefined;
+  const deviceRefreshFailed =
+    host.state.status === "ready" &&
+    host.state.errorSource === "deviceRefresh" &&
+    !!host.state.error;
   const connectionTitle = connectionRecovery
     ? connectionRecovery.busy
       ? connectionRecovery.label
       : t(shared ? "lanConnection.failed" : "workbench.hostUnavailable")
-    : host.state.error
-      ? t("workbench.refreshFailed")
-      : undefined;
+    : deviceRefreshFailed
+      ? t("workbench.deviceRefreshFailed")
+      : host.state.error
+        ? t("workbench.refreshFailed")
+        : undefined;
   const connectionStatus = connectionTitle ? (
     <HostConnectionNotice
-      busy={!!connectionRecovery?.busy}
       title={connectionTitle}
       source={lan?.description}
       description={
@@ -1030,7 +1035,10 @@ export default function Overview({
                   host.state.error || host.state.status === "error"
                     ? "error"
                     : "info",
-                message: connectionTitle,
+                context: deviceRefreshFailed ? connectionTitle : undefined,
+                message: deviceRefreshFailed
+                  ? nativeErrorText({ code: hostErrorCode }, t)
+                  : connectionTitle,
                 code: hostErrorCode,
               }
             : undefined

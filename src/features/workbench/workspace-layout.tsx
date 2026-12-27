@@ -3873,6 +3873,14 @@ export function WorkspaceLayout({
         viewCommandScope={viewCommandScope}
         connectionScope={nativeOwnershipKey}
         recovery={connectionRecovery}
+        notice={{
+          key: `connection:${state.status}:${state.errorSource ?? ""}:${connectionLog?.code ?? state.error?.name ?? ""}`,
+          log: connectionLog,
+          forDevices:
+            state.status === "ready" && state.errorSource === "deviceRefresh",
+          content:
+            connectionStatus ?? (state.error && <p>{labels.unavailable}</p>),
+        }}
         draftRecovery={draftRecovery}
         labels={labels}
         toolLabels={toolLabels}
@@ -4126,17 +4134,6 @@ export function WorkspaceLayout({
         />
       ) : null}
 
-      <WorkbenchNotice
-        noticeKey={`connection:${state.status}:${state.error?.message ?? ""}`}
-        log={connectionLog}
-        level={
-          connectionRecovery?.busy ? "info" : (connectionLog?.level ?? "error")
-        }
-        duration={connectionRecovery?.busy ? Infinity : 5000}
-      >
-        {connectionStatus ??
-          (state.error && <p role="alert">{labels.unavailable}</p>)}
-      </WorkbenchNotice>
       <WorkbenchNotice
         noticeKey={`binding:${unboundDraftMessage ?? labels.bindingUnavailable}`}
       >
