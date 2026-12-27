@@ -1,4 +1,5 @@
 /// <reference lib="dom" />
+import { pasteLines } from "./automation-hex";
 import { en } from "../../src/i18n/en";
 import { zhCN } from "../../src/i18n/zh-CN";
 import { quickActions } from "./quick-actions";
@@ -846,6 +847,63 @@ test("a cloned live view can rebind to another device without opening it or chan
   );
 });
 
+test("reconnect settings stay discoverable after switching to a different device view", async ({
+  page,
+}, info) => {
+  const workspace = preset("Review timing");
+  workspace.bindings[0]!.fingerprint = {
+    transport: "serial",
+    evidence: "unreliable",
+  };
+  workspace.bindings.push({
+    ...workspace.bindings[0]!,
+    bindingId: "other",
+    deviceId: "second",
+  });
+  workspace.views.push({
+    ...workspace.views[0]!,
+    id: "sensor",
+    bindingId: "other",
+    name: "Sensor",
+  });
+  await page.setViewportSize({ width: 400, height: 640 });
+  await seedWorkbenchFixture(page, { workspace });
+  await page.goto("./#/");
+  const editor = await openWorkspace(page);
+  const choose = async (name: string) => {
+    await editor.getByRole("combobox", { name: "Views", exact: true }).click();
+    await page.getByRole("option", { name, exact: true }).click();
+  };
+  const save = editor.getByRole("button", { name: "Save", exact: true });
+  const trigger = editor.getByRole("button", {
+    name: "Auto reconnect",
+    exact: true,
+  });
+  await trigger.click();
+  const options = page.getByRole("dialog", { name: "Auto reconnect" });
+  await options.getByRole("switch").click();
+  const first = options.getByRole("textbox", { name: "First delay (ms)" });
+  await pasteLines(first, "1\n2");
+  await page.keyboard.press("Escape");
+  await choose("Sensor");
+  await expect(trigger).not.toHaveAttribute("aria-invalid", "true");
+  await expect(save).toBeDisabled();
+  await expect(
+    editor.getByText(/Check serial and reconnect settings for Controller/),
+  ).toBeVisible();
+  await evidence(page, info, "reconnect-other-view");
+  await choose("Controller");
+  await trigger.click();
+  await expect(first).toBeFocused();
+  await expect(first).toHaveValue("1 2");
+  await first.fill("200");
+  await page.keyboard.press("Escape");
+  await expect(save).toBeEnabled();
+  expect(
+    await page.evaluate(() => window.workbenchFixture.workspaceWrites),
+  ).toEqual([]);
+});
+
 test("the reconnect settings stay in an overlay and the saved policy reaches an explicit open", async ({
   page,
 }, info) => {
@@ -885,8 +943,45 @@ test("the reconnect settings stay in an overlay and the saved policy reaches an 
   await initial.fill("350");
   await maximum.fill("200");
   await expect(maximum).toHaveAttribute("aria-invalid", "true");
+  await expect(maximum).toHaveAccessibleDescription(/at least the first delay/);
   await maximum.fill("2000");
-  await options.getByRole("textbox", { name: "Maximum attempts" }).fill("4");
+  const attempts = options.getByRole("textbox", { name: "Maximum attempts" });
+  await attempts.fill("18446744073709551616");
+  await enabled.click();
+  await evidence(page, info, "reconnect-disabled-invalid");
+  await expect(attempts).toHaveAccessibleDescription(/18446744073709551615/);
+  await page.keyboard.press("Escape");
+  const trigger = editor.getByRole("button", {
+    name: "Auto reconnect",
+    exact: true,
+  });
+  await expect(trigger).toBeFocused();
+  await expect(trigger).toHaveAttribute("aria-invalid", "true");
+  await expect(
+    editor.getByRole("button", { name: "Save", exact: true }),
+  ).toBeDisabled();
+  await expect(
+    editor.getByRole("button", { name: "Save copy", exact: true }),
+  ).toBeDisabled();
+  await trigger.click();
+  await expect(attempts).toBeFocused();
+  await attempts.clear();
+  await attempts.pressSequentially("12");
+  await expect(attempts).toHaveValue("12");
+  await enabled.click();
+  await attempts.fill("0");
+  await expect(attempts).toHaveAttribute("aria-invalid", "true");
+  await attempts.fill("4");
+  for (const [field, value] of [
+    [initial, "350"],
+    [maximum, "2000"],
+    [attempts, "4"],
+  ] as const) {
+    await pasteLines(field, "1\n0");
+    await expect(field).toHaveValue("1 0");
+    await expect(field).toHaveAttribute("aria-invalid", "true");
+    await field.fill(value);
+  }
   await expect(maximum).toHaveAttribute("aria-invalid", "false");
   expect(await editor.boundingBox()).toEqual(bounds);
   await evidence(page, info, "reconnect-settings-narrow");

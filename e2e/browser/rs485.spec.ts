@@ -1,4 +1,5 @@
 ﻿/// <reference lib="dom" />
+import { pasteLines } from "./automation-hex";
 import { expect, test, type Page } from "@playwright/test";
 import { auditAccessibility } from "./accessibility";
 import { zhCN } from "../../src/i18n/zh-CN";
@@ -79,6 +80,9 @@ test("RS-485 keeps a rejected delay visible and returns to the invalid field", a
   await trigger.press("Enter");
   await enable.press("Space");
   await page.setViewportSize({ width: 380, height: 380 });
+  await pasteLines(after, "1\n2");
+  await expect(after).toHaveValue("1 2");
+  await expect(after).toHaveAttribute("aria-invalid", "true");
   await after.fill("10001");
   await expect(send).toBeDisabled();
   await expect(after).toHaveValue("10001");

@@ -5,6 +5,8 @@ export function pasteSeparatedLines(
   event: ClipboardEvent<HTMLInputElement>,
   change: (value: string) => void,
 ) {
+  if (event.currentTarget.readOnly || event.currentTarget.matches(":disabled"))
+    return;
   const text = event.clipboardData.getData("text/plain");
   if (!/[\r\n]/.test(text)) return;
   event.preventDefault();

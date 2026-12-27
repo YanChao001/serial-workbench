@@ -1,3 +1,4 @@
+import { pasteLines } from "./automation-hex";
 import { builtinTcp, device, networkCapabilities } from "./transport.fixture";
 import { holdWorkbenchChunk } from "./hold-workbench-chunk";
 import { auditAccessibility } from "./accessibility";
@@ -1274,7 +1275,17 @@ test("TCP client checks pasted address and port before any request", async ({
   }
   await page.keyboard.press("Escape");
   await expect(role).toHaveText(en["tcpConnection.client"]);
+  await address.fill("debug.example");
+  await pasteLines(port, "80\n00");
+  await port.press("Enter");
+  await expect(port).toBeFocused();
+  await expect(port).toHaveAttribute("aria-invalid", "true");
+  expect(
+    await page.evaluate(() => window.workbenchFixture.connectRequests),
+  ).toEqual([]);
   await address.fill("debug.example:7000");
+  await pasteLines(port, "80\n00");
+  await expect(port).toHaveValue("80 00");
   await port.fill("8000");
   await port.press("Enter");
   await page.screenshot({ path: info.outputPath("tcp-client-conflict.png") });
@@ -1488,6 +1499,8 @@ test("short UDP form keeps the directed broadcast target visible and validates t
     exact: true,
   });
   await host.fill("192.0.2.255");
+  await pasteLines(port, "42\n000");
+  await expect(port).toHaveValue("42 000");
   await port.fill("42000");
   await port.press("Enter");
   await expect(local).toBeFocused();
@@ -2008,6 +2021,8 @@ test("the wide WebSocket listener sends only its validated role parameters", asy
     exact: true,
   });
   await expect(local).toHaveValue("127.0.0.1");
+  await pasteLines(port, "43\n100");
+  await expect(port).toHaveValue("43 100");
   await port.fill("43100");
   await origin.fill("http://localhost:5173/page");
   await listen.click();
@@ -2382,6 +2397,8 @@ test("the wide RFC 2217 form keeps the negotiated line settings in the session r
   await expect(address).toBeFocused();
   await expect(baud).toHaveValue("115200");
   await address.fill("serial-gateway.local:2218");
+  await pasteLines(port, "22\n17");
+  await expect(port).toHaveValue("22 17");
   await port.fill("2217");
   await connect.click();
   expect(

@@ -25,6 +25,8 @@
 
 ## 等待与超时（LINE-17）
 
+[#1611](https://github.com/YanChao001/serial-workbench/pull/1611) [在线参数](../../e2e/browser/configuration-events.spec.ts)的波特率、读取等待以及 [RS-485 换向延时](../../e2e/browser/rs485.spec.ts)分行粘贴后保留分隔，标明错误。[网络参数](../../e2e/browser/plugin-transport.spec.ts)覆盖 TCP、UDP、WebSocket、RFC 2217 的端口，TCP 客户端输入分行端口后按 Enter 不得请求连接。
+
 工作台与 MCP 按同一动作、同一会话代次核对。下表字段均以毫秒为单位。Host 的 `DurationMs` 用十进制字符串，首方 Node 的分帧和应答参数用整数。MCP 按当前授权和已启用包的动作目录传参。客户端停止等待后按原操作 ID 查终态，不自动补发。
 
 | 入口与字段                          | 起算点                                                           | 到期与取消                                                                                                                                                                                                                 |
@@ -171,6 +173,8 @@ Windows x64 使用真实配对浏览器与两只同型号 CH340。两端均无�
 本机证据位于 `.cache/conn-05-multiport-20261209-0450/`。`host-final.log` 的 SHA-256 为 `763588e726c7a3e66e1d243400ae09c6c0362f6d5834f3c9dea0c4b2f95e7ad3`，`unit.log` 为 `8ba8c1ff1d64ab9b61d151f54230be961c6ee61df5d48f5fc7765d25c570b048`，`browser-final.log` 为 `213fd1e98adb90e992232ce2c55762ee88714ae7f8672109e828b3fd3f8fd7e2`，使用的 `web/index.html` 为 `ef90829ba1c0506c0ffe0445d4c9d174bdd9b4cec1468c933ab79123214c2eee`。
 
 ## 自动重连（CONN-07）
+
+[#1611](https://github.com/YanChao001/serial-workbench/pull/1611) [工作区](../../e2e/browser/workspace-workflow.spec.ts)在 440 像素宽下填入超出上限的次数后关闭重连，保留完整数值、错误和修正入口。禁用保存、另存和离开时保存。重开浮层聚焦首个错误，能连续修正多位数字。间隔次序只在开启时校验。切到另一个设备视图仍能看到出错的绑定。修正后仅在显式保存、打开时写入配置、请求连接。
 
 **手动停止与焦点。** 在[等待重连和正在重开](../../e2e/browser/session-reconnect.spec.ts)时分别用键盘和鼠标停止，延迟关闭回执。进度按钮和状态文本应同步显示正在停止。焦点从原按钮移到设备选择器，按住回车不得展开列表。转到草稿输入后再放行回执，保留输入和焦点。另验[普通断开](../../e2e/browser/workbench-command-search.spec.ts)。每次只关闭一次，不额外连接或写入。
 

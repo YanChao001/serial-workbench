@@ -6,7 +6,7 @@ import type {
 import { OptionsSelect } from "@/components/options-select";
 import { ConnectionActions, ConnectionForm } from "./connection-form";
 import { formatSocketAddress } from "./socket-address";
-import { Input } from "@/components/ui/input";
+import { SingleTokenInput } from "./single-token-input";
 import { useI18n } from "@/providers/i18n";
 import { useUnsavedWork } from "@/providers/unsaved-work";
 import { parseTcpPort, validTcpHost } from "./tcp-port";
@@ -260,18 +260,16 @@ export function Rfc2217ConnectionParameters({
                 label={label}
                 error={invalid ? message : undefined}
               >
-                <Input
+                <SingleTokenInput
                   id={fieldId}
                   ref={ref}
                   className="w-full font-mono tabular-nums"
                   inputMode={key === "host" ? undefined : "numeric"}
-                  autoComplete="off"
-                  spellCheck={false}
                   value={draft[key]}
                   readOnly={opening}
                   aria-invalid={invalid || undefined}
                   aria-describedby={invalid ? fieldId + "-error" : undefined}
-                  onChange={(event) => update(key, event.currentTarget.value)}
+                  onValueChange={(value) => update(key, value)}
                 />
               </Field>
             );

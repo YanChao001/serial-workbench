@@ -3,7 +3,7 @@ import type { OpenParams } from "@serial-workbench/contracts";
 import { OptionsSelect } from "@/components/options-select";
 import { ConnectionForm, ConnectionActions } from "./connection-form";
 import { formatSocketAddress } from "./socket-address";
-import { Input } from "@/components/ui/input";
+import { SingleTokenInput } from "./single-token-input";
 import { useI18n } from "@/providers/i18n";
 import { useUnsavedWork } from "@/providers/unsaved-work";
 import {
@@ -135,17 +135,15 @@ export function TcpConnectionParameters({
                   : "tcpConnection.remoteAddress",
               )}
             </label>
-            <Input
+            <SingleTokenInput
               id={id + "-host"}
               ref={addressInput}
               className="w-full font-mono"
-              autoComplete="off"
-              spellCheck={false}
               value={fields.host}
               readOnly={opening}
               aria-invalid={hostInvalid || undefined}
               aria-describedby={hostInvalid ? id + "-host-error" : reviewHint}
-              onChange={(event) => edit("host", event.currentTarget.value)}
+              onValueChange={(value) => edit("host", value)}
             />
             {hostInvalid ? (
               <p
@@ -165,17 +163,16 @@ export function TcpConnectionParameters({
             <label className="text-sm" htmlFor={id + "-port"}>
               {t("tcpConnection.port")}
             </label>
-            <Input
+            <SingleTokenInput
               id={id + "-port"}
               ref={portInput}
               className="w-full font-mono tabular-nums"
               inputMode="numeric"
-              autoComplete="off"
               value={fields.port}
               readOnly={opening}
               aria-invalid={portInvalid || undefined}
               aria-describedby={portInvalid ? id + "-port-error" : reviewHint}
-              onChange={(event) => edit("port", event.currentTarget.value)}
+              onValueChange={(value) => edit("port", value)}
             />
             {portInvalid ? (
               <p

@@ -203,6 +203,8 @@ export function workbenchToolLabels(t: Translate) {
       initialDelay: t("workbench.reconnect.initialDelay"),
       maxDelay: t("workbench.reconnect.maxDelay"),
       maxAttempts: t("workbench.reconnect.maxAttempts"),
+      invalidDelay: t("workbench.tools.invalidDuration"),
+      invalidAttempts: t("workbench.eventInvalid"),
       delayOrder: t("workbench.reconnect.delayOrder"),
       savedHint: t("workbench.reconnect.savedHint"),
     },

@@ -1,4 +1,5 @@
 /// <reference lib="dom" />
+import { pasteLines } from "./automation-hex";
 import { expect, test } from "@playwright/test";
 import { validateActionSpec } from "../../packages/contracts/src/generated/validators.mjs";
 import { baudSyncManifest } from "./json-fixtures";
@@ -122,6 +123,17 @@ test("online edits keep the new session values available for a local reset", asy
   await expect(dialog).toContainText("Virtual serial");
   await expect(apply).toHaveAccessibleDescription(/Baud rate.*38400/);
   await page.setViewportSize({ width: 380, height: 425 });
+  const readWait = dialog.getByLabel("Read wait (ms)", { exact: true });
+  for (const [field, value] of [
+    [baud, "57600"],
+    [readWait, "33"],
+  ] as const) {
+    await pasteLines(field, "12\n34");
+    await expect(field).toHaveValue("12 34");
+    await expect(field).toHaveAccessibleDescription(/leading zeros/);
+    await expect(apply).toBeDisabled();
+    await field.fill(value);
+  }
   await baud.fill("0");
   await expect(apply).toBeDisabled();
   await expect(baud).toHaveAccessibleDescription(/positive|leading zeros/);
