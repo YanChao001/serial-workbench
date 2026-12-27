@@ -38,7 +38,7 @@ import { LogDiagnoses } from "./log-diagnoses";
 import { useI18n } from "@/providers/i18n";
 import { isTauri, saveTextExport } from "@/lib/tauri";
 import { isRecord } from "@/lib/settings-model";
-import { nativeErrorText } from "@/lib/native-error";
+import { nativeErrorCode, nativeErrorText } from "@/lib/native-error";
 import { streamSourceKey } from "@/lib/stream-source";
 import { stateScopeKey } from "@/lib/host-scope";
 import { connectionSummary, hasSerialSettings } from "./connection-transport";
@@ -546,18 +546,6 @@ export function WorkbenchTools({
     return (
       <>
         <WorkbenchNotice
-          noticeKey={`device-list:${host.state.devicesStale}`}
-          log={{
-            module: "connection",
-            level: "warning",
-            message: t("workbench.tools.deviceListStale"),
-          }}
-        >
-          {host.state.devicesStale ? (
-            <span role="status">{t("workbench.tools.deviceListStale")}</span>
-          ) : null}
-        </WorkbenchNotice>
-        <WorkbenchNotice
           noticeKey={`recent:${recentReload}`}
           log={{
             module: "connection",
@@ -578,6 +566,12 @@ export function WorkbenchTools({
           devices={host.state.devices}
           hostId={host.connection?.attachment.hostId}
           devicesStale={host.state.devicesStale}
+          onRefreshDevices={() => host.refresh({ enumerateDevices: true })}
+          refreshError={
+            host.state.errorSource === "deviceRefresh" && host.state.error
+              ? nativeErrorText({ code: nativeErrorCode(host.state.error) }, t)
+              : undefined
+          }
           reviewBindingId={context.reviewDeviceBindingId}
           initialBindingId={
             base?.document.value.views.find(

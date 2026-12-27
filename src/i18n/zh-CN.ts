@@ -1923,6 +1923,7 @@ export const zhCN = {
   "workbench.tools.noMatchingDevices": "没有匹配的设备",
   "workbench.tools.onlineDevices": "在线设备",
   "workbench.tools.offlineDevice": "离线设备",
+  "workbench.tools.deviceAvailabilityUnknown": "在线状态未知",
   "workbench.tools.serialIdentity": "设备序列号",
   "workbench.tools.topologyIdentity": "USB 接口位置",
   "workbench.tools.unknownIdentity": "无法唯一识别",

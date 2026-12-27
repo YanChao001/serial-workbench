@@ -2115,6 +2115,7 @@ export const en = {
   "workbench.tools.noMatchingDevices": "No matching devices",
   "workbench.tools.onlineDevices": "Online devices",
   "workbench.tools.offlineDevice": "Offline device",
+  "workbench.tools.deviceAvailabilityUnknown": "Status unknown",
   "workbench.tools.serialIdentity": "Device serial number",
   "workbench.tools.topologyIdentity": "USB port location",
   "workbench.tools.unknownIdentity": "Cannot uniquely identify",

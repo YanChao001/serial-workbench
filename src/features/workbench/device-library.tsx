@@ -1,4 +1,6 @@
 import { WorkbenchListFilter, plainNavigation } from "./workbench-list-filter";
+import { guardControlActivation } from "@/commands/guard-action-enter";
+import { useToolAction } from "./transfer-capture-actions";
 import { deviceNames } from "./device-names";
 import {
   useEffect,
@@ -87,6 +89,10 @@ export type DeviceLibraryLabels = Record<
   deviceIdentity: string;
   transportName: (transport: DeviceFingerprint["transport"]) => string;
   offlineDevice: string;
+  deviceAvailabilityUnknown: string;
+  deviceListStale: string;
+  recheckPorts: string;
+  checkingPorts: string;
   noDevices: string;
   loading: string;
   retry: string;
@@ -102,6 +108,8 @@ export type DeviceLibraryProps = {
   recent?: RecentList;
   hostId?: string;
   devicesStale?: boolean;
+  onRefreshDevices?: () => Promise<void>;
+  refreshError?: string;
   reviewBindingId?: string;
   initialBindingId?: string;
   labels: DeviceLibraryLabels;
@@ -214,12 +222,68 @@ function DeviceOption({
   );
 }
 
+function StaleDirectory({
+  labels,
+  onRefresh,
+  refreshError,
+  onFocus,
+}: {
+  labels: DeviceLibraryLabels;
+  onRefresh?: () => Promise<void>;
+  refreshError?: string;
+  onFocus: (button: HTMLButtonElement) => void;
+}) {
+  const action = useToolAction((reason) =>
+    labels.failure(nativeErrorCode(reason) ?? "OPERATION_FAILED"),
+  );
+  const failure = action.busy ? undefined : (refreshError ?? action.error);
+  return (
+    <div className="flex items-center gap-2 text-sm">
+      <WorkbenchNotice
+        inline
+        noticeKey="device-list:stale"
+        log={{
+          module: "connection",
+          level: "warning",
+          message: labels.deviceListStale,
+        }}
+      >
+        {labels.deviceListStale}
+      </WorkbenchNotice>
+      <div className="min-w-0 flex-1 wrap-anywhere">
+        <p role="status">{labels.deviceListStale}</p>
+        {failure && (
+          <p role="alert" className="text-destructive">
+            {failure}
+          </p>
+        )}
+      </div>
+      {onRefresh && (
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          aria-busy={action.busy || undefined}
+          aria-disabled={action.busy || undefined}
+          onKeyDownCapture={guardControlActivation}
+          onFocus={(event) => onFocus(event.currentTarget)}
+          onClick={() => void action.run(onRefresh)}
+        >
+          {action.busy ? labels.checkingPorts : labels.recheckPorts}
+        </Button>
+      )}
+    </div>
+  );
+}
+
 function LibraryContent({
   devices,
   workspace,
   recent,
   hostId,
   devicesStale,
+  onRefreshDevices,
+  refreshError,
   reviewBindingId,
   initialBindingId,
   labels,
@@ -244,12 +308,21 @@ function LibraryContent({
   const selectedDevice =
     visibleDevices.find((device) => deviceKey(device) === activeDevice) ??
     visibleDevices[0];
+  const tabs = useRef<HTMLDivElement>(null);
+  const refreshButton = useRef<HTMLButtonElement | null>(null);
   const online = useRef<HTMLDivElement>(null);
   const focusedDevice = useRef<HTMLElement | null>(null);
   const currentButton = useRef<HTMLButtonElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const inspectKey = useRef<string | undefined>(undefined);
   useLayoutEffect(() => {
+    if (refreshButton.current && !refreshButton.current.isConnected) {
+      refreshButton.current = null;
+      if (window.document.activeElement === window.document.body)
+        tabs.current
+          ?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
+          ?.focus();
+    }
     // 设备消失时只接回已丢失的焦点，避免让下一台设备接收用户按键。
     if (focusedDevice.current && !focusedDevice.current.isConnected) {
       focusedDevice.current = null;
@@ -343,12 +416,17 @@ function LibraryContent({
   const bindingName = names.find(
     (item) => item.value === binding?.bindingId,
   )?.label;
-  const currentBindingDevice = devices.find(
-    (device) =>
-      binding &&
-      device.deviceId === binding.deviceId &&
-      device.hostId === binding.hostId,
-  );
+  const absentLabel = devicesStale
+    ? labels.deviceAvailabilityUnknown
+    : labels.offlineDevice;
+  const currentBindingDevice = devicesStale
+    ? undefined
+    : devices.find(
+        (device) =>
+          binding &&
+          device.deviceId === binding.deviceId &&
+          device.hostId === binding.hostId,
+      );
   const rebindDevices = devicesStale
     ? []
     : devices.filter(
@@ -536,7 +614,7 @@ function LibraryContent({
         defaultValue={reviewBindingId ? "favorites" : "online"}
         className="workbench-tool-pages"
       >
-        <TabsList>
+        <TabsList ref={tabs}>
           <TabsTrigger value="online">{labels.onlineDevices}</TabsTrigger>
           <TabsTrigger value="recent">{labels.recentConnections}</TabsTrigger>
           <TabsTrigger value="favorites">{labels.favorites}</TabsTrigger>
@@ -546,6 +624,16 @@ function LibraryContent({
             </TabsTrigger>
           )}
         </TabsList>
+        {devicesStale && (
+          <StaleDirectory
+            labels={labels}
+            onRefresh={disabled ? undefined : onRefreshDevices}
+            refreshError={refreshError}
+            onFocus={(button) => {
+              refreshButton.current = button;
+            }}
+          />
+        )}
         {virtualPairs && (
           <TabsContent value="virtual-pairs" className="workbench-tool-page">
             {virtualPairs.content}
@@ -556,6 +644,7 @@ function LibraryContent({
           className="workbench-device-browser"
           ref={online}
           onFocusCapture={({ target }) => {
+            refreshButton.current = null;
             focusedDevice.current =
               target.closest(
                 ".workbench-device-list, .workbench-serial-topology",
@@ -579,7 +668,11 @@ function LibraryContent({
           >
             {!visibleDevices.length && (
               <p role="status" className="text-muted-foreground">
-                {devices.length ? labels.noMatchingDevices : labels.noDevices}
+                {devices.length
+                  ? labels.noMatchingDevices
+                  : devicesStale
+                    ? labels.deviceAvailabilityUnknown
+                    : labels.noDevices}
               </p>
             )}
             {visibleDevices.map((device, index) => (
@@ -687,7 +780,7 @@ function LibraryContent({
                               ?.systemName
                           : undefined) ??
                           entry.portName ??
-                          `${labels.offlineDevice} ${index + 1}`}
+                          `${devicesStale ? labels.recentConnections : labels.offlineDevice} ${index + 1}`}
                       </span>
                       <span className="workbench-toolbar-spacer" />
                       <DeviceIdentity
@@ -777,11 +870,11 @@ function LibraryContent({
                     >
                       {currentBindingDevice?.systemName ??
                         binding.portName ??
-                        labels.offlineDevice}
+                        absentLabel}
                     </span>
                     {binding.portName && !currentBindingDevice && (
                       <span className="text-xs font-normal text-muted-foreground">
-                        {labels.offlineDevice}
+                        {absentLabel}
                       </span>
                     )}
                   </p>
@@ -819,7 +912,9 @@ function LibraryContent({
                         placeholder={
                           rebindDevices.length
                             ? labels.chooseDevice
-                            : labels.noDevices
+                            : devicesStale
+                              ? labels.deviceAvailabilityUnknown
+                              : labels.noDevices
                         }
                       />
                     </SelectTrigger>
