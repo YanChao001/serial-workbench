@@ -369,6 +369,7 @@
 | P0     | 设置 → 图库同名壁纸与连续移除                      | [#1678](https://github.com/YanChao001/serial-workbench/pull/1678) 同名目标和带编号的文件在窄卡片中难以区分。已验[识别、取消与按住回车移除](./acceptance/desktop.md#配色导入与导出ux-03)，刷新后保留正确资源和背景。                                                                                                                                       |
 | P0     | 工作台 → 保存布局时再次调宽                        | [#1679](https://github.com/YanChao001/serial-workbench/pull/1679) 原来旧回执会把 216 px 改回 184 px。按工作区保留后一次修改，已验[停靠、焦点、二次保存及重载](./acceptance/desktop.md#菜单与侧栏布局)。                                                                                                                                                   |
 | P1     | 设置 → 窗口与工作区 → 侧栏宽度                     | [#1680](https://github.com/YanChao001/serial-workbench/pull/1680) 原来拖动 10 步就写入 11 次，Esc 无法还原。改为拖动预览，已验[取消零写入、松手一次与键盘定位](./acceptance/desktop.md#菜单与侧栏布局)。                                                                                                                                                  |
+| P1     | 设置 → 壁纸可见度 → 拖动和切页                     | [#1681](https://github.com/YanChao001/serial-workbench/pull/1681) 曾把 20% 到 90% 的 8 个档位逐次写入共享设置。已验[本窗实时预览、Esc 与切页取消、松手单次保存](./acceptance/desktop.md#配色导入与导出ux-03)。                                                                                                                                            |
 
 ### 跨界面复验
 
