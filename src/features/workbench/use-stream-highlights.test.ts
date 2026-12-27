@@ -42,6 +42,36 @@ it("skips an oversized record and evicts it even when all remaining rows are cac
   expect(request).toHaveBeenCalledTimes(1);
 });
 
+it.each([
+  ["an empty view", []],
+  ["an oversized row", ["x".repeat(HIGHLIGHT_BATCH_UNITS + 1)]],
+] as const)(
+  "matches the first live text received while checking rules for %s",
+  async (_, initial) => {
+    let finish!: (result: StreamHighlightResult) => void;
+    const request = vi
+      .spyOn(client, "requestStreamHighlights")
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finish = resolve;
+          }),
+      );
+    const { result, rerender } = renderHighlights([...initial]);
+    await waitFor(() => expect(request).toHaveBeenCalledOnce());
+    expect(request.mock.calls[0]![0].texts).toEqual([]);
+    rerender(["ERR first"]);
+    await act(async () =>
+      finish(findStreamHighlights(request.mock.calls[0]![0])),
+    );
+    await waitFor(() =>
+      expect(result.current?.rows.get("ERR first")?.ranges).toHaveLength(1),
+    );
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(request.mock.calls[1]![0].texts).toEqual(["ERR first"]);
+  },
+);
+
 it("discards a late match limit after a page change and reuses the surviving text", async () => {
   let resolve!: (result: StreamHighlightResult) => void;
   const request = vi
