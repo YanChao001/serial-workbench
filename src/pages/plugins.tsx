@@ -77,7 +77,10 @@ import {
   MARKET_QUERY_LIMIT,
   usePluginMarketSearch,
 } from "@/features/plugins/use-plugin-market-search";
-import { PluginConfirmation } from "@/features/plugins/plugin-confirmation";
+import {
+  PluginConfirmation,
+  type PluginConfirmationRequest,
+} from "@/features/plugins/plugin-confirmation";
 import { LicenseExportButton } from "@/components/license-export-button";
 import { installedLicenseInventory } from "@/features/plugins/license-inventory";
 import { PackageDetails } from "@/features/plugins/package-details";
@@ -89,7 +92,6 @@ import {
   sourceLabel,
   loadInstalledPlugins,
   loadPluginSources,
-  type Confirmation,
 } from "@/features/plugins/node-management";
 export default function PluginsPage() {
   const { t } = useI18n();
@@ -155,7 +157,7 @@ type MarketInstallation = { target: NodeMarketInstallParams } & (
   | { phase: "installed"; name: string }
 );
 
-type PluginReview = Confirmation & {
+type PluginReview = PluginConfirmationRequest & {
   installer?: InstallReview;
   sourceRevision?: string;
 };

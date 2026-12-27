@@ -42,8 +42,8 @@ import {
   loadNodeInstallation,
   approvedSource,
   sourceLabel as publisherLabel,
-  type Confirmation,
 } from "./node-management";
+import type { PluginConfirmationRequest } from "./plugin-confirmation";
 
 import { spectrumAction } from "./spectrum-report";
 import { windowsAction } from "./windows-report";
@@ -120,7 +120,7 @@ export function PackageDetails({
   sources: readonly NodePackageSourceKey[];
   blocked: boolean;
   run: (intent: LocalNodeIntent) => void;
-  confirm: (confirmation: Confirmation) => void;
+  confirm: (confirmation: PluginConfirmationRequest) => void;
 }) {
   const { t, language } = useI18n();
   const drafts = useAnalysisDrafts();
@@ -403,6 +403,7 @@ export function PackageDetails({
                   onSelect={() =>
                     confirm({
                       label: "plugins.revokeExecution",
+                      menuTrigger: more.current,
                       description: "plugins.revokeExecutionDescription",
                       identity,
                       source: data ? reviewSource : undefined,
@@ -430,6 +431,7 @@ export function PackageDetails({
                 onSelect={() =>
                   confirm({
                     label: "plugins.uninstall",
+                    menuTrigger: more.current,
                     description: "plugins.uninstallDescription",
                     identity,
                     intent: {

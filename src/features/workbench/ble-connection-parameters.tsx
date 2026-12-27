@@ -8,11 +8,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  ConnectionActions,
-  ConnectionForm,
-  trackOverflowTabStop,
-} from "./connection-form";
+import { trackOverflowTabStop } from "@/lib/overflow-tab-stop";
+import { ConnectionActions, ConnectionForm } from "./connection-form";
 import { Button } from "@/components/ui/button";
 import { useHost } from "@/providers/host-context";
 import { useI18n } from "@/providers/i18n";

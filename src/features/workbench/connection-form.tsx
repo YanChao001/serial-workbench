@@ -1,6 +1,7 @@
 import { useId, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { DialogCancel } from "@/components/ui/dialog";
+import { trackOverflowTabStop } from "@/lib/overflow-tab-stop";
 import { useI18n } from "@/providers/i18n";
 import { useFormKeys } from "./use-form-keys";
 
@@ -27,24 +28,6 @@ export function ConnectionForm({ children, className, busy, onSubmit }: Props) {
       {children}
     </form>
   );
-}
-
-// 仅当预览或只读字段区需要滚动时加入 Tab 顺序。
-export function trackOverflowTabStop(element: HTMLElement | null) {
-  if (!element) return;
-  const measure = () => {
-    if (element.scrollHeight > element.clientHeight) element.tabIndex = 0;
-    else element.removeAttribute("tabindex");
-  };
-  measure();
-  if (typeof ResizeObserver === "undefined") return;
-  const observer = new ResizeObserver(measure);
-  observer.observe(element);
-  if (element.firstElementChild) observer.observe(element.firstElementChild);
-  return () => {
-    observer.disconnect();
-    element.removeAttribute("tabindex");
-  };
 }
 
 export function ConnectionActions({

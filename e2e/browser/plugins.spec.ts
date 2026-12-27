@@ -1354,6 +1354,7 @@ for (const language of ["en", "zh"] as const) {
       name: zh ? "更多操作" : "More actions",
     });
     const uninstall = zh ? "卸载" : "Uninstall";
+    await page.setViewportSize({ width: zh ? 360 : 740, height: 280 });
     for (const action of [
       zh ? "撤销执行信任" : "Trust this plugin",
       uninstall,
@@ -1371,14 +1372,49 @@ for (const language of ["en", "zh"] as const) {
           action === uninstall ? "same-uninstall.png" : "same-trust.png",
         ),
       });
-      await expect(review.getByText(id, { exact: true })).toBeVisible();
+      const cancel = review.getByRole("button", {
+        name: zh ? "取消" : "Cancel",
+      });
+      await expect(cancel).toBeFocused();
+      await expect(
+        review.getByRole("heading", { name: action }),
+      ).toBeInViewport({ ratio: 1 });
+      await expect(review.getByText(id, { exact: true })).toBeInViewport({
+        ratio: 1,
+      });
+      await expect(cancel).toBeInViewport({ ratio: 1 });
       await expect(review).toHaveAccessibleDescription(idPattern);
       await expect(review).not.toContainText(other);
+      const submit = review.getByRole("button", { name: action, exact: true });
+      await expect(submit).toHaveAttribute(
+        "data-variant",
+        zh || action === uninstall ? "destructive" : "default",
+      );
+      if (!zh && action !== uninstall) {
+        const permissions = review.getByText("Permission details", {
+          exact: true,
+        });
+        await permissions.focus();
+        await page.keyboard.press("Enter");
+        await expect(permissions).toBeInViewport({ ratio: 1 });
+        await expect(review.getByText(id, { exact: true })).toBeInViewport({
+          ratio: 1,
+        });
+        await expect(submit).toBeInViewport({ ratio: 1 });
+        await review.screenshot({
+          path: info.outputPath("permissions-short.png"),
+        });
+      }
       expect(
         await review.evaluate((node) => node.scrollWidth - node.clientWidth),
       ).toBeLessThanOrEqual(1);
       await page.keyboard.press("Escape");
       await expect(review).toBeHidden();
+      await expect(
+        zh || action === uninstall
+          ? more
+          : details.getByRole("button", { name: action }),
+      ).toBeFocused();
     }
     expect(
       await page.evaluate(() => window.workbenchFixture.pluginIntents),
@@ -1573,7 +1609,12 @@ for (const language of ["en", "zh"] as const) {
     await revoke.click();
     const prompt = await review(remove);
     expect(await intents()).toEqual([approval]);
-    await prompt.getByRole("button", { name: remove, exact: true }).click();
+    const confirmRemoval = prompt.getByRole("button", {
+      name: remove,
+      exact: true,
+    });
+    await expect(confirmRemoval).toHaveAttribute("data-variant", "destructive");
+    await confirmRemoval.click();
     await expect(
       form.getByText(zh ? "已取消信任" : "Trust removed"),
     ).toBeVisible();
@@ -2799,6 +2840,9 @@ test("execution review identifies the signing key for trust and removal", async 
   await revoke.screenshot({ path: info.outputPath("execution-revoke-zh.png") });
   await page.keyboard.press("Enter");
   await expect(revoke).toBeHidden();
+  await expect(
+    details.getByRole("button", { name: t("plugins.moreActions") }),
+  ).toBeFocused();
   expect(await intents()).toHaveLength(1);
   await details
     .getByRole("button", { name: t("plugins.moreActions") })
