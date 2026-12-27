@@ -9,7 +9,111 @@ import { en } from "../../src/i18n/en";
 import { zhCN } from "../../src/i18n/zh-CN";
 import { fixtureDevice, seedWorkbenchFixture } from "./workbench.fixture";
 
+async function delayPairingCopy(page: Page) {
+  const gate = await page.evaluateHandle(() => {
+    let finish!: (fail: boolean) => void;
+    window.workbenchFixture.clipboardGate = new Promise<void>(
+      (resolve, reject) => {
+        finish = (fail) =>
+          fail ? reject({ code: "CLIPBOARD_WRITE_FAILED" }) : resolve();
+      },
+    );
+    return { finish };
+  });
+  return (fail = false) =>
+    gate.evaluate((pending, failed) => pending.finish(failed), fail);
+}
+
 for (const language of ["en", "zh"] as const) {
+  test(`pairing clipboard accepts one request and leaves revoke available (${language})`, async ({
+    page,
+  }, info) => {
+    const zh = language === "zh";
+    const t = zh ? zhCN : en;
+    await page.setViewportSize({
+      width: zh ? 340 : 910,
+      height: zh ? 420 : 630,
+    });
+    await seedWorkbenchFixture(page, {
+      language,
+      theme: zh ? "light" : "dark",
+      motion: "reduced",
+      sharedSettings: { fontSize: "lg" },
+    });
+    await page.goto("./#/settings?focus=browserAccess");
+    await page.getByRole("button", { name: t["browserAccess.manage"] }).click();
+    const dialog = page.getByRole("dialog", { name: t["browserAccess.title"] });
+    const pair = dialog.getByRole("button", { name: t["browserAccess.pair"] });
+    await pair.press("Enter");
+    const code = dialog.getByRole("textbox", {
+      name: t["browserPairing.code"],
+    });
+    const copy = dialog.getByRole("button", {
+      name: t["browserAccess.copy"],
+      exact: true,
+    });
+    const revoke = dialog.getByRole("button", {
+      name: t["browserAccess.revoke"],
+    });
+    await expect(code).toBeFocused();
+    const initial = await code.boundingBox();
+    const writes = () =>
+      page.evaluate(() => window.workbenchFixture.copiedLanInfo.length);
+    const finish = await delayPairingCopy(page);
+    await page.keyboard.press("Tab");
+    await expect(copy).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect.poll(writes).toBe(1);
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Space");
+    expect(await writes()).toBe(1);
+    await expect(copy).toBeFocused();
+    await expect(copy).toHaveAttribute("aria-busy", "true");
+    await expect(copy).toBeDisabled();
+    await expect(copy).toHaveText(t["workbench.copyWorking"]);
+    await expect(copy).toBeInViewport({ ratio: 1 });
+    expect((await code.boundingBox())?.width).toEqual(initial?.width);
+    await page.evaluate(hidePairingCodes);
+    await page.screenshot({
+      path: info.outputPath("copying-" + language + ".png"),
+    });
+    await expect(revoke).toBeEnabled();
+    await finish(zh);
+    await expect(copy).toBeEnabled();
+    if (zh) {
+      await expect(dialog.getByRole("alert")).toHaveText(
+        t["nativeError.clipboardWriteFailed"],
+      );
+      await expect(copy).toBeFocused();
+      await copy.press("Enter");
+    }
+    await expect(copy).toHaveText(t["browserAccess.copied"]);
+    await expect(copy).toBeFocused();
+    await expect(dialog.getByRole("alert")).toHaveCount(0);
+    const late = await delayPairingCopy(page);
+    await copy.press("Enter");
+    await expect.poll(writes).toBe(zh ? 3 : 2);
+    await revoke.press("Enter");
+    await expect(dialog.locator("input[readonly]")).toHaveCount(0);
+    await expect(pair).toBeEnabled();
+    await late(true);
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+        ),
+    );
+    await expect(dialog.getByRole("combobox")).toBeFocused();
+    await expect(dialog.getByRole("alert")).toHaveCount(0);
+    await expect(dialog.getByText(t["browserAccess.disabled"])).toBeVisible();
+    expect(
+      await page.evaluate(() => [
+        window.workbenchFixture.sentBytes,
+        window.workbenchFixture.openedExternalLinks,
+      ]),
+    ).toEqual([[], []]);
+  });
+
   test(`compact pairing keeps permissions and actions reachable in ${language}`, async ({
     page,
   }, info) => {
@@ -455,6 +559,63 @@ for (const [failure, recovery] of [
     await expect(dialog.getByRole("alert")).toHaveCount(0);
   });
 }
+
+test("cached settings never reopen a previous pairing code after leaving during copy", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, {
+    language: "en",
+    currentPage: "settings",
+    motion: "reduced",
+  });
+  await page.goto("./#/settings?focus=browserAccess");
+  const configure = page.getByRole("button", {
+    name: en["browserAccess.manage"],
+  });
+  const dialog = page.getByRole("dialog", { name: en["browserAccess.title"] });
+  const copy = dialog.getByRole("button", {
+    name: en["browserAccess.copy"],
+    exact: true,
+  });
+  await configure.click();
+  await dialog.getByRole("button", { name: en["browserAccess.pair"] }).click();
+  const finish = await delayPairingCopy(page);
+  await copy.press("Enter");
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.workbenchFixture.copiedLanInfo.length),
+    )
+    .toBe(1);
+  await page.evaluate(() => {
+    location.hash = "#/";
+  });
+  const draft = page.getByRole("textbox", {
+    name: en["workbench.draft"],
+    exact: true,
+  });
+  await draft.fill("Retain draft");
+  await finish();
+  await page.evaluate(() => {
+    location.hash = "#/settings?focus=browserAccess";
+  });
+  await expect(page.locator("#settings-browser-access")).toBeVisible();
+  await expect(dialog).toBeHidden({ timeout: 1800 });
+  await configure.click();
+  await expect(
+    dialog.getByRole("button", { name: en["browserAccess.pairAgain"] }),
+  ).toBeEnabled();
+  await expect(dialog.getByRole("textbox")).toHaveCount(0);
+  await expect(copy).toHaveCount(0);
+  await expect(dialog.getByRole("alert")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await page.evaluate(() => {
+    location.hash = "#/";
+  });
+  await expect(draft).toHaveValue("Retain draft");
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
 
 test("late pairing and clipboard receipts cannot populate a new visit", async ({
   page,
