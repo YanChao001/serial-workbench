@@ -430,6 +430,7 @@
 | P1     | F1 → 快捷键速查筛选                                | [#1729](https://github.com/YanChao001/serial-workbench/pull/1729) 候选期间保留原命中和播报内容，确认换词从首项展示。另验[短窗改键、取消和回焦](./acceptance/desktop.md#快捷键速查diag-05)。                                                                                                                                                               |
 | P1     | 协议分帧 → 协议模板目录                            | [#1730](https://github.com/YanChao001/serial-workbench/pull/1730) 未确认的候选曾切换到离线模板并启用打开工具。现在保留选择、示例和会话提示，窄窗完整展示模板的角色和接入条件。[中英及零发送复验](./acceptance/protocols.md#协议模板目录proto-04)。                                                                                                        |
 | P1     | 脚本调试 → 变量筛选与切帧                          | [#1731](https://github.com/YanChao001/serial-workbench/pull/1731) 预编辑曾改变匹配计数与精确监视名称。现在只按确认的文字筛选，迟到的调用帧清除旧条件，焦点留在原操作区。[中英、撤权与调试命令复验](./acceptance/automation.md#用户脚本调试auto-03)。                                                                                                      |
+| P0     | 实时字段图表 → 启停与报警导出                      | [#1732](https://github.com/YanChao001/serial-workbench/pull/1732) 按住空格停止时遇到来源边界，松手曾重启采样并清空报警。启停切换或启动设置变化后必须重新按下。保留报警导出，标明通道改选对旧图的影响。[边界、改参和快照复验](./acceptance/charts.md#实时字段图表viz-02)。                                                                                 |
 
 ### 跨界面复验
 
