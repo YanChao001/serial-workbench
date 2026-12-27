@@ -4,6 +4,12 @@ import { guardControlActivation } from "@/commands/guard-action-enter";
 import { OptionsSelect } from "@/components/options-select";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { useDraftInput } from "./use-draft-input";
+import {
+  readDraftPosition,
+  restoreDraftPosition,
+  type DraftPosition,
+} from "./draft-position";
 import { nativeErrorText } from "@/lib/native-error";
 import { saveTextExport } from "@/lib/tauri";
 import { useI18n } from "@/providers/i18n";
@@ -37,6 +43,11 @@ type LearningProps = {
   onLocalDraftChange?: (keep: boolean) => void;
 };
 type Draft = { text: string; byteLength: number; manual?: boolean };
+const start: DraftPosition = {
+  selection: { start: 0, end: 0, direction: "none" },
+  top: 0,
+  left: 0,
+};
 class LearningError extends Error {}
 
 export default function ProtocolLearningTool({
@@ -53,14 +64,17 @@ export default function ProtocolLearningTool({
     setPage({ inspection, version: page.version + 1 });
   const [draft, setDraft] = useState<Draft>();
   const [saved, setSaved] = useState<Draft>();
-  const [discarded, setDiscarded] = useState<Draft>();
+  const [discarded, setDiscarded] = useState<{
+    draft: Draft;
+    position: DraftPosition;
+  }>();
   const [notice, setNotice] = useState<string>();
   const [attempt, setAttempt] = useState<Draft>();
-  const editor = useRef<HTMLTextAreaElement>(null);
-  const focusEditor = useRef(false);
+  const editor = useDraftInput(!!draft);
+  const pendingPosition = useRef<DraftPosition | undefined>(undefined);
   const undo = useRef<HTMLButtonElement>(null);
   const feedback = useRef<HTMLParagraphElement>(null);
-  const localDraft = !!(draft?.manual || discarded?.manual);
+  const localDraft = !!(draft?.manual || discarded?.draft.manual);
   useLayoutEffect(() => {
     onLocalDraftChange?.(localDraft);
   }, [localDraft, onLocalDraftChange]);
@@ -96,15 +110,16 @@ export default function ProtocolLearningTool({
     }
   }, [draft, t]);
   useLayoutEffect(() => {
-    if (!focusEditor.current) return;
-    focusEditor.current = false;
-    editor.current?.focus();
-    editor.current?.setSelectionRange(0, 0);
-    if (editor.current) editor.current.scrollTop = 0;
-  }, [draft]);
+    const position = pendingPosition.current;
+    pendingPosition.current = undefined;
+    const field = editor.current;
+    if (!field || !position) return;
+    field.focus();
+    restoreDraftPosition(field, position);
+  }, [draft, editor]);
 
-  function changeDraft(next: Draft | undefined, focus = false) {
-    focusEditor.current = focus;
+  function changeDraft(next: Draft | undefined, position?: DraftPosition) {
+    pendingPosition.current = position;
     setDraft(next);
     setNotice(undefined);
     setAttempt(undefined);
@@ -168,7 +183,7 @@ export default function ProtocolLearningTool({
           onRevealSource={onRevealSource}
           locked={dirty || request.busy}
           edit={(next) => {
-            if (!dirty && !saving.current) changeDraft(next, true);
+            if (!dirty && !saving.current) changeDraft(next, start);
           }}
         />
       )}
@@ -225,8 +240,11 @@ export default function ProtocolLearningTool({
                 variant="outline"
                 disabled={request.busy}
                 onClick={() => {
+                  const position = editor.current
+                    ? readDraftPosition(editor.current)
+                    : start;
                   changeDraft(saved);
-                  setDiscarded(draft);
+                  setDiscarded({ draft, position });
                 }}
               >
                 {t("workbench.learning.discard")}
@@ -249,7 +267,7 @@ export default function ProtocolLearningTool({
           size="sm"
           variant="outline"
           disabled={request.busy}
-          onClick={() => changeDraft(discarded, true)}
+          onClick={() => changeDraft(discarded.draft, discarded.position)}
         >
           {t("workbench.learning.undoDiscard")}
         </Button>

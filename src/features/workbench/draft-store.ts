@@ -10,9 +10,8 @@ import {
   CLIENT_DRAFT_MAX_COUNT,
   clientDraftIssue,
 } from "@/lib/client-settings";
-import type { DraftSelection } from "./send-draft-editor-model";
+import type { DraftPosition } from "./draft-position";
 
-type DraftPosition = { selection: DraftSelection; top: number; left: number };
 export type DraftOwner = { drafts: DraftStore; draftKey: string };
 
 type Drafts = Readonly<Record<string, string>>;

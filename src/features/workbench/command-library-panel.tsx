@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
   type ChangeEvent,
+  type ComponentProps,
   type Ref,
   type RefObject,
 } from "react";
@@ -39,6 +40,7 @@ import { OptionsSelect } from "@/components/options-select";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { useDraftInput } from "./use-draft-input";
 import { base64ToBytes, bytesToBase64 } from "@/lib/base64";
 import { nativeErrorText } from "@/lib/native-error";
 import { isMacOS } from "@/lib/platform";
@@ -1217,6 +1219,22 @@ export default function CommandLibraryPanel({
   );
 }
 
+function TemplateVariableInput(
+  props: Omit<ComponentProps<typeof Textarea>, "ref">,
+) {
+  const input = useDraftInput();
+  return (
+    <Textarea
+      ref={input}
+      rows={1}
+      className="min-h-0 font-mono"
+      spellCheck={false}
+      onKeyDown={preventEditorEnter}
+      {...props}
+    />
+  );
+}
+
 function CommandTemplateApplication({
   command,
   hasDraft,
@@ -1254,11 +1272,7 @@ function CommandTemplateApplication({
             <span className="wrap-anywhere">
               {t("commandLibrary.variable", { name })}
             </span>
-            <Textarea
-              rows={1}
-              className="min-h-0 font-mono"
-              spellCheck={false}
-              onKeyDown={preventEditorEnter}
+            <TemplateVariableInput
               disabled={disabled}
               value={values.get(name) ?? ""}
               aria-invalid={expanded.kind === "limit"}
@@ -1355,7 +1369,7 @@ function CommandFields({
   const { t } = useI18n();
   const id = useId();
   const bodyZone = useRef<HTMLDivElement>(null);
-  const bodyField = useRef<HTMLTextAreaElement>(null);
+  const bodyField = useDraftInput();
   const custom =
     command.lineEnding?.kind === "custom" ? command.lineEnding : undefined;
   function changeEnding(value: string, typing?: TypingEdit) {

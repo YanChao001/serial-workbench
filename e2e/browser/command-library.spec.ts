@@ -1,4 +1,5 @@
 /// <reference lib="dom" />
+import { holdEnter } from "./keyboard";
 import { pasteLines } from "./automation-hex";
 import { holdWorkbenchChunk } from "./hold-workbench-chunk";
 import { createHash } from "node:crypto";
@@ -1374,7 +1375,7 @@ test("IME confirmation in a command name does not save an unfinished edit", asyn
 
 test("IME confirmation and Enter in a template variable preserve the existing send draft", async ({
   page,
-}) => {
+}, info) => {
   const { entry, dialog } = await mockLibrary(page);
   const draft = page.getByRole("textbox", { name: "Send draft", exact: true });
   await draft.fill("AT+STATUS");
@@ -1388,6 +1389,32 @@ test("IME confirmation and Enter in a template variable preserve the existing se
     name: "Variable slot",
     exact: true,
   });
+  await slot.fill("中");
+  await slot.selectText();
+  await slot.press("Tab");
+  await expect(
+    dialog.getByRole("button", { name: "Set variable slot to an empty value" }),
+  ).toBeFocused();
+  await page.keyboard.down("Space");
+  try {
+    await page.keyboard.press("Shift+Tab");
+    await expect(slot).toBeFocused();
+    await page.keyboard.down("Space");
+  } finally {
+    await page.keyboard.up("Space");
+  }
+  await expect(slot).toHaveValue("中");
+  await expect(slot).toHaveJSProperty("selectionStart", 0);
+  await expect(slot).toHaveJSProperty("selectionEnd", 1);
+  await expect(
+    dialog.getByText("S=中/${raw}/中/", { exact: true }),
+  ).toBeVisible();
+  await dialog.screenshot({ path: info.outputPath("variable-selection.png") });
+  await slot.press("End");
+  await page.keyboard.down("Space");
+  await page.keyboard.down("Space");
+  await page.keyboard.up("Space");
+  await expect(slot).toHaveValue("中  ");
   await slot.fill("中");
   await slot.dispatchEvent("compositionstart", { data: "" });
   await page.keyboard.press("Enter");
@@ -1797,9 +1824,7 @@ test("a file can replace only the command body after confirmation and save", asy
   await dialog.screenshot({
     path: info.outputPath("command-file-replace-1240px.png"),
   });
-  await preview
-    .getByRole("button", { name: "Replace command body", exact: true })
-    .press("Enter");
+  await holdEnter(page, replace);
   await expect(body).toBeFocused();
   await expect(body).toHaveValue("00 FF 24 7B");
   await expect(format).toHaveText("HEX");
