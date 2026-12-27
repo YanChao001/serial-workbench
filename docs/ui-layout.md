@@ -80,7 +80,7 @@
 
 [界面位置](#界面位置)按应用外壳、工作台、插件、设置与系统界面分区，另列共用行为和范围边界。下表按用户操作追踪优先级、结果、证据和接续条件。P0 先查误发、误删、目标错绑、状态失真与焦点阻塞，P1 优先高频操作，P2 补齐专业工具和低频入口。[实测](./gui-design.md#验收与证据)区分无头、配对和原生环境，表中有证据的操作仍可能有平台待验项。
 
-**回扫方法。** 从根目录运行 `node scripts/ui-inventory.mjs` 查看[入口统计](../scripts/ui-inventory.mjs)和表中缺 PR 的行。加 `--list` 定位到源码行列，对照本次变更新增或移除的入口，沿调用方检查显示条件、权限、键盘、等待、失败与恢复。共用控件抽查不同场景。每次补入或更新对应行，保留具体未验条件。
+**回扫方法。** 从根目录运行 `node scripts/ui-inventory.mjs` 查看[入口统计](../scripts/ui-inventory.mjs)和表中缺 PR 的行。加 `--list` 定位到源码行列。`listener` 标出原生事件监听注册，动态事件名需查调用方。`spread` 是可能通过展开属性转发事件的候选，包括仅传样式或数据的标签。两类都不计作验收结果。对照本次变更新增或移除的入口，沿调用方检查显示条件、权限、键盘、等待、失败与恢复。共用控件抽查不同场景。每次补入或更新对应行，保留具体未验条件。
 
 - 本轮对照 [7 条路由](../src/routes.tsx)、[29 个设置搜索项](../src/commands/settings-search.ts)、[全局命令](../src/providers/commands.tsx)和 [7 种专用连接表单](../src/features/workbench/connection-transport.ts)。脚本按非测试 TS/TSX 中的源码位置计数，命令对象和注册调用分别列出。一个位置可能动态生成多项操作，封装和调用也可能分别计入。
 - 另查[桌面托盘](../src-tauri/src/desktop.rs)、[工作台挂载点](../src/features/workbench/workspace-layout.tsx)、[插件命令](../src/features/plugins/plugin-commands.tsx)、插件 JSON、[协议面板](../src/features/workbench/protocol-fields-tool.tsx)与实际菜单。原生界面、条件分支和运行时来源需要按场景复核。
@@ -346,6 +346,8 @@
 | P0     | 命令库 → 跨页、跨组移动和分组编辑                  | [#1655](https://github.com/YanChao001/serial-workbench/pull/1655) 选中一条后还能拖走另一条，跨组取消丢原页，编辑后旧移动仍有效。已验[移动来源、目标提示、撤销与回执后焦点](./acceptance/io.md#命令库归档io-07)。                                                                                                                                          |
 
 ### 跨界面复验
+
+[#1656](https://github.com/YanChao001/serial-workbench/pull/1656) 清单补查了键盘捕获、展开属性、事件监听与嵌套菜单。沿新增位置复验[命令分组拖放与跨页取消](../e2e/browser/command-library.spec.ts)、[仪表拖动移焦](../e2e/browser/workspace-configuration.spec.ts)、[接收区复制与时间戳](../e2e/browser/receive-context.spec.ts)共 6 项，均在无头 Chromium 通过。复验只覆盖这些操作。
 
 [主线 f641a76c](https://github.com/YanChao001/serial-workbench/commit/f641a76cbfed0b5d39f7119d85ff69d71f1ccc74) 对应的前端通过 286 个文件中的 4,653 项单测。无头 Chromium 分组核对[命令库](../e2e/browser/command-library.spec.ts) 32 项，[启动](../e2e/browser/workbench-startup.spec.ts)、[断线](../e2e/browser/host-unavailable.spec.ts)和[通知](../e2e/browser/connection-notice.spec.ts) 32 项。另选 41 项交叉复验，含[按住回车跨控件](../e2e/browser/composer-input.spec.ts)、菜单回焦、首行高亮、工作区动效和插件统计。前一轮 488 项中的四处失败已在这组通过。[连接栏调整后](https://github.com/YanChao001/serial-workbench/pull/1638)再验启动与连接 32 项，交叉复验加入中英文局域网重试，43 项通过。各组有重叠，未在本次候选重跑全部浏览器套件。
 
