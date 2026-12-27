@@ -332,6 +332,7 @@
 | P0     | 收发区 → 超短窗口                                  | [#1624](https://github.com/YanChao001/serial-workbench/pull/1624) 410 × 258 下收发工具栏重叠 46 px。已验分区滚动、键盘往返、编码菜单、放宽后恢复停靠、保留草稿及零发送。                                                                                                                                                                                  |
 | P1     | ANSI 终端 → 缩放与全屏重绘                         | [#1626](https://github.com/YanChao001/serial-workbench/pull/1626) 缩小后曾停在 24 行。已验[受控对端与 Linux PTY](./acceptance/display.md#尺寸上报term-03)、原始流短窗、会话菜单及中英下拉列表。                                                                                                                                                           |
 | P0     | 浏览器入口 → 首次配对                              | [#1627](https://github.com/YanChao001/serial-workbench/pull/1627) 组字回车曾提交配对，失败后按住可能重试。已验[完整输入和独立按键](./acceptance/lan.md#配对浏览器)、等待与回焦，区分格式、无效码和主机不可用。                                                                                                                                            |
+| P1     | 工作区 → 视图图标                                  | [#1635](https://github.com/YanChao001/serial-workbench/pull/1635) [动效分场景复验](./acceptance/clients.md#会话标签sess-04)。减少动效时立即卸载，常规动效退场中可重开。已验 Esc 回焦和保存。                                                                                                                                                              |
 
 ## 交互与反馈
 
