@@ -2638,25 +2638,18 @@ test("window presets keep keyboard focus and reject writes while rechecking the 
   ).toEqual([]);
 });
 
-test("menus and language selection preserve content geometry and scroll position", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 1280, height: 820 });
-  await seed(page, { background: "aurora", sidebarCollapsed: false });
-  await page.goto("./#/settings");
-  await expect(
-    page.getByRole("heading", { name: "Settings", exact: true, level: 1 }),
-  ).toBeVisible();
+async function checkPresetColumns(page: Page) {
+  const presets = page.locator("#settings-window [data-window-preset]");
+  await expect(presets).toHaveCount(4);
+  await expect(page.locator('[data-window-preset="standard"]')).toBeEnabled();
   const presetColumns = () =>
-    page
-      .locator("#settings-window [data-window-preset]")
-      .evaluateAll((buttons) => {
-        const first = buttons[0]!.getBoundingClientRect();
-        return buttons.filter(
-          (button) =>
-            Math.abs(button.getBoundingClientRect().y - first.y) < 0.5,
-        ).length;
-      });
+    presets.evaluateAll((buttons) => {
+      const first = buttons[0]?.getBoundingClientRect();
+      if (!first) return 0;
+      return buttons.filter(
+        (button) => Math.abs(button.getBoundingClientRect().y - first.y) < 0.5,
+      ).length;
+    });
   // 紧凑侧栏下，检查设置容器在四列断点两侧的布局。
   for (const [width, columns] of [
     [880, 2],
@@ -2682,44 +2675,87 @@ test("menus and language selection preserve content geometry and scroll position
   await expect.poll(presetColumns).toBe(2);
   await separator.press("Enter");
   await expect.poll(presetColumns).toBe(4);
-  await page.locator("main").evaluate((element) => {
-    element.scrollTop = 180;
+}
+
+for (const desktop of [false, true]) {
+  test(`menus and language selection preserve content geometry and scroll position (${desktop ? "desktop" : "browser"})`, async ({
+    page,
+  }, info) => {
+    await page.setViewportSize({ width: 1280, height: 820 });
+    if (desktop)
+      await seedWorkbenchFixture(page, {
+        currentPage: "settings",
+        motion: "reduced",
+        sidebarCollapsed: false,
+      });
+    else await seed(page, { background: "aurora", sidebarCollapsed: false });
+    await page.goto("./#/settings");
+    await expect(
+      page.getByRole("heading", { name: "Settings", exact: true, level: 1 }),
+    ).toBeVisible();
+    const section = page.locator("#settings-window");
+    if (desktop) await checkPresetColumns(page);
+    else {
+      await expect(
+        section.getByText(en["desktop.browserOnly"], { exact: true }),
+      ).toBeVisible();
+      await expect(section.locator("[data-window-preset]")).toHaveCount(0);
+      await page.setViewportSize({ width: 1120, height: 820 });
+    }
+    await section.scrollIntoViewIfNeeded();
+    await page.screenshot({
+      path: info.outputPath(
+        desktop ? "presets-desktop.png" : "presets-browser.png",
+      ),
+      animations: "disabled",
+    });
+    await page.locator("main").evaluate((element) => {
+      element.scrollTop = 180;
+    });
+    const language = page
+      .locator("#settings-language")
+      .getByRole("combobox", { name: "Language", exact: true });
+    await language.scrollIntoViewIfNeeded();
+    const initial = await layout(page);
+    for (const name of ["File", "View", "Help"]) {
+      await page
+        .locator(".app-title-bar")
+        .getByRole("button", { name, exact: true })
+        .click();
+      await expect(page.getByRole("menu")).toBeVisible();
+      expect(await layout(page)).toEqual(initial);
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("menu")).toBeHidden();
+      expect(await layout(page)).toEqual(initial);
+    }
+    await language.click();
+    await expect(page.getByRole("listbox")).toBeVisible();
+    expect(await layout(page)).toEqual(initial);
+    await page.getByRole("option", { name: "简体中文", exact: true }).click();
+    await expect(page.locator("html")).toHaveAttribute("lang", "zh-CN");
+    const translated = await layout(page);
+    expect(translated.main).toEqual(initial.main);
+    expect(translated.content.x).toBe(initial.content.x);
+    expect(translated.content.width).toBe(initial.content.width);
+    expect(translated.background).toEqual(initial.background);
+    expect(translated.mainScrollTop).toBe(initial.mainScrollTop);
+    await expect(
+      page.locator("#settings-language").getByRole("combobox", {
+        name: "语言",
+        exact: true,
+      }),
+    ).toBeFocused();
+    await expect(page.getByText("设置已保存", { exact: true })).toHaveCount(0);
+    if (!desktop)
+      await expect(
+        section.getByText(zhCN["desktop.browserOnly"], { exact: true }),
+      ).toBeVisible();
+    else
+      expect(
+        await page.evaluate(() => window.workbenchFixture.windowSizeRequests),
+      ).toEqual([]);
   });
-  const language = page
-    .locator("#settings-language")
-    .getByRole("combobox", { name: "Language", exact: true });
-  await language.scrollIntoViewIfNeeded();
-  const initial = await layout(page);
-  for (const name of ["File", "View", "Help"]) {
-    await page
-      .locator(".app-title-bar")
-      .getByRole("button", { name, exact: true })
-      .click();
-    await expect(page.getByRole("menu")).toBeVisible();
-    expect(await layout(page)).toEqual(initial);
-    await page.keyboard.press("Escape");
-    await expect(page.getByRole("menu")).toBeHidden();
-    expect(await layout(page)).toEqual(initial);
-  }
-  await language.click();
-  await expect(page.getByRole("listbox")).toBeVisible();
-  expect(await layout(page)).toEqual(initial);
-  await page.getByRole("option", { name: "简体中文", exact: true }).click();
-  await expect(page.locator("html")).toHaveAttribute("lang", "zh-CN");
-  const translated = await layout(page);
-  expect(translated.main).toEqual(initial.main);
-  expect(translated.content.x).toBe(initial.content.x);
-  expect(translated.content.width).toBe(initial.content.width);
-  expect(translated.background).toEqual(initial.background);
-  expect(translated.mainScrollTop).toBe(initial.mainScrollTop);
-  await expect(
-    page.locator("#settings-language").getByRole("combobox", {
-      name: "语言",
-      exact: true,
-    }),
-  ).toBeFocused();
-  await expect(page.getByText("设置已保存", { exact: true })).toHaveCount(0);
-});
+}
 
 test("both scrollbars use thin arrowless tracks and fade after the pointer leaves", async ({
   page,
