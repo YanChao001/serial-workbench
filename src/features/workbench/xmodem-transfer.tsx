@@ -1,5 +1,14 @@
 import { SingleTokenInput } from "./single-token-input";
-import { useId, useState, type ReactNode } from "react";
+import {
+  Children,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import { WorkbenchIconButton } from "./workbench-icon-button";
 import { XMODEM_FILE_MAX_BYTES } from "@serial-workbench/contracts";
 import { WorkbenchFileField } from "./workbench-file-field";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -20,26 +29,121 @@ import {
   type ProtocolBlockBytes,
 } from "./file-protocol-controls";
 
-// 活动定位不会主动聚焦页签，只滚动标签栏，保留正文和对话框焦点。
-function revealTransferMode(list: HTMLDivElement | null) {
-  if (!list) return;
-  const reveal = () => {
-    const tab = list.querySelector<HTMLElement>(
-      '[role="tab"][aria-selected="true"]',
+// 定位和键盘选择只移动页签栏，翻看其它协议时保留表单、选择和焦点。
+function revealMode(list: HTMLDivElement, tab: HTMLElement | null) {
+  if (!tab || !list.clientWidth) return;
+  const left = tab.offsetLeft;
+  const right = left + tab.offsetWidth;
+  if (left < list.scrollLeft) list.scrollLeft = left;
+  else if (right > list.scrollLeft + list.clientWidth)
+    list.scrollLeft = right - list.clientWidth;
+}
+
+// 整屏翻动可能把同一协议截在两屏边缘。让边缘跨页的标签在下一屏完整出现。
+function pageModes(list: HTMLDivElement, left: boolean) {
+  const width = list.clientWidth;
+  const edge = list.scrollLeft + (left ? 0 : width);
+  for (const tab of list.querySelectorAll<HTMLElement>('[role="tab"]')) {
+    const start = tab.offsetLeft;
+    const end = start + tab.offsetWidth;
+    if (start < edge && end > edge && tab.offsetWidth < width) {
+      // 边框与整数偏移取整相差一像素时，直接抵达端点。
+      const next = left ? end - width : start;
+      list.scrollLeft =
+        next <= 1
+          ? 0
+          : next + width >= list.scrollWidth - 1
+            ? list.scrollWidth
+            : next;
+      return;
+    }
+  }
+  list.scrollLeft += left ? -width : width;
+}
+
+function TransferModeTabs({
+  t,
+  children,
+}: {
+  t: Translate;
+  children: ReactNode;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [edge, setEdge] = useState<"fit" | "left" | "right" | "middle">("fit");
+  const count = Children.toArray(children).length;
+  useLayoutEffect(() => {
+    const list = ref.current;
+    const rail = list?.parentElement;
+    if (!list || !rail || typeof ResizeObserver === "undefined") return;
+    const measure = () => {
+      // 按整栏宽度判断，避免收起按钮后再次溢出。
+      const width = list.scrollWidth + list.offsetWidth - list.clientWidth;
+      setEdge(
+        width <= rail.clientWidth
+          ? "fit"
+          : list.scrollLeft <= 0.5
+            ? "left"
+            : list.scrollLeft + list.clientWidth >= list.scrollWidth - 0.5
+              ? "right"
+              : "middle",
+      );
+    };
+    const observer = new ResizeObserver(() => {
+      revealMode(
+        list,
+        list.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]'),
+      );
+      measure();
+    });
+    observer.observe(rail);
+    observer.observe(list);
+    for (const tab of list.children) observer.observe(tab);
+    list.addEventListener("scroll", measure);
+    return () => {
+      observer.disconnect();
+      list.removeEventListener("scroll", measure);
+    };
+  }, [count]);
+  function scrollButton(side: "left" | "right") {
+    if (edge === "fit") return null;
+    const left = side === "left";
+    const Icon = left ? ChevronLeft : ChevronRight;
+    return (
+      <WorkbenchIconButton
+        label={t(
+          left ? "workbench.xmodem.scrollLeft" : "workbench.xmodem.scrollRight",
+        )}
+        disabled={edge === side}
+        tabIndex={-1}
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() => {
+          const list = ref.current;
+          if (list) pageModes(list, left);
+        }}
+      >
+        <Icon aria-hidden="true" />
+      </WorkbenchIconButton>
     );
-    if (!tab || !list.clientWidth) return;
-    const left = tab.offsetLeft;
-    const right = left + tab.offsetWidth;
-    if (left < list.scrollLeft) list.scrollLeft = left;
-    else if (right > list.scrollLeft + list.clientWidth)
-      list.scrollLeft = right - list.clientWidth;
-  };
-  reveal();
-  if (typeof ResizeObserver === "undefined") return;
-  const observer = new ResizeObserver(reveal);
-  observer.observe(list);
-  for (const tab of list.children) observer.observe(tab);
-  return () => observer.disconnect();
+  }
+  return (
+    <div className="flex min-w-0 shrink-0 items-center">
+      {scrollButton("left")}
+      <TabsList
+        ref={ref}
+        className="supports-[animation-timeline:scroll()]:scroll-fade-x [--scroll-fade-size:1rem] focus-within:[--scroll-fade-size:0px] [&>button]:px-1"
+        style={{ flex: "1 1 0%", minWidth: 0 }}
+        overflow="scroll"
+        aria-label={t("workbench.xmodem.modes")}
+        onFocusCapture={(event) => {
+          if (event.target.getAttribute("role") === "tab")
+            revealMode(event.currentTarget, event.target);
+        }}
+      >
+        {children}
+      </TabsList>
+      {scrollButton("right")}
+    </div>
+  );
 }
 
 export function FileTransferModes({
@@ -88,12 +192,7 @@ export function FileTransferModes({
           : "raw"
       }
     >
-      <TabsList
-        ref={revealTransferMode}
-        className="[&>button]:px-1"
-        overflow="scroll"
-        aria-label={t("workbench.xmodem.modes")}
-      >
+      <TransferModeTabs t={t}>
         <TabsTrigger value="raw">{t("workbench.xmodem.raw")}</TabsTrigger>
         {protocol && <TabsTrigger value="xmodem">XMODEM</TabsTrigger>}
         {batch && <TabsTrigger value="ymodem">YMODEM</TabsTrigger>}
@@ -115,7 +214,7 @@ export function FileTransferModes({
             {t("workbench.firmware.tab")}
           </TabsTrigger>
         )}
-      </TabsList>
+      </TransferModeTabs>
       <TabsContent
         value="raw"
         forceMount

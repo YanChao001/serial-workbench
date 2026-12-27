@@ -2579,6 +2579,8 @@ export const en = {
   "workbench.tools.editedWhileSaving": "New changes need saving",
   "workbench.tools.transferOptions": "File transfer options",
   "workbench.xmodem.modes": "Transfer mode",
+  "workbench.xmodem.scrollLeft": "Scroll transfer modes left",
+  "workbench.xmodem.scrollRight": "Scroll transfer modes right",
   "workbench.xmodem.raw": "Raw",
   "workbench.readback.tab": "Verify",
   "workbench.readback.verify": "Verify readback",
