@@ -373,8 +373,11 @@ body:has(> [data-slot="dialog-content"][data-state="open"])
   --toast-success-tone: #86efac;
   --toast-warning-tone: #fcd34d;
 }
-.toaster .cn-toast {
+/* 宽度让位于窄窗的内收规则，状态色则覆盖普通消息的默认背景。 */
+.toaster :where(.cn-toast) {
   width: 100%;
+}
+.toaster[data-sonner-toaster] .cn-toast {
   min-width: 0;
   max-width: 100%;
   overflow-wrap: anywhere;
