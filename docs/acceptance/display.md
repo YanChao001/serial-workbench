@@ -202,6 +202,8 @@ pnpm test:ui e2e/browser/ansi-interactions.spec.ts e2e/browser/ansi-screen.spec.
 
 ## 文本高亮规则（DISP-07）
 
+[#1634](https://github.com/YanChao001/serial-workbench/pull/1634) [批次交接](../../src/features/workbench/use-stream-highlights.test.ts)分别从空视口和单条超限数据开始。挂起不含可匹配文本的规则校验，收到首行后再交回校验结果，不追加第二行。核对首行只补算一次，保留旧页淘汰和超限保护。[浏览器回归](../../e2e/browser/receive-history.spec.ts)另验编辑预览、退出、首行颜色和零发送。
+
 **规则编辑**　[#1566](https://github.com/YanChao001/serial-workbench/pull/1566) 在 470 × 554 窗口复现编辑第 4 条时预览滚出视口、按住上移跳到第 2 条。现在只有规则列表滚动，按住上移停在第 3 条。8 条时添加按钮仍可见，移焦到删除按钮不会误删，主动删除后回到相邻表达式。360 × 412 窗口用 Tab 进入长预览，用 End 查看末尾。中文深色窗口复核加粗效果。
 
 试样与表达式各输入 257 个 ASCII 字符，原值不变且输入框关联长度反馈。256 个字符完整匹配。全部样式关闭时提示选择样式，同次编辑开关颜色保留选色。无效正则的说明关联表达式输入框。无头测试另验控件延迟、加载失败后仍能关闭并接收、匹配超时恢复与零发送。原生输入法与颜色选取窗口另验。
