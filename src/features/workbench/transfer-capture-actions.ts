@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useUnsavedWork } from "@/providers/unsaved-work";
 import { isRecord } from "@/lib/settings-model";
 import { nativeErrorCode } from "@/lib/native-error";
@@ -13,6 +13,14 @@ export function useToolAction(formatError?: (reason: unknown) => string) {
   const [eventKey, setEventKey] = useState<string>();
   const [failureIndex, setFailureIndex] = useState(0);
   useEffect(() => () => pending.current?.abort(), []);
+  // 只撤销调用方持有的这次等待。迟到的结果不能解锁下一次操作。
+  const cancelWait = useCallback((signal: AbortSignal) => {
+    const controller = pending.current;
+    if (!controller || controller.signal !== signal) return;
+    pending.current = null;
+    controller.abort();
+    setBusy(false);
+  }, []);
   async function run(action: (signal: AbortSignal) => Promise<void>) {
     if (pending.current) return;
     const controller = new AbortController();
@@ -43,7 +51,7 @@ export function useToolAction(formatError?: (reason: unknown) => string) {
       if (!controller.signal.aborted) setBusy(false);
     }
   }
-  return { busy, error, errorCode, eventKey, failureIndex, run };
+  return { busy, error, errorCode, eventKey, failureIndex, run, cancelWait };
 }
 
 export function useToolDraft<T>(

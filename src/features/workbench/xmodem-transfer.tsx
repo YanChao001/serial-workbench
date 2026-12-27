@@ -291,7 +291,7 @@ export function FileTransferModes({
 }
 
 export function XmodemTransfer(props: FileProtocolProps) {
-  const { t, target, disabled } = props;
+  const { t, target } = props;
   const id = useId();
   const [direction, setDirection] = useState<ProtocolDirection>("send");
   const [blockBytes, setBlockBytes] = useState<ProtocolBlockBytes>("1024");
@@ -332,7 +332,6 @@ export function XmodemTransfer(props: FileProtocolProps) {
       onStart={start}
       disabled={busy || !file || !!invalidLength || !!tooLarge}
     >
-      {disabled && <p role="status">{t("workbench.xmodem.unavailable")}</p>}
       <FileProtocolDirection
         t={t}
         value={direction}
@@ -371,14 +370,13 @@ export function XmodemTransfer(props: FileProtocolProps) {
         />
       ) : (
         <div className="workbench-form-row">
-          <label htmlFor={id + "-length"}>
+          <label htmlFor={id + "-length"} className="text-balance">
             {t("workbench.xmodem.expectedBytes")}
           </label>
           <div className="grid min-w-0 gap-1">
             <SingleTokenInput
               id={id + "-length"}
               inputMode="numeric"
-
               value={expected}
               disabled={busy}
               aria-invalid={invalidLength}

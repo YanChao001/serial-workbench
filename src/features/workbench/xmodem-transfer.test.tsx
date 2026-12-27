@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import type { Operation, Target } from "@serial-workbench/contracts";
@@ -58,15 +58,19 @@ function fixture(actionId: string) {
     .mockResolvedValue("741");
   const user = userEvent.setup();
   const cancel = vi.fn().mockResolvedValue(undefined);
-  const panel = (operations: Operation[]) => (
+  const panel = (
+    operations: Operation[],
+    disabled = false,
+    revision = "21",
+  ) => (
     <XmodemTransfer
       cancel={cancel}
       t={t}
       host={host}
       target={target}
       operations={operations}
-      disabled={false}
-      revision="21"
+      disabled={disabled}
+      revision={revision}
       readCursor={readCursor}
       operationText={operationText(t, (code) => code ?? "Failed")}
     />
@@ -79,9 +83,64 @@ function fixture(actionId: string) {
     readCursor,
     admitted,
     cancel,
-    refresh: (operations: Operation[]) => view.rerender(panel(operations)),
+    refresh: (operations: Operation[], disabled = false, revision = "21") =>
+      view.rerender(panel(operations, disabled, revision)),
   };
 }
+
+it.each(["restricted", "revision", "competing"] as const)(
+  "retires a pending cursor after %s even if the session becomes ready again",
+  async (change) => {
+    const { user, host, readCursor, admitted, refresh } = fixture(xmodemSend);
+    let release!: (position: string) => void;
+    readCursor.mockReturnValueOnce(
+      new Promise((resolve) => {
+        release = resolve;
+      }),
+    );
+    const send = screen.getByRole("button", { name: "Send with XMODEM" });
+    await user.click(
+      screen.getByRole("button", { name: "Select source file" }),
+    );
+    await user.click(send);
+    const signal = readCursor.mock.calls[0]?.[0];
+    expect(signal?.aborted).toBe(false);
+    refresh(
+      change === "competing"
+        ? [
+            {
+              ...admitted,
+              actionId: "swb.builtin.file-protocol.kermit-receive",
+            },
+          ]
+        : [],
+      change === "restricted",
+      change === "revision" ? "22" : "21",
+    );
+    refresh([]);
+    expect(send).toBeEnabled();
+    expect(send).toHaveAccessibleDescription(/Transfer not started/);
+    expect(signal?.aborted).toBe(true);
+    let finish!: (position: string) => void;
+    readCursor.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    await user.click(send);
+    await act(async () => release("415"));
+    expect(host.invoke).not.toHaveBeenCalled();
+    expect(send).toBeDisabled();
+    expect(send).toHaveAccessibleDescription(/Reading the stream position/);
+    await act(async () => finish("741"));
+    expect(host.invoke).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        params: expect.objectContaining({ startEventSeq: "741" }),
+      }),
+      expect.any(AbortSignal),
+    );
+  },
+);
 
 it("only starts a selected source after explicit confirmation and reads a fresh cursor", async () => {
   const { user, file, host, readCursor } = fixture(xmodemSend);

@@ -1,4 +1,13 @@
-import { useEffect, useEffectEvent, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { useBeforeWorkbenchLeave } from "./workbench-dialog-exit";
 import {
   validateTransferReadbackResult,
   validateTransferReadbackRetryResult,
@@ -60,6 +69,7 @@ export type FileProtocolProps = {
   target?: Target;
   destination?: string;
   disabled: boolean;
+  writeNotice?: string;
   revision?: string;
   operationText: OperationText;
   readCursor: (signal: AbortSignal) => Promise<string>;
@@ -73,6 +83,7 @@ export function useFileProtocolTask(
     operations,
     target,
     disabled,
+    writeNotice,
     revision,
     operationText,
     readCursor,
@@ -108,16 +119,45 @@ export function useFileProtocolTask(
     operation?.actionId === zmodemArmReceive &&
     (operation.state === "queued" || operation.state === "running") &&
     operation.progress === undefined;
-  const busy =
-    disabled ||
-    work.busy ||
-    active ||
-    session.some(
-      (entry) =>
-        entry.operationId !== operationId &&
-        protocolActions.includes(entry.actionId) &&
-        isOperationActive(entry.state),
-    );
+  const occupied = session.some(
+    (entry) =>
+      entry.operationId !== operationId &&
+      protocolActions.includes(entry.actionId) &&
+      isOperationActive(entry.state),
+  );
+  const blocked = disabled || !!active || occupied;
+  const busy = work.busy || blocked;
+  const noticeId = useId();
+  const cursorWait = useRef<AbortSignal | null>(null);
+  const [phase, setPhase] = useState<"preparing" | "interrupted">();
+  const { cancelWait } = work;
+  const invalidate = useCallback(() => {
+    const signal = cursorWait.current;
+    if (!signal) return;
+    cursorWait.current = null;
+    cancelWait(signal);
+    setPhase("interrupted");
+  }, [cancelWait]);
+  useBeforeWorkbenchLeave(invalidate);
+  // 只撤回读取流位置的准备阶段。发起后继续观察原任务，是否接纳由 Host 决定。
+  useLayoutEffect(
+    () => invalidate,
+    [
+      invalidate,
+      blocked,
+      revision,
+      target?.hostId,
+      target?.sessionId,
+      target?.sessionEpoch,
+    ],
+  );
+
+  function notice() {
+    if (active) return;
+    if (disabled) return writeNotice ?? t(`workbench.${kind}.unavailable`);
+    if (occupied) return t("workbench.fileProtocol.occupied");
+    if (phase) return t(`workbench.fileProtocol.${phase}`);
+  }
 
   const observe = useEffectEvent(async (key: string, signal: AbortSignal) => {
     if (!operation || operation.operationId !== key) return;
@@ -270,7 +310,10 @@ export function useFileProtocolTask(
       .run(async (signal) => {
         const picked = await host.pickFile(role, signal);
         signal.throwIfAborted();
-        if (picked) accept(picked);
+        if (picked) {
+          setPhase(undefined);
+          accept(picked);
+        }
       })
       .then(() => {
         if (returnFocus) restorePickerFocus(button);
@@ -280,11 +323,20 @@ export function useFileProtocolTask(
   function start(actionId: string, params: Call["params"]) {
     if (!target || busy || !actions[kind].includes(actionId)) return;
     void work.run(async (signal) => {
-      const startEventSeq =
-        kind === "ascii" || kind === "readback"
-          ? undefined
-          : await readCursor(signal);
-      signal.throwIfAborted();
+      let startEventSeq: string | undefined;
+      if (kind !== "ascii" && kind !== "readback") {
+        cursorWait.current = signal;
+        setPhase("preparing");
+        try {
+          startEventSeq = await readCursor(signal);
+          signal.throwIfAborted();
+        } finally {
+          if (cursorWait.current === signal) {
+            cursorWait.current = null;
+            setPhase(undefined);
+          }
+        }
+      }
       const accepted = await host.invoke(
         {
           actionId,
@@ -314,8 +366,11 @@ export function useFileProtocolTask(
       : waitingForPeer
         ? t("workbench.zmodem.waiting")
         : undefined;
+  const hint = notice();
   return {
     work,
+    notice: hint,
+    noticeId: hint ? noticeId : undefined,
     operation,
     active,
     fromForm: !!operationId && operationId === startedId,

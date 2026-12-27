@@ -75,6 +75,7 @@ export async function openProtocolTransfer(
   options: {
     language?: "en" | "zh";
     theme?: "light" | "dark";
+    watchSessionChanges?: boolean;
     transferSource?: SelectedFileResource;
     transferSourceContent?: { bytesBase64: string; fingerprint: string };
     captureTarget?: SelectedFileResource;

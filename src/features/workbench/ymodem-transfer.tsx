@@ -31,7 +31,7 @@ const batchLimit = BigInt(YMODEM_BATCH_MAX_BYTES);
 type Source = { file: SelectedFileResource; name: string };
 
 export function YmodemTransfer(props: FileProtocolProps) {
-  const { t, disabled } = props;
+  const { t } = props;
   const id = useId();
   const addSource = useRef<HTMLButtonElement>(null);
   const [direction, setDirection] = useState<ProtocolDirection>("send");
@@ -118,6 +118,7 @@ export function YmodemTransfer(props: FileProtocolProps) {
               }
               className="aria-disabled:opacity-50"
               aria-disabled={busy}
+              aria-describedby={task.noticeId}
               disabled={sources.length >= YMODEM_BATCH_MAX_FILES}
             >
               {t("workbench.ymodem.addSource")}
@@ -133,7 +134,6 @@ export function YmodemTransfer(props: FileProtocolProps) {
         )
       }
     >
-      {disabled && <p role="status">{t("workbench.ymodem.unavailable")}</p>}
       <FileProtocolDirection
         t={t}
         value={direction}

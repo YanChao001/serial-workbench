@@ -165,7 +165,6 @@ export function TransferReadback(
         task.busy || !send || !returned || (retryEnabled && !validOverwriteName)
       }
     >
-      {disabled && <p role="status">{t("workbench.readback.unavailable")}</p>}
       <div className="grid min-w-0 gap-2 sm:grid-cols-2">
         <OperationSelect
           label={t("workbench.readback.sent")}

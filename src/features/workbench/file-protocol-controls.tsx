@@ -134,6 +134,11 @@ export function FileProtocolForm({
           <FileProtocolStatus task={task} props={props} />
         </div>
       )}
+      {task.notice && (
+        <p id={task.noticeId} role="status" className="text-sm wrap-anywhere">
+          {task.notice}
+        </p>
+      )}
       <div className="workbench-tool-footer">
         {props.destination && (
           <p
@@ -151,7 +156,12 @@ export function FileProtocolForm({
         ) : (
           <div className="ml-auto flex flex-wrap justify-end gap-2">
             {alternate}
-            <Button type="button" onClick={onStart} disabled={disabled}>
+            <Button
+              type="button"
+              onClick={onStart}
+              disabled={disabled}
+              aria-describedby={task.noticeId}
+            >
               {label}
             </Button>
           </div>
