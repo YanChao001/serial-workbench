@@ -12,6 +12,8 @@
 
 ## 文件协议独占会话（XFER-10）
 
+**启动前复核。** [#1646](https://github.com/YanChao001/serial-workbench/pull/1646) 在 [XMODEM](../../e2e/browser/xmodem-transfer.spec.ts) 选好文件后延迟返回流位置。会话转为只读再恢复，旧准备不提交，明确重试才发起一次调用。[组件测试](../../src/features/workbench/xmodem-transfer.test.tsx)另验版本变化和其他协议占用。旧响应在新请求等待期间到达，不能提交或解锁新请求。换设备后原保存位置清空。[ZMODEM](../../e2e/browser/zmodem-transfer.spec.ts) 的直接接收与等待对端都关联参数待确认提示，恢复后保留同设备的保存位置。X/Y/ZMODEM 与 Kermit 共用准备逻辑，ASCII 和回读共用状态栏。
+
 **软件验收通过。** [四目标候选 `9d48e507`](https://github.com/YanChao001/serial-workbench/actions/runs/49767158500) 的 Windows、Linux 和两种架构 macOS 均生成 `file-transfer-receipt.json`。四份收据的 `leaseReturnedOnSameSession` 均为真，取消前缀为 `410d0a`，新发送为 `524553554d45`。Linux 后续示例导出和独立的万字节采样失败，整轮预检未通过。
 
 Windows 干净候选 `438e5852` 使用 Node 26.13.0 运行 `node scripts/ci-file-transfer.mjs`，九项通过。[独占用例](../../crates/host/tests/client_parity/file_protocol_lease.rs)核对协议字节 `00 0A 0A FF` 未被改写、异根操作被拒绝、旧循环不自行重启、取消后原租约过期。另通过 80 项发送面板与浏览器上传单测、72 项自动化与发送浏览器场景。
