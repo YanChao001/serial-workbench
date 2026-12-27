@@ -2,10 +2,12 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { guardControlActivation } from "@/commands/guard-action-enter";
 import { Button } from "@/components/ui/button";
 import { notifyMessage } from "@/lib/notifications";
-import { nativeErrorText } from "@/lib/native-error";
 import { getDesktopStatus, sendSystemNotification } from "@/lib/tauri";
 import { useI18n } from "@/providers/i18n";
 import { useLatestTranslator } from "@/hooks/use-latest-translator";
+
+const testNotice = { id: "desktop-notification-test" };
+
 export function NotificationTestButton({ sound }: { sound?: string }) {
   const { t } = useI18n();
   const latest = useLatestTranslator();
@@ -45,11 +47,15 @@ export function NotificationTestButton({ sound }: { sound?: string }) {
             ? "desktop.notificationRequested"
             : "desktop.notificationDenied",
         ),
-        { id: "desktop-notification-test" },
+        testNotice,
       );
-    } catch (reason) {
+    } catch {
       if (!controller.signal.aborted)
-        notifyMessage("error", nativeErrorText(reason, latest));
+        notifyMessage(
+          "error",
+          latest("desktop.notificationFailed"),
+          testNotice,
+        );
     } finally {
       if (active.current === controller) {
         active.current = null;

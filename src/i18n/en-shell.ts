@@ -113,6 +113,8 @@ export const enShell = {
   "desktop.testNotificationBody": "This is a test notification.",
   "desktop.notificationRequested":
     "Test notification requested. If it is missing or silent, check system notifications, mute and Do Not Disturb.",
+  "desktop.notificationFailed":
+    "Test notification failed. Check system notification settings and try again.",
   "desktop.notificationDenied":
     "Notification permission was not granted. Allow notifications in system settings and try again.",
   "desktop.windows": "Multiple windows",

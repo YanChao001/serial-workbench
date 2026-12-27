@@ -201,7 +201,12 @@ describe("desktop controls", () => {
       name: "Send test notification",
     });
     fireEvent.click(button);
-    await waitFor(() => expect(toast.error).toHaveBeenCalledOnce());
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledExactlyOnceWith(
+        "Test notification failed. Check system notification settings and try again.",
+        { id: "desktop-notification-test" },
+      ),
+    );
     fireEvent.click(button);
     expect(send).toHaveBeenCalledTimes(2);
     const signal = send.mock.calls[1]?.[2]?.signal;
