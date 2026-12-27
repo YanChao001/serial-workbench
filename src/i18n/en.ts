@@ -6138,6 +6138,8 @@ export const en = {
   "symbols.location": "Source line",
   "workbench.guide.disconnectProblem": "Disconnected",
   "workbench.guide.noOpenFailure": "No failed open is recorded for this port.",
+  "workbench.guide.detectionFailed":
+    "Detection failed. Choose a receive encoding.",
   "workbench.guide.currentEncoding": "Current receive encoding",
   "workbench.guide.detectedEncoding": "Encoding candidate",
   "workbench.guide.applyEncoding": "Use encoding and view text",

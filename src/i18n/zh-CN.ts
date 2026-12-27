@@ -5564,6 +5564,7 @@ export const zhCN = {
   "symbols.location": "源位置",
   "workbench.guide.disconnectProblem": "断连",
   "workbench.guide.noOpenFailure": "这个端口没有已记录的打开失败。",
+  "workbench.guide.detectionFailed": "识别失败，请手选接收编码。",
   "workbench.guide.currentEncoding": "当前接收编码",
   "workbench.guide.detectedEncoding": "候选编码",
   "workbench.guide.applyEncoding": "使用编码并查看文本",

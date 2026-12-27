@@ -1,17 +1,18 @@
 import { expect, test, type Page } from "@playwright/test";
 import { session } from "../../src/features/workbench/test-fixtures";
+import { zhCN } from "../../src/i18n/zh-CN";
 import { en } from "../../src/i18n/en";
 import { seedWorkbenchFixture } from "./workbench.fixture";
 import { workbenchStreamItems } from "./workbench-stream.fixture";
 
-async function openGuide(page: Page) {
+async function openGuide(page: Page, zh = false) {
+  const words = zh ? zhCN : en;
+  const name = words["workbench.tools.diagnostics"];
   await page
-    .getByRole("button", { name: "Workspace menu", exact: true })
+    .getByRole("button", { name: words["workbench.tools.more"], exact: true })
     .press("ArrowDown");
-  await page
-    .getByRole("menuitem", { name: "Troubleshooting", exact: true })
-    .click();
-  return page.getByRole("dialog", { name: "Troubleshooting", exact: true });
+  await page.getByRole("menuitem", { name, exact: true }).click();
+  return page.getByRole("dialog", { name, exact: true });
 }
 
 async function inspect(page: Page, problem: string) {
@@ -115,6 +116,127 @@ test("a focused retry cannot open a replacement device on Enter", async ({
   );
 });
 
+for (const zh of [false, true]) {
+  test(`encoding diagnosis keeps HEX available while detection loads or fails (${zh ? "zh" : "en"})`, async ({
+    page,
+  }, info) => {
+    const words = zh ? zhCN : en;
+    await seedWorkbenchFixture(page, {
+      language: zh ? "zh" : "en",
+      theme: zh ? "dark" : "light",
+      sidebarCollapsed: true,
+      sharedSettings: { fontSize: "lg" },
+    });
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route("**/assets/encoding-detection-*.js", async (route) => {
+      await gate;
+      await route.abort();
+    });
+    try {
+      await page.goto("./#/");
+      await page
+        .getByRole("button", {
+          name: zh ? "打开 Virtual serial" : "Open Virtual serial",
+          exact: true,
+        })
+        .click();
+      const draft = page.getByRole("textbox", {
+        name: words["workbench.draft"],
+        exact: true,
+      });
+      await draft.fill("NOT SENT");
+      await expect
+        .poll(() =>
+          page.evaluate(() => window.workbenchFixture.rawSubscriptions.length),
+        )
+        .toBeGreaterThan(0);
+      const subscriptions = await page.evaluate(() =>
+        window.workbenchFixture.rawSubscriptions.slice(),
+      );
+      await page.evaluate(
+        (value: unknown[]) => window.workbenchFixture.emitRaw(value),
+        workbenchStreamItems() as unknown[],
+      );
+      const guide = await openGuide(page, zh);
+      await page.setViewportSize({ width: 360, height: 560 });
+      const check = guide.getByRole("combobox", {
+        name: words["workbench.guide.check"],
+      });
+      await check.press("Enter");
+      await page
+        .getByRole("option", {
+          name: words["workbench.guide.encodingProblem"],
+          exact: true,
+        })
+        .click();
+      await expect(
+        guide.getByText(words["workbench.encodingLoading"], { exact: true }),
+      ).toBeVisible();
+      const hex = guide.getByRole("button", {
+        name: words["workbench.tools.hex"],
+        exact: true,
+      });
+      const apply = guide.getByRole("button", {
+        name: words["workbench.guide.applyEncoding"],
+      });
+      const count = guide
+        .getByText(words["workbench.encodingSampleBytes"], { exact: true })
+        .locator("..")
+        .locator("dd");
+      await page.screenshot({ path: info.outputPath("waiting.png") });
+      await expect(hex).toBeVisible();
+      await expect(count).toHaveText("4");
+      await expect(apply).toHaveCount(0);
+      await check.focus();
+      await page.keyboard.press("Tab");
+      await expect(hex).toBeFocused();
+      release();
+      await expect(guide.getByRole("alert")).toHaveText(
+        words["workbench.guide.detectionFailed"],
+      );
+      if (zh) {
+        const label = guide.getByText(
+          words["workbench.guide.detectedEncoding"],
+          { exact: true },
+        );
+        expect(
+          await label.evaluate((el) => {
+            const range = document.createRange();
+            range.selectNodeContents(el);
+            return range.getClientRects().length;
+          }),
+        ).toBe(1);
+      }
+      await page.screenshot({ path: info.outputPath("failed.png") });
+      await expect(hex).toBeFocused();
+      await expect(hex).toBeInViewport({ ratio: 1 });
+      await expect(count).toHaveText("4");
+      await expect(apply).toHaveCount(0);
+      const body = guide.locator(".workbench-dialog-body");
+      expect(
+        await body.evaluate((el) => el.scrollWidth - el.clientWidth),
+      ).toBeLessThanOrEqual(1);
+      await page.keyboard.press("Enter");
+      await expect(guide).toBeHidden();
+      await expect(
+        page.getByText("4F 4B 0D 0A", { exact: true }),
+      ).toBeVisible();
+      await expect(draft).toHaveValue("NOT SENT");
+      expect(
+        await page.evaluate(() => window.workbenchFixture.rawSubscriptions),
+      ).toEqual(subscriptions);
+      expect(
+        await page.evaluate(() => window.workbenchFixture.sentBytes),
+      ).toEqual([]);
+    } finally {
+      release();
+    }
+  });
+}
+
 test("encoding diagnosis uses live RX and returns to the same view without resending", async ({
   page,
 }) => {
@@ -156,6 +278,12 @@ test("encoding diagnosis uses live RX and returns to the same view without resen
 
   const dialog = await openGuide(page);
   await inspect(page, "Garbled text");
+  await page.setViewportSize({ width: 320, height: 520 });
+  await page.screenshot({ path: test.info().outputPath("candidate.png") });
+  const body = dialog.locator(".workbench-dialog-body");
+  expect(
+    await body.evaluate((el) => el.scrollWidth - el.clientWidth),
+  ).toBeLessThanOrEqual(1);
   await expect(dialog.getByText("UTF-16 LE", { exact: true })).toBeVisible();
   await expect(
     dialog.getByText("Byte-order mark", { exact: true }),
