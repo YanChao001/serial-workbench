@@ -78,6 +78,27 @@ function startSearch() {
   return { original, view, toggle, query, submit, signal, finishLate };
 }
 
+it("keeps a pending search on IME cancellation and retires it on commit", async () => {
+  const { query, signal, finishLate, original } = startSearch();
+  const edit = (value: string) =>
+    fireEvent.change(query, { target: { value } });
+  fireEvent.compositionStart(query);
+  edit("azhong");
+  expect(signal.aborted).toBe(false);
+  edit("a");
+  fireEvent.compositionEnd(query, { data: "" });
+  expect(query).toHaveValue("a");
+  expect(signal.aborted).toBe(false);
+  fireEvent.compositionStart(query);
+  edit("a中");
+  expect(signal.aborted).toBe(false);
+  fireEvent.compositionEnd(query, { data: "中" });
+  expect(signal.aborted).toBe(true);
+  await finishLate();
+  expect(original.select).not.toHaveBeenCalled();
+  expect(requestAnsiSearch).toHaveBeenCalledOnce();
+});
+
 it("does not replace the running search on a second submit", async () => {
   const { submit, signal, finishLate, original } = startSearch();
   expect(submit).toHaveAttribute("aria-disabled", "true");

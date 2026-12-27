@@ -4,6 +4,7 @@ export const ANSI_PALETTES = {
   light: {
     foreground: "#172034",
     background: "#ffffff",
+    selectionBackground: "#284c9b52",
     black: "#172034",
     red: "#9f202b",
     green: "#286838",
