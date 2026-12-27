@@ -6,7 +6,7 @@ import {
   useState,
   type RefObject,
 } from "react";
-import type { SessionAnnotation, Target } from "@serial-workbench/contracts";
+import type { Target } from "@serial-workbench/contracts";
 import { guardControlActivation } from "@/commands/guard-action-enter";
 import { isInitialShortcutPress } from "@/commands/shortcuts";
 import { Button } from "@/components/ui/button";
@@ -20,7 +20,9 @@ import {
 } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { nativeErrorCode } from "@/lib/native-error";
+import { trackOverflowTabStop } from "@/lib/overflow-tab-stop";
 import type { HostContextValue } from "@/providers/host-context";
+import { useSessionAnnotations } from "./use-session-annotations";
 import { SessionIdentity } from "./session-identity";
 import { AnnotationText } from "./log-diagnoses";
 import { useI18n } from "@/providers/i18n";
@@ -54,8 +56,13 @@ export function SessionAnnotationDialog({
   const cancel = useRef<HTMLButtonElement>(null);
   const [draft, setDraft] = useState("");
   const [discard, setDiscard] = useState(false);
-  const [items, setItems] = useState<SessionAnnotation[]>([]);
-  const [reading, setReading] = useState(true);
+  const {
+    reading,
+    refresh: reload,
+    result,
+    deny,
+  } = useSessionAnnotations(read, target, "onOpen");
+  const items = result?.items;
   const [saving, setSaving] = useState(false);
   const previous = useRef({ discard, saving });
   useLayoutEffect(() => {
@@ -68,18 +75,20 @@ export function SessionAnnotationDialog({
     )
       input.current?.focus();
   }, [discard, saving]);
-  const [revision, setRevision] = useState(0);
-  const [issue, setIssue] = useState<
-    | "annotationDenied"
-    | "annotationFailed"
-    | "annotationSaveFailed"
-    | "annotationExpired"
-    | "locationUnavailable"
+  const [actionIssue, setIssue] = useState<
+    "annotationSaveFailed" | "annotationExpired" | "locationUnavailable"
   >();
+  const issue = result?.issue ?? actionIssue;
   const [shared, setShared] = useState(false);
+  const [reserveList, setReserveList] = useState(false);
   const dirty = !!draft.trim();
   const bytes = new TextEncoder().encode(draft).byteLength;
   const busy = reading || saving;
+  const canShare =
+    !busy &&
+    dirty &&
+    bytes <= 512 &&
+    (!issue || issue === "locationUnavailable");
   const active = useRef(false);
   useUnsavedWork({
     id,
@@ -90,37 +99,18 @@ export function SessionAnnotationDialog({
   });
 
   useEffect(() => {
-    const controller = new AbortController();
     active.current = true;
-    const { signal } = controller;
-    void read(target, signal).then(
-      (notes) => {
-        if (signal.aborted) return;
-        setItems(notes);
-        setReading(false);
-      },
-      (error) => {
-        if (signal.aborted) return;
-        setItems([]);
-        setReading(false);
-        setIssue(
-          nativeErrorCode(error) === "PERMISSION_DENIED"
-            ? "annotationDenied"
-            : "annotationFailed",
-        );
-      },
-    );
     return () => {
       active.current = false;
-      controller.abort();
     };
-  }, [read, target, revision]);
+  }, []);
 
   function refresh(afterShare = false) {
+    if (reading) return;
+    setReserveList(!!items?.length);
     setShared(afterShare);
-    setReading(true);
     setIssue(undefined);
-    setRevision((n) => n + 1);
+    reload();
   }
   function close() {
     if (saving) return;
@@ -130,7 +120,7 @@ export function SessionAnnotationDialog({
   }
 
   async function share() {
-    if (!add || busy || !dirty || bytes > 512) return;
+    if (!add || !canShare || discard) return;
     setSaving(true);
     setIssue(undefined);
     setShared(false);
@@ -142,13 +132,14 @@ export function SessionAnnotationDialog({
     } catch (error) {
       if (!active.current) return;
       const code = nativeErrorCode(error);
-      if (code === "PERMISSION_DENIED") setItems([]);
+      if (code === "PERMISSION_DENIED") {
+        deny();
+        return;
+      }
       setIssue(
-        code === "PERMISSION_DENIED"
-          ? "annotationDenied"
-          : code === "CURSOR_EXPIRED"
-            ? "annotationExpired"
-            : "annotationSaveFailed",
+        code === "CURSOR_EXPIRED"
+          ? "annotationExpired"
+          : "annotationSaveFailed",
       );
     } finally {
       if (active.current) setSaving(false);
@@ -163,7 +154,7 @@ export function SessionAnnotationDialog({
       }}
     >
       <DialogContent
-        className="min-w-0 sm:max-w-lg"
+        className="min-w-0 grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)_auto] gap-2 overflow-hidden sm:max-w-lg"
         onKeyDownCapture={guardControlActivation}
         onEscapeKeyDown={(event) => {
           if (!isInitialShortcutPress(event)) event.preventDefault();
@@ -171,120 +162,158 @@ export function SessionAnnotationDialog({
         initialFocusRef={add ? input : undefined}
         returnFocusRef={returnFocusRef}
       >
-        <DialogHeader>
-          <DialogTitle>{label}</DialogTitle>
-          <DialogDescription>{t("workbench.annotationHint")}</DialogDescription>
-        </DialogHeader>
-        <SessionIdentity target={target} />
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="font-mono text-xs">
-            {t("workbench.locationEvent")} {anchor.event}
-          </span>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            disabled={busy || discard}
-            onClick={() => refresh()}
-          >
-            {t("workbench.annotationRefresh")}
-          </Button>
-        </div>
-        {items.length > 0 && (
-          <ul
-            className="grid min-w-0 max-h-[min(14rem,30dvh)] gap-1 overflow-y-auto"
-            aria-label={label}
-          >
-            {items.map(({ actorId, eventSeq, text }, index) => (
-              <li key={index} className="min-w-0">
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="grid h-auto w-full min-w-0 justify-items-start gap-1 py-2 text-left whitespace-pre-wrap wrap-anywhere"
-                  disabled={busy || dirty}
-                  onClick={() => {
-                    if (onLocate(eventSeq)) onClose();
-                    else setIssue("locationUnavailable");
-                  }}
-                >
-                  <span className="text-muted-foreground font-mono text-xs">
-                    {t("workbench.locationEvent")} {eventSeq} ·{" "}
-                    <bdi>{actorId}</bdi>
-                  </span>
-                  <AnnotationText text={text} />
-                </Button>
-              </li>
-            ))}
-          </ul>
-        )}
-        <div
-          role="status"
-          className="text-xs text-muted-foreground empty:hidden"
+        <DialogHeader
+          ref={trackOverflowTabStop}
+          className="max-h-[32dvh] overflow-y-auto"
         >
-          {saving
-            ? t("workbench.annotationSharing")
-            : reading
-              ? t("common.loading")
-              : issue
-                ? t(`workbench.${issue}`)
-                : shared
-                  ? t("workbench.annotationShared")
-                  : !items.length
-                    ? t("workbench.annotationEmpty")
-                    : null}
-        </div>
-        {add && (
-          <label className="grid gap-1">
-            <span className="flex justify-between gap-2">
-              {t("workbench.annotationText")}
-              <span
-                id={id}
-                className={
-                  bytes > 512
-                    ? "font-mono text-xs text-destructive"
-                    : "font-mono text-xs text-muted-foreground"
-                }
-              >
-                {bytes}/512 B
+          <DialogTitle>{label}</DialogTitle>
+          <SessionIdentity target={target} />
+          <DialogDescription className="text-xs">
+            {t("workbench.annotationHint")}
+          </DialogDescription>
+        </DialogHeader>
+        <div
+          ref={trackOverflowTabStop}
+          className="app-scroll-dialog-body px-0.5 py-0.5"
+        >
+          <div className="grid min-w-0 gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-mono text-xs">
+                {t("workbench.locationEvent")} {anchor.event}
               </span>
-            </span>
-            <Textarea
-              ref={input}
-              rows={3}
-              value={draft}
-              aria-label={t("workbench.annotationText")}
-              aria-describedby={id}
-              aria-invalid={bytes > 512}
-              disabled={saving || discard}
-              onChange={(event) => {
-                setDraft(event.target.value);
-                setShared(false);
-              }}
-            />
-          </label>
-        )}
-        {discard ? (
-          <>
-            <p role="alert" id={`${id}-discard`}>
-              {t("workbench.annotationUnsaved")}
-            </p>
-            <DialogFooter>
               <Button
                 type="button"
+                size="sm"
                 variant="outline"
-                ref={cancel}
-                aria-describedby={`${id}-discard`}
-                onClick={() => setDiscard(false)}
+                disabled={saving || discard}
+                aria-disabled={reading || undefined}
+                aria-busy={reading}
+                className="aria-busy:cursor-wait aria-busy:opacity-100"
+                onClick={() => refresh()}
               >
-                {t("common.cancel")}
+                {t("workbench.annotationRefresh")}
               </Button>
-              <Button type="button" variant="destructive" onClick={onClose}>
-                {t("workbench.annotationDiscard")}
-              </Button>
-            </DialogFooter>
-          </>
+            </div>
+            <div
+              className={
+                items?.length || (reading && reserveList)
+                  ? "grid min-w-0 h-[min(11rem,28dvh)] grid-rows-[auto_minmax(0,1fr)] gap-1"
+                  : "min-w-0"
+              }
+            >
+              <div
+                role="status"
+                className="text-xs text-muted-foreground wrap-anywhere"
+              >
+                {!!items?.length && (
+                  <span>
+                    {t("workbench.annotationCount", { count: items.length })}{" "}
+                    ·{" "}
+                  </span>
+                )}
+                {shared && <span>{t("workbench.annotationShared")} </span>}
+                {saving
+                  ? t("workbench.annotationSharing")
+                  : reading
+                    ? t("common.loading")
+                    : issue
+                      ? t(`workbench.${issue}`)
+                      : !items?.length
+                        ? t("workbench.annotationEmpty")
+                        : shared
+                          ? null
+                          : t(
+                              dirty
+                                ? "workbench.annotationFinishDraft"
+                                : "workbench.annotationLocate",
+                            )}
+              </div>
+              {items && items.length > 0 && (
+                <ul
+                  ref={trackOverflowTabStop}
+                  className="grid min-w-0 content-start gap-1 overflow-y-auto"
+                  aria-label={label}
+                >
+                  {items.map(({ actorId, eventSeq, text }, index) => (
+                    <li key={index} className="min-w-0">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="grid h-auto w-full min-w-0 grid-cols-[minmax(0,1fr)] justify-items-start gap-1 py-2 text-left whitespace-pre-wrap wrap-anywhere disabled:opacity-100"
+                        aria-description={t(
+                          dirty
+                            ? "workbench.annotationFinishDraft"
+                            : "workbench.annotationLocate",
+                        )}
+                        disabled={busy || dirty}
+                        onClick={() => {
+                          if (onLocate(eventSeq)) onClose();
+                          else setIssue("locationUnavailable");
+                        }}
+                      >
+                        <span className="min-w-0 text-muted-foreground font-mono text-xs">
+                          {t("workbench.locationEvent")} {eventSeq} ·{" "}
+                          <bdi>{actorId}</bdi>
+                        </span>
+                        <AnnotationText text={text} />
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+            {add && (
+              <label className="grid gap-1">
+                <span className="flex justify-between gap-2">
+                  {t("workbench.annotationText")}
+                  <span
+                    id={id}
+                    className={
+                      bytes > 512
+                        ? "font-mono text-xs text-destructive"
+                        : "font-mono text-xs text-muted-foreground"
+                    }
+                  >
+                    {bytes}/512 B
+                  </span>
+                </span>
+                <Textarea
+                  ref={input}
+                  rows={3}
+                  value={draft}
+                  aria-label={t("workbench.annotationText")}
+                  aria-describedby={id}
+                  aria-invalid={bytes > 512}
+                  disabled={saving || discard}
+                  onChange={(event) => {
+                    setDraft(event.target.value);
+                    setShared(false);
+                  }}
+                />
+              </label>
+            )}
+          </div>
+        </div>
+        {discard ? (
+          <DialogFooter className="flex-row flex-wrap justify-end items-center">
+            <p role="alert" className="me-auto text-sm" id={`${id}-discard`}>
+              {t("workbench.annotationUnsaved")}
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              ref={cancel}
+              aria-describedby={`${id}-discard`}
+              onClick={() => setDiscard(false)}
+            >
+              {t("common.cancel")}
+            </Button>
+            <Button type="button" variant="destructive" onClick={onClose}>
+              {t("workbench.annotationDiscard")}
+            </Button>
+          </DialogFooter>
         ) : (
-          <DialogFooter>
+          <DialogFooter className="flex-row flex-wrap justify-end">
             <Button
               type="button"
               variant="outline"
@@ -296,12 +325,7 @@ export function SessionAnnotationDialog({
             {add && (
               <Button
                 type="button"
-                disabled={
-                  busy ||
-                  !dirty ||
-                  bytes > 512 ||
-                  (issue !== undefined && issue !== "locationUnavailable")
-                }
+                disabled={!canShare}
                 onClick={() => void share()}
               >
                 {t("workbench.annotationShare")}

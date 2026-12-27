@@ -884,6 +884,201 @@ async function revokeRead(page: Page) {
   await expect(page.locator('[role="log"] [data-hex-source]')).toHaveCount(0);
 }
 
+async function holdAnnotationRead(page: Page) {
+  await page.evaluate(() => {
+    window.workbenchFixture.annotationGate = new Promise<void>((resolve) =>
+      window.addEventListener("release-annotations", () => resolve(), {
+        once: true,
+      }),
+    );
+  });
+  return () =>
+    page.evaluate(() => {
+      window.dispatchEvent(new Event("release-annotations"));
+    });
+}
+function annotationReads(page: Page) {
+  return page.evaluate(
+    () =>
+      window.workbenchFixture.hostQueries.filter(
+        (id) => id === "session.annotations",
+      ).length,
+  );
+}
+async function openSharedDiagnoses(page: Page, zh = false) {
+  const words = zh ? zhCN : en;
+  await page
+    .getByRole("button", { name: words["workbench.tools.more"], exact: true })
+    .press("ArrowDown");
+  const name = words["workbench.tools.diagnostics"];
+  await page.getByRole("menuitem", { name, exact: true }).click();
+  const guide = page.getByRole("dialog", { name, exact: true });
+  const load = guide.getByRole("button", {
+    name: words["workbench.diagnosisLoad"],
+    exact: true,
+  });
+  await expect(load).toBeEnabled();
+  return { guide, load };
+}
+async function seedDiagnoses(page: Page) {
+  await page.evaluate(() => {
+    window.workbenchFixture.sessionAnnotations = [
+      "reviewer-A",
+      "reviewer-B",
+      "reviewer-B",
+    ].map((actorId, i) => ({
+      actorId,
+      eventSeq: "3",
+      text:
+        "SWB-DIAG/1 " +
+        JSON.stringify({
+          cause: "Reply " + (i + 1),
+          steps: ["Check RX", "Compare TX"],
+        }),
+    }));
+  });
+}
+for (const zh of [true, false]) {
+  test(`shared diagnosis control keeps focus and ignores repeated activation (${zh ? "zh" : "en"})`, async ({
+    page,
+  }, info) => {
+    const words = zh ? zhCN : en;
+    await receive(
+      page,
+      true,
+      false,
+      zh ? { language: "zh", theme: "dark", port: "TEST" } : undefined,
+    );
+    await seedDiagnoses(page);
+    const { guide, load } = await openSharedDiagnoses(page, zh);
+    await page.setViewportSize({ width: 400, height: 520 });
+    const release = await holdAnnotationRead(page);
+    await load.focus();
+    await page.keyboard.down("Enter");
+    try {
+      await expect.poll(() => annotationReads(page)).toBe(1);
+      await page.screenshot({ path: info.outputPath("reading.png") });
+      await expect(load).toBeFocused({ timeout: 1500 });
+      await expect(load).toHaveAttribute("aria-busy", "true");
+      await expect(load).toBeDisabled();
+      await expect(
+        guide.getByText(words["common.loading"], { exact: true }),
+      ).toBeVisible();
+      await release();
+      await expect(
+        guide.locator("summary").filter({ hasText: "reviewer-B" }),
+      ).toHaveCount(2);
+      await expect(load).toBeFocused();
+      await page.keyboard.down("Enter");
+    } finally {
+      await page.keyboard.up("Enter");
+    }
+    const sameAuthor = guide
+      .locator("summary")
+      .filter({ hasText: "reviewer-B" });
+    await expect(sameAuthor.first()).toContainText("Reply 3");
+    await expect(sameAuthor.last()).toContainText("Reply 2");
+    await sameAuthor.last().press("Enter");
+    const entry = sameAuthor.last().locator("..");
+    await expect(entry.getByText("Compare TX", { exact: true })).toBeVisible();
+    await page.screenshot({ path: info.outputPath("authors.png") });
+    expect(await annotationReads(page)).toBe(1);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+  });
+  test(`annotation refresh control clears stale notes and retains its draft (${zh ? "zh" : "en"})`, async ({
+    page,
+  }, info) => {
+    const words = zh ? zhCN : en;
+    const { hex, menu } = await receive(
+      page,
+      false,
+      false,
+      zh ? { language: "zh", theme: "dark", port: "TEST" } : undefined,
+    );
+    await seedDiagnoses(page);
+    await hex.click({ button: "right" });
+    const name = words["workbench.annotations"];
+    await menu.getByRole("menuitem", { name, exact: true }).click();
+    const dialog = page.getByRole("dialog", { name });
+    const refresh = dialog.getByRole("button", {
+      name: words["workbench.annotationRefresh"],
+    });
+    const input = dialog.getByRole("textbox", {
+      name: words["workbench.annotationText"],
+    });
+    await expect(dialog).toContainText("Reply 1");
+    await page.setViewportSize({ width: 400, height: 520 });
+    await input.fill("Draft · 仅供核对");
+    await refresh.focus();
+    const footer = dialog.locator('[data-slot="dialog-footer"]');
+    await expect(
+      footer.getByRole("button", { name: words["common.close"], exact: true }),
+    ).toBeInViewport({ ratio: 1 });
+    await expect(
+      footer.getByRole("button", { name: words["workbench.annotationShare"] }),
+    ).toBeInViewport({ ratio: 1 });
+    await expect(dialog.getByRole("listitem").first()).toContainText("Reply 3");
+    await expect(dialog.getByRole("status")).toContainText(
+      words["workbench.annotationFinishDraft"],
+    );
+    const before = await refresh.boundingBox();
+    await page.screenshot({ path: info.outputPath("annotation-list.png") });
+    await page.evaluate(() => {
+      window.workbenchFixture.sessionAnnotations = [];
+    });
+    const release = await holdAnnotationRead(page);
+    await refresh.press("Enter");
+    await expect.poll(() => annotationReads(page)).toBe(2);
+    await page.screenshot({ path: info.outputPath("refresh.png") });
+    await expect(refresh).toBeFocused({ timeout: 1500 });
+    await expect(refresh).toHaveAttribute("aria-busy", "true");
+    expect(await refresh.boundingBox()).toEqual(before);
+    await expect(dialog).not.toContainText("Reply 1");
+    await expect(input).toHaveValue("Draft · 仅供核对");
+    await release();
+    await expect(dialog).toContainText(words["workbench.annotationEmpty"]);
+    await expect(refresh).toBeFocused();
+    await expect(input).toHaveValue("Draft · 仅供核对");
+    expect(
+      await page.evaluate(() =>
+        window.workbenchFixture.invocations.filter(
+          (i) => i.actionId === "session.annotate",
+        ),
+      ),
+    ).toEqual([]);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+  });
+}
+test("diagnosis sample button stays reachable when showing and hiding evidence", async ({
+  page,
+}, info) => {
+  await receive(page);
+  await seedDiagnoses(page);
+  const { load, guide } = await openSharedDiagnoses(page);
+  await load.click();
+  const summary = guide.locator("summary").filter({ hasText: "reviewer-A" });
+  await summary.click();
+  const entry = summary.locator("..");
+  const show = entry.getByRole("button", { name: "Inspect sample" });
+  await show.press("Enter");
+  await expect(entry.locator("code")).toContainText("4F 4B 0D 0A");
+  await page.screenshot({ path: info.outputPath("sample.png") });
+  const hide = entry.getByRole("button", { name: "Hide sample" });
+  await expect(hide).toBeFocused({ timeout: 1500 });
+  await expect(hide).toHaveAttribute("aria-expanded", "true");
+  await hide.press("Enter");
+  await expect(entry.locator("code")).toHaveCount(0);
+  await expect(show).toBeFocused();
+  expect(await annotationReads(page)).toBe(1);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
 test("shared log diagnoses disappear when a read-only viewer loses access", async ({
   page,
 }) => {
@@ -1117,6 +1312,84 @@ test("session annotations keep a draft within its original epoch", async ({
       ),
     ),
   ).toEqual([]);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
+test("session annotations allow keyboard review of 64 notes while a draft blocks navigation", async ({
+  page,
+}, info) => {
+  const { hex, menu } = await receive(page);
+  await page.evaluate(() => {
+    window.workbenchFixture.sessionAnnotations = Array.from(
+      { length: 64 },
+      (_, i) => ({
+        actorId: "reviewer",
+        eventSeq: "3",
+        text: i === 63 ? "终".repeat(170) : "Note " + (i + 1),
+      }),
+    );
+  });
+  await hex.click({ button: "right" });
+  await menu.getByRole("menuitem", { name: "Session annotations" }).click();
+  const dialog = page.getByRole("dialog", { name: "Session annotations" });
+  await page.setViewportSize({ width: 400, height: 520 });
+  const input = dialog.getByRole("textbox");
+  await input.fill("Keep me");
+  const list = dialog.getByRole("list");
+  await expect(list.getByRole("listitem")).toHaveCount(64);
+  await expect(dialog.getByRole("status")).toContainText("Notes 64");
+  await expect(list.getByRole("button").first()).toBeDisabled();
+  await input.press("Shift+Tab");
+  await expect(list).toBeFocused();
+  await page.keyboard.press("End");
+  await expect(list.getByText("Note 1", { exact: true })).toBeInViewport({
+    ratio: 1,
+  });
+  expect(await list.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+    true,
+  );
+  await page.screenshot({ path: info.outputPath("notes-end.png") });
+  await page.keyboard.press("Tab");
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue("Keep me");
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
+test("session annotations distinguish a confirmed share from a failed reload", async ({
+  page,
+}) => {
+  const { hex, menu } = await receive(page);
+  await hex.click({ button: "right" });
+  await menu.getByRole("menuitem", { name: "Session annotations" }).click();
+  const dialog = page.getByRole("dialog", { name: "Session annotations" });
+  const input = dialog.getByRole("textbox");
+  const share = dialog.getByRole("button", { name: "Share annotation" });
+  await input.fill("Confirmed once");
+  await expect(share).toBeEnabled();
+  await page.evaluate(() =>
+    window.workbenchFixture.setExtensionQueryReply("session.annotations", {
+      error: { code: "HOST_BUSY", message: "Temporary error", retryable: true },
+    }),
+  );
+  await share.click();
+  const status = dialog.getByRole("status");
+  await expect(status).toContainText("Could not load annotations");
+  await expect(status).toContainText("Annotation shared");
+  await expect(input).toHaveValue("");
+  await expect(input).toBeFocused();
+  await expect(share).toBeDisabled();
+  expect(
+    await page.evaluate(
+      () =>
+        window.workbenchFixture.invocations.filter(
+          (i) => i.actionId === "session.annotate",
+        ).length,
+    ),
+  ).toBe(1);
   expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
     [],
   );

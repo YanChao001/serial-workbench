@@ -1265,6 +1265,11 @@ export const zhCN = {
   "workbench.diagnosisLoad": "读取共享日志诊断",
   "workbench.diagnosisEmpty": "当前会话暂无共享诊断。",
   "workbench.diagnosisSample": "查看样本",
+  "workbench.diagnosisHideSample": "收起样本",
+  "workbench.diagnosisCount": "共 {count} 条",
+  "workbench.annotationCount": "共 {count} 条",
+  "workbench.annotationLocate": "选择标注可定位到原事件。",
+  "workbench.annotationFinishDraft": "有未共享的草稿，已暂停定位。",
   "workbench.annotationHint":
     "可读取会话的用户都能查看标注。仅保留最近 64 条，原事件过期或会话结束后清除。",
   "workbench.annotationText": "标注内容",

@@ -265,6 +265,8 @@ cargo test --locked -p serial-workbench-host --test client_parity paired_browser
 
 在实时接收区右键原始记录，打开「会话标注」。操作方输入最多 512 个 UTF-8 字节并共享，等待 Host 结算后回读列表。另一客户端点击「刷新标注」查看创建者、事件序号和正文，点击事件返回原记录。只读方可查看，不可添加。列表只在打开、手动刷新或添加成功时读取。共享结果不明时先刷新核对，避免重复添加。
 
+**刷新与回读。** [#1697](https://github.com/YanChao001/serial-workbench/pull/1697) 用 `pnpm test:ui e2e/browser/receive-context.spec.ts --grep "annotation"` 核对中英窄窗。刷新已有列表时按钮位置与焦点保持不变，旧正文消失，输入保留。填满 64 条后，草稿暂停定位，按 Shift+Tab 从编辑区进入列表，按 End 可见最早一条，Tab 回编辑区。共享成功后回读失败应同时显示两种结果，确认只写一次标注，串口零发送。另见[实时诊断与样本](./host.md#日志诊断fut-02)。
+
 **共享前核对目标。** [#1556](https://github.com/YanChao001/serial-workbench/pull/1556) 在宽窗核对主机、会话、代次和原事件。在 385 × 460 窄窗输入草稿后按 Esc，焦点应落在「取消」。按住不跳过确认，松开再按或点击「取消」返回编辑。按住 Enter 换行后移到共享按钮，重复键不能提交。重新按下只共享一次，关闭后焦点回接收区。组字时不关闭或共享，同一会话换代后关闭旧窗口，没有标注请求和串口写入。另验脚本重连确认显示新目标。
 
 标注只在所属 Host 当前会话内存中保留，最多 64 条。原事件过期后不再返回，关闭会话清空。切换会话或撤权时移除旧内容。活动回执仅含事件序号，录制和串口均不写入标注。运行 `pnpm test:ui e2e/browser/receive-context.spec.ts --grep "session annotations"`，核对定位、只读、撤权、字节上限与刷新失败保留草稿。下文 S12 双 Host 用例另核对同一请求重复提交、跨客户端读取与只读拒写。
