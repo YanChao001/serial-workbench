@@ -7,7 +7,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { GripVertical } from "lucide-react";
-import { guardActionEnter } from "@/commands/guard-action-enter";
+import { guardControlActivation } from "@/commands/guard-action-enter";
 import {
   Tooltip,
   TooltipTrigger,
@@ -100,8 +100,17 @@ export function SidebarDockHandle({
       >
         <button
           type="button"
-          className="app-sidebar-dock flex w-full cursor-grab touch-none items-center gap-1 rounded-md text-start active:cursor-grabbing focus-visible:outline-1 focus-visible:-outline-offset-1"
-          onKeyDown={guardActionEnter}
+          data-surface="transparent"
+          className="app-sidebar-dock flex w-full cursor-grab touch-none select-none items-center gap-1 rounded-md text-start active:cursor-grabbing focus-visible:outline-1 focus-visible:-outline-offset-1"
+          onKeyDown={(event) => {
+            // 拖动期间由松开指针或取消决定停靠。空格在松键时才会合成点击。
+            if (start.current && (event.key === "Enter" || event.key === " ")) {
+              event.preventDefault();
+              event.stopPropagation();
+              return;
+            }
+            guardControlActivation(event);
+          }}
           onPointerDown={(event) => {
             if (event.button !== 0 || !event.isPrimary) return;
             suppress.current = false;
@@ -136,7 +145,8 @@ export function SidebarDockHandle({
             if (start.current) cancel();
           }}
           onClick={(event) => {
-            if (event.detail === 0 || !suppress.current) move();
+            if (!start.current && (event.detail === 0 || !suppress.current))
+              move();
           }}
         >
           <GripVertical className="size-3 shrink-0" aria-hidden="true" />
