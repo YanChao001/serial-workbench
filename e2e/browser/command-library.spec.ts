@@ -149,8 +149,20 @@ async function mockLibrary(
       );
       let revision = 0;
       window.addEventListener("change-command-elsewhere", () => {
-        commands[0]!.summary.name = "Renamed externally";
+        // 原生读取返回独立快照。模拟外部保存时不要改写已经交给编辑器的旧版本。
+        const original = commands[0]!;
+        commands[0] = {
+          ...original,
+          summary: { ...original.summary, name: "Renamed externally" },
+        };
         revision++;
+      });
+      let denyCommands = false;
+      window.addEventListener("deny-command-page", () => {
+        denyCommands = true;
+      });
+      window.addEventListener("allow-command-page", () => {
+        denyCommands = false;
       });
       let allowedToSettle = false;
       let failNextSave = false;
@@ -245,8 +257,8 @@ async function mockLibrary(
               state: "failed",
               revision: "2",
               error: {
-                code: "REVISION_CONFLICT",
-                message: "Fixture save conflict",
+                code: "STORAGE_FULL",
+                message: "Fixture storage full",
                 retryable: false,
               },
             };
@@ -478,6 +490,20 @@ async function mockLibrary(
           }
           if (query?.actionId === "workspace.commands.read") {
             window.workbenchFixture.queryInputs.push(query);
+            if (
+              denyCommands &&
+              (query.params as unknown as CommandLibraryReadParams).selection
+                .view === "commands"
+            ) {
+              return {
+                ok: false,
+                error: {
+                  code: "PERMISSION_DENIED",
+                  message: "Read denied",
+                  retryable: false,
+                },
+              };
+            }
             const result = read(
               query.target.id,
               query.params as unknown as CommandLibraryReadParams,
@@ -1462,7 +1488,7 @@ test("command drafts undo and redo across fields without writing or sending", as
   await expect(body).toHaveValue("44 45");
   await expect(undo).toBeDisabled();
   await letSaveFinish(page, 1);
-  await expect(dialog.getByRole("alert")).toBeVisible();
+  await expect(dialog.getByRole("alert")).toContainText("Storage is full");
   await expect(undo).toBeEnabled();
   await undo.click();
   await expect(body).toHaveValue("41 42");
@@ -1606,6 +1632,130 @@ test("previewing a HEX variable leaves an empty draft untouched until explicitly
   expect(
     await page.evaluate(() => window.commandLibraryFixture.acceptedWrites),
   ).toBe(0);
+});
+
+test("a concurrent edit must not leave a stale editable revision after reload", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 430, height: 660 });
+  const { entry, dialog } = await mockLibrary(page);
+  const button = (name: string) =>
+    dialog.getByRole("button", { name, exact: true });
+  await entry.click();
+  await button("Modem").click();
+  await button("Command 0").click();
+  const name = dialog.getByRole("textbox", { name: "Name", exact: true });
+  await name.fill("My local change");
+  await page.evaluate(() =>
+    window.dispatchEvent(new Event("change-command-elsewhere")),
+  );
+  await button("Save").press("Enter");
+  await expect(dialog.getByRole("alert")).toBeVisible();
+  const review = button("Review latest version");
+  await expect(review).toBeFocused();
+  await expect(dialog.getByRole("alert")).toBeInViewport({ ratio: 1 });
+  await expect(dialog.getByRole("alert")).toContainText("Your edits are here");
+  await expect(button("Save")).toBeDisabled();
+  await expect(button("Delete")).toBeDisabled();
+  await name.press("Enter");
+  await button("Undo edit").click();
+  await expect(name).toHaveValue("Command 0");
+  await expect(button("Use as send draft")).toHaveCount(0);
+  await expect(button("Delete")).toBeDisabled();
+  await button("Redo edit").click();
+  await expect(name).toHaveValue("My local change");
+  await page.keyboard.press("Escape");
+  await expect(
+    page.getByRole("button", { name: "Discard and continue" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Save and continue" }),
+  ).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(name).toHaveValue("My local change");
+  await page.evaluate(() =>
+    window.dispatchEvent(new Event("deny-command-page")),
+  );
+  await review.press("Enter");
+  await expect(dialog.getByRole("alert")).toContainText("not authorized");
+  await expect(review).toBeFocused();
+  await expect(dialog.getByRole("alert")).toBeInViewport({ ratio: 1 });
+  await dialog.screenshot({
+    path: info.outputPath("command-reload-denied-en.png"),
+  });
+  await expect(dialog.getByRole("alert")).toContainText("Your edits are here");
+  await expect(name).toHaveValue("My local change");
+  await expect(button("Save")).toBeDisabled();
+  await expect(button("Undo edit")).toBeEnabled();
+  await page.evaluate(() =>
+    window.dispatchEvent(new Event("allow-command-page")),
+  );
+  await review.press("Enter");
+  const replace = page.getByRole("dialog", { name: "Review latest version" });
+  await expect(replace.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await expect(replace).toContainText("Renamed externally");
+  await expect(replace).toContainText("My local change");
+  await replace.screenshot({
+    path: info.outputPath("command-conflict-en.png"),
+  });
+  await page.keyboard.press("Escape");
+  await expect(review).toBeFocused();
+  await expect(name).toHaveValue("My local change");
+  await dialog.screenshot({ path: info.outputPath("command-preserve-en.png") });
+  expect(
+    await page.evaluate(() => window.commandLibraryFixture.acceptedWrites),
+  ).toBe(0);
+  await review.press("Enter");
+  await replace
+    .getByRole("button", { name: "Discard and load" })
+    .press("Enter");
+  await expect(button("Renamed externally")).toBeFocused();
+  await button("Renamed externally").press("Enter");
+  await expect(name).toHaveValue("Renamed externally");
+  await expect(button("Undo edit")).toBeDisabled();
+  await name.fill("New decision");
+  await button("Save").click();
+  await letSaveFinish(page, 1);
+  await expect(button("New decision")).toBeFocused();
+  expect(
+    await page.evaluate(() => window.commandLibraryFixture.acceptedWrites),
+  ).toBe(1);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
+test("a stale delete keeps the original entry and requires explicit reload in Chinese", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 425, height: 680 });
+  const { entry, dialog } = await mockLibrary(page, { language: "zh" });
+  const button = (name: string) =>
+    dialog.getByRole("button", { name, exact: true });
+  await entry.click();
+  await button("Modem").click();
+  await button("Command 3").click();
+  await page.evaluate(() =>
+    window.dispatchEvent(new Event("change-command-elsewhere")),
+  );
+  await button("删除").click();
+  await dialog.getByRole("button", { name: /确认删除/ }).click();
+  await expect(dialog.getByRole("alert")).toContainText("命令库已在别处更新");
+  await expect(button("删除")).toBeDisabled();
+  await expect(button("保存")).toBeDisabled();
+  await dialog.screenshot({
+    path: info.outputPath("command-stale-delete-zh.png"),
+  });
+  await expect(dialog.getByRole("alert")).toBeInViewport({ ratio: 1 });
+  await button("重新加载").press("Enter");
+  await expect(button("Command 3")).toBeFocused();
+  await expect(button("Renamed externally")).toBeVisible();
+  expect(
+    await page.evaluate(() => window.commandLibraryFixture.acceptedWrites),
+  ).toBe(0);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
 });
 
 test("command editing follows the keyboard across open, cancel and delayed save", async ({

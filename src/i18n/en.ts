@@ -6404,6 +6404,13 @@ export const en = {
   "commandLibrary.customEnding": "Custom line ending (HEX)",
   "commandLibrary.invalidHex":
     "Enter complete hexadecimal bytes, up to 768 bytes.",
+  "commandLibrary.stale":
+    "The library changed elsewhere. Reload before continuing.",
+  "commandLibrary.latestName": "Saved name",
+  "commandLibrary.conflict":
+    "The library changed elsewhere. Your edits are here. Copy anything you want to keep before loading the latest version.",
+  "commandLibrary.replaceStale":
+    "Library version {revision} is ready. Loading it will discard local edits and undo history for “{name}”.",
   "commandLibrary.saved": "Command library saved",
   "commandLibrary.savedFilterCleared":
     "Saved. Filter cleared to show the edited command.",
