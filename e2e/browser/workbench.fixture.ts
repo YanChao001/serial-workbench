@@ -209,6 +209,7 @@ export type WorkbenchFixture = {
   terminalActions?: string[];
   clipboardGate?: Promise<void>;
   lanStatusGate?: Promise<void>;
+  lanListenerGate?: Promise<void>;
   copiedLanInfo: string[];
   emitSharedActivity: (items: unknown[]) => number;
   sharedFileGate?: Promise<void>;
@@ -3058,6 +3059,14 @@ export async function seedWorkbenchFixture(
                 delete fixture.lanStatusGate;
                 await gate;
                 return snapshot;
+              }
+              if (
+                (action.kind === "enable" || action.kind === "disable") &&
+                fixture.lanListenerGate
+              ) {
+                const gate = fixture.lanListenerGate;
+                delete fixture.lanListenerGate;
+                await gate;
               }
               if (action.kind === "enable")
                 lanAccess = {
