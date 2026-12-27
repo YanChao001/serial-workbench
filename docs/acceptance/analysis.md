@@ -8,6 +8,8 @@
 
 ## 高级统计窗口（VIZ-05）
 
+[#1631](https://github.com/YanChao001/serial-workbench/pull/1631) [统计窗口键盘回归](../../e2e/browser/plugins.spec.ts)分别用中文深色和英文浅色输入样本。样本框内回车换行。在窗口长度和步长内用回车结束组字，继续按住不得启动插件或产生报告。松开再按提交一次，对照首个区间、三次显式调用及后续时间窗报告。
+
 [#1614](https://github.com/YanChao001/serial-workbench/pull/1614) [中英文表单](../../e2e/browser/plugins.spec.ts)核对 65 字符时钟标识和 21 位时间原点。保留完整输入，定位第一个有误的设置并选中超长部分。分行步长未更正前不能发起计算。提示紧邻错误字段。样本超过 524288 字符时禁用分析，改成数组后提示需要 JSON 对象，恢复样本后核对高位时钟。
 
 高级统计扩展的动作是 `swb.reference.statistics.windows`，作用目标为 Host。输入包含 `firstPosition`、`expectedSlots`、`samples` 和 `window`，可附 `unit`。样本值可用安全整数或十进制字符串传输，小数用字符串。以下输入声明 5、6、7 三个计划槽位，提交其中两个值。
