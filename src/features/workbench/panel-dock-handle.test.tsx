@@ -109,6 +109,7 @@ it.each([
   "pointercancel",
   "lostcapture",
   "blur",
+  "focus moved",
   "resize",
   "scope",
   "outside",
@@ -121,6 +122,7 @@ it.each([
   if (reason === "lostcapture") fireEvent.lostPointerCapture(button);
   if (reason === "blur" || reason === "resize")
     fireEvent(window, new Event(reason));
+  if (reason === "focus moved") fireEvent.blur(button);
   if (reason === "scope") switchScope();
   fireEvent.pointerUp(button, {
     clientX: 300,

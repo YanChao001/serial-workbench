@@ -378,6 +378,20 @@ test("sidebar heading previews, cancels and saves docking without starting I/O",
   await expect(edge).toHaveCount(0);
   await expectDock(page, "left");
   await drag();
+  try {
+    await page.keyboard.press("Control+k");
+    const search = page
+      .getByRole("dialog", { name: "Quick actions" })
+      .getByRole("combobox");
+    await expect(search).toBeFocused();
+    await expect(edge).toHaveCount(0);
+  } finally {
+    await page.mouse.up();
+  }
+  await page.keyboard.press("Escape");
+  await expect(handle).toBeFocused();
+  await expectDock(page, "left");
+  await drag();
   await page.keyboard.down("Space");
   await page.mouse.up();
   await page.keyboard.up("Space");

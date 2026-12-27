@@ -49,15 +49,19 @@ export function SidebarDockHandle({
   children: ReactNode;
 }) {
   const { t } = useI18n();
-  const start = useRef<{ id: number; x: number; y: number } | undefined>(
-    undefined,
-  );
+  const start = useRef<
+    { button: HTMLButtonElement; id: number; x: number; y: number } | undefined
+  >(undefined);
   const suppress = useRef(false);
   const [preview, setPreview] = useState<"drag" | "ready">();
   function cancel() {
-    if (start.current) suppress.current = true;
+    const drag = start.current;
+    if (!drag) return;
+    suppress.current = true;
     start.current = undefined;
     setPreview(undefined);
+    if (drag.button.hasPointerCapture(drag.id))
+      drag.button.releasePointerCapture(drag.id);
   }
   useEffect(() => {
     cancel();
@@ -67,8 +71,7 @@ export function SidebarDockHandle({
     window.addEventListener("keydown", escape);
     window.addEventListener("blur", cancel);
     return () => {
-      if (start.current) suppress.current = true;
-      start.current = undefined;
+      cancel();
       window.removeEventListener("keydown", escape);
       window.removeEventListener("blur", cancel);
     };
@@ -109,11 +112,14 @@ export function SidebarDockHandle({
             if (start.current && guardDragKey(event)) return;
             guardControlActivation(event);
           }}
+          onBlur={cancel}
           onPointerDown={(event) => {
-            if (event.button !== 0 || !event.isPrimary) return;
+            if (event.button !== 0 || !event.isPrimary || start.current) return;
             suppress.current = false;
+            event.currentTarget.focus({ preventScroll: true });
             event.currentTarget.setPointerCapture(event.pointerId);
             start.current = {
+              button: event.currentTarget,
               id: event.pointerId,
               x: event.clientX,
               y: event.clientY,
@@ -138,9 +144,11 @@ export function SidebarDockHandle({
               if (destination(event)) move();
             }
           }}
-          onPointerCancel={cancel}
-          onLostPointerCapture={() => {
-            if (start.current) cancel();
+          onPointerCancel={(event) => {
+            if (start.current?.id === event.pointerId) cancel();
+          }}
+          onLostPointerCapture={(event) => {
+            if (start.current?.id === event.pointerId) cancel();
           }}
           onClick={(event) => {
             if (!start.current && (event.detail === 0 || !suppress.current))

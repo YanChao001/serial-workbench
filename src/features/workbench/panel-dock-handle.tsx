@@ -217,6 +217,7 @@ export function PanelDockHandle({
           <WorkbenchIconButton
             ref={buttonRef}
             data-dock-handle={panel}
+            onBlur={cancel}
             onKeyDownCapture={(event) => {
               if (
                 drag.current &&
