@@ -47,6 +47,7 @@ import {
   type WorkspaceViewIconLabels,
 } from "./workspace-view-icon";
 import { Input } from "@/components/ui/input";
+import { pasteSeparatedLines } from "./single-line-paste";
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
@@ -1009,6 +1010,9 @@ function WorkspaceEditorDraft({
               ref={workspaceNameInput}
               value={draft.name}
               placeholder={labels.defaultWorkspaceName}
+              onPaste={(event) =>
+                pasteSeparatedLines(event, (name) => change({ ...draft, name }))
+              }
               onChange={(event) =>
                 change({ ...draft, name: event.target.value })
               }

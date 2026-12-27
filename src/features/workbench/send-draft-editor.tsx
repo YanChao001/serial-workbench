@@ -40,7 +40,7 @@ type Snapshot = { value: string; selection: DraftSelection };
 type NativeFallback = { before: Snapshot; after: Snapshot };
 type DraftEditorProps = Omit<
   ComponentProps<"textarea">,
-  "value" | "defaultValue" | "onChange" | "wrap"
+  "value" | "defaultValue" | "onChange" | "wrap" | "maxLength"
 > & {
   value: string;
   onValueChange: (value: string) => void;
@@ -78,7 +78,6 @@ export function SendDraftEditor({
   ref: providedRef,
   onKeyDown,
   onScroll,
-  maxLength,
   ...props
 }: DraftEditorProps) {
   const input = useDraftInput();
@@ -203,12 +202,9 @@ export function SendDraftEditor({
       return;
     }
     if (before.slice(edit.start, edit.end) === edit.text) return;
-    // Keep the selection intact if the whole transaction would exceed the draft limit.
-    if (
-      before.length + edit.text.length - (edit.end - edit.start) >
-      (maxLength ?? CLIENT_DRAFT_MAX_BYTES)
-    )
-      return;
+    // 超长粘贴仍可逐步反缩进或去掉注释。只拦截会继续超限的扩写。
+    const growth = edit.text.length - (edit.end - edit.start);
+    if (growth > 0 && before.length + growth > CLIENT_DRAFT_MAX_BYTES) return;
     target.focus();
     target.setSelectionRange(edit.start, edit.end, selection.direction);
     // insertText/delete keep the browser's undo buffer for the native textarea.
@@ -316,7 +312,6 @@ export function SendDraftEditor({
           ref={inputRef}
           className={cn("workbench-draft", className)}
           style={style}
-          maxLength={maxLength}
           wrap={softWrap ? "soft" : "off"}
           aria-keyshortcuts={[
             props["aria-keyshortcuts"],
