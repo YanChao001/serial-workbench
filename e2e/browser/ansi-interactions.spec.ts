@@ -1408,6 +1408,63 @@ test("ANSI inserts session shell settings and leaves execution to the terminal E
   await expect(shell).toHaveCount(0);
 });
 
+async function setWindowFocus(page: Page, focused: boolean) {
+  await page.evaluate((focused) => {
+    Object.defineProperty(document, "hasFocus", {
+      configurable: true,
+      value: () => focused,
+    });
+    window.dispatchEvent(new Event(focused ? "focus" : "blur"));
+  }, focused);
+}
+
+async function terminalWrites(page: Page) {
+  return Buffer.concat(
+    (await page.evaluate(() => window.workbenchFixture.sentBytes)).map(
+      (chunk) => Buffer.from(chunk, "base64"),
+    ),
+  );
+}
+
+test("ANSI cancels held keys and negotiated mouse gestures across window blur", async ({
+  page,
+}, info) => {
+  const ansi = await openAnsi(page, "dark");
+  await ansi.feed("\x1b[?1002;1006hREADY");
+  await expect(ansi.rows).toContainText("READY");
+  await ansi.viewer
+    .getByRole("switch", { name: "Send keyboard input" })
+    .click();
+  await ansi.viewer.getByRole("switch", { name: "Send mouse reports" }).click();
+  await expect(ansi.input).toBeFocused();
+  const { x, y } = await ansi.firstCell();
+  const sent = () => terminalWrites(page);
+  const press = "\x1b[<0;1;1M";
+  const release = "\x1b[<0;1;1m";
+  await page.mouse.move(x, y);
+  await page.keyboard.down("Enter");
+  await page.mouse.down();
+  await expect.poll(sent).toEqual(Buffer.from("\r" + press));
+  // 模拟窗口切走又回来，网页内部焦点元素没有更换。
+  await setWindowFocus(page, false);
+  await page.keyboard.press("b");
+  await setWindowFocus(page, true);
+  await expect(ansi.input).toBeFocused();
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await page.mouse.move(x + 32, y);
+  await page.mouse.up();
+  await page.keyboard.press("x");
+  await setWindowFocus(page, false);
+  await page.mouse.click(x, y);
+  await setWindowFocus(page, true);
+  await page.mouse.click(x, y);
+  await page.screenshot({ path: info.outputPath("ansi-window-focus.png") });
+  await expect
+    .poll(async () => (await sent()).toString())
+    .toBe("\r" + press + "x" + press + release);
+});
+
 test("ANSI only forwards negotiated mouse reports from a focused and enabled terminal", async ({
   page,
 }) => {
@@ -1418,12 +1475,7 @@ test("ANSI only forwards negotiated mouse reports from a focused and enabled ter
     const { x, y } = await ansi.firstCell();
     await page.mouse.click(x, y);
   };
-  const sent = async () =>
-    Buffer.concat(
-      (await page.evaluate(() => window.workbenchFixture.sentBytes)).map(
-        (chunk) => Buffer.from(chunk, "base64"),
-      ),
-    );
+  const sent = () => terminalWrites(page);
   await clickFirstCell();
   const keyboard = ansi.viewer.getByRole("switch", {
     name: "Send keyboard input",
@@ -2010,13 +2062,7 @@ test("ANSI search changes and size requests announce only in the foreground wind
   for (const active of screens) {
     for (const screen of screens) {
       const { owner, input, result } = screen;
-      await owner.evaluate((focused) => {
-        Object.defineProperty(document, "hasFocus", {
-          configurable: true,
-          value: () => focused,
-        });
-        window.dispatchEvent(new Event(focused ? "focus" : "blur"));
-      }, active === screen);
+      await setWindowFocus(owner, active === screen);
       await input.press("Enter");
       await expect(result).toHaveText("1/1");
       await expect(result).toHaveAttribute(

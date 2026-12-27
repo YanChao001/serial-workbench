@@ -35,13 +35,15 @@ export function bindAnsiMouse(
   let current: MouseEvent | null = null;
   let sentButtons = 0;
 
+  const focused = () =>
+    document.activeElement === textarea && document.hasFocus();
   const clear = () => {
     current = null;
     sentButtons = 0;
   };
   function capture(event: MouseEvent) {
     current = null;
-    if (!enabled() || document.activeElement !== textarea) {
+    if (!enabled() || !focused()) {
       clear();
       return;
     }
@@ -64,8 +66,7 @@ export function bindAnsiMouse(
     const event = current;
     // xterm uses these channels for keyboard, paste and device-generated replies, too.
     // DOM dispatch sets eventPhase back to NONE before any later report can use it.
-    if (!event?.eventPhase || !enabled() || document.activeElement !== textarea)
-      return;
+    if (!event?.eventPhase || !enabled() || !focused()) return;
     const bytes = reportBytes(report, binary);
     if (!bytes) return;
     current = null;
@@ -77,6 +78,9 @@ export function bindAnsiMouse(
   for (const type of mouseEvents)
     document.addEventListener(type, capture, options);
   textarea.addEventListener("blur", clear, options);
+  document.defaultView?.addEventListener("blur", clear, {
+    signal: listeners.signal,
+  });
   const data = terminal.onData((report) => forward(report, false));
   const binary = terminal.onBinary((report) => forward(report, true));
   return () => {

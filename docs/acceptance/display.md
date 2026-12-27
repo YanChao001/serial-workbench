@@ -75,6 +75,8 @@
 
 ### Vim、鼠标与链接（TERM-02、TERM-11）
 
+[#1658](https://github.com/YanChao001/serial-workbench/pull/1658) [切窗回归](../../e2e/browser/ansi-interactions.spec.ts)在对端启用 `1002` 和 `1006` 后按住 Enter 和鼠标左键。模拟窗口失焦，输入框仍是当前元素。此前已发的回车和按下各保留一次，后台按键、点击和返回前台后的旧重复键、拖动、松开均不追加字节。重新按 `x` 再单击应收到 `78` 和一对按下、松开报告。原生跨窗焦点另验。
+
 设置 `SWB_TEST_VIM=1` 后运行 `pnpm test:ui e2e/browser/ansi-interactions.spec.ts e2e/browser/capture-tail.spec.ts --workers=1 -g "real Vim|negotiated mouse|OSC 8"`。Windows 使用 Git 自带的 `C:/Program Files/Git/usr/bin/vim.exe`，Linux 完整浏览器任务准备并启用 Vim。未启用时跳过真实编辑器用例。
 
 [独立 Vim 对端](../../e2e/browser/terminal-peer.ts)通过管道读取工作台发出的按键和鼠标报告。按当前行列启动空白编辑器，在备用屏点击第三行，用 `rZ` 改首字符，按 `G` 跳到第 80 行，退出后恢复原屏。只转发逐字节核对过的输入。此场景只验证初始行列与交互，运行中调整 PTY 尺寸另验。
@@ -103,6 +105,8 @@
 Linux 同一用例通过 [PTY 夹具](../../scripts/fixtures/ansi-size-peer.py)把三份报告按顺序应用到同一个私有伪终端，从另一端读回尺寸。需要 Python 3，其他系统只跑受控对端。此处由测试对端翻译 CSI，收到字符尺寸查询只说明对端请求这次回复。[Linux 预检](https://github.com/YanChao001/serial-workbench/actions/runs/49734753669) 用同一夹具的 `--vim` 模式启动真实 Vim。工作台初次上报、缩小和放大后，核对倒数第二行状态栏中 Vim 自己读取的 `&columns` 与 `&lines`，退出后恢复主屏。用 `linux-terminal` 复验。此处应用重排由对端翻译 CSI 触发。
 
 ## 键盘映射（TERM-04）
+
+[切窗](#vim鼠标与链接term-02term-11)结束本轮长按。前台恢复后，原会话的键盘发送开关保持原值。
 
 在 ANSI 工具栏打开“终端键位”，核对终端聚焦时仍由应用处理的命令及当前绑定。未授权时按键不发送。开启键盘发送时，终端先解除只读再接收焦点。Shift+Tab 离开后收包不得抢回焦点。上键应发 `ESC [ A`，收到 `ESC [ ? 1 h` 后改发 `ESC O A`（均不含空格）。F2、Ctrl+A、Alt+X、Tab 分别发送 `ESC O Q`、`01`、`1B 78`、`09`，后三项为十六进制。
 

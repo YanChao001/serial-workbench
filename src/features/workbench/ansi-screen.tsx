@@ -359,7 +359,8 @@ export default function AnsiScreen({
         event.defaultPrevented ||
         isImeKey(event) ||
         event.target !== terminal.textarea ||
-        terminal.textarea?.ownerDocument.activeElement !== terminal.textarea ||
+        !terminal.textarea?.ownerDocument.hasFocus() ||
+        terminal.textarea.ownerDocument.activeElement !== terminal.textarea ||
         event.metaKey
       )
         return false;
@@ -490,7 +491,11 @@ export default function AnsiScreen({
       },
     );
     writer.current = current;
+    // 切窗时当前元素可以不变，返回后的重复按键仍须重新起按。
+    const releaseKeys = () => heldKeys.current.clear();
+    window.addEventListener("blur", releaseKeys);
     return () => {
+      window.removeEventListener("blur", releaseKeys);
       current.cancel();
       writer.current = null;
     };
@@ -965,6 +970,7 @@ export default function AnsiScreen({
             if (
               enabled &&
               event.nativeEvent.isTrusted &&
+              input.ownerDocument.hasFocus() &&
               input.ownerDocument.activeElement === input
             )
               paste.prepare(
