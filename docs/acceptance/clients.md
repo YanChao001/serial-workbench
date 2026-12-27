@@ -168,6 +168,8 @@ Windows 另用[固定 Node 测试](../../crates/host/src/node_actions/activation
 
 ## 布局恢复（SESS-08）
 
+[#1724](https://github.com/YanChao001/serial-workbench/pull/1724) [侧栏快捷折叠](../../e2e/browser/sidebar-dock.spec.ts)在中英文、左侧和右侧停靠下，分别从标题手柄和调宽分隔条按 Ctrl+B，焦点应到「展开侧栏」。直接按 Enter 展开，原停靠侧不变，焦点仍在开关。快速往返按 Shift+Tab 和 Tab，停靠与折叠提示不重叠，Esc 撤下当前提示。导航链接在折叠前后保留焦点。草稿中按 Ctrl+B 不折叠、不改文，整个流程没有发送或保存工作区。
+
 - 比较旧工作区的 184 和 224 px 默认侧栏，预览应忽略两者之间的差异。手动设为同一数字时，预览须显示从当前默认宽度到手动宽度的变化，反向导入同理。
 - 配置摘要显示恢复后的宽度，按工作台的上下限计算。仅预览不写回。见 `workspace-import.test.ts` 和 `workspace-configuration.spec.ts`。
 - 在「工作区 → 字段表列设置」把值列设为 192 px，隐藏单位，保存并重载。用受控帧核对实时字段表的实际列宽、隐藏状态与质量提示。清空宽度恢复自动分配，「重置列设置」恢复全部默认值。错误宽度不得写入。见 `framing-tool.spec.ts`、`structured-field-table.test.tsx` 和 `workspace-editor.test.tsx`。
