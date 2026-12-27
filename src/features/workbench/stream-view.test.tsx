@@ -14,6 +14,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import * as base64 from "@/lib/base64";
 import { ReceiveHistoryBuffer } from "@/lib/receive-history";
 import { en } from "@/i18n/en";
+import { prepareTextEncoding } from "@/lib/text-encoding";
 import { zhCN } from "@/i18n/zh-CN";
 import { captureProvenanceLabels } from "./capture-provenance-labels";
 import { createTranslator } from "@/i18n/translate";
@@ -1093,6 +1094,134 @@ it("reports search failures and partial matches without rejecting a valid query"
     }
   } finally {
     request.mockRestore();
+  }
+});
+
+it.each(["Clear view", "Resume"])(
+  "keeps following after %s interrupts a delayed byte search",
+  async (action) => {
+    vi.useFakeTimers();
+    try {
+      const props = {
+        labels,
+        onClearView: vi.fn(),
+        displayLabels: {
+          displayOptions: "Display options",
+          clearView: "Clear view",
+        },
+      };
+      const content = (items: StreamItem[]) => (
+        <StreamView {...props} encoding="utf-8" items={items} />
+      );
+      const view = render(content([first]));
+      const button = (name: string) => screen.getByRole("button", { name });
+      if (action === "Resume") fireEvent.click(button(labels.freeze));
+      fireEvent.click(button("Search bytes"));
+      const field = screen.getByRole("textbox", { name: "Search bytes" });
+      fireEvent.change(field, { target: { value: "World" } });
+      fireEvent.click(button(action));
+      if (action === "Clear view") view.rerender(content([]));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(200);
+      });
+      view.rerender(content(action === "Resume" ? [first, second] : [second]));
+      const log = screen.getByRole("log");
+      expect(log).toHaveAttribute("data-following", "true");
+      expect(log).toHaveTextContent("World");
+      expect(button(labels.freeze)).toBeEnabled();
+      expect(field).toHaveValue("World");
+      await act(async () => {
+        fireEvent.keyDown(field, { key: "Enter" });
+      });
+      expect(screen.getByRole("status")).toHaveTextContent("1/1");
+      expect(log).toHaveAttribute("data-following", "false");
+    } finally {
+      vi.useRealTimers();
+    }
+  },
+);
+
+it("keeps following through auto-detection until an explicit codec selection", async () => {
+  await prepareTextEncoding("utf-16le");
+  vi.useFakeTimers();
+  try {
+    const bytes: StreamItem = {
+      ...first,
+      event: {
+        ...first.event!,
+        kind: "rx",
+        payload: { bytesBase64: "//5BAA==", byteStart: "0", byteEnd: "4" },
+      },
+    };
+    const view = render(
+      <StreamView items={[]} labels={labels} encoding={null} />,
+    );
+    const button = (name: string) => screen.getByRole("button", { name });
+    fireEvent.click(button(labels.freeze));
+    fireEvent.click(button("Search bytes"));
+    fireEvent.change(screen.getByRole("textbox", { name: "Search bytes" }), {
+      target: { value: "A" },
+    });
+    fireEvent.click(button(labels.resume));
+    view.rerender(
+      <StreamView items={[bytes]} labels={labels} encoding={null} />,
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(200);
+    });
+    const log = screen.getByRole("log");
+    expect(log).toHaveAttribute("data-following", "true");
+    expect(log).toHaveTextContent("A");
+    view.rerender(
+      <StreamView items={[bytes]} labels={labels} encoding="utf-16le" />,
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(200);
+    });
+    expect(log).toHaveAttribute("data-following", "false");
+    expect(screen.getByRole("status")).toHaveTextContent("1/1");
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("holds the old query during composition without advancing or freezing", async () => {
+  vi.useFakeTimers();
+  try {
+    render(
+      <StreamView items={[first, second]} labels={labels} encoding="utf-8" />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Search bytes" }));
+    const input = screen.getByRole("textbox", { name: "Search bytes" });
+    const log = screen.getByRole("log");
+    fireEvent.change(input, { target: { value: "l" } });
+    fireEvent.compositionStart(input);
+    fireEvent.change(input, { target: { value: "li" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(200);
+    });
+    expect(log).toHaveAttribute("data-following", "true");
+    fireEvent.compositionEnd(input, { target: { value: "l" } });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(200);
+    });
+    expect(log).toHaveAttribute("data-following", "true");
+    await act(async () => {
+      fireEvent.keyDown(input, { key: "Enter" });
+    });
+    fireEvent.keyDown(input, { key: "Enter" });
+    const status = screen.getByRole("status");
+    expect(status).toHaveTextContent("2/3");
+    fireEvent.compositionStart(input);
+    fireEvent.change(input, { target: { value: "li" } });
+    fireEvent.compositionEnd(input, { target: { value: "l" } });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(200);
+    });
+    expect(status).toHaveTextContent("2/3");
+  } finally {
+    vi.useRealTimers();
   }
 });
 

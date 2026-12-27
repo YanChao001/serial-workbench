@@ -314,6 +314,8 @@ Windows x64 用无头 Chromium 156.0.8078.4 和 `c64aab1d` 的界面资源，按
 
 ## 查找与过滤的录制一致性（DISP-12）
 
+[#1714](https://github.com/YanChao001/serial-workbench/pull/1714) [中英文无头复验](../../e2e/browser/workbench-command-search.spec.ts)输入拼音 `zhong`，停留 250 毫秒后送入「温度正常 · 中文记录」。原来画面已冻结，现在新记录可见，取消候选继续跟随。再次输入并确认「中」才显示 `1/1 RX @16`，焦点与发送草稿保留，零写入。[接收区单测](../../src/features/workbench/stream-view.test.tsx)在 120 毫秒延迟内清屏、恢复或开始组字，推进到 200 毫秒仍能跟随。取消组字保留第 2/3 处命中。自动识别变为 UTF-16 LE 后仍跟随，手动选择同一编码或按 Enter 可重新定位。
+
 [#1663](https://github.com/YanChao001/serial-workbench/pull/1663) 在 360 × 320 窗口[用键盘查找](../../e2e/browser/workbench-command-search.spec.ts) `[`。按住 Enter，用 Tab 移到正则按钮，重复回车和组字回车均保留普通文本模式。单独按空格后才提示表达式无效。匹配选项、结果导航各自同排。进入筛选后仍按住 Enter 不展开方向列表，单独打开后两次 Esc 分别回到方向框和筛选按钮。长按关闭只返回查找入口，重新打开时查询和错误仍在，发送草稿不变，全程零写入。
 
 在两条 RX 之间穿插一条 TX。正则命中跨行 RX 和独立 TX 时，按 Enter 和 Shift+Enter，标记应随方向和首字节偏移切换，焦点留在输入框。隐藏时显示匹配处数，恢复后重新标出命中行，错误查询与关闭查找均清除标记。查找跨页长记录末段，在 320 px 窗口核对完整偏移和第二页内容。手动折叠后再次定位同一结果仍应展开。

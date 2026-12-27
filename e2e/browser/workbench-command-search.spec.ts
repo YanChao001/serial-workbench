@@ -1,6 +1,7 @@
 /// <reference lib="dom" />
 import { expect, type Page, test } from "@playwright/test";
 import { repeatEnterAfterTab } from "./keyboard";
+import { rxSource } from "./workbench-stream.fixture";
 import { quickActions } from "./quick-actions";
 import { en } from "../../src/i18n/en";
 import { fixtureDevice, seedWorkbenchFixture } from "./workbench.fixture";
@@ -304,6 +305,95 @@ test("pane shortcuts reveal the focused control beside a wrapped search error", 
     [],
   );
 });
+
+for (const language of ["en", "zh"] as const) {
+  test(
+    "byte search follows incoming data until the IME commits (" +
+      language +
+      ")",
+    async ({ page }, info) => {
+      await page.clock.install();
+      const zh = language === "zh";
+      await page.setViewportSize({ width: zh ? 440 : 880, height: 610 });
+      await seedWorkbenchFixture(page, {
+        language,
+        theme: zh ? "dark" : "light",
+        sidebarCollapsed: true,
+      });
+      await page.goto("./#/");
+      await page
+        .getByRole("button", {
+          name: (zh ? "打开 " : "Open ") + "Virtual serial",
+          exact: true,
+        })
+        .click();
+      await expect
+        .poll(() =>
+          page.evaluate(() => window.workbenchFixture.rawSubscriptions.length),
+        )
+        .toBe(1);
+      const log = page.getByRole("log");
+      const draft = page.locator("textarea.workbench-draft");
+      await draft.fill("KEEP");
+      await draft.press("Control+Shift+f");
+      const query = page.locator("input.workbench-search");
+      await expect(query).toBeFocused();
+      const ime = await page.context().newCDPSession(page);
+      const compose = (text: string) =>
+        ime.send("Input.imeSetComposition", {
+          text,
+          selectionStart: text.length,
+          selectionEnd: text.length,
+        });
+      try {
+        await compose("zhong");
+        await expect(query).toHaveValue("zhong");
+        await page.clock.fastForward(250);
+        const bytes = Buffer.from("温度正常 · 中文记录");
+        const sample = {
+          kind: "source",
+          event: {
+            ...rxSource(),
+            payload: {
+              byteStart: "0",
+              byteEnd: String(bytes.length),
+              bytesBase64: bytes.toString("base64"),
+            },
+          },
+        };
+        await page.evaluate(
+          (item) => window.workbenchFixture.emitRaw([item]),
+          sample,
+        );
+        await expect(log).toHaveAttribute("data-following", "true");
+        await expect(log).toContainText("中文记录");
+        await expect(query).toBeFocused();
+        await compose("");
+        await expect(query).toHaveValue("");
+        await page.clock.fastForward(250);
+        await expect(log).toHaveAttribute("data-following", "true");
+        await compose("zhong");
+        await ime.send("Input.insertText", { text: "中" });
+        await expect(query).toHaveValue("中");
+        await page.clock.fastForward(250);
+        await expect(log).toHaveAttribute("data-following", "false");
+        await expect(
+          page.locator('.workbench-stream-search [role="status"]'),
+        ).toContainText("1/1");
+        await page.screenshot({
+          path: info.outputPath("search-commit-" + language + ".png"),
+        });
+        await expect(query).toBeFocused();
+        await expect(draft).toHaveValue("KEEP");
+        expect(
+          await page.evaluate(() => window.workbenchFixture.sentBytes),
+        ).toEqual([]);
+      } finally {
+        await ime.detach();
+      }
+    },
+  );
+}
 
 test("active IME preedit keeps unmarked pane keys and Escape in the editor", async ({
   page,
@@ -909,9 +999,13 @@ test("quick actions save both views and close views without closing the serial s
     page.getByRole("button", { name: "Save current layout", exact: true }),
   ).toBeEnabled();
   const selected = page.getByRole("tab", { selected: true });
-  const selectedName = await selected.innerText();
+  // 首尾与重名编号分段绘制，innerText 会在段间插入换行。按完整标签核对目标。
+  const selectedName = "Virtual serial (2)";
+  await expect(selected).toHaveAccessibleName(selectedName);
+  await expect(selected).toHaveText(selectedName);
   await command("Close other views");
   await expect(tabs).toHaveCount(1);
+  await expect(selected).toHaveAccessibleName(selectedName);
   await expect(selected).toHaveText(selectedName);
   await command("Close all views");
   await expect(tabs).toHaveCount(0);
