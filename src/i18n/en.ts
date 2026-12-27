@@ -856,7 +856,12 @@ export const en = {
   "workbench.noSession": "Select a device to open a session",
   "workbench.readOnly": "Read only",
   "workbench.takeover": "Take control",
-  "workbench.emptyActivity": "No matching activity",
+  "workbench.emptyActivity": "No recent activity",
+  "workbench.emptyClientActivity": "No recent activity for this client",
+  "workbench.chooseActivityClient":
+    "Selecting a client starts following its activity. You can pause at any time.",
+  "workbench.hiddenBackgroundActivity":
+    "Only background operations are available. Select “Show background operations” to view them.",
   "workbench.takeoverEffect":
     "Pausing stops navigation only. Taking control revokes write access to this port for {client}.",
   "workbench.browserTakeoverEffect":

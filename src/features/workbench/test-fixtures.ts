@@ -188,6 +188,11 @@ export const labels: WorkbenchLabels = {
   browserTakeoverEffect: (client) =>
     "Asks to revoke write access for " + client,
   emptyActivity: "No recent activity",
+  emptyClientActivity: "No recent activity for this client",
+  chooseActivityClient:
+    "Selecting a client starts following its activity. You can pause at any time.",
+  hiddenBackgroundActivity:
+    "Only background operations are available. Select “Show background operations” to view them.",
   takeoverPort: (port) => `Take control of ${port}`,
   takeoverPending: "Waiting for serial writes to settle…",
   browserTakeoverPending:

@@ -97,6 +97,11 @@ export function ActivityPanel({
   const visible = scopedOperations.filter(
     (operation) => showBackground || !isBackgroundOperation(operation.actionId),
   );
+  function emptyMessage() {
+    if (scopedOperations.length) return labels.hiddenBackgroundActivity;
+    if (mcpClient) return labels.emptyClientActivity;
+    return clients.size ? labels.chooseActivityClient : labels.emptyActivity;
+  }
   return (
     <section
       aria-label={labels.activity}
@@ -188,7 +193,9 @@ export function ActivityPanel({
         </div>
       )}
       {visible.length === 0 && observed.length === 0 && (
-        <p className="text-muted-foreground">{labels.emptyActivity}</p>
+        <p className="text-muted-foreground" role="status">
+          {emptyMessage()}
+        </p>
       )}
       <ol>
         {observed.map((activity) => {
