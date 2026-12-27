@@ -373,6 +373,7 @@
 | P1     | 快速操作 → 菜单栏与侧栏                            | [#1682](https://github.com/YanChao001/serial-workbench/pull/1682) 两项「显示菜单栏」曾分别打开设置和隐藏菜单。已验[定位与直接执行](./acceptance/desktop.md#菜单与侧栏布局)分名、旧搜索词、回焦及零误写。                                                                                                                                                  |
 | P1     | 设置 → 登录时启动 → 后台运行帮助                   | [#1682](https://github.com/YanChao001/serial-workbench/pull/1682) Tab 自动滚动曾关闭刚打开的帮助。已验[屏外移入、Esc 与后续滚动](./acceptance/desktop.md#通知与托盘ux-07)。复查登录启动读取失败、重试、缓存返回和托盘不可用，未见新问题。                                                                                                                 |
 | P1     | 浏览器 → 窄窗与全屏 → 折叠侧栏                     | [#1683](https://github.com/YanChao001/serial-workbench/pull/1683) 常规窄窗曾显示即时动作，全屏却仍要求加宽。已验[390、720 与 721 px 菜单、快速操作、设置说明和全屏切换](./acceptance/desktop.md#菜单与侧栏布局)。                                                                                                                                         |
+| P0     | 系统通知 → 发送测试通知 → 失败后重试               | [#1684](https://github.com/YanChao001/serial-workbench/pull/1684) 两次失败后成功曾保留三条相互矛盾的提示。已验[中英单条反馈](./acceptance/desktop.md#通知与托盘ux-07)、等待授权时切页、规则与阈值监控不重启，实机投递另验。                                                                                                                               |
 
 ### 跨界面复验
 
