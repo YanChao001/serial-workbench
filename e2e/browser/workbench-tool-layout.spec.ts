@@ -655,6 +655,7 @@ for (const { width, language, words } of [
     await page.setViewportSize({ width, height: 640 });
     await seedWorkbenchFixture(page, {
       language,
+      theme: width === 420 ? "dark" : "light",
       device: first,
       secondDevice: second,
       watchDeviceDirectory: true,
@@ -780,12 +781,72 @@ for (const { width, language, words } of [
       path: info.outputPath("compare-device-binding.png"),
     });
 
+    const bindings = dialog.getByRole("combobox", {
+      name: words["workbench.tools.binding"],
+      exact: true,
+    });
+    const firstName = words["workbench.tools.binding"] + " 1";
+    const secondName = words["workbench.tools.binding"] + " 2";
+    const switchTo = async (name: string) => {
+      await bindings.press("ArrowDown");
+      await page.getByRole("option", { name, exact: true }).press("Enter");
+    };
+    const review = page.getByRole("dialog", {
+      name: words["lifecycle.title"],
+      exact: true,
+    });
+    await switchTo(secondName);
+    await expect(review).toContainText(firstName);
+    await expect(review).toContainText("COM4");
+    const cancel = review.getByRole("button", {
+      name: words["common.cancel"],
+      exact: true,
+    });
+    await expect(cancel).toBeFocused();
+    await review.screenshot({
+      path: info.outputPath("switch-device-binding.png"),
+    });
+    await cancel.press("Enter");
+    await expect(bindings).toBeFocused();
+    await expect(bindings).toHaveText(firstName);
+    await expect(picker).toContainText("COM4");
+    await switchTo(secondName);
+    await review
+      .getByRole("button", { name: words["lifecycle.discard"], exact: true })
+      .press("Enter");
+    await expect(bindings).toHaveText(secondName);
+    await expect(bindings).toBeFocused();
+    await expect(confirm).toBeDisabled();
+    // 鼠标仍按在收藏上时，以键盘切换绑定，旧按压不能收藏新的目标。
+    const otherFavorite = dialog.getByRole("button", {
+      name: words["workbench.tools.addFavorite"] + " " + secondName,
+      exact: true,
+    });
+    await otherFavorite.hover();
+    await page.mouse.down();
+    await switchTo(firstName);
+    await expect(bindings).toHaveText(firstName);
+    await page.mouse.up();
+    await expect(confirm).toBeDisabled();
+    expect(
+      await page.evaluate(() => window.workbenchFixture.workspaceWrites),
+    ).toEqual([]);
+    await picker.press("ArrowDown");
+    await page
+      .getByRole("option", { name: "COM4", exact: true })
+      .press("Enter");
+    await expect(confirm).toBeEnabled();
+    await confirm.hover();
+    await page.mouse.down();
+    await expect(confirm).toBeFocused();
     await publish(width === 420 ? [first] : [first, changed]);
     const warning = next.getByRole("status");
     await expect(warning).toHaveText(
       words["workbench.tools.rebindTargetChanged"],
     );
     await expect(confirm).toBeDisabled();
+    await expect(next).toBeFocused();
+    await page.mouse.up();
     await publish([first, second]);
 
     // 等待原选项确实回到目录，再检查旧的确认没有自动恢复。
@@ -800,10 +861,49 @@ for (const { width, language, words } of [
       await page.evaluate(() => window.workbenchFixture.workspaceWrites),
     ).toEqual([]);
     await picker.press("ArrowDown");
-    await restored.press("Enter");
+    await restored.focus();
+    await page.keyboard.down("Enter");
+    await expect(picker).toBeFocused();
     await expect(warning).toHaveCount(0);
+    await page.keyboard.press("Tab");
+    await expect(confirm).toBeFocused();
+    await page.keyboard.down("Enter");
+    const favorite = dialog.getByRole("button", {
+      name: words["workbench.tools.addFavorite"] + " " + firstName,
+      exact: true,
+    });
+    await favorite.focus();
+    await page.keyboard.down("Enter");
+    await page.keyboard.up("Enter");
+    for (const action of [favorite, confirm]) {
+      expect(
+        await action.evaluate((el) =>
+          [{ isComposing: true }, { keyCode: 229 }, { repeat: true }].every(
+            (mark) =>
+              !el.dispatchEvent(
+                new KeyboardEvent("keydown", {
+                  key: "Enter",
+                  cancelable: true,
+                  bubbles: true,
+                  ...mark,
+                }),
+              ),
+          ),
+        ),
+      ).toBe(true);
+    }
+    expect(
+      await page.evaluate(() => window.workbenchFixture.workspaceWrites),
+    ).toEqual([]);
     await expect(confirm).toBeEnabled();
-    await confirm.press("Enter");
+    if (width === 420) {
+      await switchTo(secondName);
+      await review
+        .getByRole("button", { name: words["lifecycle.save"], exact: true })
+        .press("Enter");
+      await expect(bindings).toHaveText(secondName);
+      await expect(bindings).toBeFocused();
+    } else await confirm.press("Enter");
     await expect
       .poll(() =>
         page.evaluate(() => window.workbenchFixture.workspaceWrites.length),
@@ -819,8 +919,16 @@ for (const { width, language, words } of [
       fingerprint: second.fingerprint,
     });
     expect(
-      await page.evaluate(() => window.workbenchFixture.connectCalls),
-    ).toEqual([]);
+      await page.evaluate(() => {
+        const f = window.workbenchFixture;
+        return [
+          f.connectCalls,
+          f.sentBytes,
+          f.workspaceWrites[0]?.bindings[1]?.bindingId,
+          f.workspaceWrites[0]?.bindings[1]?.deviceId,
+        ];
+      }),
+    ).toEqual([[], [], "scope-b", second.deviceId]);
   });
 }
 

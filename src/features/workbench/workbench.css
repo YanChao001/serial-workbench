@@ -2034,7 +2034,8 @@
   font-weight: 500;
 }
 .workbench-device-comparison .workbench-device-facts {
-  grid-template-columns: minmax(min(5.5em, 48%), 2fr) minmax(0, 3fr);
+  grid-template-columns: minmax(min(5.25em, 48%), 2fr) minmax(0, 3fr);
+  column-gap: var(--app-space-2);
 }
 .workbench-device-binding-footer {
   display: flex;
