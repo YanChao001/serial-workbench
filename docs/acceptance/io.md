@@ -137,6 +137,8 @@ gdbus call --session --dest org.freedesktop.portal.Desktop \
 
 ## 大块粘贴与粘贴保护
 
+[#1649](https://github.com/YanChao001/serial-workbench/pull/1649) 在[终端确认区](../../e2e/browser/ansi-screen.spec.ts)核对同名设备标识和含括号的字节总数。已有待确认粘贴时，只改变设备标识，原会话号与代次不变。确认区应关闭，键盘发送应关闭，切回原设备也不能恢复。核对没有新增粘贴或手动发送。
+
 IO-12 和 TERM-10 共用 Host 的 `transfer.paste`。在可写会话的接收区切到「ANSI 终端」，启用「发送键盘输入」，聚焦终端后粘贴多行文本。确认区出现后先取消，核对没有发送请求。对端启用括号粘贴后重复，分别保留和关闭「本次使用括号粘贴」，对照待发送字节数、换行转换及包裹序列。每次确认只提交一个绑定当前会话代次的独立任务。默认自动分块，按当前串口配置计算限速和块长，块间至少等待 20 毫秒。
 
 **确认区核对。** 用[中英文无头测试](../../e2e/browser/ansi-interactions.spec.ts)粘贴两行含制表符、末尾带换行的内容。核对目标、字节数、两行、末尾 CR 和 1 个其他控制字符。CRLF 和 LF 统一为 CR，末尾 CR 不另计空行。字节总数包含括号包裹，控制字符统计只看正文。正文默认不挂载，按 Tab 和 Enter 查看转义文本。下拉选项与确认区分层响应 Esc，取消后焦点回到终端。再次粘贴相同或不同文本都要隐藏正文并重新聚焦确认区，发送门关闭或配置换代后撤销草稿。以上步骤累计零写入。用[组件测试](../../src/features/workbench/use-ansi-paste.test.ts)核对 UTF-16、连续换行、双向控制符、超限和更换目标。
@@ -248,6 +250,8 @@ IO-12 和 TERM-10 共用 Host 的 `transfer.paste`。在可写会话的接收区
 运行 `cargo test --locked -p serial-workbench-host --test shared_documents_host command_archives` 核对真实 IPC 和落盘。存储用例 `cargo test --locked -p serial-workbench-host --lib command_archive` 对照跨页顺序和失败回滚。`pnpm test:ui e2e/browser/command-library.spec.ts` 使用无头浏览器核对选择、取消和终态刷新。Windows 原生桌面门禁使用同一应用窗口的打开与保存对话框，核对导入后列表、导出归档的正文、备注、编码和行尾。保存路径的写入授权可读取导出终态，读取归档正文仍需独立文件授权。该作业保留 `command-archive-roundtrip.json`，记录对话框归属、焦点归还、归档 revision、文件字节数和摘要。
 
 ## 发送历史（IO-06）
+
+[#1649](https://github.com/YanChao001/serial-workbench/pull/1649) [列表、预览和重发按钮](../../e2e/browser/workbench-tools-layout.spec.ts)按各自来源区分同名设备。只更换设备标识就清空本次选择和预览，切回后仍需重新选择。核对组字和换设备期间零写入。[记录归属](../../src/features/workbench/send-history.test.tsx)按会话号和代次核对。打开回执不带代次，仅在没有当前快照且历史设备唯一时补全端口。同号换代或不同打开回执指向不同设备时保留记录，显示端口不可用。
 
 在工作台菜单打开「发送历史」，按端口、时间和会话搜索。固定一条留存记录，关闭桌面后重开同一窗口，或重载配对工作台的同一标签页，核对固定记录随窗口存档恢复。旧操作移出当前投影后按 ID 查询，验证撤权清除记录内容。选择多条并预览原请求字节，核对可写目标的端口、会话和代次。浏览记录、固定及预览期间 TX 接纳数应保持为零。重发按选取顺序，每条等待其新操作的完整写入回执。部分写入、未知终态、输入发生变化、撤销权限和停止等待均阻止后续项，已接纳的操作仍可在任务中核对。
 

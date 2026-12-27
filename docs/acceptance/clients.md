@@ -194,6 +194,8 @@ Windows 另用[固定 Node 测试](../../crates/host/src/node_actions/activation
 
 ## 会话标签（SESS-04）
 
+[#1649](https://github.com/YanChao001/serial-workbench/pull/1649) [默认标签](../../src/features/workbench/workspace-layout.test.tsx)在同名设备出现时补充来源，目录重排和当前设备暂时缺失都保留原标签和草稿。恢复唯一名称后省略来源。用户命名的视图沿用原名。对照[发送历史](./io.md#发送历史io-06)和[终端确认](./io.md#大块粘贴与粘贴保护)核对目标。
+
 [#1635](https://github.com/YanChao001/serial-workbench/pull/1635) [工作区图标选择](../../e2e/browser/workbench-tools-layout.spec.ts)曾在减少动效时等退场动画，选择器已卸载。880 px 下启用常规动效，暂停退场并确认重开复用原节点。420、640、1400 px 下减少动效，确认关闭即卸载。两种路径均检查 Esc 回焦、保留自定义符号、重新打开后选择 USB 图标和保存结果。
 
 1. 在含三个视图的工作区选中第二个，修改名称、颜色与图标，勾选「置顶标签」并保存。标签移到前面，选中项、设备与草稿保持不变。名称能区分视图，读屏可读出置顶状态。
