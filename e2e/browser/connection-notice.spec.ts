@@ -124,6 +124,119 @@ for (const wireless of [false, true]) {
   });
 }
 
+for (const language of ["zh", "en"] as const) {
+  test(`stale directory keeps the target and distinguishes a failed refresh from an empty list (${language})`, async ({
+    page,
+  }, info) => {
+    const t = language === "zh" ? zhCN : en;
+    await page.setViewportSize({ width: 820, height: 600 });
+    await seedWorkbenchFixture(page, {
+      language,
+      watchDeviceDirectory: true,
+      theme: language === "zh" ? "dark" : "light",
+      sidebarCollapsed: true,
+    });
+    await page.goto("./#/");
+    const picker = page.locator(".workbench-device-select");
+    await expect(picker).toContainText("Virtual serial");
+    const draft = page.getByRole("textbox", {
+      name: t["workbench.draft"],
+      exact: true,
+    });
+    await draft.fill("KEEP MY EDIT");
+    const stale = t["workbench.tools.deviceListStale"];
+    const empty = t["workbench.noDevices"];
+    const list = page.getByRole("listbox");
+    async function expectFullLabel() {
+      const value = picker.locator('[data-slot="select-value"]');
+      expect(
+        await value.evaluate((node) => node.scrollWidth - node.clientWidth),
+      ).toBeLessThanOrEqual(1);
+    }
+    async function close() {
+      await page.keyboard.press("Escape");
+      await expect(picker).toBeFocused();
+    }
+
+    expect(
+      await page.evaluate(() =>
+        window.workbenchFixture.publishDeviceDirectory([], true),
+      ),
+    ).toBe(1);
+    await expect(picker).toHaveText(t["workbench.deviceListOutdated"]);
+    await expect(picker).toHaveAccessibleDescription(stale);
+    await expectFullLabel();
+    await picker.press("Enter");
+    await expect(list).toHaveAccessibleDescription(stale);
+    await expect(list).not.toContainText(empty);
+    await page.screenshot({
+      path: info.outputPath("directory-stale.png"),
+      animations: "disabled",
+    });
+    await close();
+
+    await page.evaluate(
+      (device) =>
+        window.workbenchFixture.publishDeviceDirectory([device], true),
+      fixtureDevice,
+    );
+    await expect(picker).toContainText("Virtual serial");
+    await expect(picker).toHaveAccessibleDescription(stale);
+    const open = page.getByRole("button", {
+      name: t["workbench.open"] + " Virtual serial",
+      exact: true,
+    });
+    await expect(open).toBeDisabled();
+    await expect(open).toHaveAccessibleDescription(stale);
+    await expectFullLabel();
+    await page.screenshot({
+      path: info.outputPath("directory-target.png"),
+      animations: "disabled",
+    });
+
+    await page.evaluate(() =>
+      window.workbenchFixture.publishDeviceDirectory([]),
+    );
+    await expect(picker).toHaveText(empty);
+    await expect(picker).not.toHaveAttribute("aria-description");
+    await page.evaluate(() => {
+      window.workbenchFixture.deviceRefreshError = {
+        code: "PERMISSION_DENIED",
+        message: "EXPLICIT_FIXTURE_SECRET",
+        retryable: false,
+      };
+    });
+    await picker.press("Enter");
+    await expect(list).toContainText(t["nativeError.permissionDenied"]);
+    await expect(list).not.toContainText(empty);
+    await close();
+    await expect(picker).toHaveText(t["workbench.deviceRefreshError"]);
+    await expectFullLabel();
+    await expect(picker).toHaveAccessibleDescription(
+      t["workbench.deviceRefreshFailed"],
+    );
+    await page.evaluate((device) => {
+      const fixture = window.workbenchFixture;
+      delete fixture.deviceRefreshError;
+      fixture.nextDeviceRefresh = [device];
+    }, fixtureDevice);
+    await picker.press("Enter");
+    await expect(list).toContainText("Virtual serial");
+    await expect(list).not.toHaveAttribute("aria-describedby");
+    await close();
+    await expect(picker).toContainText("Virtual serial");
+    await expect(picker).not.toHaveAttribute("aria-description");
+    await expect(open).toBeEnabled();
+    await expect(draft).toHaveValue("KEEP MY EDIT");
+    expect(
+      await page.evaluate(() => window.workbenchFixture.connectCalls),
+    ).toEqual([]);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+  });
+}
+
 test("a late device refresh failure keeps focus outside the dismissed picker", async ({
   page,
 }) => {

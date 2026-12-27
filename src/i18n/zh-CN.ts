@@ -726,6 +726,8 @@ export const zhCN = {
   "workbench.servicePending": "服务连接中…",
   "workbench.serviceOffline": "服务离线",
   "workbench.noDevices": "未发现串口",
+  "workbench.deviceListOutdated": "列表已过期",
+  "workbench.deviceRefreshError": "刷新失败",
   "workbench.retryHost": "重试连接本机服务",
   "workbench.logs": "日志",
   "logs.module": "模块",
