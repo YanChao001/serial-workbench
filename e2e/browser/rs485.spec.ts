@@ -223,12 +223,11 @@ test("RS-485 guards receive selection and single history resend with the current
   const selection = page.getByRole("menuitem", {
     name: "Preview send selection",
   });
-  async function selectBytes() {
+  async function highlightBytes() {
     await hex.evaluate((element) => {
       const node = element.firstChild!;
       document.getSelection()?.setBaseAndExtent(node, 0, node, 5);
     });
-    await log.press("Shift+F10");
   }
   const history = page.getByRole("dialog", {
     name: "Send history",
@@ -265,7 +264,8 @@ test("RS-485 guards receive selection and single history resend with the current
     .fill("1000");
   await before.fill("1001");
   await page.keyboard.press("Escape");
-  await selectBytes();
+  await highlightBytes();
+  await log.press("Shift+F10");
   await expect(selection).toBeDisabled();
   await expect(page.getByRole("menuitem", { name: "Copy as" })).toBeEnabled();
   await page.keyboard.press("Escape");
@@ -277,8 +277,22 @@ test("RS-485 guards receive selection and single history resend with the current
 
   await trigger.click();
   await before.fill("7");
+  // 弹层移除后立即转去选字节，旧面板的延迟回焦不能抢走 Shift+F10。
+  await settings.evaluate((panel) => {
+    const log = document.querySelector<HTMLElement>('[role="log"]');
+    if (!log) throw new Error("Missing receive log");
+    const observer = new MutationObserver(() => {
+      if (panel.isConnected) return;
+      observer.disconnect();
+      log.focus();
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+  });
   await page.keyboard.press("Escape");
-  await selectBytes();
+  await expect(settings).toHaveCount(0);
+  await highlightBytes();
+  await expect(log).toBeFocused();
+  await page.keyboard.press("Shift+F10");
   await selection.click();
   const preview = page.getByRole("dialog", { name: "Preview send selection" });
   await expect(preview.locator("pre")).toHaveText("4F 4B");

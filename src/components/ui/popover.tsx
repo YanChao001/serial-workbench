@@ -20,6 +20,7 @@ function PopoverContent({
   sideOffset = 4,
   collisionPadding = 8,
   layout,
+  onCloseAutoFocus,
   ...props
 }: React.ComponentProps<typeof PopoverPrimitive.Content> & {
   layout?: "actions" | "choices"
@@ -28,6 +29,13 @@ function PopoverContent({
     <PopoverPrimitive.Portal>
       <PopoverPrimitive.Content
         data-slot="popover-content"
+        onCloseAutoFocus={(event) => {
+          onCloseAutoFocus?.(event)
+          // 卸载后才归还焦点。用户已移到其他控件时，保留新的操作目标。
+          if (document.activeElement && document.activeElement !== document.body) {
+            event.preventDefault()
+          }
+        }}
         data-layout={layout}
         align={align}
         sideOffset={sideOffset}
