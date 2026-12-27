@@ -25,7 +25,11 @@ import { canWriteSession, sessionWriteRestriction } from "./session-write";
 import { guardControlActivation } from "@/commands/guard-action-enter";
 
 function sessionKey(session: SessionSnapshot) {
-  return JSON.stringify([session.sessionId, session.sessionEpoch]);
+  return JSON.stringify([
+    session.sessionId,
+    session.sessionEpoch,
+    session.deviceId,
+  ]);
 }
 
 function endpointIdentity(item: SessionSnapshot) {
@@ -74,18 +78,39 @@ export default function SerialBridgeTool({
   );
   const message = current?.capabilities.semantics === "message";
   const restriction = current && sessionWriteRestriction(current);
-  const candidates =
-    current && !restriction
-      ? sessions.filter(
-          (item) =>
-            item.sessionId !== target.id &&
-            canWriteSession(item) &&
-            item.capabilities.semantics !== current.capabilities.semantics,
-        )
-      : [];
-  const [destination, setDestination] = useState(message ? "" : "tcp");
+  const [destination, setDestination] = useState<string | null>(
+    message ? "" : "tcp",
+  );
+  const [openPeers, setOpenPeers] = useState<string[]>();
   const [confirmation, setConfirmation] = useState<string>();
-  const selected = candidates.find((item) => sessionKey(item) === destination);
+  const peers = current
+    ? sessions.filter(
+        (item) =>
+          item.sessionId !== target.id &&
+          item.state === "open" &&
+          item.capabilities.semantics !== current.capabilities.semantics,
+      )
+    : [];
+  const selected = peers.find((item) => sessionKey(item) === destination);
+  // 暂停写入时保留同一对端的名称。会话关闭、换代或换设备后必须重选。
+  if (destination && destination !== "tcp" && !selected) setDestination(null);
+  const peerRestriction = selected && sessionWriteRestriction(selected);
+  const candidates = restriction ? [] : peers.filter(canWriteSession);
+  const keys = candidates.map(sessionKey);
+  const noChoice = message && !keys.length;
+  // 防止已展开列表的键盘焦点落到替换后的对端。普通修订不影响操作。
+  if (
+    openPeers &&
+    (state?.kind !== "stopped" ||
+      openPeers.length !== keys.length ||
+      openPeers.some((key, index) => key !== keys[index]))
+  )
+    setOpenPeers(undefined);
+  const unavailablePeer =
+    selected && (restriction || peerRestriction) ? selected : undefined;
+  const options = unavailablePeer
+    ? [unavailablePeer, ...candidates]
+    : candidates;
   const linked = state?.kind === "linked" ? state : undefined;
   const remote =
     linked &&
@@ -97,6 +122,21 @@ export default function SerialBridgeTool({
   const stopping = state?.kind === "stopping" || linked?.stopping;
   const linking =
     !!linked || (state?.kind === "stopped" && destination !== "tcp");
+  function destinationHint() {
+    if (!linking && statusError) return;
+    if (restriction)
+      return linking
+        ? t("serialBridge.sourceRestricted", { reason: t(restriction) })
+        : undefined;
+    if (peerRestriction)
+      return t("serialBridge.peerRestricted", { reason: t(peerRestriction) });
+    if (!candidates.length)
+      return t(
+        message ? "serialBridge.needStream" : "serialBridge.needMessage",
+      );
+    if (destination === null) return t("serialBridge.reselect");
+  }
+  const hint = destinationHint();
   const label = (item: SessionSnapshot) =>
     [
       devices.find(
@@ -166,7 +206,11 @@ export default function SerialBridgeTool({
     .filter(Boolean);
   // 双向桥和客户端写入只授权本次目标，停止后保留地址，重新确认写入。
   const scope =
-    current && !restriction && stopped && !unverified
+    current &&
+    !restriction &&
+    stopped &&
+    !unverified &&
+    (!linking || (selected && !peerRestriction))
       ? JSON.stringify([
           target.hostId,
           endpointIdentity(current),
@@ -279,18 +323,25 @@ export default function SerialBridgeTool({
               {t("serialBridge.destination")}
             </label>
             <Select
-              value={
-                selected ? destination : destination === "tcp" ? "tcp" : ""
+              open={!!openPeers}
+              onOpenChange={(open) =>
+                setOpenPeers(open && !noChoice ? keys : undefined)
               }
-              disabled={!editable || (message && !candidates.length)}
+              value={destination ?? ""}
+              disabled={!editable}
               onValueChange={(value) => {
+                if (value === "tcp" ? message : !keys.includes(value)) return;
                 setDestination(value);
                 setConfirmation(undefined);
               }}
             >
               <SelectTrigger
                 id={id + "-destination"}
-                className="w-full min-w-0"
+                aria-describedby={hint ? id + "-destination-hint" : undefined}
+                aria-disabled={noChoice || undefined}
+                className={
+                  noChoice ? "w-full min-w-0 [&>svg]:hidden" : "w-full min-w-0"
+                }
               >
                 <SelectValue placeholder={t("serialBridge.choose")} />
               </SelectTrigger>
@@ -298,13 +349,26 @@ export default function SerialBridgeTool({
                 {!message && (
                   <SelectItem value="tcp">{t("serialBridge.tcp")}</SelectItem>
                 )}
-                {candidates.map((item) => (
-                  <SelectItem key={sessionKey(item)} value={sessionKey(item)}>
+                {options.map((item) => (
+                  <SelectItem
+                    key={sessionKey(item)}
+                    value={sessionKey(item)}
+                    disabled={item === unavailablePeer}
+                  >
                     {label(item)}
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
+            {hint && (
+              <p
+                id={id + "-destination-hint"}
+                aria-live="polite"
+                className="workbench-form-hint text-muted-foreground wrap-anywhere"
+              >
+                {hint}
+              </p>
+            )}
           </div>
         ) : null}
         {unverified && state && !stopped && (
@@ -320,7 +384,7 @@ export default function SerialBridgeTool({
             </span>
           </div>
         ) : linking ? (
-          <label className="flex min-w-0 items-start gap-2">
+          <label className="flex min-w-0 items-start gap-2 has-disabled:text-muted-foreground">
             <Checkbox
               disabled={!editable || !selected || !scope}
               checked={confirmed}
@@ -396,13 +460,6 @@ export default function SerialBridgeTool({
               )}
             </>
           )
-        )}
-        {stopped && !restriction && !candidates.length && !statusError && (
-          <p className="text-muted-foreground">
-            {t(
-              message ? "serialBridge.needStream" : "serialBridge.needMessage",
-            )}
-          </p>
         )}
       </div>
       {(action.error || statusError) && (

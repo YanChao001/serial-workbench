@@ -3609,6 +3609,9 @@ export const en = {
   "serialBridge.destination": "Destination",
   "serialBridge.tcp": "TCP listener",
   "serialBridge.choose": "Choose a session",
+  "serialBridge.sourceRestricted": "Current session · {reason}",
+  "serialBridge.peerRestricted": "Destination · {reason}",
+  "serialBridge.reselect": "The destination changed. Choose again.",
   "serialBridge.needMessage":
     "Open a writable message session to link it to this stream.",
   "serialBridge.needStream":

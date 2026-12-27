@@ -3296,11 +3296,13 @@ export const zhCN = {
   "serialBridge.destination": "桥接到",
   "serialBridge.tcp": "TCP 监听",
   "serialBridge.choose": "选择会话",
+  "serialBridge.sourceRestricted": "当前会话 · {reason}",
+  "serialBridge.peerRestricted": "对端会话 · {reason}",
+  "serialBridge.reselect": "桥接目标已变化，请重新选择。",
   "serialBridge.needMessage": "打开可写的消息会话后，可与当前字节流双向转发。",
   "serialBridge.needStream":
     "打开可写的字节流会话后，可与当前消息会话双向转发。",
-  "serialBridge.confirm":
-    "我确认允许两个会话自动互发。设备回显可能造成循环发送。",
+  "serialBridge.confirm": "我确认允许双向自动转发。设备回显可能引起循环发送。",
   "serialBridge.linked": "双向转发中",
   "serialBridge.port": "当前会话",
   "serialBridge.address": "监听地址",

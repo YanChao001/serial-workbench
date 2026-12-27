@@ -77,6 +77,11 @@ it("requires explicit consent and never follows a reopened peer automatically", 
   expect(start()).toBeEnabled();
   rerender(view("2", false));
   expect(start()).toBeDisabled();
+  expect(confirm()).toBeDisabled();
+  expect(screen.getByLabelText("Destination")).toHaveTextContent("mqtt");
+  expect(screen.getByLabelText("Destination")).toHaveAccessibleDescription(
+    /Connection parameters need confirmation/,
+  );
   rerender(view("2"));
   expect(confirm()).not.toBeChecked();
   expect(start()).toBeDisabled();
@@ -94,8 +99,14 @@ it("requires explicit consent and never follows a reopened peer automatically", 
   peer.deviceId = "another-broker";
   rerender(view("2"));
   expect(start()).toBeDisabled();
+  expect(confirm()).toBeDisabled();
   peer.deviceId = "device";
   rerender(view("2"));
+  expect(confirm()).toBeDisabled();
+  expect(screen.getByLabelText("Destination")).toHaveTextContent(
+    "Choose a session",
+  );
+  await choose();
   expect(confirm()).not.toBeChecked();
   fireEvent.click(confirm());
   peer.configurationRevision = "2";
