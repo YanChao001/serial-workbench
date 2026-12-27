@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { WorkbenchFileField } from "./workbench-file-field";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
+import { SingleTokenInput } from "./single-token-input";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { bytesToBase64 } from "@/lib/base64";
 import { readVerifiedFile } from "@/lib/host-reader";
@@ -185,6 +186,14 @@ export function DeviceFilesTool(
     setConfirmed(false);
   const position = devicePosition(offset);
   const count = devicePosition(length);
+  const invalidOffset =
+    position === undefined || position >= maximumDevicePosition;
+  const invalidCount =
+    count === undefined || count < 1 || count > deviceReadLimit;
+  const exceedsEnd =
+    !invalidOffset && !invalidCount && position + count > maximumDevicePosition;
+  const rangeIssue = invalidOffset || invalidCount || exceedsEnd;
+  const rangeHint = field + "-range";
   const validPath =
     validDevicePath(path) && (mode === "directory" || path !== "/");
   const sourceLength = source
@@ -203,14 +212,7 @@ export function DeviceFilesTool(
       };
     if (mode === "create" && validSourceLength)
       request = { kind: "create", path, length: Number(sourceLength) };
-    if (
-      mode === "read" &&
-      position !== undefined &&
-      count !== undefined &&
-      count >= 1 &&
-      count <= deviceReadLimit &&
-      position + count <= maximumDevicePosition
-    )
+    if (mode === "read" && !rangeIssue)
       request = { kind: "read", path, offset: position, length: count };
   }
   const labels = {
@@ -568,13 +570,17 @@ export function DeviceFilesTool(
             <label htmlFor={`${field}-offset`}>
               {t("workbench.deviceFiles.offset")}
             </label>
-            <Input
+            <SingleTokenInput
               id={`${field}-offset`}
+              aria-invalid={invalidOffset || exceedsEnd || undefined}
+              aria-describedby={
+                invalidOffset || exceedsEnd ? rangeHint : undefined
+              }
               inputMode="numeric"
               value={offset}
               disabled={busy}
-              onChange={(event) => {
-                setOffset(event.currentTarget.value);
+              onValueChange={(value) => {
+                setOffset(value);
                 setReport(undefined);
               }}
             />
@@ -583,13 +589,17 @@ export function DeviceFilesTool(
             <label htmlFor={`${field}-length`}>
               {t("workbench.deviceFiles.length")}
             </label>
-            <Input
+            <SingleTokenInput
               id={`${field}-length`}
+              aria-invalid={invalidCount || exceedsEnd || undefined}
+              aria-describedby={
+                invalidCount || exceedsEnd ? rangeHint : undefined
+              }
               inputMode="numeric"
               value={length}
               disabled={busy}
-              onChange={(event) => {
-                setLength(event.currentTarget.value);
+              onValueChange={(value) => {
+                setLength(value);
                 setReport(undefined);
               }}
             />
@@ -634,8 +644,10 @@ export function DeviceFilesTool(
       {path && !validPath && (
         <p role="status">{t("workbench.deviceFiles.invalidPath")}</p>
       )}
-      {mode === "read" && validPath && !request && (
-        <p role="status">{t("workbench.deviceFiles.invalidRange")}</p>
+      {mode === "read" && rangeIssue && (
+        <p id={rangeHint} role="status" className="text-destructive">
+          {t("workbench.deviceFiles.invalidRange")}
+        </p>
       )}
       <label
         htmlFor={`${field}-ready`}

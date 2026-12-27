@@ -20,7 +20,7 @@ import { matchesSessionOperation } from "@/lib/host-target";
 import { OptionsSelect } from "@/components/options-select";
 import { guardControlActivation } from "@/commands/guard-action-enter";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { NumericDraftInput } from "./numeric-draft-input";
 import { Textarea } from "@/components/ui/textarea";
 import { useI18n } from "@/providers/i18n";
 import { useUnsavedWork } from "@/providers/unsaved-work";
@@ -533,43 +533,42 @@ export default function ModbusServerTool({
               >
                 <label className="grid gap-1 text-sm">
                   {t("workbench.modbusServer.live.duration")}
-                  <Input
-                    type="number"
+                  <NumericDraftInput
                     min={100}
                     aria-invalid={!validTime || undefined}
                     aria-describedby={!validTime ? id + "-limits" : undefined}
                     max={120000}
-                    value={Number.isNaN(duration) ? "" : duration}
-                    onChange={(event) =>
-                      setDuration(event.currentTarget.valueAsNumber)
+                    value={Number.isNaN(duration) ? "" : String(duration)}
+                    onValueChange={(value) =>
+                      setDuration(value === "" ? Number.NaN : Number(value))
                     }
                   />
                 </label>
                 <label className="grid gap-1 text-sm">
                   {t("workbench.modbusServer.live.limit")}
-                  <Input
-                    type="number"
+                  <NumericDraftInput
                     min={1}
                     aria-invalid={!validLimit || undefined}
                     aria-describedby={!validLimit ? id + "-limits" : undefined}
                     max={64}
-                    value={Number.isNaN(requestLimit) ? "" : requestLimit}
-                    onChange={(event) =>
-                      setRequestLimit(event.currentTarget.valueAsNumber)
+                    value={
+                      Number.isNaN(requestLimit) ? "" : String(requestLimit)
+                    }
+                    onValueChange={(value) =>
+                      setRequestLimit(value === "" ? Number.NaN : Number(value))
                     }
                   />
                 </label>
                 <label className="grid gap-1 text-sm">
                   {t("workbench.modbusServer.live.delay")}
-                  <Input
-                    type="number"
+                  <NumericDraftInput
                     min={0}
                     aria-invalid={!validDelay || undefined}
                     aria-describedby={!validDelay ? id + "-limits" : undefined}
                     max={2000}
-                    value={Number.isNaN(replyDelay) ? "" : replyDelay}
-                    onChange={(event) =>
-                      setReplyDelay(event.currentTarget.valueAsNumber)
+                    value={Number.isNaN(replyDelay) ? "" : String(replyDelay)}
+                    onValueChange={(value) =>
+                      setReplyDelay(value === "" ? Number.NaN : Number(value))
                     }
                   />
                 </label>

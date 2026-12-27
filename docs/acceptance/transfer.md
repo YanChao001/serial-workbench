@@ -194,6 +194,8 @@ Windows 代码候选 `e2bf4acfe8e1a353c9a99b2a02f26bfe0372a0a0` 使用固定 Nod
 
 ## 设备文件工作台（XFER-06）
 
+[#1613](https://github.com/YanChao001/serial-workbench/pull/1613) [设备文件](../../e2e/browser/device-files.spec.ts)在 375 像素中文界面分别粘贴两行偏移、读取长度，再输入有效但相加越界的数值。核对控件关联错误且不能读取，改回偏移 19、长度 4 后只请求一次。
+
 [#1505](https://github.com/YanChao001/serial-workbench/pull/1505) 从「活动」定位设备文件操作，列目录和删除落在目录页，读取和新建分别落在文件范围和新建页。核对主机动作、状态和完整操作编号。主机活动完成不代表设备已写入或删除。历史记录不回填路径、不恢复确认、不重放请求，实际文件状态可重新列目录核实。
 
 运行 `pnpm test src/features/workbench/workspace-layout.test.tsx` 验证主机、执行主机、连接代次和动作可用性，重连后清除旧定位。运行 `pnpm test:ui e2e/browser/device-files.spec.ts e2e/browser/firmware.spec.ts` 核对四类定位均零调用、窄窗直达和窗口缩小时选中页签仍可见，以及键盘 End 与鼠标切换。

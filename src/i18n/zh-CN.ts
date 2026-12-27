@@ -2552,7 +2552,7 @@ export const zhCN = {
   "workbench.deviceFiles.unavailable": "需要可写的字节流会话及设备动作授权。",
   "workbench.deviceFiles.invalidPath": "请输入设备中的完整绝对路径。",
   "workbench.deviceFiles.invalidRange":
-    "请输入有效偏移和 1 至 4096 的读取字节数。",
+    "偏移从 0 开始，读取 1 至 4096 字节，合计不超过 2147483647。请勿加前导零。",
   "workbench.deviceFiles.entry.directory": "目录",
   "workbench.deviceFiles.entry.file": "文件",
   "workbench.deviceFiles.entry.other": "其他",
@@ -4249,8 +4249,8 @@ export const zhCN = {
   "workbench.registers.stopping": "等待当前读取完成。",
   "workbench.registers.writeAddress": "写入地址",
   "workbench.registers.writeValue": "待写入值",
-  "workbench.registers.invalidWrite":
-    "请在选定范围内填写对齐的地址，以及符合类型的值。",
+  "workbench.registers.invalidAddress": "请选择范围内与寄存器宽度对齐的地址。",
+  "workbench.registers.invalidWrite": "请输入当前寄存器格式能表示的数值。",
   "workbench.registers.writeWords": "PDU 地址 {address} · 线缆字（HEX）",
   "workbench.registers.write": "核对写入 · FC{code}",
   "workbench.registers.review": "写入保持寄存器 · FC{code}",

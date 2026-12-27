@@ -330,6 +330,8 @@ FC01/02 的独立响应保留装有位值和填充的 `bitBytes`，FC03/04 响�
 
 ## Modbus 从站模拟（PROTO-17、PROTO-20）
 
+[#1613](https://github.com/YanChao001/serial-workbench/pull/1613) 从站运行时限、请求数和延迟共用数字输入控件。RTU 应答延迟粘贴两行数字后禁用启动，更正为零后核对接收、应答与回执。
+
 [#1608](https://github.com/YanChao001/serial-workbench/pull/1608) [受控回归](../../e2e/browser/framing-tool.spec.ts)在有效样例后追加超限字符。从站 JSON 超过 65536 字符时，离线模拟和启动前复核都需原样保留并选中超限段。模拟请求超过 1539 字符或含非法 HEX 时定位到请求，不更新模型。纠正后写入再读回，确认模型可用。启动只复核其实际使用的模型和参数。
 
 PROTO-17 已通过软件验收。主站按下节事务用例核对，三种封装和八个功能码由[独立回环对端](../../scripts/modbus-peer.test.mjs)覆盖。运行 `pnpm test:ui e2e/browser/framing-tool.spec.ts --grep "live .*slave"` 核对三种封装的从站入口、回执、模型更新与停止。ASCII 样例 `:010600010102F5` 含末尾 CRLF 共 17 字节，原始范围为 [10, 27)。物理串口与发行另验。
@@ -364,6 +366,8 @@ PROTO-17 已通过软件验收。主站按下节事务用例核对，三种封�
 
 ## Modbus 主站事务参考动作（PROTO-09、PROTO-17、PROTO-20）
 
+[#1613](https://github.com/YanChao001/serial-workbench/pull/1613) 向超时与迟到窗口分别粘贴两行数字，输入框提示范围，发送禁用，按 Enter 不提交。更正后再验最小窗口、重试总时限与广播不带等待参数。
+
 [#1608](https://github.com/YanChao001/serial-workbench/pull/1608) 主站时间线输入有效请求后补至 2048 个字符，再追加一位。提交应选中超限段，不启动事务。更正后核对收发、只读重试与写入复核。
 
 PROTO-20 已通过软件验收。三种封装和八个功能码见[报文模板](#modbus-报文模板proto-04proto-20)，地址基准、单元号和字序见[寄存器监视](#modbus-寄存器与监视proto-10proto-20)。独占、广播、迟到与有界重试由事务测试覆盖。[四目标 Rust 作业](https://github.com/YanChao001/serial-workbench/actions/runs/49630362028)验证随包登记与受控对端。工作台分别显示首末段时间来源和分辨率，同一事件的时间或精度互相矛盾时拒绝该报告。
@@ -395,6 +399,8 @@ TCP 单元 0 的 FC15 按直连模式核对事务 ID 65535，预览 1968 个线�
 Modbus 主站和从站分别从 0.1.0 升到 0.1.1。通过 `pnpm plugin-sdk:fixture` 重建两份入口，用 `sign_reference_modbus` 和 `sign_reference_modbus_slave` 各自签名，并执行 `node --test scripts/product-modbus.test.mjs` 核对编译产物、清单及归档摘要。原签名包作为已知前驱，`node_packages::product::tests::known_predecessor_upgrades_and_preserves_the_profile_decision` 覆盖已启用、已停用与已卸载三种配置及再次启动不重复安装。隔离原生启动用例核对新版归档在两个 Host 实例代次的实际激活，并执行主站 TX 和从站分块请求应答。实体线路和正式安装包仍按各专项验收。
 
 ## Modbus 寄存器与监视（PROTO-10、PROTO-20）
+
+[#1613](https://github.com/YanChao001/serial-workbench/pull/1613) [寄存器监视](../../e2e/browser/framing-tool.spec.ts)分别核对读取地址、写地址、写值与仪表范围。分行写地址让旧值失效，分行浮点值保留分隔，均不能打开写入确认。更正后核对 Float32 舍入、线缆字和取消零写入。量程无效时撤下滑块。
 
 PROTO-10 已通过软件验收。工作台用例覆盖地址基准、字序、写后回读、异常 2 和超时停止轮询。独立进程覆盖三种封装的请求与响应。[四目标 Rust 作业](https://github.com/YanChao001/serial-workbench/actions/runs/49630362028)分别通过随包主从插件首次登记、授权调用与重启用例。实机与发行另验。
 
