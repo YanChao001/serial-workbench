@@ -1,6 +1,6 @@
 /// <reference lib="dom" />
 import { expect, test, type Page } from "@playwright/test";
-import { mockNotifications } from "./notifications.fixture";
+import { expectNoticeColors, mockNotifications } from "./notifications.fixture";
 import { seedWorkbenchFixture } from "./workbench.fixture";
 import { en } from "../../src/i18n/en";
 import { zhCN } from "../../src/i18n/zh-CN";
@@ -8,6 +8,61 @@ import { zhCN } from "../../src/i18n/zh-CN";
 for (const language of ["en", "zh"] as const) {
   const zh = language === "zh";
   const t = zh ? zhCN : en;
+  test(`desktop messages distinguish error, warning and success (${language})`, async ({
+    page,
+  }, info) => {
+    await page.setViewportSize({ width: zh ? 390 : 890, height: 680 });
+    await seedWorkbenchFixture(page, {
+      language,
+      currentPage: "settings",
+      theme: zh ? "light" : "dark",
+      motion: "reduced",
+      sidebarCollapsed: true,
+      sharedSettings: { fontSize: "lg" },
+    });
+    const probe = await mockNotifications(page, false);
+    await page.goto("./#/settings?focus=notifications");
+    await expect(page.locator("#settings-notifications")).toBeFocused();
+    const release = await delayWindow(page);
+    await page.keyboard.press("Control+k");
+    const search = page
+      .getByRole("dialog", { name: t["commands.title"] })
+      .getByRole("combobox");
+    await search.fill(t["commands.copyDiagnostics"]);
+    await search.press("Enter");
+    await expect(
+      page.getByText(t["diagnostics.copied"], { exact: true }),
+    ).toBeVisible();
+    await page
+      .getByRole("button", { name: t["desktop.testNotification"] })
+      .press("Space");
+    await expect(
+      page.getByText(t["desktop.notificationDenied"], { exact: true }),
+    ).toBeVisible();
+    const open = page.getByTestId("open-secondary-window");
+    await open.press("Enter");
+    await expect.poll(() => calls(page)).toBe(1);
+    await release(true);
+    const notices = page.locator("[data-sonner-toast]");
+    await expect(notices).toHaveCount(3);
+    await expect(open).toBeFocused();
+    await page.keyboard.press("Alt+t");
+    await expect(notices.last()).toHaveAttribute("data-expanded", "true");
+    await expect(notices).toHaveText([
+      t["desktop.openWindowFailed"],
+      t["desktop.notificationDenied"],
+      t["diagnostics.copied"],
+    ]);
+    await page.screenshot({
+      path: info.outputPath("desktop-tones-" + language + ".png"),
+    });
+    await expectNoticeColors(notices);
+    expect(await probe()).toEqual({ requests: 1, sent: [] });
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+  });
+
   test(`multiple windows explain local preferences (${language})`, async ({
     page,
   }, info) => {
