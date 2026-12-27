@@ -347,6 +347,7 @@
 | P1     | 接收区 → Shift+F10 → 复制为                        | [#1657](https://github.com/YanChao001/serial-workbench/pull/1657) 键盘菜单遮住选区，Esc 退出两层，撤权后仍显示复制选项。已验[定位、逐层退出、保持选区和撤权归焦](./acceptance/display.md#接收区右键操作ux-08)。                                                                                                                                           |
 | P0     | ANSI 终端 → 按住 Enter 和鼠标时切窗                | [#1658](https://github.com/YanChao001/serial-workbench/pull/1658) 窗口失焦后曾继续发送回车、拖动和松开。已验[后台零写入、回到前台重新按键和点击](./acceptance/display.md#vim鼠标与链接term-02term-11)。                                                                                                                                                   |
 | P0     | ANSI 终端 → 粘贴预览时移除粘贴能力                 | [#1659](https://github.com/YanChao001/serial-workbench/pull/1659) 只保留键盘发送时，Ctrl+V 曾写入 `16`。已验[撤销预览、快捷键、恢复和原任务回执](./acceptance/io.md#大块粘贴与粘贴保护)。                                                                                                                                                                 |
+| P0     | ANSI 链接、更新说明与浏览器访问地址                | [#1660](https://github.com/YanChao001/serial-workbench/pull/1660) 组字时的回车曾触发外链，终端链接独占一行且 Esc 无法返回。已验[共享控件、折叠布局、长地址与键盘返回](./acceptance/display.md#不可信终端序列sec-08)。                                                                                                                                     |
 
 ### 跨界面复验
 
