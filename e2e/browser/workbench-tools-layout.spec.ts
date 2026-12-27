@@ -1,4 +1,5 @@
 /// <reference lib="dom" />
+import { pasteLines } from "./automation-hex";
 import { defaults } from "./json-fixtures";
 import { expect, test, type Page } from "@playwright/test";
 import { seedWorkbenchFixture } from "./workbench.fixture";
@@ -388,6 +389,81 @@ for (const action of ["Save copy", "New workspace"]) {
   });
 }
 
+test("workspace names preserve distinguishing suffixes across creation and copies", async ({
+  page,
+}, info) => {
+  const prefix = "Analyzer-".padEnd(128, "a");
+  const first = prefix + "-A";
+  const copyName = prefix + "-B";
+  const created = prefix + "-C";
+  await page.setViewportSize({ width: 425, height: 650 });
+  await seedWorkbenchFixture(page, {
+    language: "en",
+    theme: "dark",
+    workspace: { ...defaults.workspace, name: first },
+  });
+  await page.goto("./#/");
+  await openTool(page, "Workspace");
+  const editor = page.getByRole("dialog", { name: "Workspace", exact: true });
+  const actual = editor.getByRole("textbox", {
+    name: "Workspace name",
+    exact: true,
+  });
+  await expect(actual).toHaveValue(first);
+  await pasteLines(actual, "Bench\n1");
+  await expect(actual).toHaveValue("Bench 1");
+  await actual.fill(first);
+  for (const [action, submit, name] of [
+    ["Save copy", "Save copy", copyName],
+    ["New workspace", "Create", created],
+  ] as const) {
+    if (action === "New workspace")
+      await editor.getByRole("button", { name: "Workspace actions" }).click();
+    await page.getByRole("button", { name: action, exact: true }).click();
+    const form = page.getByRole("dialog", { name: action, exact: true });
+    const field = form.getByRole("textbox", { name: "Workspace name" });
+    await pasteLines(field, "Bench\n2");
+    await expect(field).toHaveValue("Bench 2");
+    await field.selectText();
+    await page.keyboard.insertText(name);
+    await expect(field).toHaveValue(name);
+    await form.getByRole("button", { name: submit, exact: true }).click();
+    await expect(actual).toHaveValue(name);
+  }
+  const select = editor.getByRole("combobox", { name: "Choose workspace" });
+  await expect(select).toHaveAttribute("title", created);
+  const ending = select.getByText(/-C$/);
+  await expect(ending).toBeVisible();
+  expect(
+    await ending.evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      const picker = el.closest("button")!.getBoundingClientRect();
+      return box.right <= picker.right && box.left >= picker.left;
+    }),
+  ).toBe(true);
+  await select.click();
+  const list = page.getByRole("listbox");
+  await expect(list).toBeVisible();
+  for (const name of [first, copyName, created]) {
+    const option = list.getByRole("option", { name, exact: true });
+    await expect(option).toBeVisible();
+    expect(
+      await option.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+    ).toBe(true);
+  }
+  await page.screenshot({ path: info.outputPath("workspace-suffixes.png") });
+  await list.getByRole("option", { name: first, exact: true }).click();
+  await expect(actual).toHaveValue(first);
+  expect(
+    await page.evaluate(() =>
+      window.workbenchFixture.workspaceWrites.map((d) => d.name),
+    ),
+  ).toEqual([copyName, created]);
+  expect(
+    await page.evaluate(() => window.workbenchFixture.connectCalls),
+  ).toEqual([]);
+});
+
 test("workspace management creates independent copies and keeps its saved directory after refresh", async ({
   page,
 }, info) => {
@@ -707,6 +783,9 @@ for (const sample of [
         .querySelector(".workbench-workspace-content")!
         .getBoundingClientRect();
       const frame = element.getBoundingClientRect();
+      const chart = element
+        .querySelector(".workbench-workspace-fields > details")!
+        .getBoundingClientRect();
       return {
         view: view.toJSON(),
         configuration: configuration.toJSON(),
@@ -714,8 +793,9 @@ for (const sample of [
         footerGap:
           element
             .querySelector(".workbench-workspace-actions")!
-            .getBoundingClientRect().top -
-          Math.max(view.bottom, configuration.bottom),
+            .getBoundingClientRect().top - scroll.bottom,
+        chartGap: chart.top - Math.max(view.bottom, configuration.bottom),
+        chartVisible: Math.min(scroll.bottom, chart.bottom) - chart.top,
         viewSelectionWidth: element
           .querySelector(
             ".workbench-workspace-view-selector [role='combobox']",
@@ -799,6 +879,9 @@ for (const sample of [
     if (sample.width >= 880) {
       expect(geometry.footerGap).toBeGreaterThanOrEqual(0);
       expect(geometry.footerGap).toBeLessThanOrEqual(16);
+      expect(geometry.chartGap).toBeGreaterThanOrEqual(0);
+      expect(geometry.chartGap).toBeLessThanOrEqual(16);
+      expect(geometry.chartVisible).toBeGreaterThanOrEqual(24);
       expect(geometry.configuration.left).toBeGreaterThan(geometry.view.right);
       expect(geometry.configuration.width).toBeCloseTo(geometry.view.width, 0);
       expect(geometry.headers[0]!.firstRowTop).toBeCloseTo(
@@ -1336,6 +1419,28 @@ for (const sample of [
             ".workbench-tool-page[data-state='active']",
           );
           if (!body) throw new Error("Active tool page missing");
+          const numericGrid = Array.from(
+            body.querySelectorAll(
+              "fieldset > div > label > input[inputmode=numeric]",
+            ),
+            (input) => {
+              const box = input.getBoundingClientRect();
+              const label = input
+                .closest("label")!
+                .querySelector("span")!
+                .getBoundingClientRect();
+              return {
+                left: box.left,
+                top: box.top,
+                height: box.height,
+                width: box.width,
+                labelInset: box.left - label.left,
+                gap: box.top - label.bottom,
+                bottomOverflow:
+                  box.bottom - body.getBoundingClientRect().bottom,
+              };
+            },
+          );
           const rows = Array.from(
             body.querySelectorAll(
               ".workbench-form-fields > :is(label, .workbench-form-row)",
@@ -1388,6 +1493,7 @@ for (const sample of [
           if (!primary) throw new Error("Primary tool action missing");
           return {
             rows,
+            numericGrid,
             pickers,
             actionHeight: primary.getBoundingClientRect().height,
             width: element.clientWidth,
@@ -1396,8 +1502,26 @@ for (const sample of [
             scrollHeight: element.scrollHeight,
           };
         });
-        expect(layout.rows.length).toBeGreaterThan(0);
-        if (layout.rows.length) {
+        if (name === "File transfer" && tab === "Advanced") {
+          expect(layout.numericGrid).toHaveLength(6);
+          const first = layout.numericGrid[0]!;
+          for (const [i, box] of layout.numericGrid.entries()) {
+            expect(Math.abs(box.height - layout.actionHeight)).toBeLessThan(1);
+            expect(Math.abs(box.width - first.width)).toBeLessThan(1);
+            expect(Math.abs(box.labelInset)).toBeLessThan(1);
+            expect(box.gap).toBeGreaterThan(0);
+            expect(box.bottomOverflow).toBeLessThanOrEqual(1);
+            expect(box.left).toBeCloseTo(layout.numericGrid[i % 3]!.left, 0);
+            expect(box.top).toBeCloseTo(
+              layout.numericGrid[i < 3 ? 0 : 3]!.top,
+              0,
+            );
+          }
+          expect(layout.numericGrid[3]!.top).toBeGreaterThan(
+            first.top + first.height,
+          );
+        } else {
+          expect(layout.rows.length).toBeGreaterThan(0);
           columns ??= layout.rows[0]!;
           for (const row of layout.rows) {
             expect(Math.abs(row.labelX - columns.labelX)).toBeLessThan(1);

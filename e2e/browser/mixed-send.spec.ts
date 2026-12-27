@@ -126,6 +126,14 @@ test("an unconnected send draft can undo and redo without opening a port or send
     await expect(draft).toHaveValue("  AT");
     await expect(draft).toBeFocused();
   }
+  const longLine = "  AT".padEnd(65540, "0");
+  await draft.fill(longLine);
+  await draft.press("ControlOrMeta+BracketRight");
+  expect((await draft.inputValue()) === longLine).toBe(true);
+  await draft.press("ControlOrMeta+BracketLeft");
+  expect((await draft.inputValue()) === longLine.slice(2)).toBe(true);
+  await draft.press("ControlOrMeta+z");
+  expect((await draft.inputValue()) === longLine).toBe(true);
   expect(
     await page.evaluate(() => {
       const { connectCalls, invocations, sentBytes } = window.workbenchFixture;

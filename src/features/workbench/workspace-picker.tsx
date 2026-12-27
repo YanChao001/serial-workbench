@@ -16,6 +16,7 @@ import { useI18n } from "@/providers/i18n";
 import { nativeErrorCode, nativeErrorText } from "@/lib/native-error";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { pasteSeparatedLines } from "./single-line-paste";
 import {
   Select,
   SelectContent,
@@ -49,6 +50,22 @@ function guardWorkspaceEscape(event: KeyboardEvent) {
 }
 
 /** 目录只读取摘要；明确选择后才加载文档，创建只复用工作区 CAS 保存。 */
+// 收起时也保留名称末尾的工位号或同名编号，分界不切开组合字符。
+const workspaceCharacters = new Intl.Segmenter(undefined, {
+  granularity: "grapheme",
+});
+function WorkspaceLabel({ name }: { name: string }) {
+  if (name.length <= 12) return name;
+  const split =
+    workspaceCharacters.segment(name).containing(name.length - 10)?.index ??
+    name.length;
+  return (
+    <span className="flex min-w-0">
+      <span className="truncate">{name.slice(0, split)}</span>
+      <span className="truncate shrink-0">{name.slice(split)}</span>
+    </span>
+  );
+}
 export function WorkspacePicker({
   host,
   base,
@@ -331,7 +348,7 @@ export function WorkspacePicker({
           ref={nameInput}
           value={name}
           disabled={busy}
-          maxLength={128}
+          onPaste={(event) => pasteSeparatedLines(event, setName)}
           onChange={(event) => setName(event.target.value)}
         />
       </label>
@@ -404,15 +421,22 @@ export function WorkspacePicker({
         >
           <SelectTrigger
             ref={pickerRef}
+            title={selectedLabel}
             aria-label={t("workbench.tools.chooseWorkspace")}
             aria-busy={loading}
           >
             <FolderOpen aria-hidden="true" className="size-4 shrink-0" />
-            <SelectValue placeholder={t("workbench.tools.chooseWorkspace")} />
+            <SelectValue placeholder={t("workbench.tools.chooseWorkspace")}>
+              {selectedLabel && <WorkspaceLabel name={selectedLabel} />}
+            </SelectValue>
           </SelectTrigger>
           <SelectContent>
             {choices.map((item) => (
-              <SelectItem key={item.value} value={item.value}>
+              <SelectItem
+                key={item.value}
+                value={item.value}
+                className="whitespace-pre-wrap wrap-anywhere"
+              >
                 {item.label}
               </SelectItem>
             ))}
