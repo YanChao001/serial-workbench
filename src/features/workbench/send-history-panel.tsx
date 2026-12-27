@@ -1,6 +1,6 @@
 import { formatHex } from "@serial-workbench/host-client";
 import type { Operation, Target } from "@serial-workbench/contracts";
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { guardActionEnter } from "@/commands/guard-action-enter";
 import { WorkbenchListFilter } from "./workbench-list-filter";
@@ -90,6 +90,7 @@ export function SendHistoryPanel({
   labels: WorkbenchLabels;
 }) {
   const { t } = useI18n();
+  const destinationId = useId();
   const firstChoice = useRef<HTMLInputElement>(null);
   const [search, setSearch] = useState("");
   const [count, setCount] = useState(pageSize);
@@ -424,7 +425,7 @@ export function SendHistoryPanel({
       )}
       {preview && sourceAvailable && (
         <div className="grid gap-2 rounded-md border p-3">
-          <p className="break-all">
+          <p id={destinationId} className="break-all">
             {destination
               ? t("sendHistory.destination", {
                   port: destination.port,
@@ -457,6 +458,7 @@ export function SendHistoryPanel({
             <Button
               size="sm"
               ref={batchButton}
+              aria-describedby={destinationId}
               disabled={busy || !writable || status === "sent"}
               onClick={() => void run("sending", preview)}
             >

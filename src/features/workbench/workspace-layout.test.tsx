@@ -1372,6 +1372,39 @@ it("keeps the active manual recording when a file transfer temporarily owns the 
   adapter.connection.dispose();
 });
 
+it("keeps the draft and tab identity when another device has the same name", async () => {
+  const adapter = host();
+  adapter.connection = await namedSessionConnection();
+  const view = render(
+    <WorkspaceLayout host={adapter} labels={namedSessionLabels} />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Open Virtual serial" }));
+  const tab = await screen.findByRole("tab", { name: "Virtual serial" });
+  fireEvent.change(screen.getByRole("textbox", { name: "Send input" }), {
+    target: { value: "CURRENT EDIT" },
+  });
+  const original = adapter.state.devices[0]!;
+  const peer = { ...original, deviceId: "other-device" };
+  function refresh(devices: typeof adapter.state.devices) {
+    adapter.state = { ...adapter.state, devices };
+    view.rerender(
+      <WorkspaceLayout host={adapter} labels={namedSessionLabels} />,
+    );
+  }
+  refresh([peer, original]);
+  expect(tab).toHaveAccessibleName("Virtual serial · device");
+  refresh([peer]);
+  expect(tab).toHaveAccessibleName("Virtual serial · device");
+  refresh([original]);
+  expect(tab).toHaveAccessibleName("Virtual serial");
+  expect(screen.getByRole("tab", { selected: true })).toBe(tab);
+  expect(screen.getByRole("textbox", { name: "Send input" })).toHaveValue(
+    "CURRENT EDIT",
+  );
+  expect(adapter.send).not.toHaveBeenCalled();
+  adapter.connection.dispose();
+});
+
 it("retains a source-proven friendly session tab and its draft when the Host attachment retires", async () => {
   const adapter = host();
   adapter.connection = await namedSessionConnection();

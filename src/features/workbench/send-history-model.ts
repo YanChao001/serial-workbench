@@ -13,6 +13,7 @@ import { bytesToBase64 } from "@/lib/base64";
 import { parseU64 } from "@/lib/u64";
 import type { OperationInputReader } from "./operation-input";
 import { decodeBytes } from "./stream-model";
+import { deviceLabelsById } from "./device-names";
 
 export const maxHistoryBatch = 16;
 
@@ -51,24 +52,31 @@ export function historyRows(
   hostId: string,
   pinned: ReadonlySet<string>,
 ): SendHistoryRow[] {
-  const names = new Map(
-    devices
-      .filter((device) => device.hostId === hostId)
-      .map((device) => [device.deviceId, device.systemName]),
+  const names = deviceLabelsById(
+    devices.filter((device) => device.hostId === hostId),
   );
-  const opened = new Map(
-    summaries
-      .filter(
-        ({ actionId, state, executionHostId, target, revealTarget }) =>
-          actionId === "device.open" &&
-          state === "succeeded" &&
-          executionHostId === hostId &&
-          target.hostId === hostId &&
-          target.kind === "device" &&
-          revealTarget.sessionId !== undefined,
-      )
-      .map(({ target, revealTarget }) => [revealTarget.sessionId, target.id]),
+  const current = new Map(
+    sessions.map((session) => [session.sessionId, session]),
   );
+  // 打开回执只给出会话号。仅在没有当前快照且历史来源唯一时用它补全端口。
+  const opened = new Map<string, string | undefined>();
+  for (const summary of summaries) {
+    const { actionId, state, executionHostId, target, revealTarget } = summary;
+    const { sessionId } = revealTarget;
+    if (
+      actionId !== "device.open" ||
+      state !== "succeeded" ||
+      executionHostId !== hostId ||
+      target.hostId !== hostId ||
+      target.kind !== "device" ||
+      !sessionId ||
+      current.has(sessionId)
+    )
+      continue;
+    if (!opened.has(sessionId)) opened.set(sessionId, target.id);
+    else if (opened.get(sessionId) !== target.id)
+      opened.set(sessionId, undefined);
+  }
   return summaries
     .filter(
       ({ actionId, state, executionHostId, target }) =>
@@ -81,13 +89,12 @@ export function historyRows(
         target.sessionEpoch !== undefined,
     )
     .map((operation) => {
-      const { sessionId, sessionEpoch } = operation.target;
+      const { id, sessionEpoch } = operation.target;
+      const session = current.get(id);
       const deviceId =
-        sessions.find(
-          (session) =>
-            session.sessionId === sessionId &&
-            session.sessionEpoch === sessionEpoch,
-        )?.deviceId ?? opened.get(sessionId);
+        session && session.sessionEpoch === sessionEpoch
+          ? session.deviceId
+          : opened.get(id);
       return {
         operation,
         port: deviceId ? (names.get(deviceId) ?? deviceId) : undefined,
