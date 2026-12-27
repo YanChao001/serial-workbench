@@ -100,7 +100,7 @@ function startupScriptFixture() {
     }),
     invoke,
   };
-  const renderForEpoch = (epoch: string) => (
+  const renderForEpoch = (epoch: string, deviceId = "device") => (
     <I18nContext.Provider value={language}>
       <WorkspaceStartup
         base={base}
@@ -110,13 +110,16 @@ function startupScriptFixture() {
           blockedReason: () => undefined,
           connect: vi.fn(),
           sessions: new Map([
-            ["console", { ...session("same-session"), sessionEpoch: epoch }],
+            [
+              "console",
+              { ...session("same-session"), deviceId, sessionEpoch: epoch },
+            ],
           ]),
         }}
       />
     </I18nContext.Provider>
   );
-  return { renderForEpoch, invoke, resolvePrior, readPlan, base, action };
+  return { renderForEpoch, invoke, resolvePrior, readPlan, base, action, host };
 }
 
 it("rechecks the script plan on reopen even when the workspace revision is unchanged", async () => {
@@ -154,6 +157,107 @@ it("rechecks the script plan on reopen even when the workspace revision is uncha
   expect(invoke).not.toHaveBeenCalled();
 });
 
+it("updates a device label on directory changes without restoring stale script choices", async () => {
+  const user = userEvent.setup();
+  const { renderForEpoch, invoke, host, base, readPlan, action } =
+    startupScriptFixture();
+  const { capabilities, configuration } = session();
+  const board = {
+    hostId: "host",
+    deviceId: "a",
+    systemName: "UART",
+    fingerprint: { transport: "virtual", evidence: "unreliable" } as const,
+    capabilities,
+  };
+  const other = { ...board, deviceId: "b" };
+  base.document.value.bindings = [
+    {
+      ...board,
+      bindingId: "saved-binding",
+      configuration,
+      reconnect: { enabled: false, maxDelayMs: "1000", maxAttempts: "3" },
+    },
+  ];
+  host.state.devices = [board];
+  readPlan.mockResolvedValue({
+    scope: base.scope,
+    workspaceRevision: "1",
+    scripts: [
+      {
+        reference: action,
+        status: "matched",
+        targetKinds: ["device", "session"],
+      },
+    ],
+  });
+  const view = render(renderForEpoch("1", "b"));
+  await user.click(
+    await screen.findByRole("button", { name: "Connections & scripts" }),
+  );
+  await user.click(
+    await screen.findByRole("button", {
+      name: "Select script example.startup.status",
+    }),
+  );
+  const select = screen.getByRole("combobox", { name: "Run target" });
+  await user.click(select);
+  await user.click(await screen.findByRole("option", { name: "UART" }));
+  host.state.devices = [other, board];
+  view.rerender(renderForEpoch("1", "b"));
+  expect(select).toHaveTextContent("UART · a");
+  expect(screen.getByRole("button", { name: "Run script" })).toBeEnabled();
+  expect(screen.getByText("UART · b")).toBeVisible();
+  host.state.devicesStale = true;
+  view.rerender(renderForEpoch("1", "b"));
+  expect(select).toHaveTextContent("Select a run target");
+  host.state.devicesStale = false;
+  view.rerender(renderForEpoch("1", "b"));
+  expect(screen.getByRole("button", { name: "Run script" })).toBeDisabled();
+  expect(invoke).not.toHaveBeenCalled();
+});
+
+it("forgets a script target after switching devices in the same session and keeps the parameters", async () => {
+  const user = userEvent.setup();
+  const { renderForEpoch, invoke, host } = startupScriptFixture();
+  let finish!: () => void;
+  const waiting = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  let checkSignal: AbortSignal | undefined;
+  host.checkAction = async ({ actionId, target }, signal) => {
+    checkSignal = signal;
+    await waiting;
+    return { actionId, target, allowed: true };
+  };
+  const view = render(renderForEpoch("1"));
+  await user.click(
+    await screen.findByRole("button", { name: "Connections & scripts" }),
+  );
+  await user.click(
+    await screen.findByRole("button", {
+      name: "Select script example.startup.status",
+    }),
+  );
+  const select = screen.getByRole("combobox", { name: "Run target" });
+  await user.click(select);
+  await user.click(await screen.findByRole("option", { name: /Console/ }));
+  const params = screen.getByRole("textbox", { name: /Script parameters/ });
+  fireEvent.change(params, { target: { value: '{"channel":2}' } });
+  const run = () => screen.getByRole("button", { name: "Run script" });
+  expect(run()).toBeEnabled();
+  await user.click(run());
+  expect(checkSignal?.aborted).toBe(false);
+  view.rerender(renderForEpoch("1", "peer"));
+  expect(checkSignal?.aborted).toBe(true);
+  expect(run()).toBeDisabled();
+  expect(select).toHaveTextContent("Select a run target");
+  view.rerender(renderForEpoch("1"));
+  await act(async () => finish());
+  expect(run()).toBeDisabled();
+  expect(params).toHaveValue('{"channel":2}');
+  expect(invoke).not.toHaveBeenCalled();
+});
+
 it("stops awaiting an old session when a script reply arrives after reconnect", async () => {
   const user = userEvent.setup();
   const { renderForEpoch, invoke, resolvePrior } = startupScriptFixture();
@@ -168,7 +272,9 @@ it("stops awaiting an old session when a script reply arrives after reconnect", 
   );
   async function chooseTarget() {
     await user.click(screen.getByRole("combobox", { name: "Run target" }));
-    await user.click(await screen.findByRole("option", { name: "Console" }));
+    await user.click(
+      await screen.findByRole("option", { name: "Session · Console · device" }),
+    );
   }
   await chooseTarget();
   await user.click(screen.getByRole("button", { name: "Run script" }));

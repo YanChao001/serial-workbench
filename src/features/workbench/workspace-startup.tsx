@@ -23,13 +23,8 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { OptionsSelect } from "@/components/options-select";
+import { guardControlActivation } from "@/commands/guard-action-enter";
 import { Textarea } from "@/components/ui/textarea";
 import { nativeErrorCode, nativeErrorText } from "@/lib/native-error";
 import { rpcJsonObject } from "@/lib/rpc-json";
@@ -40,6 +35,8 @@ import type {
   HostInvocation,
 } from "@/providers/host-context";
 import { useI18n } from "@/providers/i18n";
+import { deviceNames } from "./device-names";
+import { workspaceViewNames, distinctWorkspaceLabels } from "./workspace-model";
 import { operationText } from "./operation-text";
 import { useToolAction } from "./transfer-capture-actions";
 import { resolveViewDevice } from "./view-device";
@@ -116,6 +113,7 @@ export function WorkspaceStartup({ base, host, connections }: StartupProps) {
     >
       <PopoverTrigger asChild>
         <Button
+          onKeyDownCapture={guardControlActivation}
           className="workbench-workspace-startup-trigger"
           size="sm"
           variant="outline"
@@ -129,6 +127,7 @@ export function WorkspaceStartup({ base, host, connections }: StartupProps) {
         sideOffset={6}
         collisionPadding={8}
         aria-label={t("workbench.startup.title")}
+        onKeyDownCapture={guardControlActivation}
         className="workbench-workspace-startup workbench-detail-popover"
       >
         {open && (
@@ -162,7 +161,10 @@ function StartupEntry({
   action?: ReactNode;
 }) {
   return (
-    <li className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 p-2">
+    <li
+      tabIndex={-1}
+      className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 p-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+    >
       <div className="min-w-0 wrap-anywhere">
         <p className="leading-tight font-medium">{title}</p>
         {description && (
@@ -179,6 +181,43 @@ function StartupEntry({
   );
 }
 
+// 连接取已保存的绑定，在线会话取当前快照。两者可能已指向不同设备。
+function startupViews({ base, host, connections }: StartupProps) {
+  const { views, bindings } = base.document.value;
+  const byBinding = new Map(
+    bindings.map((binding) => [binding.bindingId, binding]),
+  );
+  const { byView } = workspaceViewNames(views);
+  const { devices, devicesStale } = host.state;
+  const names = deviceNames(devices);
+  const byDevice = new Map(
+    devices
+      .filter((device) => device.hostId === base.scope.target.hostId)
+      .map((device) => [device.deviceId, device]),
+  );
+  return views.map((view) => {
+    const binding = byBinding.get(view.bindingId);
+    const device = resolveViewDevice(binding, devices, devicesStale, view.name);
+    const session = connections.sessions.get(view.id);
+    const current = session ? byDevice.get(session.deviceId) : device;
+    const title = byView.get(view.id) || view.id;
+    const name =
+      current && title === current.systemName && (!devicesStale || session)
+        ? names.label(current)
+        : title;
+    return {
+      view,
+      binding,
+      device,
+      session,
+      name,
+      port: device && (names.label(device) || device.deviceId),
+      livePort:
+        session && ((current && names.label(current)) || session.deviceId),
+    };
+  });
+}
+
 function StartupContents({
   id,
   host,
@@ -189,9 +228,7 @@ function StartupContents({
 }: StartupProps & { id: string; read?: StartupPlanState; retry: () => void }) {
   const { t } = useI18n();
   const [selectedScript, setSelectedScript] = useState<string>();
-  const bindings = new Map(
-    base.document.value.bindings.map((binding) => [binding.bindingId, binding]),
-  );
+  const views = startupViews({ base, host, connections });
   const scripts = read && "plan" in read ? read.plan.scripts : [];
   const showScripts =
     host.readWorkspaceStartupPlan &&
@@ -213,40 +250,31 @@ function StartupContents({
         >
           {t("workbench.startup.connections")}
         </h3>
-        {base.document.value.views.length === 0 && (
+        {views.length === 0 && (
           <p className="text-muted-foreground">
             {t("workbench.startup.noViews")}
           </p>
         )}
-        {base.document.value.views.length > 0 && (
+        {views.length > 0 && (
           <ul className="divide-y divide-border rounded-md border border-border">
-            {base.document.value.views.map((view, index) => {
-              const binding = bindings.get(view.bindingId);
-              const device = resolveViewDevice(
-                binding,
-                host.state.devices,
-                host.state.devicesStale,
-                view.name,
-              );
-              const session = connections.sessions.get(view.id);
-              const name = view.name || view.id;
+            {views.map((entry, index) => {
+              const { view, binding, device, session, name, port, livePort } =
+                entry;
               const blocked =
                 !session && device && !host.state.devicesStale
                   ? connections.blockedReason(device.deviceId, view.id)
                   : undefined;
-              let description: string | undefined;
-              if (!session) {
-                if (!device || !binding || host.state.devicesStale) {
-                  description = t("workbench.bindingUnmatched");
-                } else {
-                  const port =
-                    device.systemName !== name ? device.systemName : undefined;
-                  description =
-                    port && blocked
-                      ? port + " · " + blocked
-                      : (blocked ?? port);
-                }
-              }
+              const source = session
+                ? livePort
+                : !device || !binding || host.state.devicesStale
+                  ? t("workbench.bindingUnmatched")
+                  : port;
+              const description = [
+                source !== name ? source : undefined,
+                blocked,
+              ]
+                .filter(Boolean)
+                .join(" · ");
               const descriptionId = description
                 ? id + "-view-" + index
                 : undefined;
@@ -278,13 +306,17 @@ function StartupContents({
                           !device ||
                           !binding
                         }
-                        onClick={() => {
-                          if (device && binding)
-                            connections.connect(
-                              view.id,
-                              device.deviceId,
-                              binding.configuration,
-                            );
+                        onClick={(event) => {
+                          if (!device || !binding) return;
+                          // 按钮随连接状态禁用或消失。先定位到本行，异步完成时不再抢焦点。
+                          event.currentTarget
+                            .closest("li")
+                            ?.focus({ preventScroll: true });
+                          connections.connect(
+                            view.id,
+                            device.deviceId,
+                            binding.configuration,
+                          );
                         }}
                       >
                         {t("workbench.startup.connect")}
@@ -357,7 +389,7 @@ function StartupContents({
           {matched && (
             <StartupScriptForm
               key={scriptKey(matched.reference)}
-              {...{ base, host, connections }}
+              {...{ base, host, views }}
               script={matched}
             />
           )}
@@ -379,9 +411,10 @@ function scriptParameters(json: string): Record<string, JsonValue> | undefined {
 function StartupScriptForm({
   host,
   base,
-  connections,
+  views,
   script,
-}: StartupProps & {
+}: Pick<StartupProps, "base" | "host"> & {
+  views: ReturnType<typeof startupViews>;
   script: WorkspaceStartupScript;
 }) {
   const { t } = useI18n();
@@ -391,7 +424,11 @@ function StartupScriptForm({
   const scope = base.scope.target;
   const connection = host.connection;
   const targets: { key: string; label: string; target: Target }[] = [];
-  if (connection && connection.attachment.hostId === scope.hostId) {
+  if (
+    host.state.status === "ready" &&
+    connection &&
+    connection.attachment.hostId === scope.hostId
+  ) {
     if (script.targetKinds.includes("host"))
       targets.push({
         key: "host",
@@ -406,26 +443,18 @@ function StartupScriptForm({
       });
     if (script.targetKinds.includes("device") && !host.state.devicesStale) {
       const seen = new Set<string>();
-      for (const view of base.document.value.views) {
-        const binding = base.document.value.bindings.find(
-          ({ bindingId }) => bindingId === view.bindingId,
-        );
-        const device = resolveViewDevice(
-          binding,
-          host.state.devices,
-          false,
-          view.name,
-        );
+      for (const { device, port } of views) {
         if (
           !device ||
+          !port ||
           device.hostId !== scope.hostId ||
           seen.has(device.deviceId)
         )
           continue;
         seen.add(device.deviceId);
         targets.push({
-          key: `device:${device.deviceId}`,
-          label: device.systemName,
+          key: JSON.stringify(["device", device.hostId, device.deviceId]),
+          label: port,
           target: {
             hostId: device.hostId,
             kind: "device",
@@ -435,15 +464,24 @@ function StartupScriptForm({
       }
     }
     if (script.targetKinds.includes("session")) {
-      const views = new Map(
-        base.document.value.views.map((view) => [view.id, view.name]),
-      );
-      for (const [viewId, session] of connections.sessions) {
-        const label = views.get(viewId);
-        if (label === undefined) continue;
+      for (const { view, session, name, livePort } of views) {
+        if (!session) continue;
         targets.push({
-          key: `session:${viewId}:${session.sessionId}:${session.sessionEpoch}`,
-          label: label || viewId,
+          key: JSON.stringify([
+            "session",
+            scope.hostId,
+            view.id,
+            session.sessionId,
+            session.sessionEpoch,
+            session.deviceId,
+          ]),
+          label: [
+            t("workbench.sessionLabel"),
+            name,
+            livePort !== name ? livePort : undefined,
+          ]
+            .filter(Boolean)
+            .join(" · "),
           target: {
             hostId: scope.hostId,
             id: session.sessionId,
@@ -462,6 +500,8 @@ function StartupScriptForm({
     sessionId,
     sessionEpoch,
   } = targets.find((choice) => choice.key === targetKey)?.target ?? {};
+  // 目标暂时消失时也要清空选择，恢复目录不能恢复执行意图。
+  if (targetKey && !kind) setTargetKey("");
   const params = useMemo(() => scriptParameters(json), [json]);
   const actionId = script.reference.actionId;
   const input = useMemo(
@@ -488,22 +528,18 @@ function StartupScriptForm({
       aria-label={script.reference.actionId}
     >
       <label htmlFor={id + "-target"}>{t("workbench.startup.target")}</label>
-      <Select
+      <OptionsSelect
+        id={id + "-target"}
+        className="w-full min-w-0"
+        multiline
         value={kind ? targetKey : ""}
         onValueChange={setTargetKey}
         disabled={targets.length === 0}
-      >
-        <SelectTrigger id={id + "-target"} className="w-full min-w-0">
-          <SelectValue placeholder={t("workbench.startup.selectTarget")} />
-        </SelectTrigger>
-        <SelectContent>
-          {targets.map(({ key, label }) => (
-            <SelectItem key={key} value={key}>
-              {label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+        placeholder={t("workbench.startup.selectTarget")}
+        options={distinctWorkspaceLabels(
+          targets.map(({ key, label }) => ({ value: key, label })),
+        )}
+      />
       {targets.length === 0 && (
         <p className="text-muted-foreground">
           {t("workbench.startup.noTarget")}
