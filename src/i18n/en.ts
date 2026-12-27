@@ -8,6 +8,8 @@ export const en = {
   ...enShell,
   "nav.plugins": "Plugins",
   "plugins.market.title": "Plugin market",
+  "plugins.queryTooLong":
+    "Use up to {limit} characters, excluding leading and trailing spaces.",
   "plugins.searchLabel": "Search plugins",
   "plugins.searchInstalled": "Plugin name or ID",
   "plugins.market.search": "Search",
@@ -1476,6 +1478,8 @@ export const en = {
   "workbench.ansiSearchPending": "Searching the screen…",
   "workbench.ansiSearchChanged":
     "Screen changed. Search again or freeze the view.",
+  "workbench.ansiSearchTooLong":
+    "Shorten the search to {limit} UTF-16 code units or fewer.",
   "workbench.ansiSearchFailed": "Screen search failed.",
   "workbench.ansiExportColors": "Export ANSI screen with colors",
   "workbench.ansiExportColorsFailed": "Could not save the ANSI color snapshot.",

@@ -133,6 +133,8 @@ Linux 同一用例通过 [PTY 夹具](../../scripts/fixtures/ansi-size-peer.py)�
 
 ## ANSI 历史与搜索（TERM-15、TERM-16）
 
+[#1618](https://github.com/YanChao001/serial-workbench/pull/1618) [ANSI 屏幕搜索](../../e2e/browser/ansi-interactions.spec.ts)中，原生长度限制曾丢弃正则末尾的左括号，错误显示命中两处。现在按 1024 个 UTF-16 码元校验完整输入，超出时清掉原匹配、说明限制并停用搜索和翻页。另验[撤销等待、旧结果迟到与刚好达到上限](../../src/features/workbench/ansi-search-controls.test.tsx)。
+
 [#1615](https://github.com/YanChao001/serial-workbench/pull/1615) [历史设置](../../e2e/browser/ansi-interactions.spec.ts)粘贴分行数字后不能应用上限或跳行，原值仍有效。[原事件定位](../../e2e/browser/receive-context.spec.ts)同样保留分隔，回车提示位置无效。
 
 [浏览器验收](https://github.com/YanChao001/serial-workbench/pull/657)用 `pnpm test:ui e2e/browser/ansi-interactions.spec.ts --workers=1 -g "ANSI history|ANSI screen search"`。

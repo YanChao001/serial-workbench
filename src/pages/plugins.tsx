@@ -73,7 +73,10 @@ import {
 } from "@/features/plugins/plugin-card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PluginMarket } from "@/features/plugins/plugin-market";
-import { usePluginMarketSearch } from "@/features/plugins/use-plugin-market-search";
+import {
+  MARKET_QUERY_LIMIT,
+  usePluginMarketSearch,
+} from "@/features/plugins/use-plugin-market-search";
 import { PluginConfirmation } from "@/features/plugins/plugin-confirmation";
 import { LicenseExportButton } from "@/components/license-export-button";
 import { installedLicenseInventory } from "@/features/plugins/license-inventory";
@@ -271,7 +274,8 @@ const PluginManager = memo(function PluginManager({
   const dependency = fromTemplate
     ? installed?.packages.find((item) => item.id === modbusSlavePackage)
     : undefined;
-  const installedQuery = market.text.trim().toLowerCase();
+  const searchHintId = useId();
+  const installedQuery = market.tooLong ? "" : market.query.toLowerCase();
   const pluginEntries = useMemo(
     () => namedPlugins(installed?.packages ?? [], t, language === "zh"),
     [installed?.packages, language, t],
@@ -752,7 +756,7 @@ const PluginManager = memo(function PluginManager({
             role="search"
             onKeyDown={guardActionEnter}
             aria-label={t("nav.plugins")}
-            className="flex min-w-0 max-w-md flex-1 basis-56 items-center gap-1.5"
+            className="flex min-w-0 max-w-md flex-1 basis-56 flex-wrap items-center gap-1.5"
             onSubmit={(event) => {
               event.preventDefault();
               if (marketSelected) void market.search();
@@ -774,7 +778,8 @@ const PluginManager = memo(function PluginManager({
                 )}
                 className="w-full ps-9"
                 value={market.text}
-                maxLength={256}
+                aria-invalid={market.tooLong || undefined}
+                aria-describedby={market.tooLong ? searchHintId : undefined}
                 autoComplete="off"
                 onChange={(event) => market.updateText(event.target.value)}
               />
@@ -783,12 +788,22 @@ const PluginManager = memo(function PluginManager({
               <Button
                 type="submit"
                 variant="outline"
-                aria-disabled={market.loading}
+                disabled={market.tooLong}
+                aria-disabled={market.loading || market.tooLong}
                 aria-busy={market.loading}
               >
                 {t("plugins.market.search")}
               </Button>
             ) : null}
+            {market.tooLong && (
+              <p
+                id={searchHintId}
+                className="basis-full text-xs font-medium text-(color:--surface-destructive-foreground)"
+                role="status"
+              >
+                {t("plugins.queryTooLong", { limit: MARKET_QUERY_LIMIT })}
+              </p>
+            )}
           </form>
           <div className="flex min-w-0 flex-wrap items-center gap-1.5">
             {!marketSelected &&
@@ -854,7 +869,7 @@ const PluginManager = memo(function PluginManager({
                 ? t("common.loading")
                 : null}
           </p>
-          {installed ? (
+          {installed && !market.tooLong ? (
             matchingInstalled.length ? (
               <PluginGrid>
                 {matchingInstalled.map(({ item, label, disambiguator }) => {

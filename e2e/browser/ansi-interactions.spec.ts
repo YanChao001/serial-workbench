@@ -1752,6 +1752,31 @@ for (const language of ["en", "zh"] as const) {
       await openSearch.click();
       const query = search.getByRole("textbox");
       await expect(query).toBeFocused();
+      const regex = search.getByRole("switch", {
+        name: zh ? "正则表达式" : "Regular expression",
+      });
+      await regex.click();
+      await query.focus();
+      const overflow = "needle|" + "a".repeat(1017) + "(";
+      await page.keyboard.insertText(overflow);
+      await query.press("Enter");
+      await expect(query).toHaveAccessibleDescription(/1,?024/, {
+        timeout: 1700,
+      });
+      await expect(query).toHaveValue(overflow);
+      await expect(query).toHaveAttribute("aria-invalid", "true");
+      await expect(
+        search.getByRole("button", { name: zh ? "下一处匹配" : "Next match" }),
+      ).toBeDisabled();
+      await expect(
+        search.getByRole("button", {
+          name: zh ? "搜索 ANSI 屏幕" : "Search ANSI screen",
+        }),
+      ).toBeDisabled();
+      await page.screenshot({
+        path: info.outputPath("ansi-query-" + language + ".png"),
+      });
+      await regex.click();
       await query.fill("needle");
       await query.press("Enter");
       const result = search.locator('[aria-live="polite"]');

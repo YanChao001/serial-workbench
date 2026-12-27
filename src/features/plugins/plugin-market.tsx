@@ -115,7 +115,7 @@ export function PluginMarket({
         {t("plugins.market.title")}
       </h3>
       <PluginNotice error={error} message={errorMessage} />
-      {!page && !error && (
+      {!market.tooLong && !page && !error && (
         <SurfaceState>
           {t(loading ? "plugins.market.searching" : "plugins.market.start")}
         </SurfaceState>

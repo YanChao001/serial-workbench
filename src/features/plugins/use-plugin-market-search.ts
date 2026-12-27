@@ -3,9 +3,17 @@ import type { NodeMarketSearchResult } from "@serial-workbench/contracts";
 import { HostRequestError } from "@serial-workbench/host-client";
 import { hostSearchNodeMarket } from "@/lib/tauri";
 
+export const MARKET_QUERY_LIMIT = 256;
+
 export function usePluginMarketSearch(generation: string) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [text, setText] = useState("");
+  // 提交前去掉首尾空白。Host 按 Unicode 码点计数，浏览器的 maxlength 按 UTF-16 计数。
+  const query = text.trim();
+  const tooLong =
+    query.length > MARKET_QUERY_LIMIT * 2 ||
+    (query.length > MARKET_QUERY_LIMIT &&
+      Array.from(query).length > MARKET_QUERY_LIMIT);
   const [page, setPage] = useState<NodeMarketSearchResult>();
   const [openId, setOpenId] = useState<string>();
   const [loading, setLoading] = useState(false);
@@ -30,7 +38,7 @@ export function usePluginMarketSearch(generation: string) {
   async function search(continuation?: NodeMarketSearchResult) {
     const after = continuation?.nextAfter;
     // 改词时 updateText 会放弃旧查询。同一查询在等待时不重复请求。
-    if (pending.current || (continuation && !after)) return;
+    if (tooLong || pending.current || (continuation && !after)) return;
     const waiting = new AbortController();
     pending.current = waiting;
     setLoading(true);
@@ -39,7 +47,6 @@ export function usePluginMarketSearch(generation: string) {
       setPage(undefined);
       setOpenId(undefined);
     }
-    const query = text.trim();
     try {
       const read = await hostSearchNodeMarket(
         generation,
@@ -84,6 +91,8 @@ export function usePluginMarketSearch(generation: string) {
   return {
     inputRef,
     text,
+    query,
+    tooLong,
     updateText,
     page,
     loading,
