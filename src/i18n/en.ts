@@ -3852,7 +3852,8 @@ export const en = {
   "ruleTrigger.notify": "Notification",
   "ruleTrigger.send": "Serial write",
   "ruleTrigger.action": "Authorized Host action",
-  "ruleTrigger.submitting": "Submitting rule to the Host…",
+  "ruleTrigger.submitting":
+    "Waiting for the Host to acknowledge the start request…",
   "ruleTrigger.preflightStopped": "Rule preparation stopped before dispatch.",
   "ruleTrigger.stopQueued":
     "Stop requested. Waiting for the Host operation receipt…",

@@ -131,6 +131,10 @@ cargo test --locked -p serial-workbench-cli --test commands headless_offline_ --
 
 ## 规则触发（AUTO-07）
 
+[#1702](https://github.com/YanChao001/serial-workbench/pull/1702) 用 `pnpm test:ui e2e/browser/rule-trigger.spec.ts --grep "auto-reply press expires|rule blocks pending configuration|a delayed stop reply|a late admission receipt|stopping while the rule|a stop during admission"` 复验[自动应答](#自动应答proto-14)。在 430 × 580 深色窗按住鼠标或空格，让配置进入待确认再恢复。松手零调用，草稿保留，目标处提示未提交。仅聚焦不误报，编辑中的焦点不被抢走。重新按 Enter 只武装一次，未匹配时零写入。
+
+第一次停止已获终态但取消请求的答复仍在路上时，延迟第二次武装的权限检查。准备期间焦点在状态区，停止可用，上次任务号和停止回执隐藏。接纳后只停止第二个任务，旧答复不结束当前等待。 另让任务流先返回经核实的命中结果，延迟启动答复。等待启动回执时，新任务的编号与命中结果应及时可见。答复到达后清除等待提示、保留来源区间，后台提醒只记一次。
+
 [#1648](https://github.com/YanChao001/serial-workbench/pull/1648) [深色自动应答回归](../../e2e/browser/rule-trigger.spec.ts)核对同名设备的标识、实际会话和代次。检查武装按钮的辅助说明，配置确认后只保留当前目标。匹配后切只读，窗口从 430 × 580 缩到 375 × 420，滚动编辑区仍能看到目标、命中状态、任务号和停止按钮。用 Enter 请求停止后聚焦状态，收到终态前只显示等待。编辑和预览独立滚动，命令序列与规则共用[状态栏](../../src/features/workbench/schedule-status.tsx)。
 
 [#1614](https://github.com/YanChao001/serial-workbench/pull/1614) [图表通知草稿](../../e2e/browser/workspace-configuration.spec.ts)输入带负号、141 位整数和 18 位小数的阈值，再追加一位。保留超限数值并禁用创建，分行粘贴也不能改成有效数字。切换字段后重新填写，只有核对后显式启动才提交。
