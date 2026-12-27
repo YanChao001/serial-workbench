@@ -137,17 +137,212 @@ for (const language of ["en", "zh"] as const) {
   });
 }
 
-async function delayListener(page: Page, fail = false) {
-  await page.evaluate((fail) => {
-    window.workbenchFixture.lanListenerGate = new Promise<void>(
-      (resolve, reject) =>
-        window.addEventListener(
-          "release-sharing",
-          () => (fail ? reject({ code: "HOST_BUSY" }) : resolve()),
-          { once: true },
-        ),
+async function delaySharing(
+  page: Page,
+  mode: "change" | "failure" | "status" = "change",
+) {
+  await page.evaluate((mode) => {
+    const key = mode === "status" ? "lanStatusGate" : "lanChangeGate";
+    window.workbenchFixture[key] = new Promise<void>((resolve, reject) =>
+      window.addEventListener(
+        "release-sharing",
+        () => (mode === "failure" ? reject({ code: "HOST_BUSY" }) : resolve()),
+        { once: true },
+      ),
     );
-  }, fail);
+  }, mode);
+}
+
+async function leaveSharing(page: Page, name: string) {
+  await page.evaluate(() => {
+    location.hash = "#/";
+  });
+  const draft = page.getByRole("textbox", { name, exact: true });
+  await draft.fill("keep local");
+  return draft;
+}
+
+async function returnToSharing(page: Page) {
+  await page.evaluate(() => {
+    location.hash = "#/settings?focus=lanAccess";
+  });
+  await expect(page.locator("#settings-lan-access")).toBeVisible();
+}
+
+const peerForReview = { hostId: "office-pc", fingerprint: "b".repeat(64) };
+const lanChanges = (page: Page) =>
+  page.evaluate(() =>
+    window.workbenchFixture.lanCommands
+      .filter((c) => c.kind !== "status")
+      .map((c) => c.kind),
+  );
+
+test("a cached LAN permission review never commits after leaving and returning", async ({
+  page,
+}) => {
+  const { manage, panel, t } = await sharing(page, "zh");
+  await manage.click();
+  const invitation = panel.getByLabel(t["lanAccess.peer"]);
+  await invitation.fill(JSON.stringify(peerForReview));
+  const pair = panel.getByRole("button", {
+    name: t["lanAccess.pair"],
+    exact: true,
+  });
+  await delaySharing(page, "status");
+  await pair.press("Enter");
+  await expect
+    .poll(() => page.evaluate(() => window.workbenchFixture.lanCommands.length))
+    .toBe(2);
+  await leaveSharing(page, t["workbench.draft"]);
+  await returnToSharing(page);
+  await expect(panel.getByText(t["lanAccess.notSubmitted"])).toBeVisible();
+  await expect(pair).toBeEnabled();
+  await release(page);
+  expect(await lanChanges(page)).toEqual([]);
+  await expect(pair).toBeEnabled();
+  await expect(invitation).toHaveValue(JSON.stringify(peerForReview));
+  await pair.click();
+  await expect(
+    panel.getByText(t["lanAccess.paired"], { exact: true }),
+  ).toBeVisible();
+  expect(await lanChanges(page)).toEqual(["setShares"]);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
+for (const outcome of ["pair", "unpair", "failure", "conflict"] as const) {
+  test(`cached LAN permission results apply to the original computer (${outcome})`, async ({
+    page,
+  }, info) => {
+    const { manage, panel, t } = await sharing(
+      page,
+      outcome === "pair" ? "en" : "zh",
+    );
+    const unpair = outcome === "unpair";
+    if (unpair)
+      await page.evaluate((peer) => {
+        const f = window.workbenchFixture;
+        f.setLanStatus({
+          ...f.lanStatus(),
+          peers: [
+            {
+              peer,
+              version: { pairingId: "owner", revision: "1" },
+              shares: [],
+            },
+          ],
+        });
+      }, peerForReview);
+    await manage.click();
+    const invitation = panel.getByLabel(t["lanAccess.peer"]);
+    await invitation.fill(JSON.stringify(peerForReview));
+    const pair = panel.getByRole("button", {
+      name: t["lanAccess.pair"],
+      exact: true,
+    });
+    const paired = panel.getByText(t["lanAccess.paired"], { exact: true });
+    await delaySharing(page, outcome === "failure" ? "failure" : "change");
+    if (unpair) {
+      await panel
+        .getByRole("button", { name: t["lanAccess.unpair"], exact: true })
+        .click();
+      await page
+        .getByRole("button", {
+          name: t["lanAccess.confirmUnpair"],
+          exact: true,
+        })
+        .click();
+    } else await pair.click();
+    const expected = [unpair ? "unpair" : "setShares"];
+    await expect.poll(() => lanChanges(page)).toEqual(expected);
+    const draft = await leaveSharing(page, t["workbench.draft"]);
+    const conflict = outcome === "conflict";
+    if (conflict)
+      await page.evaluate((peer) => {
+        const f = window.workbenchFixture;
+        f.setLanStatus({
+          ...f.lanStatus(),
+          peers: [
+            {
+              peer,
+              version: { pairingId: "another-window", revision: "3" },
+              shares: [],
+            },
+          ],
+        });
+      }, peerForReview);
+    await release(page);
+    await expect(draft).toBeFocused();
+    expect(
+      await page.evaluate(
+        () => window.workbenchFixture.lanStatus().peers.length,
+      ),
+    ).toBe(outcome === "pair" || conflict ? 1 : 0);
+    await returnToSharing(page);
+    await expect(panel).toBeVisible();
+    if (conflict) {
+      await expect(
+        page.getByText(t["lanAccess.pairingChanged"], { exact: true }),
+      ).toHaveCount(1);
+      await panel.getByRole("button", { name: t["lanAccess.retry"] }).click();
+      await expect(invitation).toHaveValue("");
+      await expect(
+        panel.getByRole("button", {
+          name: t["lanAccess.managePeer"].replace(
+            "{name}",
+            peerForReview.hostId,
+          ),
+        }),
+      ).toBeVisible();
+      expect(
+        await page.evaluate(
+          () => window.workbenchFixture.lanStatus().peers[0]?.version,
+        ),
+      ).toEqual({ pairingId: "another-window", revision: "3" });
+    } else if (unpair) {
+      await expect(panel.getByText(t["lanAccess.unpaired"])).toBeFocused();
+      await expect(invitation).toHaveValue("", { timeout: 2000 });
+      await expect(paired).toHaveCount(0);
+      await expect(panel).not.toContainText(peerForReview.hostId);
+    } else if (outcome === "failure") {
+      await expect(pair).toBeEnabled();
+      const message = panel
+        .getByRole("alert")
+        .filter({ hasText: t["nativeError.hostBusy"] });
+      await expect(message).toBeFocused({ timeout: 2000 });
+      await expect(pair).toBeInViewport({ ratio: 1 });
+      await page.keyboard.press("Tab");
+      await expect(pair).toBeFocused();
+      await expect(message).toBeInViewport({ ratio: 1 });
+      await expect(invitation).toHaveValue(JSON.stringify(peerForReview));
+    } else {
+      await expect(paired).toBeVisible({ timeout: 2000 });
+      await expect(
+        panel.getByRole("button", { name: t["lanAccess.changePeer"] }),
+      ).toBeFocused();
+      await expect(pair).toHaveCount(0);
+    }
+    await expect(page.locator("[data-sonner-toast]")).toHaveCount(0);
+    await page.screenshot({
+      path: info.outputPath("receipt-" + outcome + ".png"),
+    });
+    expect(await lanChanges(page)).toEqual(expected);
+    if (outcome === "failure") {
+      await page.keyboard.press("Enter");
+      await expect(paired).toBeVisible();
+      await expect(panel.getByRole("alert")).toHaveCount(0);
+      expect(await lanChanges(page)).toEqual(["setShares", "setShares"]);
+    }
+    await page.keyboard.press("Escape");
+    await page.evaluate(() => {
+      location.hash = "#/";
+    });
+    await expect(draft).toHaveValue("keep local");
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+  });
 }
 
 test("accepted LAN listener changes settle while settings are cached", async ({
@@ -159,25 +354,16 @@ test("accepted LAN listener changes settle while settings are cached", async ({
     name: t["lanAccess.stop"],
     exact: true,
   });
-  const draft = page.getByRole("textbox", {
-    name: t["workbench.draft"],
-    exact: true,
-  });
   await manage.click();
   await address.fill("127.0.0.1:8022");
-  await delayListener(page);
+  await delaySharing(page);
   await panel
     .getByRole("button", { name: t["lanAccess.start"], exact: true })
     .press("Enter");
   await expect(panel.getByText(t["lanAccess.starting"])).toBeVisible();
-  await page.evaluate(() => {
-    location.hash = "#/";
-  });
-  await draft.fill("Retain draft");
+  const draft = await leaveSharing(page, t["workbench.draft"]);
   await release(page);
-  await page.evaluate(() => {
-    location.hash = "#/settings?focus=lanAccess";
-  });
+  await returnToSharing(page);
   await expect(stop).toBeEnabled();
   await expect(panel.getByText(/127\.0\.0\.1:8022/)).toBeVisible();
   await stop.press("Enter");
@@ -186,7 +372,7 @@ test("accepted LAN listener changes settle while settings are cached", async ({
   await page.evaluate(() => {
     location.hash = "#/";
   });
-  await expect(draft).toHaveValue("Retain draft");
+  await expect(draft).toHaveValue("keep local");
   expect(
     await page.evaluate(() =>
       window.workbenchFixture.lanCommands.map((c) => c.kind),
@@ -201,23 +387,10 @@ test("leaving during the first LAN read discards the old display and refreshes o
   page,
 }) => {
   const { manage, panel, t } = await sharing(page, "en");
-  await page.evaluate(() => {
-    window.workbenchFixture.lanStatusGate = new Promise<void>((resolve) =>
-      window.addEventListener("release-sharing", () => resolve(), {
-        once: true,
-      }),
-    );
-  });
+  await delaySharing(page, "status");
   await manage.click();
   await expect(panel.getByText(t["lanAccess.loading"])).toBeVisible();
-  await page.evaluate(() => {
-    location.hash = "#/";
-  });
-  const draft = page.getByRole("textbox", {
-    name: t["workbench.draft"],
-    exact: true,
-  });
-  await draft.fill("not sent");
+  await leaveSharing(page, t["workbench.draft"]);
   await page.evaluate(() => {
     const f = window.workbenchFixture;
     f.setLanStatus({
@@ -226,10 +399,7 @@ test("leaving during the first LAN read discards the old display and refreshes o
     });
   });
   await release(page);
-  await page.evaluate(() => {
-    location.hash = "#/settings?focus=lanAccess";
-  });
-  await expect(page.locator("#settings-lan-access")).toBeVisible();
+  await returnToSharing(page);
   await expect(panel).toBeHidden({ timeout: 1800 });
   await manage.click();
   await expect(panel.getByText(/127\.0\.0\.1:8022/)).toBeVisible();
@@ -273,7 +443,7 @@ for (const language of ["zh", "en"] as const) {
           .map((c) => c.kind),
       );
     await address.fill("127.0.0.1:8022");
-    await delayListener(page);
+    await delaySharing(page);
     await start.press("Enter");
     await expect.poll(calls).toEqual(["enable"]);
     await expect(starting).toBeFocused({ timeout: 1600 });
@@ -289,7 +459,7 @@ for (const language of ["zh", "en"] as const) {
     await expect(listening).toBeFocused();
     await page.keyboard.press("Tab");
     await expect(stop).toBeFocused();
-    await delayListener(page, true);
+    await delaySharing(page, "failure");
     await stop.press("Enter");
     await expect.poll(calls).toEqual(["enable", "disable"]);
     await expect(stopping).toHaveAttribute("aria-busy", "true");
@@ -300,7 +470,7 @@ for (const language of ["zh", "en"] as const) {
     await expect(stop).toBeEnabled();
     await expect(stop).toBeFocused();
     await expect(listening).toBeVisible();
-    await delayListener(page);
+    await delaySharing(page);
     await stop.press("Space");
     await expect.poll(calls).toEqual(["enable", "disable", "disable"]);
     if (language === "en") await close.focus();
@@ -337,13 +507,7 @@ test("LAN initial read can be dismissed without letting an old reply replace a n
   page,
 }) => {
   const { manage, panel, copy, t } = await sharing(page, "zh");
-  await page.evaluate(() => {
-    window.workbenchFixture.lanStatusGate = new Promise<void>((resolve) =>
-      window.addEventListener("release-sharing", () => resolve(), {
-        once: true,
-      }),
-    );
-  });
+  await delaySharing(page, "status");
   await manage.click();
   await expect(panel.getByText(t["lanAccess.loading"])).toBeVisible();
   await page.keyboard.press("Escape");

@@ -492,14 +492,19 @@ function LanAccessRow({
   const pending = operation !== null;
   const changingListener = operation === "listener";
   const [error, setError] = useState<unknown>(null);
-  const [notice, setNotice] = useState<
+  const [peerFeedback, setPeerFeedback] = useState<
     | "lanAccess.saved"
+    | "lanAccess.unpaired"
+    | "lanAccess.notSubmitted"
+    | { error: unknown }
+  >();
+  const [notice, setNotice] = useState<
     | "lanAccess.pairingChanged"
     | "lanAccess.takeoverDone"
     | "lanAccess.restoreDone"
     | "lanAccess.clientChanged"
   >();
-  const busy = useRef(false);
+  const busy = useRef<{ reviewing: boolean } | null>(null);
   const mounted = useRef(false);
   const [presenceStale, setPresenceStale] = useState(false);
   const readRequest = useRef<symbol | null>(null);
@@ -507,6 +512,7 @@ function LanAccessRow({
   const addressInput = useRef<HTMLInputElement>(null);
   const nextFocus = useRef<"peer" | "change" | "listener" | null>(null);
   const peerInput = useRef<HTMLInputElement>(null);
+  const peerMessage = useRef<HTMLParagraphElement>(null);
   const changePeer = useRef<HTMLButtonElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
   const clientFocus = useRef<{
@@ -530,7 +536,13 @@ function LanAccessRow({
     mounted.current = true;
     return () => {
       mounted.current = false;
-      // 初始读取尚无可编辑的配置。切页时丢弃旧查询，保留已接纳的配置操作。
+      // 离页时结束尚未提交的权限核对。保留选择，原查询返回时不能代替用户授权。
+      if (busy.current?.reviewing) {
+        busy.current = null;
+        setPeerFeedback("lanAccess.notSubmitted");
+        setOperation(null);
+      }
+      // 初始读取尚无可编辑的配置。
       if (readRequest.current) {
         readRequest.current = null;
         setOperation(null);
@@ -633,19 +645,21 @@ function LanAccessRow({
 
   async function apply(
     work: (instance: string) => Promise<LanAccessResult>,
-    kind?: "shares" | "unpair" | "listener",
+    kind: "shares" | "unpair" | "listener" | "control" = "control",
   ) {
     if (!generation || busy.current) return;
-    busy.current = true;
-    const listener = kind === "listener";
+    const request = { reviewing: kind === "shares" };
+    busy.current = request;
     const saved = kind === "shares" || kind === "unpair";
-    setOperation(listener ? "listener" : "change");
+    setOperation(kind === "listener" ? "listener" : "change");
     setError(null);
     setNotice(undefined);
+    if (saved) setPeerFeedback(undefined);
     try {
-      if (kind === "shares") {
+      if (request.reviewing) {
         const current = await hostLanAccess(generation, { kind: "status" });
-        if (!mounted.current) return;
+        if (busy.current !== request) return;
+        request.reviewing = false;
         if (changedSinceSelection(current)) {
           setAccess(current);
           setPresenceStale(false);
@@ -654,8 +668,8 @@ function LanAccessRow({
         }
       }
       const next = await work(generation);
-      // 监听结果属于当前 Host 代次。缓存页恢复时应显示真实的启停结果。
-      if (!mounted.current && !listener) return;
+      // 已提交的配置属于当前 Host 代次，缓存页恢复时沿用回执。在线客户端只在当前页面有效。
+      if (!mounted.current && kind === "control") return;
       setAccess(next);
       setPresenceStale(false);
       // 启停监听也会返回最新配对，不能让未提交的选择继承其他窗口的新授权。
@@ -667,31 +681,35 @@ function LanAccessRow({
         setChoices(new Map());
         setSessionRecording(new Map());
         setRecordingChoices(new Map());
-        setNotice("lanAccess.saved");
+        if (kind === "unpair") setPeerFeedback("lanAccess.unpaired");
+        else if (pairing) setPeerFeedback("lanAccess.saved");
       }
     } catch (reason) {
-      if (!mounted.current) {
-        if (listener) setError(reason);
+      if (busy.current !== request || (!mounted.current && kind === "control"))
         return;
-      }
       if (nativeErrorCode(reason) === "LAN_PAIRING_CHANGED") {
+        if (!mounted.current) {
+          clearPeer();
+          setAccess(undefined);
+          setError(reason);
+          return;
+        }
         pairingChanged();
         try {
           const current = await hostLanAccess(generation, { kind: "status" });
-          if (mounted.current) {
-            setAccess(current);
-            setPresenceStale(false);
-          }
+          setAccess(current);
+          setPresenceStale(false);
         } catch (failure) {
-          if (mounted.current) {
-            setAccess(undefined);
-            setError(failure);
-          }
+          setAccess(undefined);
+          setError(failure);
         }
-      } else setError(reason);
+      } else if (saved) setPeerFeedback({ error: reason });
+      else setError(reason);
     } finally {
-      busy.current = false;
-      setOperation(null);
+      if (busy.current === request) {
+        busy.current = null;
+        setOperation(null);
+      }
     }
   }
 
@@ -804,11 +822,7 @@ function LanAccessRow({
       setOperation(null);
       setError(null);
       setAccess(undefined);
-      setPeerText("");
-      setChoices(new Map());
-      setSessionRecording(new Map());
-      setRecordingChoices(new Map());
-      setNotice(undefined);
+      selectPeer("");
       nextFocus.current = null;
     }
   }
@@ -870,6 +884,7 @@ function LanAccessRow({
     if (entered && access?.peers.some(({ peer }) => samePeer(peer, entered)))
       nextFocus.current = "change";
     setPeerText(value);
+    setPeerFeedback(undefined);
     setChoices(new Map());
     setSessionRecording(new Map());
     setRecordingChoices(new Map());
@@ -877,7 +892,7 @@ function LanAccessRow({
   }
 
   function clearPeer() {
-    nextFocus.current = "peer";
+    if (mounted.current) nextFocus.current = "peer";
     selectPeer("");
   }
 
@@ -889,7 +904,7 @@ function LanAccessRow({
         expected: pairing.version,
         peer: pairing.peer,
       });
-      if (mounted.current) clearPeer();
+      clearPeer();
       return next;
     }, "unpair");
   }
@@ -922,6 +937,15 @@ function LanAccessRow({
           </Button>
         </DialogTrigger>
         <DialogContent
+          initialFocusRef={
+            peerFeedback
+              ? peerMessage
+              : pairing
+                ? changePeer
+                : peerText
+                  ? peerInput
+                  : undefined
+          }
           className="max-h-[85dvh] grid-cols-[minmax(0,1fr)] overflow-y-auto"
           onFocusCapture={({ target }) => {
             const toggle = target
@@ -1041,7 +1065,7 @@ function LanAccessRow({
                 {pairing ? (
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="min-w-0 text-sm">
-                      <span>{t("lanAccess.paired")}</span>
+                      <span role="status">{t("lanAccess.paired")}</span>
                       <bdi className="block font-mono [overflow-wrap:anywhere]">
                         {pairing.peer.hostId}
                       </bdi>
@@ -1067,6 +1091,17 @@ function LanAccessRow({
                     onValueChange={selectPeer}
                   />
                 )}
+                {typeof peerFeedback === "string" &&
+                  !(peerFeedback === "lanAccess.saved" && changed) && (
+                    <p
+                      ref={peerMessage}
+                      tabIndex={-1}
+                      role="status"
+                      className="text-sm wrap-anywhere"
+                    >
+                      {t(peerFeedback)}
+                    </p>
+                  )}
                 {peer && (
                   <>
                     {!pairing && (
@@ -1213,6 +1248,21 @@ function LanAccessRow({
                         {t("lanRecording.versionChanged")}
                       </p>
                     ) : null}
+                    {typeof peerFeedback === "object" && (
+                      <p
+                        ref={peerMessage}
+                        tabIndex={-1}
+                        role="alert"
+                        className="text-sm text-destructive wrap-anywhere"
+                        onFocus={(event) =>
+                          event.currentTarget.scrollIntoView({
+                            block: "center",
+                          })
+                        }
+                      >
+                        {nativeErrorText(peerFeedback.error, t)}
+                      </p>
+                    )}
                     <div
                       className="flex flex-wrap gap-2"
                       onKeyDown={guardActionEnter}

@@ -1724,6 +1724,9 @@ export const en = {
   "lanAccess.pair": "Trust and pair",
   "lanAccess.save": "Save sharing",
   "lanAccess.saved": "Sharing settings updated",
+  "lanAccess.unpaired": "Computer unpaired.",
+  "lanAccess.notSubmitted":
+    "Changes were not submitted. Review them before trying again.",
   "lanAccess.savedComputers": "Paired computers without open shared ports",
   "lanAccess.unpair": "Unpair",
   "lanAccess.unpairTitle": "Unpair this computer?",

@@ -1567,6 +1567,8 @@ export const zhCN = {
   "lanAccess.pair": "信任并配对",
   "lanAccess.save": "保存共享范围",
   "lanAccess.saved": "共享设置已更新",
+  "lanAccess.unpaired": "已解除配对。",
+  "lanAccess.notSubmitted": "更改尚未提交，请核对后重试。",
   "lanAccess.savedComputers": "未共享活动串口的已配对电脑",
   "lanAccess.unpair": "解除配对",
   "lanAccess.unpairTitle": "解除这台电脑的配对？",

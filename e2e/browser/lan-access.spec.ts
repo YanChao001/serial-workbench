@@ -970,6 +970,8 @@ test("desktop LAN sharing manages a peer without showing fingerprints", async ({
   await page.screenshot({ path: info.outputPath("desktop-lan-sharing.png") });
   await allowRecording.click();
   await confirmSharing("Save sharing");
+  const saved = panel.getByText(en["lanAccess.saved"], { exact: true });
+  await expect(saved).toBeVisible();
   await expect
     .poll(() =>
       page.evaluate(() => {
@@ -990,7 +992,9 @@ test("desktop LAN sharing manages a peer without showing fingerprints", async ({
   await expect(allowRecording).not.toBeChecked();
   await archive.click();
   await page.getByRole("option", { name: "Do not share" }).click();
+  await expect(saved).toHaveCount(0);
   await confirmSharing("Save sharing");
+  await expect(saved).toBeVisible();
   await expect
     .poll(() =>
       page.evaluate(() => {
