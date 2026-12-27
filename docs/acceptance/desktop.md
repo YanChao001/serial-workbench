@@ -102,6 +102,8 @@
 
 ## 跨屏窗口尺寸（UX-04）
 
+[#1621](https://github.com/YanChao001/serial-workbench/pull/1621) [设置页与语言切换](../../e2e/browser/desktop-ui.spec.ts)区分浏览器与桌面。浏览器只解释尺寸由浏览器管理。受控桌面在 880、920 像素显示两列，1120、1280 像素显示四列，拉宽侧栏后重新分列。菜单开关及切换中文保留滚动位置、内容宽度和焦点，不发起窗口调整。
+
 **[终端与壁纸](https://github.com/YanChao001/serial-workbench/pull/1300)。** 用 `pnpm test:ui e2e/browser/ansi-interactions.spec.ts e2e/browser/bundled-wallpapers.spec.ts -g "fixed ANSI viewport|bundled wallpaper keeps"` 复验固定窗口。两种场景分别覆盖系统发出尺寸事件和仅像素比变化。
 
 - 终端在 100% 下容纳 15 行。启用键盘，保持 CSI 尺寸上报关闭。依次模拟 125%、150%、175%、200%、100%，再往返一次 200% 和 100%。每次派发窗口 resize，末行完整可见，原文保留。两次回到 100% 均恢复 15 行，全程零写入。[Linux 终端专项](https://github.com/YanChao001/serial-workbench/actions/runs/51122897994)已复验此流程、独立回放和四项真实 PTY 场景。
