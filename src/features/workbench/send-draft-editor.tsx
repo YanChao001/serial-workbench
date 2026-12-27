@@ -19,6 +19,12 @@ import {
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import type { DraftOwner } from "./draft-store";
+import {
+  readDraftPosition,
+  restoreDraftPosition,
+  readSelection,
+  restoreSelection,
+} from "./draft-position";
 import { useDraftInput } from "./use-draft-input";
 import { CLIENT_DRAFT_MAX_BYTES } from "@/lib/client-settings";
 import {
@@ -54,21 +60,6 @@ type DraftEditorProps = Omit<
     invalidComment: string;
   };
 };
-
-function readSelection(target: HTMLTextAreaElement): DraftSelection {
-  return {
-    start: target.selectionStart,
-    end: target.selectionEnd,
-    direction: target.selectionDirection,
-  };
-}
-
-function restoreSelection(
-  input: HTMLTextAreaElement,
-  selection: DraftSelection,
-) {
-  input.setSelectionRange(selection.start, selection.end, selection.direction);
-}
 
 export function SendDraftEditor({
   value,
@@ -197,19 +188,13 @@ export function SendDraftEditor({
     if (!target || !ownerStore || ownerKey === undefined) return;
     const saved = ownerStore.position(ownerKey);
     if (saved) {
-      restoreSelection(target, saved.selection);
-      target.scrollTop = saved.top;
-      target.scrollLeft = saved.left;
+      restoreDraftPosition(target, saved);
       syncScroll(target);
     }
     return () => {
       const body = displayed.current;
       if (body)
-        ownerStore.rememberPosition(ownerKey, body, {
-          selection: readSelection(target),
-          top: target.scrollTop,
-          left: target.scrollLeft,
-        });
+        ownerStore.rememberPosition(ownerKey, body, readDraftPosition(target));
     };
   }, [input, ownerKey, ownerStore, syncScroll]);
 

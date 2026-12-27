@@ -19,6 +19,7 @@ import {
   type Construction,
 } from "./protocol-field-values";
 import { Textarea } from "@/components/ui/textarea";
+import { useDraftInput } from "./use-draft-input";
 import { nativeErrorCode, nativeErrorText } from "@/lib/native-error";
 import { isRecord } from "@/lib/settings-model";
 import { useI18n } from "@/providers/i18n";
@@ -132,7 +133,7 @@ export default function ProtocolFieldPreview({
     picker?: ProtocolDefinitionFileAccess["pickFile"];
     frame?: FramingFrame;
   }>();
-  const editor = useRef<HTMLTextAreaElement>(null);
+  const editor = useDraftInput();
   const returnFocus = useRef<HTMLElement | null>(null);
   const cancel = useRef<HTMLButtonElement>(null);
   const firstInput = useRef<HTMLInputElement>(null);

@@ -1,4 +1,5 @@
 /// <reference lib="dom" />
+import { holdEnter } from "./keyboard";
 import { auditAccessibility } from "./accessibility";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -418,6 +419,9 @@ for (const { width, height, language, theme, strings, actions, actionId } of [
     await dialog.screenshot({ path: info.outputPath("learning-invalid.png") });
     await auditAccessibility(page, info, "learning-invalid");
     await editor.fill(changed);
+    await editor.press("Control+End");
+    await editor.press("Shift+ArrowLeft");
+    const lastScroll = await editor.evaluate((field) => field.scrollTop);
     const discard = dialog.getByRole("button", {
       name: strings["workbench.learning.discard"],
       exact: true,
@@ -428,9 +432,14 @@ for (const { width, height, language, theme, strings, actions, actionId } of [
       name: strings["workbench.learning.undoDiscard"],
     });
     await expect(undo).toBeFocused();
-    await undo.press("Enter");
+    await holdEnter(page, undo);
     await expect(editor).toHaveValue(changed);
     await expect(editor).toBeFocused();
+    await expect(editor).toHaveJSProperty("selectionStart", changed.length - 1);
+    await expect(editor).toHaveJSProperty("selectionEnd", changed.length);
+    await expect(editor).toHaveJSProperty("selectionDirection", "backward");
+    await expect(editor).toHaveJSProperty("scrollTop", lastScroll);
+    await dialog.screenshot({ path: info.outputPath("learning-undo.png") });
     await save.dispatchEvent("compositionstart", { data: "" });
     await save.press("Enter");
     await save.dispatchEvent("compositionend", { data: "" });

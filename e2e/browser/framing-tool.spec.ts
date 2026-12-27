@@ -2984,9 +2984,39 @@ test("the packet editor constructs and reads back numeric fields without a sessi
   await expect(
     dialog.getByText(en["workbench.framing.selectSession"]),
   ).toBeVisible();
-  await dialog
-    .getByRole("button", { name: en["workbench.fields.numericExample"] })
-    .click();
+  const example = dialog.getByRole("button", {
+    name: en["workbench.fields.numericExample"],
+  });
+  const fieldText = dialog.getByLabel(en["workbench.fields.definition"]);
+  await holdEnter(page, example);
+  await expect(fieldText).toBeFocused();
+  await expect(fieldText).toHaveValue(/^\{/);
+  await expect(fieldText).toHaveJSProperty("selectionStart", 0);
+  const original = await fieldText.inputValue();
+  await holdEnter(page, fieldText);
+  await expect(fieldText).toHaveValue("\n\n" + original);
+  await example.click();
+  const confirmation = page.getByRole("dialog", {
+    name: en["workbench.fields.replaceTitle"],
+  });
+  await expect(
+    confirmation.getByRole("button", { name: en["common.cancel"] }),
+  ).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(example).toBeFocused();
+  await expect(fieldText).toHaveValue("\n\n" + original);
+  await expect(fieldText).toHaveJSProperty("selectionStart", 2);
+  await example.click();
+  await holdEnter(
+    page,
+    confirmation.getByRole("button", {
+      name: en["workbench.fields.replace"],
+      exact: true,
+    }),
+  );
+  await expect(fieldText).toBeFocused();
+  await expect(fieldText).toHaveValue(original);
+  await expect(fieldText).toHaveJSProperty("selectionStart", 0);
   await dialog
     .getByRole("button", { name: en["workbench.fields.edit"] })
     .click();
