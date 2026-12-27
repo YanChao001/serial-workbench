@@ -2,7 +2,7 @@
 import { expect, test } from "@playwright/test";
 import { seedWorkbenchFixture } from "./workbench.fixture";
 
-test("mixed input preserves selected text across held Enter, focus changes and composition", async ({
+test("mixed input preserves selected text across held Enter and Space, focus changes and composition", async ({
   page,
 }, info) => {
   await seedWorkbenchFixture(page, { language: "en", theme: "dark" });
@@ -32,6 +32,24 @@ test("mixed input preserves selected text across held Enter, focus changes and c
   });
   await page.emulateMedia({ forcedColors: "none" });
   await expect(mixed).toHaveValue("41 42\n");
+  await cancel.focus();
+  await page.keyboard.down("Space");
+  try {
+    await mixed.focus();
+    await mixed.selectText();
+    await page.keyboard.down("Space");
+  } finally {
+    await page.keyboard.up("Space");
+  }
+  await expect(mixed).toHaveValue("41 42\n");
+  await mixed.press("ArrowRight");
+  await page.keyboard.down("Space");
+  await page.keyboard.down("Space");
+  await page.keyboard.up("Space");
+  await expect(mixed).toHaveValue("41 42\n  ");
+  await mixed.press("Backspace");
+  await mixed.press("Backspace");
+  await mixed.selectText();
   await mixed.dispatchEvent("compositionstart");
   await page.keyboard.down("Enter");
   await mixed.dispatchEvent("compositionend");
