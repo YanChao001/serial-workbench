@@ -83,3 +83,41 @@ test("counts documented operations separately from source sites and flags missin
     ],
   );
 });
+
+test("tracks interaction containers, event listener registrations and spread candidates separately", () => {
+  const sites = inspectUi(
+    "src/list.tsx",
+    `
+    const bindings = {onKeyDown: activate};
+    <div onPasteCapture={paste} onKeyDownCapture={guard}>
+      <ContextMenuSubContent onKeyDownCapture={guard} />
+      <ToggleGroup onValueChange={select}/>
+      <li {...style} {...dropTarget(group)}/>
+      <li {...dropTarget(group, command)} onDragStart={startDrag}/>
+      <li {...bindings}/>
+      <div {...props}/>
+      <details onToggle={change}><summary>More</summary></details>
+    </div>;
+    window.addEventListener("keydown", escape, true);
+    panel?.addEventListener(dismissWorkbenchPopup, dismiss, true);
+    signal.addEventListener("abort", cleanup);
+    window.removeEventListener("keydown", escape, true);
+  `,
+  );
+  assert.deepEqual(
+    sites.map(({ line, kind, label }) => [line, kind, label]),
+    [
+      [3, "interaction", "div"],
+      [4, "popup", "ContextMenuSubContent"],
+      [5, "control", "ToggleGroup"],
+      [6, "spread", "li ...style ...dropTarget"],
+      [7, "interaction", "li"],
+      [8, "spread", "li ...bindings"],
+      [9, "spread", "div ...props"],
+      [10, "interaction", "details"],
+      [10, "control", "summary"],
+      [12, "listener", "keydown"],
+      [13, "listener", "dismissWorkbenchPopup"],
+    ],
+  );
+});

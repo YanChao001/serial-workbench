@@ -15,9 +15,9 @@ for (const [kind, names] of Object.entries({
   input:
     "input textarea Input Textarea WorkbenchFileField WorkbenchListFilter SendDraftEditor",
   popup:
-    "dialog DialogContent AlertDialogContent WorkbenchDialog PopoverContent DropdownMenuContent DropdownMenuSubContent ContextMenuContent SelectContent TooltipContent",
+    "dialog DialogContent AlertDialogContent WorkbenchDialog PopoverContent DropdownMenuContent DropdownMenuSubContent ContextMenuContent ContextMenuSubContent SelectContent TooltipContent",
   control:
-    "button Button summary select a Link NavLink Switch Checkbox Slider RadioGroupItem Toggle ToggleGroupItem DropdownMenuItem CommandMenuItem ContextMenuItem SelectItem DropdownMenuRadioItem DialogCancel DialogClose DialogPrimitive.Close ExternalLink OptionsSelect ColorPicker",
+    "button Button summary select a Link NavLink Switch Checkbox Slider RadioGroupItem Toggle ToggleGroup Tabs ToggleGroupItem DropdownMenuItem CommandMenuItem ContextMenuItem SelectItem DropdownMenuRadioItem DialogCancel DialogClose DialogPrimitive.Close ExternalLink OptionsSelect ColorPicker",
 })) {
   for (const name of names.split(" ")) tags.set(name, kind);
 }
@@ -34,8 +34,45 @@ const events = new Set([
   "onSubmit",
   "onDragStart",
   "onDrop",
+  "onDragOver",
+  "onDragEnd",
+  "onPointerMove",
+  "onMouseUp",
+  "onMouseMove",
+  "onTouchStart",
+  "onTouchEnd",
+  "onPointerCancel",
+  "onLostPointerCapture",
+  "onScroll",
+  "onWheel",
+  "onFocus",
+  "onBlur",
+  "onChange",
+  "onValueChange",
+  "onCheckedChange",
+  "onOpenChange",
+  "onToggle",
+  "onSelect",
+  "onPaste",
+  "onCopy",
+  "onBeforeInput",
+  "onInput",
+  "onCompositionStart",
+  "onCompositionEnd",
   "contentEditable",
   "tabIndex",
+]);
+
+const listeners = new Set([
+  ...Array.from(events)
+    .filter((name) => name.startsWith("on"))
+    .map((name) => name.slice(2).toLowerCase()),
+  "dblclick",
+  "focusin",
+  "focusout",
+  "visibilitychange",
+  "resize",
+  "selectionchange",
 ]);
 
 function tagKind(name) {
@@ -111,17 +148,51 @@ export function inspectUi(file, source) {
         callee.name.text === "setPointerCapture"
       )
         add(node, "pointerCapture", callee.name.text);
+      if (
+        ts.isPropertyAccessExpression(callee) &&
+        callee.name.text === "addEventListener"
+      ) {
+        const event = node.arguments[0];
+        if (event && ts.isStringLiteral(event)) {
+          if (listeners.has(event.text)) add(node, "listener", event.text);
+        } else if (event) {
+          add(
+            node,
+            "listener",
+            ts.isIdentifier(event) ? event.text : "<dynamic>",
+          );
+        }
+      }
     }
     if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
       const name = node.tagName.getText(tree);
       const kind = tagKind(name);
+      const props = node.attributes.properties;
       if (kind) add(node, kind, name);
       else if (
-        node.attributes.properties.some(
-          (a) => ts.isJsxAttribute(a) && events.has(a.name.getText(tree)),
-        )
+        props.some((prop) => {
+          if (!ts.isJsxAttribute(prop)) return false;
+          const key = prop.name.getText(tree);
+          return events.has(key) || events.has(key.replace(/Capture$/, ""));
+        })
       )
         add(node, "interaction", name);
+      else {
+        // 展开属性可能只传样式或数据。单列待核对位置，不推断成已确认的控件。
+        const spreads = props.filter((prop) => !ts.isJsxAttribute(prop));
+        if (spreads.length) {
+          const labels = spreads.map(({ expression }) => {
+            const source = ts.isCallExpression(expression)
+              ? expression.expression
+              : expression;
+            return ts.isIdentifier(source) ||
+              ts.isPropertyAccessExpression(source)
+              ? source.getText(tree)
+              : "<dynamic>";
+          });
+          add(node, "spread", name + " ..." + labels.join(" ..."));
+        }
+      }
     }
     ts.forEachChild(node, visit);
   }
@@ -162,7 +233,9 @@ if (import.meta.main) {
         );
     }
   }
-  console.log("Source sites only. Verify dynamic and native UI separately.");
+  console.log(
+    "Source sites only. Review spread candidates, dynamic and native UI separately.",
+  );
   for (const [kind, total] of [...counts].sort()) console.log(kind, total);
   const entries = reviewEntries(
     readFileSync(resolve(root, "../docs/ui-layout.md"), "utf8"),
