@@ -728,15 +728,11 @@ export function WorkbenchTools({
                 value={editorDocument}
                 initialFileActionsOpen={context.openWorkspaceFiles}
                 initialSelectedViewId={context.selectedViewId}
-                devices={host.state.devices.map((device) => ({
-                  value: device.deviceId,
-                  label: device.systemName,
-                }))}
-                onAddDevice={(document, deviceId) => {
-                  const device = host.state.devices.find(
-                    (item) => item.deviceId === deviceId,
-                  );
-                  if (!device) return;
+                devices={host.state.devices}
+                devicesStale={host.state.devicesStale}
+                onAddDevice={(document, device) => {
+                  if (!ready || host.state.devicesStale) return;
+                  const { deviceId } = device;
                   const configuration =
                     document.bindings.find(
                       (binding) =>

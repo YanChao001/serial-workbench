@@ -3,6 +3,7 @@ import {
   Suspense,
   useEffect,
   useId,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -10,6 +11,7 @@ import {
 } from "react";
 import type {
   DeviceBinding,
+  DeviceDescriptor,
   SerialConfiguration,
   WorkspaceConfigurationInspection,
   WorkspaceDocument,
@@ -72,6 +74,9 @@ import {
   DashboardSummary,
   WorkspaceConfigurationSummary,
 } from "./workspace-configuration-summary";
+import { connectionKey } from "@/lib/client-connection-defaults";
+import { deviceNames } from "./device-names";
+import { useDeviceChoices } from "./use-device-choices";
 import { WorkspaceConfigurationExport } from "./workspace-configuration-export";
 import {
   SerialConfigurationFields,
@@ -115,6 +120,10 @@ import {
 import { WorkbenchIconButton } from "./workbench-icon-button";
 import { WorkbenchFileField } from "./workbench-file-field";
 import { TextEncodingSelect } from "./text-encoding-select";
+
+function workspaceDeviceKey(device: DeviceDescriptor | DeviceBinding) {
+  return connectionKey(device.hostId, device.deviceId);
+}
 
 const WorkspaceChartEditor = lazy(() => import("./workspace-chart-editor"));
 
@@ -223,10 +232,11 @@ export type WorkspaceEditorProps = {
   initialSelectedViewId?: string;
   selectedViewId?: string;
   bindingNames?: Readonly<Record<string, string>>;
-  devices?: readonly { value: string; label: string }[];
+  devices?: readonly DeviceDescriptor[];
+  devicesStale?: boolean;
   onAddDevice?: (
     document: WorkspaceDocument,
-    deviceId: string,
+    device: DeviceDescriptor,
   ) => { document: WorkspaceDocument; viewId: string } | undefined;
   disabled?: boolean;
   maxImportBytes?: string;
@@ -310,6 +320,7 @@ function WorkspaceEditorDraft({
   selectedViewId,
   bindingNames,
   devices = [],
+  devicesStale,
   onAddDevice,
   disabled = false,
   maxImportBytes = "1048576",
@@ -339,7 +350,18 @@ function WorkspaceEditorDraft({
     result: WorkspaceDocumentResult;
     draft: WorkspaceDocument;
   }>();
-  const [addViewOpen, setAddViewOpen] = useState(false);
+  const deviceChoices = useDeviceChoices(devices, {
+    keyOf: workspaceDeviceKey,
+  });
+  const sources = useMemo(() => {
+    const names = deviceNames(devices);
+    return new Map(
+      devices.map((device) => [
+        workspaceDeviceKey(device),
+        names.source(device),
+      ]),
+    );
+  }, [devices]);
   const addViewButton = useRef<HTMLButtonElement>(null);
   const workspaceNameInput = useRef<HTMLInputElement>(null);
   const viewActionsButton = useRef<HTMLButtonElement>(null);
@@ -465,6 +487,16 @@ function WorkspaceEditorDraft({
     (view?.id !== removal.viewId || !sameWorkspace(draft, removal.draft))
   )
     setRemoval(undefined);
+  // 来源按整个目录消歧，已保存的绑定始终显示自己的序列号。
+  function deviceLabel(item: DeviceDescriptor | DeviceBinding, name: string) {
+    return [
+      name,
+      sources.get(workspaceDeviceKey(item)),
+      item.fingerprint.serialNumber,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+  }
   const bindingChoices = distinctWorkspaceLabels(
     draft.bindings
       .filter(
@@ -474,16 +506,20 @@ function WorkspaceEditorDraft({
       )
       .map((item, index) => ({
         value: item.bindingId,
-        label:
+        label: deviceLabel(
+          item,
           bindingNames?.[item.bindingId] ??
-          byBinding.get(item.bindingId) ??
-          `${labels.binding} ${index + 1}`,
+            byBinding.get(item.bindingId) ??
+            `${labels.binding} ${index + 1}`,
+        ),
       })),
   );
   const binding = draft.bindings.find(
     (item) => item.bindingId === view?.bindingId,
   );
-  const bindingLabel = binding?.portName ?? bindingChoices[0]?.label;
+  const bindingLabel = binding?.portName
+    ? deviceLabel(binding, binding.portName)
+    : bindingChoices[0]?.label;
   const invalidBinding = draft.bindings.find(
     (item) =>
       !validSerialConfiguration(item.configuration) ||
@@ -878,8 +914,15 @@ function WorkspaceEditorDraft({
       </div>
     );
   };
+  const deviceNotice = devicesStale
+    ? t("workbench.deviceListOutdated")
+    : deviceChoices.changed?.size
+      ? t("workbench.deviceChanged")
+      : !devices.length
+        ? (labels.noDevices ?? t("workbench.noDevices"))
+        : undefined;
   const addViewAction = onAddDevice ? (
-    <Popover open={addViewOpen} onOpenChange={setAddViewOpen}>
+    <Popover open={deviceChoices.open} onOpenChange={deviceChoices.toggle}>
       <PopoverTrigger asChild>
         <Button
           ref={addViewButton}
@@ -896,32 +939,54 @@ function WorkspaceEditorDraft({
         layout="choices"
         collisionPadding={8}
         aria-label={labels.availableDevices ?? "Choose a serial port"}
+        onKeyDownCapture={guardControlActivation}
+        onCloseAutoFocus={() => {
+          // 首次创建视图时，外层弹窗有时先接住焦点。已移到其他控件时保留用户选择。
+          const button = addViewButton.current;
+          if (
+            button &&
+            button.ownerDocument.activeElement ===
+              button.closest('[role="dialog"]')
+          )
+            button.focus({ preventScroll: true });
+        }}
       >
-        {devices.length ? (
+        {devices.length > 0 && (
           <PopoverActions>
-            {devices.map((device) => (
-              <Button
-                key={device.value}
-                type="button"
-                size="sm"
-                variant="ghost"
-                className="wrap-anywhere"
-                disabled={locked}
-                onClick={() => {
-                  const added = onAddDevice(draft, device.value);
-                  if (!added) return;
-                  change(added.document);
-                  selectView(added.viewId);
-                  setAddViewOpen(false);
-                }}
-              >
-                {device.label}
-              </Button>
-            ))}
+            {devices.map((device) => {
+              const key = workspaceDeviceKey(device);
+              const unavailable =
+                devicesStale || deviceChoices.changed?.has(key);
+              return (
+                <Button
+                  key={key}
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  className="wrap-anywhere"
+                  disabled={locked}
+                  aria-disabled={unavailable || undefined}
+                  onClick={() => {
+                    if (unavailable) return;
+                    const added = onAddDevice(draft, device);
+                    if (!added) return;
+                    change(added.document);
+                    selectView(added.viewId);
+                    deviceChoices.toggle(false);
+                  }}
+                >
+                  {deviceLabel(device, device.systemName)}
+                </Button>
+              );
+            })}
           </PopoverActions>
-        ) : (
-          <p className="text-sm text-muted-foreground">
-            {labels.noDevices ?? "No serial ports found"}
+        )}
+        {deviceNotice && (
+          <p
+            role="status"
+            className="max-w-72 px-2 py-1 text-sm whitespace-normal"
+          >
+            {deviceNotice}
           </p>
         )}
       </PopoverContent>
