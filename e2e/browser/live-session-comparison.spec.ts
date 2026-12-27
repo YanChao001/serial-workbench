@@ -4,7 +4,10 @@ import { session } from "../../src/features/workbench/test-fixtures";
 import { zhCN } from "../../src/i18n/zh-CN";
 import { expectVisibleValue } from "./visible-label";
 import { auditAccessibility } from "./accessibility";
-import { seedWorkbenchFixture } from "./workbench.fixture";
+import {
+  publishSessionChange,
+  seedWorkbenchFixture,
+} from "./workbench.fixture";
 
 const hostId = "workbench-gui-host";
 function records(
@@ -91,11 +94,13 @@ async function openSessions(
   zh: boolean,
   initialCount: number,
   peerName = "Peer serial",
+  watchSessionChanges = false,
 ) {
   await page.setViewportSize({ width: 1240, height: 760 });
   await seedWorkbenchFixture(page, {
     language: zh ? "zh" : "en",
     theme: zh ? "dark" : "light",
+    watchSessionChanges,
     secondDevice: {
       deviceId: "peer-device",
       hostId,
@@ -209,8 +214,9 @@ async function openComparison(
   zh = false,
   initialCount = 76,
   peerName?: string,
+  watchSessionChanges = false,
 ) {
-  await openSessions(page, zh, initialCount, peerName);
+  await openSessions(page, zh, initialCount, peerName, watchSessionChanges);
 
   const menu = page.getByRole("button", {
     name: zh ? zhCN["workbench.tools.more"] : "Workspace menu",
@@ -365,6 +371,116 @@ test("live comparison keeps long logs traversable and reveals details in a short
   await expect(menu).toBeFocused();
 });
 
+async function revokePeer(page: Page) {
+  await page.evaluate(() => {
+    window.workbenchFixture.deniedRawSessions.push("second-session");
+    window.workbenchFixture.endRaw(
+      {
+        code: "PERMISSION_DENIED",
+        message: "Content access revoked",
+        retryable: false,
+      },
+      "second-session",
+    );
+  });
+}
+
+test("live comparison retains focus on the same side when the focused record loses access", async ({
+  page,
+}, info) => {
+  const { dialog } = await openComparison(page, true);
+  const left = dialog.getByRole("region", { name: "会话 A接收记录" });
+  const right = dialog.getByRole("region", { name: "会话 B接收记录" });
+  await expect(left.getByText("50 45 45 52").first()).toBeVisible();
+  await left.press("End");
+  await expect(left.locator('[data-source-event="76"] button')).toBeFocused();
+  await revokePeer(page);
+  await expect(left.getByText(zhCN["liveCompare.unavailable"])).toBeVisible();
+  await expect(left.getByText("50 45 45 52")).toHaveCount(0);
+  await expect(dialog.locator("pre")).toHaveCount(0);
+  await expect(right.getByText("4F 4B").first()).toBeVisible();
+  await expect(left).toBeFocused();
+  await dialog.screenshot({ path: info.outputPath("revoked-row.png") });
+  await page.keyboard.press("Tab");
+  await expect(
+    dialog.getByRole("combobox", { name: "会话 B", exact: true }),
+  ).toBeFocused();
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
+for (const [key, label] of [
+  ["pointer", "Swap sessions"],
+  ["Space", "Swap sessions"],
+  ["pointer", "Link scrolling"],
+] as const) {
+  test(`live comparison invalidates held ${label} after a session change (${key})`, async ({
+    page,
+  }, info) => {
+    const { dialog } = await openComparison(page, false, 3, undefined, true);
+    const action = dialog.getByRole("button", { name: label });
+    const left = dialog.getByRole("combobox", {
+      name: "Session A",
+      exact: true,
+    });
+    const right = dialog.getByRole("combobox", {
+      name: "Session B",
+      exact: true,
+    });
+    const old = dialog.getByText("4F 4B", { exact: true });
+    const hold = async () => {
+      if (key === "Space") {
+        await action.focus();
+        await page.keyboard.down("Space");
+      } else {
+        await action.hover();
+        await page.mouse.down();
+      }
+    };
+    const release = () =>
+      key === "Space" ? page.keyboard.up("Space") : page.mouse.up();
+    await expect(old).toHaveCount(3);
+    await expect(left).toHaveText("Peer serial");
+    await hold();
+    try {
+      await publishSessionChange(page, 2, { sessionEpoch: "2" });
+      await expect(old).toHaveCount(0);
+      await expect(action).toBeEnabled();
+      await expect(dialog.getByText("50 45 45 52").first()).toBeVisible();
+    } finally {
+      await release();
+    }
+    await dialog.screenshot({
+      path: info.outputPath("released-" + key + ".png"),
+    });
+    await expect(left).toHaveText("Peer serial");
+    await expect(right).toHaveText("Virtual serial");
+    if (label === "Link scrolling")
+      await expect(action).toHaveAttribute("aria-pressed", "true");
+    const appended: unknown[] = records("second-session", true, 3, 1);
+    await hold();
+    try {
+      expect(
+        await page.evaluate(
+          (items) => window.workbenchFixture.emitRaw(items, "second-session"),
+          appended,
+        ),
+      ).toBe(1);
+      await expect(dialog.getByText("50 45 45 52")).toHaveCount(4);
+    } finally {
+      await release();
+    }
+    if (label === "Link scrolling")
+      await expect(action).toHaveAttribute("aria-pressed", "false");
+    else await expect(right).toHaveText("Peer serial");
+    await expect(action).toBeFocused();
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+  });
+}
+
 test("live comparison pages long records, then drops the bytes and focus target on revocation", async ({
   page,
 }, info) => {
@@ -418,17 +534,7 @@ test("live comparison pages long records, then drops the bytes and focus target 
   await last.press("Enter");
   await expect(bytes).toHaveText(Array(256).fill("AA").join(" "));
   await next.focus();
-  await page.evaluate(() => {
-    window.workbenchFixture.deniedRawSessions.push("second-session");
-    window.workbenchFixture.endRaw(
-      {
-        code: "PERMISSION_DENIED",
-        message: "Content access revoked",
-        retryable: false,
-      },
-      "second-session",
-    );
-  });
+  await revokePeer(page);
   await expect(bytes).toHaveCount(0);
   await expect(left.getByText(zhCN["liveCompare.unavailable"])).toBeVisible();
   await expect(right.getByText("4F 4B").first()).toBeVisible();

@@ -17,6 +17,7 @@ import { isInitialShortcutPress } from "@/commands/shortcuts";
 import { dismissWorkbenchPopup } from "./workbench-dialog-exit";
 import { OptionsSelect } from "@/components/options-select";
 import { Button } from "@/components/ui/button";
+import { GuardedActionButton } from "./guarded-action-button";
 import type { HostState } from "@/providers/host-context";
 import { useI18n } from "@/providers/i18n";
 import { LocalTimelineContext } from "@/providers/host-context";
@@ -123,6 +124,8 @@ export default function LiveSessionComparison({
     value,
     label: t(`liveCompare.mode.${value}`),
   }));
+  // 交换左右不改变这对来源。只有会话或读流换代才撤销按压，正常接收不打断操作。
+  const pairKey = JSON.stringify(sources.map((pane) => pane.identity).sort());
   const paired = sources.every((pane) => pane.source);
   const ready = paired && sources.every((pane) => !pane.unavailable);
   return (
@@ -154,7 +157,9 @@ export default function LiveSessionComparison({
                   }));
               }}
             />
-            <Button
+            <GuardedActionButton
+              scope={pairKey}
+              focusTargetId={keyboardHint}
               size="sm"
               variant={ready && linked ? "secondary" : "outline"}
               disabled={!ready}
@@ -168,8 +173,10 @@ export default function LiveSessionComparison({
               }
             >
               {t("liveCompare.link")}
-            </Button>
-            <Button
+            </GuardedActionButton>
+            <GuardedActionButton
+              scope={pairKey}
+              focusTargetId={keyboardHint}
               size="sm"
               variant="outline"
               disabled={!paired}
@@ -181,7 +188,7 @@ export default function LiveSessionComparison({
               }
             >
               {t("liveCompare.swap")}
-            </Button>
+            </GuardedActionButton>
           </>
         )}
         <Button
@@ -201,7 +208,11 @@ export default function LiveSessionComparison({
         />
       ) : (
         <>
-          <p className="text-xs text-muted-foreground" id={keyboardHint}>
+          <p
+            className="text-xs text-muted-foreground"
+            id={keyboardHint}
+            tabIndex={-1}
+          >
             {ready
               ? linked
                 ? t(`liveCompare.rule.${mode}`, {
@@ -400,6 +411,31 @@ function LinkedPanes({
   );
 }
 
+// 撤权可能一起卸载记录区、当前行和详情。只在焦点随原控件丢失时接回同侧。
+function restoreComparisonFocus(
+  root: Element | null,
+  side: string | undefined,
+  log: HTMLElement | null,
+  trigger?: HTMLButtonElement,
+) {
+  queueMicrotask(() => {
+    if (!root?.isConnected) return;
+    // 弹窗会先接住卸载时丢失的焦点。用户已移到别的控件时不再接管。
+    const active = root.ownerDocument.activeElement;
+    if (active && !active.contains(root)) return;
+    const target = trigger?.isConnected
+      ? trigger
+      : log?.isConnected
+        ? log
+        : (root.querySelector<HTMLElement>(`[data-compare-side="${side}"]`) ??
+          root.querySelector<HTMLElement>(
+            ".workbench-live-compare-log,button:enabled",
+          ));
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView({ block: "nearest" });
+  });
+}
+
 function ReceiveDetail({
   label,
   row,
@@ -434,22 +470,7 @@ function ReceiveDetail({
     return () => {
       element.removeEventListener(dismissWorkbenchPopup, dismiss, true);
       if (!element.contains(document.activeElement)) return;
-      // 撤权时面板和详情可能一起卸载，等同侧的新记录区挂载后再归还焦点。
-      queueMicrotask(() => {
-        if (!root?.isConnected || root.contains(document.activeElement)) return;
-        const target = trigger.isConnected
-          ? trigger
-          : log?.isConnected
-            ? log
-            : (root.querySelector<HTMLElement>(
-                `[data-compare-side="${side}"]`,
-              ) ??
-              root.querySelector<HTMLElement>(
-                ".workbench-live-compare-log,button:enabled",
-              ));
-        target?.focus({ preventScroll: true });
-        target?.scrollIntoView({ block: "nearest" });
-      });
+      restoreComparisonFocus(root, side, log, trigger);
     };
   }, [trigger, onClose]);
   return (
@@ -601,6 +622,12 @@ function ComparisonPane({
     measure();
     return () => {
       observer.disconnect();
+      if (element.contains(element.ownerDocument.activeElement))
+        restoreComparisonFocus(
+          element.closest(".workbench-live-compare"),
+          element.dataset.compareSide,
+          element,
+        );
       const top = element.scrollTop;
       const row = currentRows()[Math.floor(top / rowHeight)];
       if (row)
