@@ -2624,6 +2624,8 @@ export const en = {
   "workbench.readback.mismatch":
     "The readback differs from the complete sent file.",
   "workbench.readback.allowRetry": "Retry once on mismatch",
+  "workbench.readback.verifyOnly":
+    "{reason} · You can verify the files, but retry is unavailable.",
   "workbench.readback.verifyRetry": "Verify and allow one retry",
   "workbench.readback.overwriteName": "Exact peer file name",
   "workbench.readback.retryTarget":

@@ -2398,6 +2398,7 @@ export const zhCN = {
   "workbench.readback.matched": "回读与已发送的完整文件匹配。",
   "workbench.readback.mismatch": "回读与已发送的完整文件不匹配。",
   "workbench.readback.allowRetry": "不匹配时重传一次",
+  "workbench.readback.verifyOnly": "{reason} · 仅可校验，暂时无法重传。",
   "workbench.readback.verifyRetry": "校验并允许重传一次",
   "workbench.readback.overwriteName": "对端完整文件名",
   "workbench.readback.retryTarget": "确认对端正在等待接收，并允许覆盖 {name}。",

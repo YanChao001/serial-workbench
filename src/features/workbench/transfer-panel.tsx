@@ -287,8 +287,12 @@ export default function TransferPanel({
           <TransferReadback
             key={key}
             {...nativeProtocol}
-            canRetry={
-              !nativeProtocol.disabled && available([verifyReadbackRetry])
+            retryAccess={
+              !available([verifyReadbackRetry])
+                ? "unsupported"
+                : streamWriteDisabled
+                  ? "restricted"
+                  : "allowed"
             }
             disabled={streamDisabled}
           />

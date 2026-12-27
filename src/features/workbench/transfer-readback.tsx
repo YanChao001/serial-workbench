@@ -1,5 +1,4 @@
-import { SingleTokenInput } from "./single-token-input";
-import { useId, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import {
   KERMIT_FILE_NAME_MAX_BYTES,
   type Operation,
@@ -25,6 +24,7 @@ import {
   verifyReadbackRetry,
   type FileProtocolProps,
 } from "./file-protocol-actions";
+import { SingleTokenInput } from "./single-token-input";
 import { formatByteSize } from "./metric-format";
 import { FileProtocolForm } from "./file-protocol-controls";
 
@@ -82,9 +82,11 @@ function OperationSelect({
 }
 
 export function TransferReadback(
-  props: FileProtocolProps & { canRetry: boolean },
+  props: FileProtocolProps & {
+    retryAccess: "unsupported" | "restricted" | "allowed";
+  },
 ) {
-  const { t, operations, target, disabled, canRetry } = props;
+  const { t, operations, target, retryAccess, writeNotice } = props;
   const algorithmId = useId();
   const retryId = useId();
   const nameId = useId();
@@ -113,8 +115,33 @@ export function TransferReadback(
   const returned = receivers.find(
     ({ operationId }) => operationId === readbackId,
   );
-  if (retryEnabled && (!returned || !canRetry || disabled || task.busy))
-    setOverwriteName(undefined);
+  // 只读会话仍能比对已完成的文件。写入恢复后需要重新确认覆盖。
+  const showRetry = !!returned && retryAccess !== "unsupported";
+  const canRetry = retryAccess === "allowed" && !task.busy;
+  const retryNotice =
+    !task.busy && returned && retryAccess === "restricted"
+      ? (writeNotice ?? t("workbench.writeRestricted"))
+      : undefined;
+  if (retryEnabled && (!returned || !canRetry)) setOverwriteName(undefined);
+
+  const algorithmControl = useRef<HTMLButtonElement>(null);
+  const retryControl = useRef<HTMLButtonElement>(null);
+  const retryFocused = useRef(false);
+  const retryFocus = {
+    onFocus() {
+      retryFocused.current = true;
+    },
+    onBlur() {
+      retryFocused.current = false;
+    },
+  };
+  useLayoutEffect(() => {
+    if (!retryFocused.current || retryEnabled) return;
+    // 文件名移除后回到重传开关，能力或记录消失时回到仍可用的算法选择。
+    if (!showRetry) retryFocused.current = false;
+    (retryControl.current ?? algorithmControl.current)?.focus();
+  }, [retryEnabled, showRetry]);
+
   const receipt =
     send &&
     returned &&
@@ -144,7 +171,7 @@ export function TransferReadback(
     } satisfies TransferReadbackParams;
     if (!retryEnabled) {
       task.start(verifyReadback, comparison);
-    } else if (validOverwriteName) {
+    } else if (canRetry && validOverwriteName) {
       const params = {
         comparison,
         overwriteName,
@@ -204,7 +231,7 @@ export function TransferReadback(
               }
             }}
           >
-            <SelectTrigger aria-labelledby={algorithmId}>
+            <SelectTrigger ref={algorithmControl} aria-labelledby={algorithmId}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -214,18 +241,32 @@ export function TransferReadback(
             </SelectContent>
           </Select>
         </div>
-        {returned && canRetry && (
+        {showRetry && (
           <label htmlFor={retryId} className="flex min-h-8 items-center gap-2">
             <Checkbox
+              ref={retryControl}
               id={retryId}
               checked={retryEnabled}
               disabled={task.busy}
+              aria-disabled={retryNotice ? true : undefined}
+              aria-describedby={retryNotice ? retryHintId : undefined}
+              {...retryFocus}
               onCheckedChange={(checked) => {
-                setOverwriteName(checked === true ? "" : undefined);
+                if (canRetry)
+                  setOverwriteName(checked === true ? "" : undefined);
               }}
             />
             {t("workbench.readback.allowRetry")}
           </label>
+        )}
+        {retryNotice && (
+          <p
+            id={retryHintId}
+            role="status"
+            className="col-span-2 text-sm text-muted-foreground wrap-anywhere"
+          >
+            {t("workbench.readback.verifyOnly", { reason: retryNotice })}
+          </p>
         )}
         {returned && retryEnabled && (
           <div className="col-span-2 grid min-w-0 gap-1">
@@ -238,7 +279,7 @@ export function TransferReadback(
               aria-invalid={invalidName}
               className="max-w-sm"
               value={overwriteName}
-
+              {...retryFocus}
               disabled={task.busy}
               onValueChange={setOverwriteName}
             />
