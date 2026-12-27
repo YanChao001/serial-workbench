@@ -6264,6 +6264,14 @@ export const en = {
   "commandLibrary.replaceDraft": "Replace send draft",
   "commandLibrary.applyDraft": "Use as send draft",
   "commandLibrary.variable": "Variable {name}",
+  "commandLibrary.variableMissing": "Not set",
+  "commandLibrary.variableEmpty": "Empty value",
+  "commandLibrary.variableWhitespace": "Whitespace only",
+  "commandLibrary.unsetVariable": "Unset variable {name}",
+  "commandLibrary.unsetValue": "Unset value",
+  "commandLibrary.locateVariable": "Go to missing variable",
+  "commandLibrary.emptyResult":
+    "The command body is empty. Enter a value to load a draft.",
   "commandLibrary.emptyVariable": "Set variable {name} to an empty value",
   "commandLibrary.emptyValue": "Use empty value",
   "commandLibrary.expandedLimit":

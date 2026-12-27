@@ -1,0 +1,191 @@
+import { useId, useMemo, useState } from "react";
+import type { CommandDraft } from "@serial-workbench/contracts";
+import { preventEditorEnter } from "@/commands/guard-action-enter";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
+import { useI18n } from "@/providers/i18n";
+import { useDraftInput } from "./use-draft-input";
+import { CLIENT_DRAFT_MAX_BYTES } from "@/lib/client-settings";
+import {
+  expandCommandTemplate,
+  parseCommandTemplate,
+} from "./command-template";
+
+function TemplateVariableInput({
+  id,
+  name,
+  value,
+  disabled,
+  limitId,
+  onChange,
+}: {
+  id: string;
+  name: string;
+  value?: string;
+  disabled: boolean;
+  limitId?: string;
+  onChange: (value: string | undefined) => void;
+}) {
+  const { t } = useI18n();
+  const input = useDraftInput();
+  const empty = value === "";
+  const status =
+    value === undefined
+      ? t("commandLibrary.variableMissing")
+      : empty
+        ? t("commandLibrary.variableEmpty")
+        : !value.trim()
+          ? t("commandLibrary.variableWhitespace")
+          : undefined;
+  return (
+    <>
+      <div className="col-span-full flex min-w-0 flex-wrap items-baseline gap-x-2">
+        <label htmlFor={id} className="wrap-anywhere">
+          {t("commandLibrary.variable", { name })}
+        </label>
+        {status && (
+          <span id={id + "-state"} className="text-xs text-muted-foreground">
+            {status}
+          </span>
+        )}
+      </div>
+      <Textarea
+        id={id}
+        ref={input}
+        rows={1}
+        className="min-h-0 min-w-0 font-mono"
+        spellCheck={false}
+        disabled={disabled}
+        value={value ?? ""}
+        aria-invalid={!!limitId}
+        aria-describedby={limitId ?? (status ? id + "-state" : undefined)}
+        onKeyDown={preventEditorEnter}
+        onChange={(event) => onChange(event.currentTarget.value || undefined)}
+      />
+      <Button
+        type="button"
+        className="w-full"
+        variant="outline"
+        aria-label={t(
+          empty
+            ? "commandLibrary.unsetVariable"
+            : "commandLibrary.emptyVariable",
+          { name },
+        )}
+        disabled={disabled}
+        onClick={() => onChange(empty ? undefined : "")}
+      >
+        {t(empty ? "commandLibrary.unsetValue" : "commandLibrary.emptyValue")}
+      </Button>
+    </>
+  );
+}
+
+export function CommandTemplateApplication({
+  command,
+  hasDraft,
+  disabled,
+  onUse,
+}: {
+  command: CommandDraft;
+  hasDraft: boolean;
+  disabled: boolean;
+  onUse: (command: CommandDraft) => void;
+}) {
+  const { t } = useI18n();
+  const id = useId();
+  const limitId = id + "-limit";
+  const template = useMemo(
+    () => parseCommandTemplate(command.body),
+    [command.body],
+  );
+  const [values, setValues] = useState<ReadonlyMap<string, string>>(
+    () => new Map(),
+  );
+  const expanded = useMemo(
+    () => expandCommandTemplate(template.parts, values),
+    [template, values],
+  );
+  const body = expanded.kind === "ready" ? expanded.body : undefined;
+  const missing =
+    expanded.kind === "missing"
+      ? template.variables.findIndex((name) => !values.has(name))
+      : -1;
+  function changeValue(name: string, value: string | undefined) {
+    // 只有“使用空值”能确认空参数。删光内容时恢复待填，不裁掉实际输入的空格。
+    setValues((current) => {
+      const next = new Map(current);
+      if (value === undefined) next.delete(name);
+      else next.set(name, value);
+      return next;
+    });
+  }
+
+  return (
+    <div className="grid min-w-0 gap-2 border-t pt-3 pb-1">
+      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 text-sm empty:hidden">
+        {template.variables.map((name, index) => (
+          <TemplateVariableInput
+            key={name}
+            id={id + "-" + index}
+            name={name}
+            value={values.get(name)}
+            disabled={disabled}
+            limitId={expanded.kind === "limit" ? limitId : undefined}
+            onChange={(value) => changeValue(name, value)}
+          />
+        ))}
+      </div>
+      {expanded.kind === "limit" && (
+        <p role="status" id={limitId} className="text-sm text-destructive">
+          {t("commandLibrary.expandedLimit", { max: CLIENT_DRAFT_MAX_BYTES })}
+        </p>
+      )}
+      {body === "" && (
+        <p
+          role="status"
+          id={id + "-empty"}
+          className="text-sm text-muted-foreground"
+        >
+          {t("commandLibrary.emptyResult")}
+        </p>
+      )}
+      {body && (template.variables.length > 0 || body !== command.body) && (
+        <div className="grid min-w-0 gap-1 text-sm">
+          <span>{t("commandLibrary.draftPreview")}</span>
+          <pre className="max-h-24 overflow-auto rounded-md bg-muted px-2 py-1 font-mono whitespace-pre-wrap wrap-anywhere">
+            {body}
+          </pre>
+        </div>
+      )}
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        {missing >= 0 && (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={disabled}
+            onClick={() => document.getElementById(id + "-" + missing)?.focus()}
+          >
+            {t("commandLibrary.locateVariable")}
+          </Button>
+        )}
+        <Button
+          type="button"
+          size="sm"
+          aria-describedby={body === "" ? id + "-empty" : undefined}
+          disabled={disabled || !body}
+          onClick={() => {
+            if (body) onUse({ ...command, body });
+          }}
+        >
+          {t(
+            hasDraft
+              ? "commandLibrary.replaceDraft"
+              : "commandLibrary.applyDraft",
+          )}
+        </Button>
+      </div>
+    </div>
+  );
+}

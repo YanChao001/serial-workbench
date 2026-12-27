@@ -2275,6 +2275,123 @@ test("command library keeps a long paste intact and checks UTF-8 bytes before sa
   );
 });
 
+test("an empty template result cannot erase a draft and spaces remain data", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 420, height: 640 });
+  const { entry, dialog } = await mockLibrary(page, {
+    template: "$" + "{slot}",
+    language: "zh",
+  });
+  const draft = page.getByRole("textbox", { name: "发送草稿", exact: true });
+  await draft.fill("AT+STATUS");
+  await entry.click();
+  const button = (name: string) =>
+    dialog.getByRole("button", { name, exact: true });
+  await button("Modem").click();
+  await button("Command 0").click();
+  const field = dialog.getByRole("textbox", { name: "变量 slot", exact: true });
+  const use = button("替换发送草稿");
+  const empty = button("将变量 slot 设为空值");
+  await expect(use).toBeDisabled();
+  await empty.press("Enter");
+  await use.scrollIntoViewIfNeeded();
+  await dialog.screenshot({ path: info.outputPath("empty-result.png") });
+  await expect(use).toBeDisabled();
+  await expect(use).toHaveAccessibleDescription(/命令正文为空/);
+  await expect(field).toHaveAccessibleDescription("已设为空值");
+  const unset = button("取消变量 slot 的空值");
+  await expect(unset).toBeFocused();
+  await unset.press("Space");
+  await expect(field).toHaveAccessibleDescription("待填写");
+  await expect(use).toBeDisabled();
+  await expect(dialog.getByText(/命令正文为空/)).toHaveCount(0);
+  await field.fill("  ");
+  await expect(field).toHaveAccessibleDescription("仅含空白字符");
+  await expect(use).toBeEnabled();
+  await expect(dialog.locator("pre")).toHaveJSProperty("textContent", "  ");
+  await field.press("Escape");
+  await expect(entry).toBeFocused();
+  await expect(draft).toHaveValue("AT+STATUS");
+  expect(
+    await page.evaluate(() => window.commandLibraryFixture.acceptedWrites),
+  ).toBe(0);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
+test("missing variables stay distinct from an explicitly empty argument", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 580, height: 660 });
+  const { entry, dialog } = await mockLibrary(page);
+  const side = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await side("Open Virtual serial").click();
+  await expect(side("Close session")).toBeEnabled();
+  const draft = page.getByRole("textbox", { name: "Send draft", exact: true });
+  await draft.fill("AT+FIRST");
+  await draft.press("Shift+ArrowLeft");
+  const tabs = page.getByRole("tablist", { name: "Sessions" }).getByRole("tab");
+  await side("New view").click();
+  await expect(tabs).toHaveCount(2);
+  await expect(draft).toHaveValue("");
+  await entry.click();
+  const button = (name: string) =>
+    dialog.getByRole("button", { name, exact: true });
+  await button("Modem").click();
+  await button("Command 0").click();
+  const slot = dialog.getByRole("textbox", {
+    name: "Variable slot",
+    exact: true,
+  });
+  const optional = dialog.getByRole("textbox", {
+    name: "Variable optional",
+    exact: true,
+  });
+  const use = button("Use as send draft");
+  await slot.fill("AT");
+  await slot.clear();
+  await button("Set variable optional to an empty value").press("Enter");
+  await use.scrollIntoViewIfNeeded();
+  await dialog.screenshot({ path: info.outputPath("missing-variable.png") });
+  await expect(use).toBeDisabled();
+  await expect(slot).toHaveAccessibleDescription("Not set");
+  await expect(optional).toHaveAccessibleDescription("Empty value");
+  expect((await slot.boundingBox())?.width).toEqual(
+    (await optional.boundingBox())?.width,
+  );
+  await expect(dialog.locator("pre")).toHaveCount(0);
+  const missing = button("Go to missing variable");
+  await holdEnter(page, missing);
+  await expect(slot).toBeFocused();
+  await expect(slot).toHaveValue("");
+  await expect(slot).toBeInViewport({ ratio: 1 });
+  await slot.fill(" AT ");
+  await expect(missing).toHaveCount(0);
+  const expected = "S= AT /${raw}/ AT /";
+  await expect(dialog.locator("pre")).toHaveJSProperty("textContent", expected);
+  await use.press("Enter");
+  await expect(entry).toBeFocused();
+  await expect(draft).toHaveValue(expected);
+  await tabs.first().click();
+  await expect(draft).toHaveValue("AT+FIRST");
+  await expect(draft).toHaveJSProperty("selectionStart", 7);
+  await expect(draft).toHaveJSProperty("selectionEnd", 8);
+  await tabs.last().click();
+  await expect(draft).toHaveValue(expected);
+  expect(
+    await page.evaluate(() => window.commandLibraryFixture.acceptedWrites),
+  ).toBe(0);
+  const writes = () => page.evaluate(() => window.workbenchFixture.sentBytes);
+  expect(await writes()).toEqual([]);
+  await side("Send").press("Enter");
+  await expect
+    .poll(writes)
+    .toEqual([Buffer.from(expected + "\r\n", "utf16le").toString("base64")]);
+});
+
 test("a sole template variable keeps a long paste intact and loads only after correction", async ({
   page,
 }, info) => {

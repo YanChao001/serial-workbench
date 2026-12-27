@@ -5682,6 +5682,13 @@ export const zhCN = {
   "commandLibrary.replaceDraft": "替换发送草稿",
   "commandLibrary.applyDraft": "用作发送草稿",
   "commandLibrary.variable": "变量 {name}",
+  "commandLibrary.variableMissing": "待填写",
+  "commandLibrary.variableEmpty": "已设为空值",
+  "commandLibrary.variableWhitespace": "仅含空白字符",
+  "commandLibrary.unsetVariable": "取消变量 {name} 的空值",
+  "commandLibrary.unsetValue": "取消空值",
+  "commandLibrary.locateVariable": "定位待填变量",
+  "commandLibrary.emptyResult": "命令正文为空，填写内容后才能载入草稿。",
   "commandLibrary.emptyVariable": "将变量 {name} 设为空值",
   "commandLibrary.emptyValue": "使用空值",
   "commandLibrary.expandedLimit":

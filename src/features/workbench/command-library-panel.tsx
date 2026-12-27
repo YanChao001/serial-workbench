@@ -6,14 +6,10 @@ import {
   useRef,
   useState,
   type ChangeEvent,
-  type ComponentProps,
   type Ref,
   type RefObject,
 } from "react";
-import {
-  guardActionEnter,
-  preventEditorEnter,
-} from "@/commands/guard-action-enter";
+import { guardActionEnter } from "@/commands/guard-action-enter";
 import {
   matchesShortcut,
   REDO_EDIT_ALTERNATE,
@@ -62,11 +58,7 @@ import {
   commandNoteMaxBytes,
   COMMAND_BODY_MAX_BYTES,
 } from "./command-library-validation";
-import { CLIENT_DRAFT_MAX_BYTES } from "@/lib/client-settings";
-import {
-  expandCommandTemplate,
-  parseCommandTemplate,
-} from "./command-template";
+import { CommandTemplateApplication } from "./command-template-application";
 
 type Page<Item> = {
   items: Item[];
@@ -1215,114 +1207,6 @@ export default function CommandLibraryPanel({
           onUse={onUse}
         />
       )}
-    </div>
-  );
-}
-
-function TemplateVariableInput(
-  props: Omit<ComponentProps<typeof Textarea>, "ref">,
-) {
-  const input = useDraftInput();
-  return (
-    <Textarea
-      ref={input}
-      rows={1}
-      className="min-h-0 font-mono"
-      spellCheck={false}
-      onKeyDown={preventEditorEnter}
-      {...props}
-    />
-  );
-}
-
-function CommandTemplateApplication({
-  command,
-  hasDraft,
-  disabled,
-  onUse,
-}: {
-  command: CommandDraft;
-  hasDraft: boolean;
-  disabled: boolean;
-  onUse: (command: CommandDraft) => void;
-}) {
-  const { t } = useI18n();
-  const limitId = useId();
-  const template = useMemo(
-    () => parseCommandTemplate(command.body),
-    [command.body],
-  );
-  const [values, setValues] = useState<ReadonlyMap<string, string>>(
-    () => new Map(),
-  );
-  const expanded = useMemo(
-    () => expandCommandTemplate(template.parts, values),
-    [template, values],
-  );
-  function changeValue(name: string, value: string) {
-    setValues((current) => new Map(current).set(name, value));
-  }
-
-  return (
-    // 变量输入框的回车只结束输入，载入必须显式激活按钮。
-    <div className="grid min-w-0 gap-2 border-t pt-3 pb-1">
-      {template.variables.map((name) => (
-        <div key={name} className="flex flex-wrap items-end gap-2">
-          <label className="grid min-w-36 flex-1 gap-1 text-sm">
-            <span className="wrap-anywhere">
-              {t("commandLibrary.variable", { name })}
-            </span>
-            <TemplateVariableInput
-              disabled={disabled}
-              value={values.get(name) ?? ""}
-              aria-invalid={expanded.kind === "limit"}
-              aria-describedby={expanded.kind === "limit" ? limitId : undefined}
-              onChange={(event) => changeValue(name, event.target.value)}
-            />
-          </label>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            aria-label={t("commandLibrary.emptyVariable", { name })}
-            disabled={disabled || values.get(name) === ""}
-            onClick={() => changeValue(name, "")}
-          >
-            {t("commandLibrary.emptyValue")}
-          </Button>
-        </div>
-      ))}
-      {expanded.kind === "limit" && (
-        <p role="status" id={limitId} className="text-sm text-destructive">
-          {t("commandLibrary.expandedLimit", { max: CLIENT_DRAFT_MAX_BYTES })}
-        </p>
-      )}
-      {expanded.kind === "ready" &&
-        (template.variables.length > 0 || expanded.body !== command.body) && (
-          <div className="grid min-w-0 gap-1 text-sm">
-            <span>{t("commandLibrary.draftPreview")}</span>
-            <pre className="max-h-24 overflow-auto rounded-md bg-muted px-2 py-1 font-mono whitespace-pre-wrap wrap-anywhere">
-              {expanded.body}
-            </pre>
-          </div>
-        )}
-      <div className="flex justify-end">
-        <Button
-          type="button"
-          size="sm"
-          disabled={disabled || expanded.kind !== "ready"}
-          onClick={() => {
-            if (expanded.kind === "ready")
-              onUse({ ...command, body: expanded.body });
-          }}
-        >
-          {t(
-            hasDraft
-              ? "commandLibrary.replaceDraft"
-              : "commandLibrary.applyDraft",
-          )}
-        </Button>
-      </div>
     </div>
   );
 }
