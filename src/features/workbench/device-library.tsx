@@ -40,7 +40,8 @@ import {
   sameJsonValue,
   workspaceViewNames,
 } from "./workspace-model";
-import { resolveRecentDevice } from "./connection-presets";
+import { presetDevices, resolveRecentDevice } from "./connection-presets";
+import { resolvePresetDevice } from "./view-device";
 import {
   DeviceFacts,
   DeviceIdentity,
@@ -91,7 +92,12 @@ export type DeviceLibraryLabels = Record<
   noMatchingDevices: string;
   deviceIdentity: string;
   transportName: (transport: DeviceFingerprint["transport"]) => string;
-  offlineDevice: string;
+  historicalPort: string;
+  savedPort: string;
+  portNotRecorded: string;
+  serialMatch: string;
+  portCandidate: string;
+  unmatched: string;
   deviceAvailabilityUnknown: string;
   deviceListStale: string;
   recheckPorts: string;
@@ -135,6 +141,45 @@ export type DeviceLibraryProps = {
   portGuide?: (inspect: (deviceId: string) => void) => ReactNode;
   virtualPairs?: { label: string; content: ReactNode };
 };
+function PortMatch({
+  saved,
+  current,
+  source,
+  unknown,
+  labels,
+}: {
+  saved: { portName?: string; fingerprint: DeviceFingerprint };
+  current?: DeviceDescriptor;
+  source: string;
+  unknown: boolean;
+  labels: DeviceLibraryLabels;
+}) {
+  const status = unknown
+    ? labels.deviceAvailabilityUnknown
+    : !current
+      ? labels.unmatched
+      : saved.fingerprint.evidence === "serialNumber"
+        ? labels.serialMatch
+        : labels.portCandidate;
+  return (
+    <div className="workbench-device-bound-port">
+      <span>
+        <span className="text-xs text-muted-foreground">{source}</span>{" "}
+        <span>{saved.portName ?? labels.portNotRecorded}</span>
+      </span>
+      <span>
+        <span className="text-xs text-muted-foreground">{status}</span>
+        {current && current.systemName !== saved.portName && (
+          <>
+            {" "}
+            <span>{current.systemName}</span>
+          </>
+        )}
+      </span>
+    </div>
+  );
+}
+
 export function DeviceLibrary(props: DeviceLibraryProps) {
   return (
     <LibraryContent
@@ -419,17 +464,17 @@ function LibraryContent({
   const bindingName = names.find(
     (item) => item.value === binding?.bindingId,
   )?.label;
-  const absentLabel = devicesStale
-    ? labels.deviceAvailabilityUnknown
-    : labels.offlineDevice;
-  const currentBindingDevice = devicesStale
-    ? undefined
-    : devices.find(
-        (device) =>
-          binding &&
-          device.deviceId === binding.deviceId &&
-          device.hostId === binding.hostId,
-      );
+  const directoryHost = hostId ?? confirmed?.scope.target.hostId;
+  const eligible =
+    devicesStale || !directoryHost ? [] : presetDevices(devices, directoryHost);
+  const currentBindingDevice =
+    binding &&
+    resolvePresetDevice(
+      binding,
+      eligible,
+      document?.views.find((view) => view.bindingId === binding.bindingId)
+        ?.name,
+    );
   const rebindDevices = devicesStale
     ? []
     : devices.filter(
@@ -781,32 +826,36 @@ function LibraryContent({
               <ul className="space-y-2">
                 {recent.entries.map((entry, index) => (
                   <li key={`${entry.deviceId}:${entry.openedAt}:${index}`}>
-                    <div className="workbench-toolbar">
-                      <span>
-                        {(hostId && !devicesStale
-                          ? resolveRecentDevice(entry, hostId, devices)
-                              ?.systemName
-                          : undefined) ??
-                          entry.portName ??
-                          `${devicesStale ? labels.recentConnections : labels.offlineDevice} ${index + 1}`}
-                      </span>
-                      <span className="workbench-toolbar-spacer" />
+                    <div className="flex min-w-0 items-start justify-between gap-2">
+                      <PortMatch
+                        source={labels.historicalPort}
+                        saved={entry}
+                        current={
+                          hostId && !devicesStale
+                            ? resolveRecentDevice(entry, hostId, eligible)
+                            : undefined
+                        }
+                        unknown={devicesStale || !hostId}
+                        labels={labels}
+                      />
                       <DeviceIdentity
                         fingerprint={entry.fingerprint}
                         labels={labels}
                       />
                     </div>
-                    <time
-                      dateTime={entry.openedAt}
-                      className="text-xs text-muted-foreground"
-                    >
-                      {new Date(entry.openedAt).toLocaleString(undefined, {
-                        hourCycle: "h23",
-                      })}
-                    </time>
-                    <p aria-label={labels.configuration} className="text-xs">
-                      {formatSerialLine(entry.configuration)}
-                    </p>
+                    <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs tabular-nums">
+                      <time
+                        dateTime={entry.openedAt}
+                        className="text-xs text-muted-foreground"
+                      >
+                        {new Date(entry.openedAt).toLocaleString(undefined, {
+                          hourCycle: "h23",
+                        })}
+                      </time>
+                      <span aria-label={labels.configuration}>
+                        {formatSerialLine(entry.configuration)}
+                      </span>
+                    </div>
                   </li>
                 ))}
               </ul>
@@ -870,22 +919,13 @@ function LibraryContent({
               <div className="workbench-device-comparison app-scroll-region">
                 <section aria-label={labels.originalBinding}>
                   <h4>{labels.originalBinding}</h4>
-                  <p className="workbench-device-bound-port">
-                    <span
-                      title={
-                        currentBindingDevice?.systemName ?? binding.portName
-                      }
-                    >
-                      {currentBindingDevice?.systemName ??
-                        binding.portName ??
-                        absentLabel}
-                    </span>
-                    {binding.portName && !currentBindingDevice && (
-                      <span className="text-xs font-normal text-muted-foreground">
-                        {absentLabel}
-                      </span>
-                    )}
-                  </p>
+                  <PortMatch
+                    saved={binding}
+                    current={currentBindingDevice}
+                    source={labels.savedPort}
+                    unknown={devicesStale || !directoryHost}
+                    labels={labels}
+                  />
                   <DeviceFacts
                     rows={identityRows(binding.fingerprint, labels)}
                   />

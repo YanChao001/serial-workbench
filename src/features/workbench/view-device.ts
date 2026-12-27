@@ -1,13 +1,13 @@
 import type { DeviceDescriptor } from "@serial-workbench/contracts";
 
+type SavedDevice = Pick<
+  DeviceDescriptor,
+  "hostId" | "deviceId" | "fingerprint"
+> & { portName?: string; systemName?: string };
+
 /** 只恢复视图的端口选择，不授予权限或打开设备；Host 继续负责实际身份核验。 */
 export function resolveViewDevice(
-  saved:
-    | (Pick<DeviceDescriptor, "hostId" | "deviceId" | "fingerprint"> & {
-        portName?: string;
-        systemName?: string;
-      })
-    | undefined,
+  saved: SavedDevice | undefined,
   devices: readonly DeviceDescriptor[],
   stale = false,
   legacyPortName?: string,
@@ -17,8 +17,51 @@ export function resolveViewDevice(
     (device) =>
       device.hostId === saved.hostId && device.deviceId === saved.deviceId,
   );
-  if (exact || stale) return exact;
+  if (stale) return exact;
+  const { fingerprint } = saved;
+  if (exact) {
+    const found = exact.fingerprint;
+    // 目录沿用同一 ID 时，不能把已知冲突的设备当作原绑定。
+    if (
+      fingerprint.evidence === "serialNumber" &&
+      nonempty(fingerprint.serialNumber)
+    ) {
+      return sameSerialIdentity(fingerprint, found)
+        ? exact
+        : resolveByEvidence(saved, devices);
+    }
+    if (!compatibleModel(fingerprint, found)) return;
+    if (
+      fingerprint.evidence === "topology" &&
+      nonempty(fingerprint.topologyPath) &&
+      fingerprint.topologyPath !== found.topologyPath
+    )
+      return;
+    return exact;
+  }
+  return resolveByEvidence(saved, devices, legacyPortName);
+}
 
+// 应用收藏或历史参数时，序列号证据必须唯一。仅用于显示的视图仍可按同一 ID 定位。
+export function resolvePresetDevice(
+  saved: SavedDevice,
+  devices: readonly DeviceDescriptor[],
+  legacyPortName?: string,
+) {
+  if (saved.fingerprint.evidence === "serialNumber") {
+    if (!nonempty(saved.fingerprint.serialNumber)) return;
+    return resolveByEvidence(saved, devices);
+  }
+  const candidate = resolveViewDevice(saved, devices, false, legacyPortName);
+  if (candidate && compatibleModel(saved.fingerprint, candidate.fingerprint))
+    return candidate;
+}
+
+function resolveByEvidence(
+  saved: SavedDevice,
+  devices: readonly DeviceDescriptor[],
+  legacyPortName?: string,
+) {
   const fingerprint = saved.fingerprint;
   const serial = nonempty(fingerprint.serialNumber);
   if (fingerprint.evidence === "serialNumber" && serial !== undefined) {
@@ -27,24 +70,17 @@ export function resolveViewDevice(
       const found = device.fingerprint;
       return (
         device.hostId === saved.hostId &&
-        found.transport === fingerprint.transport &&
-        compatible(fingerprint.vid, found.vid) &&
-        compatible(fingerprint.pid, found.pid) &&
+        compatibleModel(fingerprint, found) &&
         compatible(serial, nonempty(found.serialNumber))
       );
     });
     const [candidate] = plausible;
-    if (plausible.length === 1 && candidate) {
-      const found = candidate.fingerprint;
-      if (
-        found.evidence === "serialNumber" &&
-        serial === nonempty(found.serialNumber) &&
-        (fingerprint.vid === undefined || fingerprint.vid === found.vid) &&
-        (fingerprint.pid === undefined || fingerprint.pid === found.pid) &&
-        nonempty(fingerprint.topologyPath) === nonempty(found.topologyPath)
-      )
-        return candidate;
-    }
+    if (
+      plausible.length === 1 &&
+      candidate &&
+      sameSerialIdentity(fingerprint, candidate.fingerprint)
+    )
+      return candidate;
     return undefined;
   }
 
@@ -66,8 +102,7 @@ export function resolveViewDevice(
     fingerprint.evidence === "topology" &&
     topology !== undefined &&
     (topology !== nonempty(found.topologyPath) ||
-      !compatible(fingerprint.vid, found.vid) ||
-      !compatible(fingerprint.pid, found.pid))
+      !compatibleModel(fingerprint, found))
   )
     return;
   return candidate;
@@ -82,6 +117,31 @@ function nonempty(value: string | undefined): string | undefined {
   return value !== undefined && /[^\p{White_Space}]/u.test(value)
     ? value
     : undefined;
+}
+
+function sameSerialIdentity(
+  saved: SavedDevice["fingerprint"],
+  found: SavedDevice["fingerprint"],
+) {
+  return (
+    found.evidence === "serialNumber" &&
+    saved.transport === found.transport &&
+    saved.serialNumber === found.serialNumber &&
+    (saved.vid === undefined || saved.vid === found.vid) &&
+    (saved.pid === undefined || saved.pid === found.pid) &&
+    nonempty(saved.topologyPath) === nonempty(found.topologyPath)
+  );
+}
+
+function compatibleModel(
+  saved: SavedDevice["fingerprint"],
+  found: SavedDevice["fingerprint"],
+) {
+  return (
+    saved.transport === found.transport &&
+    compatible(saved.vid, found.vid) &&
+    compatible(saved.pid, found.pid)
+  );
 }
 
 function compatible<T>(saved: T | undefined, found: T | undefined): boolean {

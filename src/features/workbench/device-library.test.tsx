@@ -589,7 +589,7 @@ it.each(["identity change", "removal", "stale catalog"])(
       expect(
         savedDevice().getByText(deviceLabels.deviceAvailabilityUnknown),
       ).toBeVisible();
-      expect(screen.queryByText(deviceLabels.offlineDevice)).toBeNull();
+      expect(screen.queryByText(deviceLabels.unmatched)).toBeNull();
       expect(screen.queryByText(deviceLabels.noDevices)).toBeNull();
       expect(
         screen.getByRole("combobox", {
@@ -715,11 +715,14 @@ it("keeps Host history separate and uses readable device and parameter summaries
       onRebindDevice={onRebindDevice}
     />,
   );
-  expect(savedDevice().getByText("Offline device")).toBeVisible();
+  expect(savedDevice().getByText(deviceLabels.unmatched)).toBeVisible();
   fireEvent.keyDown(screen.getByRole("tab", { name: "Recent connections" }), {
     key: "Enter",
   });
-  expect(screen.getByText("Offline device 1")).toBeVisible();
+  expect(screen.getByText(deviceLabels.portNotRecorded)).toBeVisible();
+  expect(
+    screen.getByText(deviceLabels.deviceAvailabilityUnknown),
+  ).toBeVisible();
   expect(screen.queryByText("missing-device")).toBeNull();
   expect(screen.getByLabelText("Requested configuration")).toHaveTextContent(
     "115200 / 8N1",
@@ -972,7 +975,7 @@ it.each(["host", "workspace", "unmount"] as const)(
       expect(
         screen.getByLabelText("Choose a device explicitly Binding 1"),
       ).toHaveTextContent("COM2");
-      expect(savedDevice().getByText("Offline device")).toBeVisible();
+      expect(savedDevice().getByText(deviceLabels.unmatched)).toBeVisible();
     }
   },
 );

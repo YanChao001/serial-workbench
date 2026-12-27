@@ -38,6 +38,31 @@ function binding(
   };
 }
 
+it("rejects conflicting evidence even when a fresh directory reuses the saved device ID", () => {
+  const saved = binding("cached");
+  const replacement = device("cached", { serialNumber: "serial-b" });
+  const moved = { ...device("moved"), systemName: "COM9" };
+  expect(resolveViewDevice(saved, [replacement])).toBeUndefined();
+  expect(resolveViewDevice(saved, [replacement, moved])).toBe(moved);
+  expect(
+    resolveViewDevice(saved, [device("cached", { pid: 0xffff }), moved]),
+  ).toBe(moved);
+  expect(
+    resolveViewDevice(binding("cached", { topologyPath: "usb/4" }), [
+      device("cached", { topologyPath: "usb/5" }),
+    ]),
+  ).toBeUndefined();
+  expect(
+    resolveViewDevice(saved, [device("cached", { pid: 0xffff })]),
+  ).toBeUndefined();
+  expect(
+    resolveViewDevice(
+      binding("cached", { evidence: "topology", topologyPath: "1-2" }),
+      [device("cached", { topologyPath: "1-3" })],
+    ),
+  ).toBeUndefined();
+});
+
 it("selects a saved COM5 port that is currently available despite changed opaque ID and weak hardware evidence", () => {
   const saved = {
     ...device("old-device-id", {
