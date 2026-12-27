@@ -418,6 +418,7 @@ export type WorkbenchFixture = {
     page: FileReadResult,
     ...following: FileReadResult[]
   ) => void;
+  setPasteAvailable(available: boolean): void;
   setFramingAvailable(available: boolean): void;
   lastFramingOperation: () => Operation | undefined;
   emitPeerOperations: (
@@ -1575,6 +1576,9 @@ export async function seedWorkbenchFixture(
       }
       return delivered;
     }
+    const pasteAction = hostQueryResults["catalog.list"].value.items.find(
+      (item) => item.actionId === "transfer.paste",
+    );
     function setCatalogAction(action: ActionSpec, available: boolean) {
       const catalog = hostQueryResults["catalog.list"].value;
       const index = catalog.items.findIndex(
@@ -2201,6 +2205,10 @@ export async function seedWorkbenchFixture(
       },
       holdNextFraming() {
         holdFraming = true;
+      },
+      setPasteAvailable(available) {
+        if (!pasteAction) throw new Error("Missing paste action");
+        setCatalogAction(pasteAction, available);
       },
       setFramingAvailable(available) {
         if (!framing) throw new Error("Missing framing action");

@@ -494,6 +494,7 @@ export type WorkbenchLabels = {
   | "ansiExportColorsFailed"
   | "ansiKeyboardError"
   | "ansiKeyboardOverflow"
+  | "ansiPasteUnavailable"
   | "ansiPaste"
   | "ansiPasteBracketed"
   | "ansiPasteCharacterInterval"
