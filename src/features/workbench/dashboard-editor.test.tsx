@@ -1,4 +1,10 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import type { WorkspaceChartBinding } from "@serial-workbench/contracts";
 import { en } from "@/i18n/en";
@@ -186,11 +192,21 @@ it("cancels a drag on escape, blur or an outside drop and commits the next gestu
     value: hit,
   });
   const drag = () => {
+    source.focus();
     fireEvent.pointerDown(source);
     fireEvent.pointerMove(source);
   };
   drag();
+  expect(source.hasPointerCapture(2)).toBe(true);
+  act(() => destination.focus());
+  expect(destination).toHaveFocus();
+  expect(source.hasPointerCapture(2)).toBe(false);
+  expect(destination).toHaveAttribute("data-drop", "false");
+  fireEvent.pointerUp(source);
+  expect(change).not.toHaveBeenCalled();
+  drag();
   fireEvent.keyDown(window, { key: "Escape" });
+  expect(source.hasPointerCapture(2)).toBe(false);
   fireEvent.pointerUp(source);
   drag();
   fireEvent.blur(window);
