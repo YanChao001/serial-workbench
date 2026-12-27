@@ -408,6 +408,7 @@
 | P0     | 自动应答 → 修改响应延时                            | [#1708](https://github.com/YanChao001/serial-workbench/pull/1708) 按住启用改延时会直接进入等待匹配。已验显式启用才采用 251 毫秒。[改稿复验](./acceptance/automation.md#按住启动期间改稿)                                                                                                                                                                  |
 | P0     | 发送区 → 凭据发送 → 上次发送回执                   | [#1709](https://github.com/YanChao001/serial-workbench/pull/1709) 首次写入后丢回执，返回再确认生成新请求并写入两次。已验[查询与重试分开、只读复查、录制归属](./acceptance/automation.md#系统密钥槽的录制和重绑)。                                                                                                                                         |
 | P1     | 命令库 → 按名称或备注筛选 → 跨页编辑               | [#1710](https://github.com/YanChao001/serial-workbench/pull/1710) 修改第二页条目后清空筛选并跳回首页，键盘焦点落到组标题。已验[原位保存、改名、双层分页及回焦](./acceptance/io.md#命令库变量与行尾io-05io-07)。                                                                                                                                           |
+| P0     | 命令库 → 保存或删除遇到其他窗口更新                | [#1711](https://github.com/YanChao001/serial-workbench/pull/1711) 重载只更新目录，旧稿仍允许保存并反复冲突。已验[撤销保留、拒读恢复、取消确认、无改稿重载和零误写](./acceptance/io.md#命令库编辑冲突)。                                                                                                                                                   |
 
 ### 跨界面复验
 

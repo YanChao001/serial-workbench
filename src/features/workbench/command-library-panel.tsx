@@ -9,6 +9,15 @@ import {
   type Ref,
   type RefObject,
 } from "react";
+import { confirmationKeys } from "@/commands/confirmation-keys";
+import {
+  Dialog,
+  DialogContent,
+  DialogCancel,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from "@/components/ui/dialog";
 import { guardActionEnter } from "@/commands/guard-action-enter";
 import {
   matchesShortcut,
@@ -38,7 +47,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useDraftInput } from "./use-draft-input";
 import { base64ToBytes, bytesToBase64 } from "@/lib/base64";
-import { nativeErrorText } from "@/lib/native-error";
+import { nativeErrorCode, nativeErrorText } from "@/lib/native-error";
 import { isMacOS } from "@/lib/platform";
 import { ENCODING_NAMES, TEXT_ENCODINGS } from "@/lib/text-encoding";
 import { useI18n } from "@/providers/i18n";
@@ -66,6 +75,18 @@ type Page<Item> = {
   next?: string;
 };
 
+type Directory = {
+  revision: string;
+  groups: Page<CommandGroup>;
+  group?: CommandGroup;
+  commands?: Page<CommandSummary>;
+};
+
+function versionConflict(error: unknown) {
+  const code = nativeErrorCode(error);
+  return code === "REVISION_CONFLICT" || code === "CONFLICT";
+}
+
 type MoveSource = {
   command: CommandSummary;
   groups: Page<CommandGroup>;
@@ -81,6 +102,7 @@ type Editor =
 type LibraryFocus =
   | "filter"
   | "editor"
+  | "review"
   | "new-group"
   | "new-command"
   | "groups"
@@ -95,6 +117,7 @@ type EditorDraft = { editor: Editor; endingInput?: string };
 type TypingEdit = { field: Element; inputType: string; at: number };
 type EditDirection = "undo" | "redo";
 type EditorHistory = {
+  conflict?: boolean;
   baseline: EditorDraft;
   steps: readonly EditorDraft[];
   position: number;
@@ -231,6 +254,14 @@ export default function CommandLibraryPanel({
   const canRedo =
     history !== undefined && history.position < history.steps.length - 1;
   const [busy, setBusy] = useState(true);
+  const conflict = history?.conflict === true;
+  const hasLocalEdits = dirty || canUndo || canRedo;
+  const [review, setReview] = useState<{
+    latest: Directory;
+    draft: EditorDraft;
+  }>();
+  const cancelReview = useRef<HTMLButtonElement>(null);
+  const reviewButton = useRef<HTMLButtonElement>(null);
   const [problem, setProblem] = useState<{ error: unknown }>();
   const [completed, setCompleted] = useState<
     "saved" | "savedFilterCleared" | "imported" | "exported"
@@ -305,7 +336,13 @@ export default function CommandLibraryPanel({
         ? key?.startsWith("move:") && key !== `move:${picked?.id}`
         : key === request.target,
     );
-    const fallback = editor ? "editor" : group ? "commands" : "groups";
+    const fallback = conflict
+      ? "review"
+      : editor
+        ? "editor"
+        : group
+          ? "commands"
+          : "groups";
     const next =
       request.target === "destination" && group && picked ? "end" : fallback;
     (
@@ -359,7 +396,13 @@ export default function CommandLibraryPanel({
       await task(signal);
       return !signal.aborted;
     } catch (error: unknown) {
-      if (!signal.aborted) setProblem({ error });
+      if (!signal.aborted) {
+        if (editor && versionConflict(error)) {
+          // 冲突属于整份编辑历史。撤销、重做或再次读取失败均不能把旧稿变成可保存版本。
+          setHistory((current) => current && { ...current, conflict: true });
+        }
+        setProblem({ error });
+      }
       return false;
     } finally {
       working.current = false;
@@ -389,9 +432,10 @@ export default function CommandLibraryPanel({
     return commandPage(result, cursors);
   }
 
-  async function reload(signal: AbortSignal, keepGroup?: CommandGroup) {
-    // 翻页沿用同一版本。重新读取目录时不能把旧的移动意图带入新版本。
-    setMoveSource(undefined);
+  async function readDirectory(
+    signal: AbortSignal,
+    keepGroup?: CommandGroup,
+  ): Promise<Directory> {
     const result = await access.read(
       workspaceId,
       { selection: { view: "groups" } },
@@ -400,15 +444,47 @@ export default function CommandLibraryPanel({
     signal.throwIfAborted();
     const page = groupPage(result, [undefined]);
     const selected = page.items.find(({ id }) => id === keepGroup?.id);
-    setGroups(page);
+    const items = selected
+      ? await fetchCommands(selected, result.revision, [undefined], signal)
+      : undefined;
+    signal.throwIfAborted();
+    return {
+      groups: page,
+      revision: result.revision,
+      group: selected,
+      commands: items,
+    };
+  }
+
+  function showDirectory(latest: Directory) {
+    setGroups(latest.groups);
     setQuery("");
-    setRevision(result.revision);
-    setGroup(selected);
-    setCommands(undefined);
-    if (selected)
-      setCommands(
-        await fetchCommands(selected, result.revision, [undefined], signal),
-      );
+    setRevision(latest.revision);
+    setGroup(latest.group);
+    setCommands(latest.commands);
+  }
+
+  async function reload(signal: AbortSignal, keepGroup?: CommandGroup) {
+    // 翻页沿用同一版本。重新读取目录时不能把旧的移动意图带入新版本。
+    setMoveSource(undefined);
+    const latest = await readDirectory(signal, keepGroup);
+    signal.throwIfAborted();
+    showDirectory(latest);
+  }
+
+  function reviewLatest() {
+    if (!conflict || !draft) return;
+    if (hasLocalEdits) restoreFocus("review");
+    else returnToEntry(draft.editor, false);
+    void run(async (signal) => {
+      const latest = await readDirectory(signal, group);
+      signal.throwIfAborted();
+      if (hasLocalEdits) setReview({ latest, draft });
+      else {
+        showDirectory(latest);
+        discard();
+      }
+    });
   }
 
   function browseGroups(cursors: Page<CommandGroup>["cursors"]) {
@@ -603,6 +679,7 @@ export default function CommandLibraryPanel({
     [editor],
   );
   const readyToSave =
+    !conflict &&
     dirty &&
     !!errors &&
     !errors.name &&
@@ -695,6 +772,15 @@ export default function CommandLibraryPanel({
   const visibleCommands = filter
     ? commands?.items.filter((item) => matchesFilter(item, filter))
     : commands?.items;
+  const latestName =
+    editor && !editor.isNew && review
+      ? editor.kind === "command"
+        ? review.latest.commands?.items.find(
+            (item) => item.id === editor.value.summary.id,
+          )?.name
+        : review.latest.groups.items.find((item) => item.id === editor.value.id)
+            ?.name
+      : undefined;
   const canBrowse = !editor && revision !== undefined;
   const { endDrag, startDrag, dropTarget, canDrag } = useCommandDrag(
     writable && !busy && !picked,
@@ -760,12 +846,42 @@ export default function CommandLibraryPanel({
         {completed && (
           <span role="status">{t(`commandLibrary.${completed}`)}</span>
         )}
-        {problem && (
+        {conflict && (
+          <span role="alert" className="min-w-0 wrap-anywhere text-destructive">
+            {t(
+              hasLocalEdits
+                ? "commandLibrary.conflict"
+                : "commandLibrary.stale",
+            )}
+            {problem && !versionConflict(problem.error) && (
+              <> {nativeErrorText(problem.error, t)}</>
+            )}
+          </span>
+        )}
+        {conflict && (
+          <Button
+            ref={reviewButton}
+            type="button"
+            size="sm"
+            variant="outline"
+            data-library-focus="review"
+            disabled={busy}
+            onFocus={(event) =>
+              event.currentTarget.parentElement?.scrollIntoView({
+                block: "nearest",
+              })
+            }
+            onClick={reviewLatest}
+          >
+            {t(hasLocalEdits ? "workbench.tools.reload" : "common.reload")}
+          </Button>
+        )}
+        {problem && !conflict && (
           <span role="alert" className="min-w-0 wrap-anywhere text-destructive">
             {nativeErrorText(problem.error, t)}
           </span>
         )}
-        {problem && (
+        {problem && !editor && (
           <Button
             type="button"
             size="sm"
@@ -1179,26 +1295,28 @@ export default function CommandLibraryPanel({
               </div>
             )}
             <div className="workbench-command-actions flex flex-wrap items-center gap-2">
-              <Button
-                size="sm"
-                type="button"
-                variant="outline"
-                disabled={busy}
-                data-library-focus={writable ? undefined : "editor"}
-                onClick={() => {
-                  returnToEntry(editor, false);
-                  discard();
-                }}
-              >
-                {t(dirty ? "common.cancel" : "commandLibrary.backToList")}
-              </Button>
+              {!conflict && (
+                <Button
+                  size="sm"
+                  type="button"
+                  variant="outline"
+                  disabled={busy}
+                  data-library-focus={writable ? undefined : "editor"}
+                  onClick={() => {
+                    returnToEntry(editor, false);
+                    discard();
+                  }}
+                >
+                  {t(dirty ? "common.cancel" : "commandLibrary.backToList")}
+                </Button>
+              )}
               {writable && !editor.isNew && (
                 <Button
                   size="sm"
                   type="button"
                   variant={deletePending ? "destructive" : "ghost"}
                   onBlur={() => setDeletePending(false)}
-                  disabled={busy}
+                  disabled={busy || conflict}
                   onClick={() => {
                     if (!deletePending) {
                       setDeletePending(true);
@@ -1235,15 +1353,73 @@ export default function CommandLibraryPanel({
           </div>
         </form>
       )}
-      {editor?.kind === "command" && !editor.isNew && !dirty && onUse && (
-        <CommandTemplateApplication
-          key={editor.value.summary.id}
-          command={editor.value}
-          disabled={busy}
-          hasDraft={hasDraft}
-          onUse={onUse}
-        />
+      {review && editor && conflict && (
+        <Dialog
+          open
+          onOpenChange={(open) => {
+            if (!open) setReview(undefined);
+          }}
+        >
+          <DialogContent
+            showCloseButton={false}
+            initialFocusRef={cancelReview}
+            returnFocusRef={reviewButton}
+            {...confirmationKeys(false, () => setReview(undefined))}
+          >
+            <DialogTitle>{t("workbench.tools.reload")}</DialogTitle>
+            <DialogDescription className="wrap-anywhere">
+              {t("commandLibrary.replaceStale", {
+                revision: review.latest.revision,
+                name:
+                  editor.kind === "command"
+                    ? editor.value.summary.name
+                    : editor.value.name,
+              })}
+            </DialogDescription>
+            {latestName && (
+              <p className="text-sm wrap-anywhere">
+                <span className="text-muted-foreground">
+                  {t("commandLibrary.latestName")}
+                </span>{" "}
+                <bdi className="font-medium">{latestName}</bdi>
+              </p>
+            )}
+            <DialogFooter>
+              <DialogCancel ref={cancelReview} size="sm">
+                {t("common.cancel")}
+              </DialogCancel>
+              <Button
+                size="sm"
+                type="button"
+                variant="destructive"
+                disabled={busy || review.draft !== draft}
+                onClick={() => {
+                  if (owner.aborted || review.draft !== draft) return;
+                  returnToEntry(editor, false);
+                  showDirectory(review.latest);
+                  setReview(undefined);
+                  discard();
+                }}
+              >
+                {t("workbench.tools.confirmReload")}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       )}
+      {editor?.kind === "command" &&
+        !editor.isNew &&
+        !dirty &&
+        !conflict &&
+        onUse && (
+          <CommandTemplateApplication
+            key={editor.value.summary.id}
+            command={editor.value}
+            disabled={busy}
+            hasDraft={hasDraft}
+            onUse={onUse}
+          />
+        )}
     </div>
   );
 }
