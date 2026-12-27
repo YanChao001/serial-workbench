@@ -12,9 +12,19 @@ import type {
   DeviceDescriptor,
   TextEncoding,
 } from "@serial-workbench/contracts";
-import { useId, useMemo, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import type { FramingSummary, SlaveSummary } from "./parser-summary";
-import { guardActionEnter } from "@/commands/guard-action-enter";
+import {
+  guardActionEnter,
+  guardControlActivation,
+} from "@/commands/guard-action-enter";
 import { OptionsSelect } from "@/components/options-select";
 import { useEncodingDetection } from "@/hooks/use-encoding-detection";
 import { ENCODING_NAMES } from "@/lib/text-encoding";
@@ -298,6 +308,14 @@ export function DiagnosticPanel({
   onReviewBinding,
 }: DiagnosticPanelProps) {
   const id = useId();
+  const check = useRef<HTMLButtonElement>(null);
+  // 设备变化或正在重试时，原操作可能消失。仅在焦点仍属于该按钮时退回检查项。
+  const actionRef = useCallback((button: HTMLButtonElement | null) => {
+    if (!button) return;
+    return () => {
+      if (button === document.activeElement) check.current?.focus();
+    };
+  }, []);
   const [recordDraft, setRecordDraft] = useState("");
   useUnsavedWork({
     id,
@@ -481,10 +499,14 @@ export function DiagnosticPanel({
     : canRestoreStreamAccess;
   return (
     <section aria-label={labels.diagnostics} className="workbench-diagnostics">
-      <div className="workbench-diagnostic-mode">
+      <div
+        className="workbench-diagnostic-mode"
+        onKeyDownCapture={guardControlActivation}
+      >
         <label htmlFor={id}>{labels.check}</label>
         <OptionsSelect<DiagnosticMode>
           id={id}
+          triggerRef={check}
           value={mode}
           onValueChange={setMode}
           options={[
@@ -785,14 +807,22 @@ export function DiagnosticPanel({
         </div>
       )}
       {((retry && showRetry) || review || technical) && (
-        <div className="workbench-toolbar workbench-diagnostic-actions">
+        <div
+          className="workbench-toolbar workbench-diagnostic-actions"
+          onKeyDownCapture={guardControlActivation}
+        >
           {review && (
-            <Button type="button" size="sm" onClick={() => review()}>
+            <Button
+              ref={actionRef}
+              type="button"
+              size="sm"
+              onClick={() => review()}
+            >
               {labels.reviewBinding}
             </Button>
           )}
           {retry && showRetry && (
-            <Button size="sm" onClick={retry}>
+            <Button ref={actionRef} type="button" size="sm" onClick={retry}>
               {restoreAccess
                 ? labels.restoreAccess
                 : retryingOpen && openError
@@ -803,12 +833,17 @@ export function DiagnosticPanel({
           {technical && (
             <Popover>
               <PopoverTrigger asChild>
-                <Button size="sm" variant="outline">
+                <Button
+                  ref={actionRef}
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                >
                   {labels.details}
                 </Button>
               </PopoverTrigger>
               <PopoverContent
-                className="workbench-detail-popover"
+                className="workbench-detail-popover workbench-form-popover"
                 align="start"
               >
                 <Textarea
@@ -816,7 +851,8 @@ export function DiagnosticPanel({
                   value={technical}
                   readOnly
                   onFocus={(event) => event.currentTarget.select()}
-                  className="workbench-log-details"
+                  rows={technical.split("\n").length}
+                  className="min-h-0 max-h-[30dvh] resize-none font-mono text-sm [field-sizing:content]"
                 />
               </PopoverContent>
             </Popover>

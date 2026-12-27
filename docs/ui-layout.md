@@ -388,6 +388,7 @@
 | P1     | 只读录制 → 日志诊断 → 核对样本                     | [#1696](https://github.com/YanChao001/serial-workbench/pull/1696) 等待时曾丢失键盘焦点，超限和样本不符难以区分。已验[输入边界、版本、重读、短窗键盘、关闭重开及撤权](./acceptance/host.md#日志诊断fut-02)。                                                                                                                                               |
 | P1     | 工作区菜单 → 故障定位 → 读取共享日志诊断           | [#1697](https://github.com/YanChao001/serial-workbench/pull/1697) 读取时曾丢焦，同事件同作者的建议难以区分。已验[原因摘要、按住回车、样本展开与收起、窗口淘汰和撤权](./acceptance/host.md#日志诊断fut-02)。                                                                                                                                               |
 | P1     | 工作区菜单 → 故障定位 → 乱码                       | [#1698](https://github.com/YanChao001/serial-workbench/pull/1698) 自动识别等待或失败时曾丢失当前编码、样本字节数与 HEX 入口。已验[中英窄窗、键盘回原会话、候选应用、撤权、换代与草稿](./acceptance/desktop.md#故障向导diag-02)。                                                                                                                          |
+| P0     | 故障定位 → 连接故障、断连 → 错误码、重试与查看绑定 | [#1699](https://github.com/YanChao001/serial-workbench/pull/1699) 退出错误码后按住回车移焦曾再次连接或打开设备绑定。已验[重新按键、撤下失效操作、回焦与零发送](./acceptance/connections.md#连接故障与系统引导conn-08conn-09)。                                                                                                                            |
 
 ### 跨界面复验
 

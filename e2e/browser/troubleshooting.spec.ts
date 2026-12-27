@@ -60,6 +60,69 @@ test("a failed open keeps its port and retries only after the operator asks", as
     .toEqual(["device", "device"]);
 });
 
+for (const zh of [true, false]) {
+  test(`held Enter across diagnostic details cannot retry a connection (${zh ? "zh" : "en"})`, async ({
+    page,
+  }, info) => {
+    const words = zh ? zhCN : en;
+    await seedWorkbenchFixture(page, {
+      language: zh ? "zh" : "en",
+      theme: zh ? "dark" : "light",
+      sharedSettings: { fontSize: "lg" },
+      connectFailure: {
+        code: "ACCESS_DENIED",
+        message: "private fixture detail",
+        retryable: false,
+      },
+    });
+    await page.goto("./#/");
+    const calls = () =>
+      page.evaluate(() => window.workbenchFixture.connectCalls);
+    await page
+      .getByRole("button", {
+        name: zh ? "打开 Virtual serial" : "Open Virtual serial",
+        exact: true,
+      })
+      .click();
+    await expect.poll(calls).toEqual(["device"]);
+    const guide = await openGuide(page, zh);
+    await page.setViewportSize({ width: 360, height: 520 });
+    const retry = guide.getByRole("button", {
+      name: words["workbench.diagnostics.retryOpen"],
+      exact: true,
+    });
+    const error = words["workbench.diagnostics.errorCode"];
+    const details = guide.getByRole("button", { name: error, exact: true });
+    const code = page.getByRole("textbox", { name: error, exact: true });
+    await details.focus();
+    await page.keyboard.down("Enter");
+    try {
+      await expect(code).toHaveValue("ACCESS_DENIED");
+      await page.screenshot({ path: info.outputPath("code.png") });
+      expect(await code.evaluate((el) => el.clientHeight)).toBeLessThan(100);
+      expect(
+        await code.evaluate((el) => el.scrollHeight - el.clientHeight),
+      ).toBeLessThanOrEqual(1);
+      await code.press("Escape");
+      await expect(details).toBeFocused();
+      await page.keyboard.press("Shift+Tab");
+      await expect(retry).toBeFocused();
+      await page.screenshot({ path: info.outputPath("retry.png") });
+      await page.keyboard.down("Enter");
+      await expect(retry).toBeFocused();
+      expect(await calls()).toEqual(["device"]);
+    } finally {
+      await page.keyboard.up("Enter");
+    }
+    await expect(retry).toBeInViewport({ ratio: 1 });
+    await retry.press("Enter");
+    await expect.poll(calls).toEqual(["device", "device"]);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+  });
+}
+
 test("a focused retry cannot open a replacement device on Enter", async ({
   page,
 }) => {
@@ -107,6 +170,10 @@ test("a focused retry cannot open a replacement device on Enter", async ({
       exact: true,
     }),
   ).toHaveCount(0);
+  await page.screenshot({ path: test.info().outputPath("replacement.png") });
+  await expect(
+    dialog.getByRole("combobox", { name: en["workbench.guide.check"] }),
+  ).toBeFocused({ timeout: 1200 });
   await page.keyboard.press("Enter");
   expect(
     await page.evaluate(() => window.workbenchFixture.connectCalls),

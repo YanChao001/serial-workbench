@@ -487,7 +487,11 @@ RTS 结算后焦点回到原按钮。发送定时 BREAK 后，停止可用时接
 
 在连接栏打开目标端口。制造一次明确的共享冲突、一次系统拒绝访问和一次端口不可用。Windows 驱动阻止加载单独核对系统报告。打开连接按钮旁的「查看连接故障」，核对当前端口、分类和可执行步骤。明确的共享冲突提供系统侧查询占用者的方法。验证过程中只有实际查询确认的进程才计为占用者。系统拒绝访问无法区分原因时显示待检查，应用授权拒绝仍提供明确授权入口。
 
-在窄窗展开「错误码」，确认弹层和窗口边界、连接栏尺寸及回焦。按「重试连接」时只提交一次原端口，换选端口后原错误不跟随。将焦点放在重试按钮，更新设备目录使原端口消失。即使连接栏选中了其他设备，诊断也不能把重试改为打开新目标。按 Enter 后仍只有原请求。即使设备 ID 相同，换 Host、端口名或指纹时也应撤下打开操作。关闭诊断、明确重选后再试。[浏览器回归](../../e2e/browser/troubleshooting.spec.ts) · [诊断面板](../../src/features/workbench/diagnostic-panel.test.tsx)
+[#1699](https://github.com/YanChao001/serial-workbench/pull/1699) 在 360 × 520 中英大字号下按住 Enter 打开「错误码」。单行错误码按内容高度显示，Esc 返回触发按钮，Shift+Tab 移至重试。重复回车不增加虚拟设备的连接请求，松开重新按才增加一次。设备更替时焦点退回「检查项」，再按回车只展开选项。Esc 先关选项再关窗口。恢复访问另验组字中的回车和空格。
+
+运行 `pnpm test:ui e2e/browser/troubleshooting.spec.ts e2e/browser/session-reconnect.spec.ts --grep "held Enter across|a focused retry|disconnection diagnostics review"`。断连需重新确认设备时，从错误码移焦同样不能误进设备绑定。明确进入并保存后仍须手动打开设备，草稿保留且零发送。
+
+核对弹层、窗口边界和连接栏尺寸。换选端口后原错误不跟随，重试不能指向替换设备。即使设备 ID 相同，换 Host、端口名或指纹时也应撤下打开操作。关闭诊断、明确重选后再试。[浏览器回归](../../e2e/browser/troubleshooting.spec.ts) · [诊断面板](../../src/features/workbench/diagnostic-panel.test.tsx)
 
 端口名无法确定系统时，本机诊断和缺失端口引导都使用 Host 提供的平台。用 Windows 浏览器标识测试 `/dev/ttyS0` 拒绝访问，核对 Linux、macOS 和 Windows Host 分别给出各自步骤。平台未知时显示通用检查方法，不根据浏览器猜测系统，不自动重试。
 

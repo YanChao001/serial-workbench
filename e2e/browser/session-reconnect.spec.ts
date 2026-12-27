@@ -772,7 +772,7 @@ test("disconnection diagnostics review the binding without opening or sending th
       .locator("dd"),
   ).toHaveText("0");
   await expect(guide).not.toContainText("Ambiguous identity");
-  await checkDiagnosticCode(page, guide, "REQUIRES_REBIND");
+
   await expect(
     guide.getByText(en["workbench.guide.reviewBindingHelp"]),
   ).toBeVisible();
@@ -785,12 +785,27 @@ test("disconnection diagnostics review the binding without opening or sending th
   await page.screenshot({
     path: test.info().outputPath("disconnect-review.png"),
   });
-  await guide
-    .getByRole("button", {
-      name: en["workbench.reconnect.reviewDevice"],
-      exact: true,
-    })
-    .press("Enter");
+  const review = guide.getByRole("button", {
+    name: en["workbench.reconnect.reviewDevice"],
+    exact: true,
+  });
+  const codeLabel = en["workbench.diagnostics.errorCode"];
+  const details = guide.getByRole("button", { name: codeLabel });
+  await details.focus();
+  await page.keyboard.down("Enter");
+  try {
+    const code = page.getByRole("textbox", { name: codeLabel });
+    await expect(code).toHaveValue("REQUIRES_REBIND");
+    await code.press("Escape");
+    await expect(details).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
+    await expect(review).toBeFocused();
+    await page.keyboard.down("Enter");
+    await expect(review).toBeFocused({ timeout: 1400 });
+  } finally {
+    await page.keyboard.up("Enter");
+  }
+  await review.press("Enter");
   await expect(guide).toBeHidden();
   await saveOriginalBinding(page);
   await expect(open).toBeEnabled();
