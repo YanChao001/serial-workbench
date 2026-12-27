@@ -2,6 +2,7 @@ import { auditAccessibility } from "./accessibility";
 import { en } from "../../src/i18n/en";
 import { zhCN } from "../../src/i18n/zh-CN";
 import { repeatEnterAfterTab } from "./keyboard";
+import { releaseAfterChange } from "./schedule-activation";
 import { pasteLines } from "./automation-hex";
 import { expect, test, type Page } from "@playwright/test";
 import { operation, session } from "../../src/features/workbench/test-fixtures";
@@ -355,6 +356,56 @@ test("transmit destination needs a new choice after the same session becomes wri
   await expect(send).toBeEnabled();
   expect(await counts(page)).toEqual([2, 0]);
 });
+
+for (const input of ["pointer", "Space"] as const) {
+  test(`replay confirmation press expires across write permission changes (${input})`, async ({
+    page,
+  }, info) => {
+    const { tool, preview, send } = await chooseTarget(page);
+    const bytes = tool.getByRole("region", { name: "Final bytes" });
+    const interrupted = tool.getByText(
+      "Not sent. Check the target and data, then confirm.",
+      { exact: true },
+    );
+    await preview.click();
+    await releaseAfterChange(page, send, input, async () => {
+      await page.evaluate(() =>
+        Reflect.set(
+          Reflect.get(window, "transmitReplayFixture"),
+          "allowed",
+          false,
+        ),
+      );
+      await expect(send).toBeDisabled();
+      await expect(tool.getByText(/Preview only/)).toBeVisible();
+      await page.evaluate(() =>
+        Reflect.set(
+          Reflect.get(window, "transmitReplayFixture"),
+          "allowed",
+          true,
+        ),
+      );
+    });
+    await page.screenshot({
+      path: info.outputPath(`replay-${input}-released.png`),
+    });
+    expect(await counts(page)).toEqual([1, 0]);
+    await expect(bytes).toBeFocused();
+    await expect(send).toHaveAccessibleDescription(
+      /Virtual serial .*Epoch 1.*3 bytes at 1024 B\/s/,
+    );
+    await expect(bytes.getByText("01 02 03", { exact: true })).toBeVisible();
+    await expect(interrupted).toBeVisible();
+    await expect(send).toBeInViewport({ ratio: 1 });
+
+    await send.press("Enter");
+    await expect(tool.getByRole("status")).toContainText(
+      "Accepted 3 of 3 bytes",
+    );
+    expect(await counts(page)).toEqual([1, 1]);
+    await expect(interrupted).toHaveCount(0);
+  });
+}
 
 test("changing a recording retires confirmation even when the file chooser is cancelled", async ({
   page,

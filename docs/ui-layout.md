@@ -396,6 +396,8 @@
 | P0     | 日历定时任务 → 启用计划与停止                      | [#1703](https://github.com/YanChao001/serial-workbench/pull/1703) 解除限制后松手会启用计划，全部时隙结算后仍提示等待执行。已验[时间保留、停止终态和焦点](./acceptance/automation.md#日历定时任务auto-08)。                                                                                                                                                |
 | P0     | 命令序列 → 运行与凭据确认                          | [#1704](https://github.com/YanChao001/serial-workbench/pull/1704) 临时限写后松手会启动序列或重查，丢失凭据回执后返回再确认还会重复写入。已验[未提交提示、取消、焦点和原请求身份](./acceptance/automation.md#命令序列io-10)。                                                                                                                              |
 | P0     | 测试套件 → 运行与报告                              | [#1704](https://github.com/YanChao001/serial-workbench/pull/1704) 恢复写入后松手误跑用例并生成报告，重配后焦点丢失。已验[草稿保留、零派发、上次结果与重新启动](./acceptance/automation.md#测试套件与报告auto-06)。                                                                                                                                        |
+| P0     | 多端口广播 → 确认并行发送                          | [#1705](https://github.com/YanChao001/serial-workbench/pull/1705) 一端限写恢复、更改波特率或替换发送字节后，松手会直接发往两端。已验[选择和内容保留、回焦摘要、重新确认逐端写入](./acceptance/io.md#多端口广播io-17)。                                                                                                                                    |
+| P0     | 发送式回放 → 确认并发送                            | [#1705](https://github.com/YanChao001/serial-workbench/pull/1705) 写权恢复时旧按压直接发出录制字节。已验[保留可读预览、重查目标与速率、再次确认](./acceptance/replay.md#发送式回放保护log-14)。                                                                                                                                                           |
 
 ### 跨界面复验
 

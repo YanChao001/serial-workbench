@@ -102,6 +102,8 @@ macOS 候选 `0ddd1e80fc77e9f4d04261554ce5bbab1ed22a3b` 在两种架构各通过
 
 ## 发送式回放保护（LOG-14）
 
+[#1705](https://github.com/YanChao001/serial-workbench/pull/1705) [回放回归](../../e2e/browser/replay-transmit.spec.ts)预览 `01 02 03`，按住确认时暂时撤回写权限，读取权限不变。恢复后松开鼠标或空格，只保留一次预览、零发送，焦点回到最终字节。辅助说明包含目标、会话代次、3 字节与 1024 B/s。重新按回车后只提交一次，确认接纳 3 字节。单独撤回读取权限或切换会话代次时，旧预览失效。
+
 **目标失效。** [#1643](https://github.com/YanChao001/serial-workbench/pull/1643) 在[受控会话](../../e2e/browser/replay-transmit.spec.ts)核对中英文无可写会话时的操作提示和键盘焦点，选择录制仍可用。展开目标列表时将唯一会话改为只读，列表关闭且焦点回到目标栏，保留录制和速率。恢复同代会话后须重选，第二次预览完成才可确认，两次预览共零次发送。
 
 **单次确认与范围输入。** [#1536](https://github.com/YanChao001/serial-workbench/pull/1536) 用 `pnpm test:ui e2e/browser/replay-transmit.spec.ts` 在受控会话核对重选文件后取消仍保留原文件，发送须重新预览。模拟拒绝后确认停用，重新预览清除旧错误且不重发。验证速率上限及越界、跨行粘贴、折叠后的范围错误、旧配置版本、按住回车移焦、撤权及同名会话重连。最后仅对重新选择并独立确认的新代次提交一次。

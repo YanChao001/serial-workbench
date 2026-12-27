@@ -32,6 +32,7 @@ import {
 } from "./broadcast-send";
 import { useDraftInput } from "./use-draft-input";
 import { deviceLabelsById } from "./device-names";
+import { GuardedActionButton } from "./guarded-action-button";
 import { operationStateText } from "./operation-text";
 import { formatSerialLine } from "./serial-configuration";
 import { useBeforeWorkbenchLeave } from "./workbench-dialog-exit";
@@ -78,13 +79,28 @@ export default function BroadcastSendTool({
   const editor = useDraftInput();
   const targets = useRef<HTMLDivElement>(null);
   const [replaced, setReplaced] = useState<string>();
-  const [hex, setHex] = useState("");
+  const [{ hex, draftRevision }, setDraft] = useState({
+    hex: "",
+    draftRevision: 0,
+  });
+  // 输入、载入和撤销都使旧确认失效，按钮标识不携带整段 HEX。
+  function setHex(value: string) {
+    setDraft((previous) =>
+      previous.hex === value
+        ? previous
+        : {
+            hex: value,
+            draftRevision: previous.draftRevision + 1,
+          },
+    );
+  }
   const [selected, setSelected] = useState<
     readonly { key: string; name: string; epoch: string }[]
   >([]);
   const results = useRef<HTMLElement>(null);
   const focusResults = useRef(false);
   const [dirty, setDirty] = useState(false);
+  const [pressInterrupted, setPressInterrupted] = useState(false);
   const [run, setRun] = useState(() => memory.get(scope));
   const rows = useSyncExternalStore(
     run?.subscribe ?? subscribeEmpty,
@@ -269,6 +285,7 @@ export default function BroadcastSendTool({
       memory.get(scope)?.snapshot().some(broadcastActive)
     )
       return;
+    setPressInterrupted(false);
     const destinations: BroadcastDestination[] = picked.map(
       ({ session, name }) => ({
         label: name,
@@ -511,8 +528,20 @@ export default function BroadcastSendTool({
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Button
+          <GuardedActionButton
             size="sm"
+            scope={JSON.stringify([
+              scope,
+              draftRevision,
+              canStart,
+              picked.map(({ key, session }) => [
+                key,
+                session.revision,
+                session.configurationRevision,
+              ]),
+            ])}
+            focusTargetId={id + "-summary"}
+            onInterrupt={() => setPressInterrupted(true)}
             disabled={!canStart}
             aria-describedby={
               issue && hint === issue ? id + "-error" : id + "-summary"
@@ -524,9 +553,10 @@ export default function BroadcastSendTool({
                 ? "broadcastSend.resend"
                 : "broadcastSend.confirm",
             )}
-          </Button>
+          </GuardedActionButton>
           <div
             id={id + "-summary"}
+            tabIndex={-1}
             role="status"
             className="grid min-w-0 flex-1 basis-48 gap-1 text-sm tabular-nums wrap-anywhere"
           >
@@ -538,6 +568,7 @@ export default function BroadcastSendTool({
                 })}
               </p>
             )}
+            {pressInterrupted && <p>{t("workbench.sendPressInterrupted")}</p>}
             {hint && hint !== issue && (
               <p className="text-muted-foreground">{hint}</p>
             )}

@@ -90,16 +90,19 @@ function setup(
   const view = render(panel(initial));
   const checkbox = ({ deviceId }: SessionSnapshot) =>
     screen.getByRole("checkbox", { name: new RegExp(deviceId) });
-  const confirm = screen.getByRole("button", {
-    name: t("broadcastSend.confirm"),
-  });
   const reset = () =>
     screen.queryByRole("button", { name: t("broadcastSend.resetTargets") });
   fireEvent.change(screen.getByRole("textbox"), { target: { value: "AA" } });
   return {
     update: (sessions: SessionSnapshot[]) => view.rerender(panel(sessions)),
     checkbox,
-    confirm,
+    get confirm() {
+      return screen.getByRole("button", {
+        name: (name) =>
+          name === t("broadcastSend.confirm") ||
+          name === t("broadcastSend.resend"),
+      });
+    },
     reset,
     checkAction,
     invoke,
@@ -151,7 +154,14 @@ it("blocks the entire selection while a port is configuring and uses its restore
   fireEvent.click(ui.checkbox(a));
   fireEvent.click(ui.checkbox(b));
   expect(ui.confirm).toBeEnabled();
+  ui.confirm.focus();
   ui.update([a, { ...b, txGate: "configuration_pending" }]);
+  expect(
+    screen
+      .getByText(/1 of 2 selected ports writable/)
+      .closest('[role="status"]'),
+  ).toHaveFocus();
+  expect(screen.queryByText(/Not sent\./)).not.toBeInTheDocument();
   expect(ui.confirm).toBeDisabled();
   expect(ui.reset()).toBeVisible();
   expect(ui.confirm).toHaveAccessibleDescription(

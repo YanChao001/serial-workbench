@@ -1482,6 +1482,7 @@ export const zhCN = {
   "workbench.emptyDraft": "输入文本或 HEX 字节后发送",
   "workbench.sendLimit":
     "单次最多发送 {limit}（包括行尾）。较大内容请使用“发送文件”。",
+  "workbench.sendPressInterrupted": "未发送。请核对目标和内容后重新确认。",
   "workbench.sendNotAllowed": "当前会话或数据没有发送权限",
   "workbench.accessLost": "访问权限已收回",
   "workbench.writeRestricted": "发送受限",

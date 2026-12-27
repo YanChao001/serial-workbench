@@ -30,6 +30,7 @@ import { rpcJsonObject } from "@/lib/rpc-json";
 import type { HostContextValue } from "@/providers/host-context";
 import { useI18n } from "@/providers/i18n";
 import { deviceLabelsById } from "./device-names";
+import { GuardedActionButton } from "./guarded-action-button";
 import { formatSerialLine } from "./serial-configuration";
 import { operationText } from "./operation-text";
 import { WorkbenchFileField } from "./workbench-file-field";
@@ -77,6 +78,7 @@ export default function ReplayTransmitTool({
     value: ReplayTransmitPreview;
     selection: ReplayTransmitSelection;
   }>();
+  const [pressInterrupted, setPressInterrupted] = useState(false);
   const [acceptedId, setAcceptedId] = useState<string>();
   const [availability, setAvailability] = useState<{
     scope: object;
@@ -238,6 +240,13 @@ export default function ReplayTransmitTool({
   const busy = action.busy || isOperationActive(operationState);
   const visible =
     availability?.scope === plannedParams && availability?.canRead === true;
+  const canSend = !!(
+    planned &&
+    plannedParams &&
+    visible &&
+    availability.allowed &&
+    !busy
+  );
   const bytes = useMemo(
     () => (planned ? base64ToBytes(planned.bytesBase64) : undefined),
     [planned],
@@ -414,22 +423,29 @@ export default function ReplayTransmitTool({
       )}
       {visible && planned && bytes && selected && (
         <section
+          id={id + "-bytes"}
+          tabIndex={-1}
           aria-label={t("workbench.replayTransmit.finalBytes")}
           className="grid min-w-0 gap-2 rounded-md border p-3"
         >
-          <p className="wrap-anywhere text-sm">
+          <p id={id + "-destination"} className="wrap-anywhere text-sm">
             {t("workbench.replayTransmit.destination", {
               device: labels.get(selected.deviceId) ?? selected.deviceId,
               session: selected.sessionId,
               epoch: selected.sessionEpoch,
             })}
           </p>
-          <p className="text-sm font-medium">
+          <p id={id + "-summary"} className="text-sm font-medium">
             {t("workbench.replayTransmit.bytesSummary", {
               bytes: bytes.length,
               rate: planned.bytesPerSecond,
             })}
           </p>
+          {pressInterrupted && canSend && (
+            <p role="status" className="text-sm">
+              {t("workbench.sendPressInterrupted")}
+            </p>
+          )}
           <code
             tabIndex={0}
             className="max-h-36 overflow-auto wrap-anywhere rounded bg-muted p-2 font-mono text-sm"
@@ -467,6 +483,7 @@ export default function ReplayTransmitTool({
             )
               return;
             const run = host.previewReplayTransmit;
+            setPressInterrupted(false);
             setPreview(undefined);
             void action.run(async (signal) => {
               const value = await run(target, selection, signal);
@@ -481,17 +498,22 @@ export default function ReplayTransmitTool({
         >
           {t("workbench.replayTransmit.preview")}
         </Button>
-        <Button
+        <GuardedActionButton
           size="sm"
-          disabled={
-            !planned ||
-            !plannedParams ||
-            busy ||
-            availability?.scope !== plannedParams ||
-            availability?.allowed !== true
+          scope={JSON.stringify([
+            prepared?.key,
+            planned?.previewDigest,
+            canSend,
+          ])}
+          focusTargetId={id + "-bytes"}
+          onInterrupt={() => setPressInterrupted(true)}
+          disabled={!canSend}
+          aria-describedby={
+            visible ? id + "-destination " + id + "-summary" : undefined
           }
           onClick={() => {
-            if (!planned || !plannedParams) return;
+            if (!canSend || !planned || !plannedParams) return;
+            setPressInterrupted(false);
             void action.run(async (signal) => {
               // 发起请求即消耗本次确认，拒绝或回执丢失时也不能沿用旧预览。
               setPreview(undefined);
@@ -512,7 +534,7 @@ export default function ReplayTransmitTool({
           }}
         >
           {t("workbench.replayTransmit.send")}
-        </Button>
+        </GuardedActionButton>
         {stopTarget && isOperationActive(operationState) && (
           <Button
             size="sm"
