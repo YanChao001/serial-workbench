@@ -422,6 +422,7 @@
 | P1     | 连接栏与快捷操作 → 按端口查找重连与访问恢复        | [#1722](https://github.com/YanChao001/serial-workbench/pull/1722) 同一设备从 COM5 换到 COM9 后，停止重连曾显示新端口，按端口名也搜不到旧会话。现在停止、查看绑定与恢复访问分别标明并索引实际目标，Enter 只定位。见[换号与确认](./acceptance/connections.md#自动重连conn-07)。                                                                             |
 | P1     | 连接栏 → 局域网设备选择                            | [#1723](https://github.com/YanChao001/serial-workbench/pull/1723) 选择长路径后只看见相同前缀，难以辨别端口。收起时保留尾号和来源，窄窗给当前会话单独留行。共用长标签空间紧张时仍保留工位号。见[原端口、目录状态与远端选择](./acceptance/lan.md#双-host)。                                                                                                 |
 | P1     | 侧栏 → 键盘折叠与展开                              | [#1724](https://github.com/YanChao001/serial-workbench/pull/1724) 焦点在停靠手柄或调宽分隔条时，快捷折叠会移除当前控件。只在焦点随之丢失时移交给展开按钮，导航与编辑焦点不变。快速换焦时撤下上一条提示。见[左右停靠复验](./acceptance/clients.md#布局恢复sess-08)。                                                                                       |
+| P1     | 插件 → 已安装筛选与市场分页                        | [#1725](https://github.com/YanChao001/serial-workbench/pull/1725) 拼音候选曾提前清空已读结果并取消下一页。现在确认新词才更新筛选，取消候选保留原词、条目和在途分页。见[市场组字复验](./acceptance/extensions.md#宿主市场目录与归档fut-07)。                                                                                                               |
 
 ### 跨界面复验
 
