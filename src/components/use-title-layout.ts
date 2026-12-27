@@ -4,6 +4,7 @@ import {
   useRef,
   useSyncExternalStore,
 } from "react";
+import { isTauri } from "@/lib/tauri";
 
 const compactTitleBarQuery = "(max-width: 720px)";
 function isCompactTitleBar() {
@@ -16,9 +17,13 @@ function subscribeCompactTitleBar(notify: () => void) {
   return () => query.removeEventListener("change", notify);
 }
 
-// 设置只订阅紧凑状态。不能在外壳 resize 时抢先卸载标题栏正在交接焦点的入口。
-export function useCompactTitleBar() {
-  return useSyncExternalStore(subscribeCompactTitleBar, isCompactTitleBar);
+// 窄屏浏览器改用顶部导航。沉浸模式仍可从边缘展开侧栏，桌面端始终保留侧栏。
+export function useCompactBrowserNavigation(fullscreen: boolean) {
+  const compact = useSyncExternalStore(
+    subscribeCompactTitleBar,
+    isCompactTitleBar,
+  );
+  return compact && !fullscreen && !isTauri();
 }
 
 type Transfer = { source: Element; target: "menu" | "page" };

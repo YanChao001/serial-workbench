@@ -281,6 +281,91 @@ test("held Space cannot select Settings in a newly opened File menu", async ({
   await expect(file).toBeFocused();
 });
 
+for (const language of ["en", "zh"] as const) {
+  test(`compact browser makes the deferred sidebar change explicit (${language})`, async ({
+    page,
+  }, info) => {
+    const zh = language === "zh";
+    const t = zh ? zhCN : en;
+    await seedBrowserSettings(page, {
+      language,
+      theme: zh ? "light" : "dark",
+      sidebarCollapsed: false,
+      menuBar: true,
+    });
+    await resize(page, 390);
+    await page.goto("./#/settings");
+    const bar = page.locator(".app-title-bar");
+    const sidebar = page.locator("#app-sidebar");
+    const compact = bar.getByRole("button", {
+      name: t["title.applicationMenu"],
+    });
+    await expect(compact).toBeVisible();
+    await expect(sidebar).toBeHidden();
+    const deferred = zh
+      ? "加宽后折叠侧栏"
+      : "Collapse sidebar in wider windows";
+    await compact.press("ArrowDown");
+    const menu = page.getByRole("menu");
+    const item = menu.getByRole("menuitem", {
+      name: new RegExp(t["layout.collapseSidebar"], "i"),
+    });
+    await item.focus();
+    await menu.screenshot({
+      path: info.outputPath("compact-layout-" + language + ".png"),
+    });
+    await expect(item).toContainText(deferred, { timeout: 1500 });
+    await item.press("Enter");
+    await expect(menu).toBeHidden();
+    await expect(sidebar).toBeHidden();
+    await resize(page, 721);
+    await expect(
+      sidebar.getByRole("button", { name: t["layout.expandSidebar"] }),
+    ).toBeVisible();
+    await resize(page, 720);
+    await expect(sidebar).toBeHidden();
+    await page.keyboard.press("Control+k");
+    const palette = page.getByRole("dialog", { name: t["commands.title"] });
+    const input = palette.getByRole("combobox");
+    await input.fill(t["layout.toggleSidebar"]);
+    const action = palette.getByRole("option");
+    await expect(action).toHaveCount(1);
+    await expect(action).toContainText(
+      zh ? "加宽后展开侧栏" : "Expand sidebar in wider windows",
+    );
+    await palette.screenshot({
+      path: info.outputPath("compact-quick-" + language + ".png"),
+    });
+    await input.press("Enter");
+    await expect(palette).toBeHidden();
+    await expect(sidebar).toBeHidden();
+    await resize(page, 721);
+    await expect(
+      sidebar.getByRole("button", { name: t["layout.collapseSidebar"] }),
+    ).toBeVisible();
+    await resize(page, 720);
+    const collapse = page
+      .locator("#settings-sidebarCollapsed")
+      .getByRole("switch");
+    await expect(collapse).toHaveAccessibleDescription(
+      t["settings.sidebarCompact"],
+    );
+    await page.keyboard.press("F11");
+    await expect(page.locator(".app-shell")).toHaveClass(/app-shell-immersive/);
+    await expect(collapse).toHaveAccessibleDescription("", { timeout: 1500 });
+    await page.keyboard.press("Control+k");
+    await input.fill(t["layout.toggleSidebar"]);
+    await expect(action).toContainText(t["layout.collapseSidebar"]);
+    await expect(action).not.toContainText(deferred);
+    await input.press("Escape");
+    await expect(palette).toBeHidden();
+    await page.keyboard.press("F11");
+    await expect(collapse).toHaveAccessibleDescription(
+      t["settings.sidebarCompact"],
+    );
+  });
+}
+
 test("browser page picker and sidebar exchange keyboard focus without navigating", async ({
   page,
 }) => {
