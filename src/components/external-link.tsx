@@ -1,4 +1,5 @@
 import type { ComponentProps, MouseEvent } from "react";
+import { guardActionEnter } from "@/commands/guard-action-enter";
 import { useOpenExternal } from "@/hooks/use-external-links";
 import { isTauri } from "@/lib/tauri";
 
@@ -9,6 +10,7 @@ export function ExternalLink({
   rel = "noopener noreferrer",
   onClick,
   onAuxClick,
+  onKeyDown,
   ...props
 }: ComponentProps<"a"> & { href: string }) {
   const open = useOpenExternal();
@@ -23,6 +25,10 @@ export function ExternalLink({
       href={href}
       target={target}
       rel={rel}
+      onKeyDown={(event) => {
+        guardActionEnter(event);
+        if (!event.defaultPrevented) onKeyDown?.(event);
+      }}
       onClick={(event) => {
         onClick?.(event);
         if (event.button === 0) activate(event);

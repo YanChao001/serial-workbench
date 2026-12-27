@@ -59,6 +59,25 @@ it("原生鼠标与 Enter 激活不会被全局兜底重复打开", async () => 
   expect(openExternal).toHaveBeenCalledTimes(2);
 });
 
+it("长按和组字不打开外链，独立按键仍交给调用方", () => {
+  const onKeyDown = vi.fn();
+  render(
+    <ExternalLink href={url} onKeyDown={onKeyDown}>
+      Docs
+    </ExternalLink>,
+  );
+  const link = screen.getByRole("link");
+  for (const flags of [
+    { repeat: true },
+    { isComposing: true },
+    { keyCode: 229 },
+  ])
+    expect(fireEvent.keyDown(link, { key: "Enter", ...flags })).toBe(false);
+  expect(onKeyDown).not.toHaveBeenCalled();
+  expect(fireEvent.keyDown(link, { key: "Enter", ctrlKey: true })).toBe(true);
+  expect(onKeyDown).toHaveBeenCalledOnce();
+});
+
 it("原生中键只打开一次，右键保留上下文菜单语义", () => {
   render(<WithFallback />);
   const link = screen.getByRole("link", { name: "Docs" });

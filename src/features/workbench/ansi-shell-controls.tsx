@@ -1,6 +1,5 @@
-import { useId, useRef, useState } from "react";
-import { guardActionEnter } from "@/commands/guard-action-enter";
-import { isInitialShortcutPress } from "@/commands/shortcuts";
+import { useId, useState } from "react";
+import { handleAnsiPanelKey } from "./ansi-panel-key";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -39,7 +38,6 @@ export function AnsiShellControls({
   insert: (command: string) => boolean;
 }) {
   const id = useId();
-  const summary = useRef<HTMLElement>(null);
   const [color, setColor] = useState<ShellColorCapability>("indexed");
   const [term, setTerm] = useState<string>(ANSI_SHELL_TERMS.indexed);
   const [rows, setRows] = useState("");
@@ -154,29 +152,8 @@ export function AnsiShellControls({
   }
 
   return (
-    <details
-      className="workbench-ansi-shell"
-      onKeyDown={(event) => {
-        if (
-          !(event.target instanceof Node) ||
-          !event.currentTarget.contains(event.target)
-        )
-          return;
-        if (!(event.target instanceof HTMLInputElement))
-          guardActionEnter(event);
-        if (
-          event.key !== "Escape" ||
-          !event.currentTarget.open ||
-          !isInitialShortcutPress(event.nativeEvent)
-        )
-          return;
-        event.preventDefault();
-        event.stopPropagation();
-        event.currentTarget.open = false;
-        summary.current?.focus();
-      }}
-    >
-      <summary ref={summary}>{labels.ansiShell}</summary>
+    <details className="workbench-ansi-shell" onKeyDown={handleAnsiPanelKey}>
+      <summary>{labels.ansiShell}</summary>
       <div className="grid min-w-0 gap-2 px-2 pb-2">
         <p id={id + "-hint"}>{labels.ansiShellHint}</p>
         <div className="flex flex-wrap items-end gap-2">

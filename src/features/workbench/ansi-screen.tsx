@@ -23,6 +23,7 @@ import { guardActionEnter } from "@/commands/guard-action-enter";
 import { isImeKey, shortcutClaimsKey } from "@/commands/shortcuts";
 import { shortcutAvailable } from "@/commands/types";
 import { Button } from "@/components/ui/button";
+import { handleAnsiPanelKey } from "./ansi-panel-key";
 import { AnsiKeyHelp } from "./ansi-key-help";
 import { ExternalLink } from "@/components/external-link";
 import { Switch } from "@/components/ui/switch";
@@ -899,25 +900,28 @@ export default function AnsiScreen({
               }}
             />
           )}
+          {allowTerminalLinks && links.length > 0 && (
+            <details
+              className="workbench-ansi-links"
+              onKeyDown={handleAnsiPanelKey}
+            >
+              <summary>{labels.ansiLinks}</summary>
+              <ul>
+                {links.map((href) => (
+                  <li key={href}>
+                    <ExternalLink
+                      href={href}
+                      onClick={guardLinkActivation}
+                      onAuxClick={guardLinkActivation}
+                    >
+                      {href}
+                    </ExternalLink>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
         </div>
-        {allowTerminalLinks && links.length > 0 && (
-          <details className="workbench-ansi-links">
-            <summary>{labels.ansiLinks}</summary>
-            <ul>
-              {links.map((href) => (
-                <li key={href}>
-                  <ExternalLink
-                    href={href}
-                    onClick={guardLinkActivation}
-                    onAuxClick={guardLinkActivation}
-                  >
-                    {href}
-                  </ExternalLink>
-                </li>
-              ))}
-            </ul>
-          </details>
-        )}
         {paste.preview && paste.payload && keyboard?.paste && (
           <AnsiPasteConfirmation
             key={paste.preview.id}

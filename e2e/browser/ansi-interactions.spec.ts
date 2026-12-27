@@ -1607,7 +1607,7 @@ test("ANSI only forwards negotiated mouse reports from a focused and enabled ter
 
 test("OSC 8 uses the host opener for explicit mouse and keyboard activation", async ({
   page,
-}) => {
+}, info) => {
   const ansi = await openAnsi(page);
   const href = "https://example.invalid/manual";
   const osc = (uri: string, label: string) =>
@@ -1627,16 +1627,50 @@ test("OSC 8 uses the host opener for explicit mouse and keyboard activation", as
   await page.mouse.click(x, y);
   await expect.poll(opened).toEqual([href]);
 
-  await ansi.viewer.getByText("Terminal links", { exact: true }).click();
+  const summary = ansi.viewer.getByText("Terminal links", { exact: true });
+  const search = ansi.viewer.locator(".workbench-ansi-search summary");
+  await expect(summary).toBeVisible();
+  expect((await summary.boundingBox())?.y).toBe(
+    (await search.boundingBox())?.y,
+  );
+  await page.screenshot({ path: info.outputPath("ansi-link-collapsed.png") });
+  await summary.click();
   await expect(ansi.viewer.getByRole("link")).toHaveCount(1);
   const link = ansi.viewer.getByRole("link", { name: href });
   await link.evaluate((anchor: HTMLAnchorElement) => anchor.click());
   expect(await opened()).toEqual([href]);
   await link.focus();
+  await link.dispatchEvent("compositionstart");
   await page.keyboard.press("Enter");
+  await link.dispatchEvent("compositionend");
+  expect(await opened()).toEqual([href]);
+  await page.keyboard.down("Enter");
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await page.screenshot({ path: info.outputPath("ansi-link-key.png") });
   await expect.poll(opened).toEqual([href, href]);
   await link.click({ button: "middle" });
   await expect.poll(opened).toEqual([href, href, href]);
+  await link.press("Escape");
+  await expect(summary).toBeFocused();
+  await expect(link).toBeHidden();
+  await page.keyboard.down("Enter");
+  await page.keyboard.down("Enter");
+  await page.keyboard.press("Tab");
+  await expect(link).toBeFocused();
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  expect(await opened()).toEqual([href, href, href]);
+  await page.setViewportSize({ width: 410, height: 600 });
+  const longUrl = "https://example.invalid/" + "p".repeat(160);
+  await ansi.feed(osc(longUrl, "Reference"));
+  const reference = ansi.viewer.getByRole("link", { name: longUrl });
+  await reference.focus();
+  await expect(reference).toBeInViewport();
+  expect(
+    await reference.evaluate((node) => node.scrollWidth - node.clientWidth),
+  ).toBeLessThanOrEqual(1);
+  await page.screenshot({ path: info.outputPath("ansi-link-narrow.png") });
   await ansi.feed("New continuous interval", true);
   await expect(ansi.rows).toContainText("New continuous interval");
   await expect(

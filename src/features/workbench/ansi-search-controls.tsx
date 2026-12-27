@@ -1,10 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { IBufferRange, Terminal } from "@xterm/xterm";
-import {
-  guardActionEnter,
-  searchEnterStep,
-} from "@/commands/guard-action-enter";
-import { isInitialShortcutPress } from "@/commands/shortcuts";
+import { searchEnterStep } from "@/commands/guard-action-enter";
+import { handleAnsiPanelKey } from "./ansi-panel-key";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -64,7 +61,6 @@ export function AnsiSearchControls({
 }) {
   const id = useId();
   const live = useSessionAnnouncement();
-  const summary = useRef<HTMLElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
   const tooLong = query.length > MAX_ANSI_SEARCH_QUERY;
@@ -209,22 +205,9 @@ export function AnsiSearchControls({
         if (event.currentTarget.open) input.current?.focus();
         else discard();
       }}
-      onKeyDown={(event) => {
-        if (event.target !== input.current) guardActionEnter(event);
-        if (
-          event.key !== "Escape" ||
-          !isInitialShortcutPress(event.nativeEvent) ||
-          !event.currentTarget.open
-        )
-          return;
-        event.preventDefault();
-        event.stopPropagation();
-        discard();
-        event.currentTarget.open = false;
-        summary.current?.focus();
-      }}
+      onKeyDown={(event) => handleAnsiPanelKey(event, discard)}
     >
-      <summary ref={summary}>{labels.ansiSearch}</summary>
+      <summary>{labels.ansiSearch}</summary>
       <div className="px-3 pb-2">
         <form
           className="flex flex-wrap items-center gap-2"

@@ -1,6 +1,5 @@
-import { useId, useRef, useState } from "react";
-import { guardActionEnter } from "@/commands/guard-action-enter";
-import { isInitialShortcutPress } from "@/commands/shortcuts";
+import { useId, useState } from "react";
+import { handleAnsiPanelKey } from "./ansi-panel-key";
 import { Button } from "@/components/ui/button";
 import { NumericDraftInput } from "./numeric-draft-input";
 import { Label } from "@/components/ui/label";
@@ -38,7 +37,6 @@ export function AnsiHistoryControls({
 }) {
   const id = useId();
   const live = useSessionAnnouncement();
-  const summary = useRef<HTMLElement>(null);
   const [lineInput, setLineInput] = useState<string>();
   const [limitInput, setLimitInput] = useState<string>();
   const line = wholeNumber(lineInput ?? "");
@@ -54,23 +52,8 @@ export function AnsiHistoryControls({
   );
 
   return (
-    <details
-      className="workbench-ansi-history"
-      onKeyDown={(event) => {
-        guardActionEnter(event);
-        if (
-          event.key !== "Escape" ||
-          !event.currentTarget.open ||
-          !isInitialShortcutPress(event.nativeEvent)
-        )
-          return;
-        event.preventDefault();
-        event.stopPropagation();
-        event.currentTarget.open = false;
-        summary.current?.focus();
-      }}
-    >
-      <summary ref={summary}>
+    <details className="workbench-ansi-history" onKeyDown={handleAnsiPanelKey}>
+      <summary>
         {labels.ansiScrollback} · {labels.ansiScrollbackLimit}{" "}
         {limit.toLocaleString()}
         {snapshot && " · " + snapshot.cols + " × " + snapshot.rows}
