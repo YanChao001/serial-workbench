@@ -54,9 +54,10 @@ export function useAnsiPaste(
   const active = useRef<PasteRun | null>(null);
   const nextDraft = useRef(0);
 
-  if (draft && draft.scope !== scope) setDraft(null);
+  // 移除粘贴入口只撤销未提交的预览。同一会话内的在途任务仍能取消和收取回执。
+  if (draft && (!target || draft.scope !== scope)) setDraft(null);
   if (notice && notice.scope !== scope) setNotice(null);
-  const preview = draft?.scope === scope ? draft : null;
+  const preview = target && draft?.scope === scope ? draft : null;
   const current = notice?.scope === scope ? notice : null;
   const text = preview?.text;
   const bracketed = preview?.bracketed ?? false;

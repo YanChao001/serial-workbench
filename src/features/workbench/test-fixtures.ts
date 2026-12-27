@@ -556,6 +556,7 @@ export const labels: WorkbenchLabels = {
   ansiSearchFailed: "Screen search failed.",
   ansiExportColors: "Export ANSI screen with colors",
   ansiExportColorsFailed: "Could not save the ANSI color snapshot.",
+  ansiPasteUnavailable: "Paste is unavailable. Use the send draft instead.",
   ansiPaste: "Send paste",
   ansiPasteCharacterInterval: "Character interval (Unicode scalar)",
   ansiPasteLineInterval: "Line interval",

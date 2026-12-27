@@ -346,6 +346,7 @@
 | P0     | 命令库 → 跨页、跨组移动和分组编辑                  | [#1655](https://github.com/YanChao001/serial-workbench/pull/1655) 选中一条后还能拖走另一条，跨组取消丢原页，编辑后旧移动仍有效。已验[移动来源、目标提示、撤销与回执后焦点](./acceptance/io.md#命令库归档io-07)。                                                                                                                                          |
 | P1     | 接收区 → Shift+F10 → 复制为                        | [#1657](https://github.com/YanChao001/serial-workbench/pull/1657) 键盘菜单遮住选区，Esc 退出两层，撤权后仍显示复制选项。已验[定位、逐层退出、保持选区和撤权归焦](./acceptance/display.md#接收区右键操作ux-08)。                                                                                                                                           |
 | P0     | ANSI 终端 → 按住 Enter 和鼠标时切窗                | [#1658](https://github.com/YanChao001/serial-workbench/pull/1658) 窗口失焦后曾继续发送回车、拖动和松开。已验[后台零写入、回到前台重新按键和点击](./acceptance/display.md#vim鼠标与链接term-02term-11)。                                                                                                                                                   |
+| P0     | ANSI 终端 → 粘贴预览时移除粘贴能力                 | [#1659](https://github.com/YanChao001/serial-workbench/pull/1659) 只保留键盘发送时，Ctrl+V 曾写入 `16`。已验[撤销预览、快捷键、恢复和原任务回执](./acceptance/io.md#大块粘贴与粘贴保护)。                                                                                                                                                                 |
 
 ### 跨界面复验
 

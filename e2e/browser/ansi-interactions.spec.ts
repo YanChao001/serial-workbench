@@ -1158,6 +1158,83 @@ for (const language of ["en", "zh"] as const) {
   );
 }
 
+for (const language of ["en", "zh"] as const) {
+  test(
+    "ANSI paste shortcut never becomes terminal data when paste disappears (" +
+      language +
+      ")",
+    async ({ page, context }, info) => {
+      const zh = language === "zh";
+      await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+      if (zh) await page.setViewportSize({ width: 440, height: 650 });
+      await seedWorkbenchFixture(page, {
+        sidebarCollapsed: true,
+        language,
+        theme: zh ? "light" : "dark",
+      });
+      await page.goto("./#/");
+      const ansi = await showAnsi(page, zh);
+      const keyboard = ansi.viewer.getByRole("switch", {
+        name: zh ? "发送键盘输入" : "Send keyboard input",
+      });
+      const group = ansi.viewer.getByRole("group", {
+        name: zh ? "发送粘贴内容" : "Send paste",
+      });
+      await keyboard.click();
+      await page.evaluate(() => navigator.clipboard.writeText("private\n"));
+      await ansi.input.press("ControlOrMeta+v");
+      await expect(group).toBeFocused();
+      await group
+        .getByRole("button", { name: zh ? "查看正文" : "Show text" })
+        .click();
+      await expect(group).toContainText("private");
+      await page.evaluate(() =>
+        window.workbenchFixture.setPasteAvailable(false),
+      );
+      await expect(group).toHaveCount(0);
+      await expect(keyboard).toBeChecked();
+      await expect(keyboard).toBeFocused();
+      const unavailable = ansi.viewer.getByText(
+        zh
+          ? "终端粘贴不可用，可粘贴到发送区。"
+          : "Paste is unavailable. Use the send draft instead.",
+        { exact: true },
+      );
+      await expect(unavailable).toBeInViewport();
+      await ansi.input.focus();
+      await page.keyboard.press("ControlOrMeta+v");
+      if (process.platform !== "darwin")
+        await page.keyboard.press("Shift+Insert");
+      await page.keyboard.press("x");
+      await page.screenshot({
+        path: info.outputPath("paste-off-" + language + ".png"),
+      });
+      await expect
+        .poll(async () => Array.from(await terminalWrites(page)))
+        .toEqual([120]);
+      await expect(ansi.viewer).not.toContainText("private");
+      await expect(group).toHaveCount(0);
+      await page.evaluate(() =>
+        window.workbenchFixture.setPasteAvailable(true),
+      );
+      await expect(unavailable).toHaveCount(0);
+      await expect(group).toHaveCount(0);
+      await page.keyboard.press("ControlOrMeta+v");
+      await expect(group).toBeFocused();
+      await expect(group).not.toContainText("private");
+      await page.keyboard.press("Escape");
+      await expect(ansi.input).toBeFocused();
+      expect(
+        await page.evaluate(() =>
+          window.workbenchFixture.invocations.filter(
+            (call) => call.actionId === "transfer.paste",
+          ),
+        ),
+      ).toEqual([]);
+    },
+  );
+}
+
 test("ANSI paste requires a fresh confirmation after a peer mode change", async ({
   page,
   context,

@@ -1492,6 +1492,8 @@ export const en = {
   "workbench.ansiSearchFailed": "Screen search failed.",
   "workbench.ansiExportColors": "Export ANSI screen with colors",
   "workbench.ansiExportColorsFailed": "Could not save the ANSI color snapshot.",
+  "workbench.ansiPasteUnavailable":
+    "Paste is unavailable. Use the send draft instead.",
   "workbench.ansiPaste": "Send paste",
   "workbench.ansiPasteCharacterInterval": "Character interval (Unicode scalar)",
   "workbench.ansiPasteLineInterval": "Line interval",

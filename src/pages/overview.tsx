@@ -916,6 +916,7 @@ export default function Overview({
       ansiExportColorsFailed: t("workbench.ansiExportColorsFailed"),
       ansiKeyboardError: t("workbench.ansiKeyboardError"),
       ansiKeyboardOverflow: t("workbench.ansiKeyboardOverflow"),
+      ansiPasteUnavailable: t("workbench.ansiPasteUnavailable"),
       ansiPaste: t("workbench.ansiPaste"),
       ansiPasteCharacterInterval: t("workbench.ansiPasteCharacterInterval"),
       ansiPasteLineInterval: t("workbench.ansiPasteLineInterval"),

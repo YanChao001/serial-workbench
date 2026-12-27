@@ -219,7 +219,11 @@ it("cancels the original paste after admission and waits for its actual written 
     ),
     cancel: vi.fn<AnsiPasteTarget["cancel"]>().mockResolvedValue(undefined),
   };
-  const { result } = renderHook(() => useAnsiPaste("session", target, "utf-8"));
+  const { result, rerender } = renderHook(
+    (available: boolean) =>
+      useAnsiPaste("session", available ? target : undefined, "utf-8"),
+    { initialProps: true },
+  );
   act(() => result.current.prepare("abc", false));
 
   let sent!: Promise<void>;
@@ -231,6 +235,8 @@ it("cancels the original paste after admission and waits for its actual written 
   );
   expect(result.current.current?.phase).toBe("sending");
 
+  rerender(false);
+  expect(result.current.busy).toBe(true);
   let cancelRequest!: Promise<void>;
   act(() => {
     cancelRequest = result.current.cancel();

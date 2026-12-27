@@ -137,6 +137,8 @@ gdbus call --session --dest org.freedesktop.portal.Desktop \
 
 ## 大块粘贴与粘贴保护
 
+[#1659](https://github.com/YanChao001/serial-workbench/pull/1659) [中英终端](../../e2e/browser/ansi-interactions.spec.ts)展开正文后从操作目录移除 `transfer.paste`，保留 `session.tx`。预览消失，焦点从正文控件回到键盘发送开关，原位提示可粘贴到发送区。Windows 上回到终端按 Ctrl+V、Shift+Insert、`x`，只发送 `78`。恢复能力后须重新粘贴，正文保持隐藏。同会话[已提交的粘贴](../../src/features/workbench/use-ansi-paste.test.ts)仍可请求取消，按回执分别显示已写与未知字节数。
+
 [#1649](https://github.com/YanChao001/serial-workbench/pull/1649) 在[终端确认区](../../e2e/browser/ansi-screen.spec.ts)核对同名设备标识和含括号的字节总数。已有待确认粘贴时，只改变设备标识，原会话号与代次不变。确认区应关闭，键盘发送应关闭，切回原设备也不能恢复。核对没有新增粘贴或手动发送。
 
 IO-12 和 TERM-10 共用 Host 的 `transfer.paste`。在可写会话的接收区切到「ANSI 终端」，启用「发送键盘输入」，聚焦终端后粘贴多行文本。确认区出现后先取消，核对没有发送请求。对端启用括号粘贴后重复，分别保留和关闭「本次使用括号粘贴」，对照待发送字节数、换行转换及包裹序列。每次确认只提交一个绑定当前会话代次的独立任务。默认自动分块，按当前串口配置计算限速和块长，块间至少等待 20 毫秒。

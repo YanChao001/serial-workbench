@@ -317,7 +317,7 @@ export default function AnsiScreen({
   if (sizeArmed !== null && !sizeReportEnabled) setSizeArmed(null);
   if (!enabled && writtenSize !== null) setWrittenSize(null);
   const paste = useAnsiPaste(
-    enabled && keyboard?.paste ? keyboardScope : null,
+    enabled ? keyboardScope : null,
     keyboard?.paste,
     sendEncoding,
   );
@@ -326,6 +326,19 @@ export default function AnsiScreen({
   const ptyEnabled =
     !!ptyState && ptyState.scope === ptyScope && ptyState.result !== "error";
   const hasPastePreview = !!paste.preview;
+  const pasteAvailable = !!keyboard?.paste;
+  const hadPastePreview = useRef(false);
+  useLayoutEffect(() => {
+    if (
+      hadPastePreview.current &&
+      enabled &&
+      !pasteAvailable &&
+      document.hasFocus() &&
+      document.activeElement === document.body
+    )
+      keyboardSwitch.current?.focus();
+    hadPastePreview.current = hasPastePreview;
+  }, [enabled, hasPastePreview, pasteAvailable]);
   const pasteBlocksKeys = hasPastePreview || paste.busy;
   const canReplySize =
     sizeRequested &&
@@ -381,8 +394,8 @@ export default function AnsiScreen({
         return false;
       if (
         pasteBlocksKeys ||
-        (keyboard?.paste &&
-          !isMacOS() &&
+        // 粘贴能力消失时也不能让 xterm 把 Ctrl+V 作为 0x16 发给设备。
+        (!isMacOS() &&
           event.ctrlKey &&
           !event.altKey &&
           event.key.toLowerCase() === "v")
@@ -813,6 +826,9 @@ export default function AnsiScreen({
         {enabled && (
           <div className="mb-2 flex flex-wrap gap-x-4 gap-y-1 font-sans text-xs text-muted-foreground wrap-anywhere">
             <span>{labels.ansiKeyboardExit}</span>
+            {!pasteAvailable && (
+              <span aria-live={live}>{labels.ansiPasteUnavailable}</span>
+            )}
             <p id={sizeHintId} hidden>
               {labels.ansiSizeReportHint}
             </p>
@@ -969,6 +985,7 @@ export default function AnsiScreen({
             event.stopPropagation();
             if (
               enabled &&
+              pasteAvailable &&
               event.nativeEvent.isTrusted &&
               input.ownerDocument.hasFocus() &&
               input.ownerDocument.activeElement === input
