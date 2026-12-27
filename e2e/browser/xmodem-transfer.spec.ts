@@ -1,10 +1,80 @@
 /// <reference lib="dom" />
 import { expect, test } from "@playwright/test";
+import { publishSessionChange } from "./workbench.fixture";
+import { auditAccessibility } from "./accessibility";
 import {
   checkProtocolInput,
   openProtocolTransfer,
   transferFile,
 } from "./file-transfer.fixture";
+
+test("XMODEM drops a pending start when write access changes during cursor lookup", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 420, height: 540 });
+  const source = transferFile("xmodem-hold", "board-v3.bin", "1025");
+  const dialog = await openProtocolTransfer(page, {
+    transferSource: source,
+    watchSessionChanges: true,
+  });
+  await dialog.getByRole("tab", { name: "XMODEM", exact: true }).click();
+  const panel = dialog.getByRole("tabpanel", { name: "XMODEM", exact: true });
+  await panel.getByRole("button", { name: "Select source file" }).click();
+  const send = panel.getByRole("button", { name: "Send with XMODEM" });
+  const calls = () =>
+    page.evaluate(() =>
+      window.workbenchFixture.invocations.filter((call) =>
+        call.actionId.startsWith("swb.builtin.file-protocol."),
+      ),
+    );
+  const initial = await page.evaluate(() => {
+    const fixture = window.workbenchFixture;
+    fixture.rawCursorGate = new Promise((resolve) => {
+      fixture.releaseRawCursor = resolve;
+    });
+    return fixture.hostQueries.filter((action) => action === "stream.cursor")
+      .length;
+  });
+  await send.click();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          window.workbenchFixture.hostQueries.filter(
+            (action) => action === "stream.cursor",
+          ).length,
+      ),
+    )
+    .toBeGreaterThan(initial);
+  await expect(send).toBeDisabled();
+  await expect(send).toHaveAccessibleDescription(/Reading the stream position/);
+  await dialog.screenshot({ path: info.outputPath("cursor-pending.png") });
+  await publishSessionChange(page, 2, { readOnly: true });
+  await expect(send).toHaveAccessibleDescription("Read only");
+  await expect(panel.getByText("Read only", { exact: true })).toBeInViewport({
+    ratio: 1,
+  });
+  await dialog.screenshot({ path: info.outputPath("cursor-read-only.png") });
+  await publishSessionChange(page, 3);
+  await expect(send).toBeEnabled();
+  await expect(send).toHaveAccessibleDescription(/Transfer not started/);
+  await dialog.screenshot({ path: info.outputPath("cursor-restored.png") });
+  await page.evaluate(() => window.workbenchFixture.releaseRawCursor?.());
+  await expect(send).toHaveAccessibleDescription(/Transfer not started/);
+  expect(await calls()).toEqual([]);
+  await expect(panel.getByRole("textbox", { name: "Source file" })).toHaveValue(
+    source.name,
+  );
+  await auditAccessibility(page, info, "xmodem-restored");
+  await send.click();
+  await expect.poll(calls).toHaveLength(1);
+  expect(await calls()).toEqual([
+    expect.objectContaining({
+      actionId: "swb.builtin.file-protocol.xmodem-send",
+      params: expect.objectContaining({ sourceRef: source.reference }),
+    }),
+  ]);
+});
 
 test("XMODEM uses explicit start, keyboard tabs and a scoped save location", async ({
   page,
@@ -118,6 +188,8 @@ test("XMODEM shows translated controls in the dark, narrow workbench", async ({
   const dialog = await openProtocolTransfer(page, {
     language: "zh",
     theme: "dark",
+    watchSessionChanges: true,
+    captureTarget: transferFile("xmodem-replacement", "capture.bin", "0"),
   });
   await dialog.getByRole("tab", { name: "XMODEM" }).click();
   await dialog.getByRole("radio", { name: "接收" }).click();
@@ -131,4 +203,33 @@ test("XMODEM shows translated controls in the dark, narrow workbench", async ({
     dialog.getByRole("button", { name: "用 XMODEM 接收" }),
   ).toBeDisabled();
   await dialog.screenshot({ path: testInfo.outputPath("xmodem-zh-dark.png") });
+  const panel = dialog.getByRole("tabpanel", { name: "XMODEM", exact: true });
+  const receive = panel.getByRole("button", { name: "用 XMODEM 接收" });
+  await panel.getByRole("button", { name: "选择保存位置" }).click();
+  await expect(receive).toBeEnabled();
+  await publishSessionChange(page, 2, { txGate: "configuration_pending" });
+  await expect(receive).toHaveAccessibleDescription("连接参数待确认");
+  await expect(receive).toBeDisabled();
+  await dialog.screenshot({
+    path: testInfo.outputPath("xmodem-configuration-zh.png"),
+  });
+  await publishSessionChange(page, 3);
+  await expect(receive).toBeEnabled();
+  await publishSessionChange(page, 4, { deviceId: "replacement" });
+  await expect(panel.getByText(/目标 · replacement/)).toBeVisible();
+  await expect(
+    panel.getByRole("radio", { name: "发送", exact: true }),
+  ).toBeChecked();
+  await panel.getByRole("radio", { name: "接收", exact: true }).click();
+  await expect(receive).toBeDisabled();
+  await expect(
+    panel.getByRole("textbox", { name: "保存位置", exact: true }),
+  ).toHaveValue("");
+  expect(
+    await page.evaluate(() =>
+      window.workbenchFixture.invocations.filter((call) =>
+        call.actionId.startsWith("swb.builtin.file-protocol."),
+      ),
+    ),
+  ).toEqual([]);
 });

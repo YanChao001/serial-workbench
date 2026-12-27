@@ -119,7 +119,13 @@ export default function TransferPanel({
   const connection = host.connection;
   const target = context.target;
   const session = context.session;
-  const key = `${attachmentKey}:${target?.hostId}:${session?.sessionId}:${session?.sessionEpoch}`;
+  const key = JSON.stringify([
+    attachmentKey,
+    target?.hostId,
+    session?.sessionId,
+    session?.sessionEpoch,
+    session?.deviceId,
+  ]);
   const accessLost =
     !!connection?.lanRoute &&
     !!session &&
@@ -170,6 +176,11 @@ export default function TransferPanel({
         target,
         destination,
         disabled: streamWriteDisabled,
+        writeNotice: accessLost
+          ? t("workbench.accessLost")
+          : !ready
+            ? t("workbench.tools.unavailable")
+            : restriction && t(restriction),
         revision: session?.revision,
         operationText: labels.operationText,
         readCursor,

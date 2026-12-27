@@ -2602,6 +2602,12 @@ export const en = {
   "workbench.xmodem.modes": "Transfer mode",
   "workbench.xmodem.scrollLeft": "Scroll transfer modes left",
   "workbench.xmodem.scrollRight": "Scroll transfer modes right",
+  "workbench.fileProtocol.preparing":
+    "Reading the stream position before starting…",
+  "workbench.fileProtocol.interrupted":
+    "Transfer not started. Check the session and start again.",
+  "workbench.fileProtocol.occupied":
+    "Another file protocol is using this session.",
   "workbench.xmodem.raw": "Raw",
   "workbench.readback.tab": "Verify",
   "workbench.readback.verify": "Verify readback",

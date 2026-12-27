@@ -92,7 +92,6 @@ export function AsciiTransfer(props: FileProtocolProps) {
       disabled={cannotSend}
       onStart={start}
     >
-      {disabled && <p role="status">{t("workbench.ascii.unavailable")}</p>}
       <div className="workbench-form-fields">
         <WorkbenchFileField
           label={t("workbench.tools.source")}

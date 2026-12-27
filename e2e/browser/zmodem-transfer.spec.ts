@@ -1,5 +1,6 @@
 /// <reference lib="dom" />
 import { expect, test } from "@playwright/test";
+import { publishSessionChange } from "./workbench.fixture";
 import {
   checkProtocolInput,
   openProtocolTransfer,
@@ -148,6 +149,7 @@ test("automatic ZMODEM waits only after explicitly arming a selected target", as
   const dialog = await openProtocolTransfer(page, {
     transferSource: prefix,
     captureTarget: target,
+    watchSessionChanges: true,
   });
   await dialog.getByRole("tab", { name: "ZMODEM" }).click();
   const panel = dialog.getByRole("tabpanel", { name: "ZMODEM" });
@@ -164,6 +166,23 @@ test("automatic ZMODEM waits only after explicitly arming a selected target", as
   await panel.getByRole("button", { name: "Choose save location" }).click();
   await expect(wait).toBeEnabled();
   await expect(wait).toHaveAccessibleDescription(/60 seconds/);
+  await publishSessionChange(page, 2, { txGate: "configuration_pending" });
+  await expect(wait).toBeDisabled();
+  await expect(wait).toHaveAccessibleDescription(
+    /Connection parameters need confirmation.*60 seconds/,
+  );
+  const start = panel.getByRole("button", { name: "Receive with ZMODEM" });
+  await expect(start).toBeDisabled();
+  await expect(start).toHaveAccessibleDescription(
+    "Connection parameters need confirmation",
+  );
+  await dialog.screenshot({ path: testInfo.outputPath("zmodem-blocked.png") });
+  await publishSessionChange(page, 3);
+  await expect(wait).toBeEnabled();
+  await expect(start).toBeEnabled();
+  await expect(
+    panel.getByRole("textbox", { name: "Save location" }),
+  ).toHaveValue(target.name);
   await expect(
     panel.getByText("Target · Virtual serial · Session session · Epoch 1"),
   ).toBeInViewport({ ratio: 1 });

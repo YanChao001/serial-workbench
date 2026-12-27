@@ -40,7 +40,7 @@ function NamedFileTransfer(
     canArmReceive?: boolean;
   },
 ) {
-  const { t, disabled, canArmReceive, protocol } = props;
+  const { t, canArmReceive, protocol } = props;
   const isKermit = protocol === "kermit";
   const maximumName = isKermit ? KERMIT_FILE_NAME_MAX_BYTES : 255;
   const id = useId();
@@ -99,7 +99,9 @@ function NamedFileTransfer(
           <Button
             type="button"
             variant="outline"
-            aria-describedby={id + "-wait"}
+            aria-describedby={[task.noticeId, id + "-wait"]
+              .filter(Boolean)
+              .join(" ")}
             onClick={() => start(true)}
             disabled={!canStart}
           >
@@ -116,9 +118,6 @@ function NamedFileTransfer(
         )
       }
     >
-      {disabled && (
-        <p role="status">{t(`workbench.${protocol}.unavailable`)}</p>
-      )}
       <FileProtocolDirection
         t={t}
         value={direction}
