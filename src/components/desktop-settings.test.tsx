@@ -7,6 +7,8 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { MemoryRouter } from "react-router-dom";
+import { CommandsProvider } from "@/providers/commands";
 import { toast } from "sonner";
 import * as native from "@/lib/tauri";
 import { DesktopSettings } from "./desktop-settings";
@@ -17,6 +19,12 @@ vi.mock("@/lib/tauri", () => ({
   getDesktopStatus: vi.fn(),
   getAutostartEnabled: vi.fn(),
   setAutostartEnabled: vi.fn(),
+  minimizeWindow: vi.fn(),
+  closeWindow: vi.fn(),
+  quitApp: vi.fn(),
+  onWindowResized: vi.fn(async () => () => {}),
+  isWindowMaximized: vi.fn(async () => false),
+  isWindowFullscreen: vi.fn(async () => false),
   openOtherWindow: vi.fn(),
   recoverMainWindow: vi.fn(),
   sendSystemNotification: vi.fn(),
@@ -33,8 +41,23 @@ vi.mock("@/components/settings-persistence", () => ({
   SettingsPersistence: () => null,
 }));
 vi.mock("sonner", () => ({
-  toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() },
+  toast: {
+    dismiss: vi.fn(),
+    success: vi.fn(),
+    error: vi.fn(),
+    warning: vi.fn(),
+    info: vi.fn(),
+  },
 }));
+function renderWindowControls() {
+  return render(
+    <MemoryRouter>
+      <CommandsProvider>
+        <DesktopSettings />
+      </CommandsProvider>
+    </MemoryRouter>,
+  );
+}
 function deferred<T>() {
   let resolve!: (value: T) => void;
   let reject!: (error: unknown) => void;
@@ -114,7 +137,7 @@ describe("desktop controls", () => {
     const send = vi.mocked(native.sendSystemNotification);
     const result = deferred<boolean>();
     send.mockReturnValueOnce(result.promise).mockResolvedValueOnce(true);
-    render(<DesktopSettings />);
+    renderWindowControls();
     const button = screen.getByRole("button", {
       name: "Send test notification",
     });
@@ -221,7 +244,7 @@ describe("desktop controls", () => {
     vi.mocked(native.recoverMainWindow)
       .mockReturnValueOnce(recovery.promise)
       .mockResolvedValueOnce(undefined);
-    render(<DesktopSettings />);
+    renderWindowControls();
     const login = screen.getByRole("switch", { name: "Launch at login" });
     await waitFor(() => expect(login).toBeEnabled());
     const recover = screen.getByRole("button", {
@@ -245,18 +268,23 @@ describe("desktop controls", () => {
       }),
     );
     expect(toast.error).toHaveBeenCalledOnce();
+    expect(toast.error).toHaveBeenCalledWith(
+      "Could not move the main window to the primary display. Try again.",
+      { id: "recover-main-window" },
+    );
     expect(recover).toHaveAttribute("aria-busy", "false");
     await act(async () => {
       fireEvent.click(recover);
     });
     expect(native.recoverMainWindow).toHaveBeenCalledTimes(2);
+    expect(toast.dismiss).toHaveBeenCalledWith("recover-main-window");
     expect(native.getDesktopStatus).toHaveBeenCalledOnce();
     expect(native.getAutostartEnabled).toHaveBeenCalledOnce();
   });
-  it("deduplicates opening windows and suppresses late notifications after navigation", async () => {
+  it("deduplicates opening windows and suppresses late notifications after the command provider closes", async () => {
     const opening = deferred<void>();
     vi.mocked(native.openOtherWindow).mockReturnValueOnce(opening.promise);
-    const view = render(<DesktopSettings />);
+    const view = renderWindowControls();
     const button = screen.getByRole("button", { name: "Open other window" });
     await waitFor(() => expect(button).toBeEnabled());
     act(() => {

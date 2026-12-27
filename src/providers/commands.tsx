@@ -29,7 +29,7 @@ import {
   SunMoonIcon,
   XIcon,
 } from "lucide-react";
-import { notifyMessage } from "@/lib/notifications";
+import { dismissNotification, notifyMessage } from "@/lib/notifications";
 import { APP_CONFIG } from "@/config/app";
 import {
   byteSearchCommand,
@@ -60,7 +60,7 @@ import { showHelpLinkFailure } from "@/components/help-link-notice";
 import { useOpenExternal } from "@/hooks/use-external-links";
 import { useWindowMaximize } from "@/hooks/use-window-maximize";
 import { useFullscreen } from "@/hooks/use-fullscreen";
-import { nativeErrorText } from "@/lib/native-error";
+import { nativeErrorCode, nativeErrorText } from "@/lib/native-error";
 import { closeWindow, isTauri, minimizeWindow, quitApp } from "@/lib/tauri";
 import { useSettings } from "@/providers/settings";
 import { APP_ROUTES, settingsLocation } from "@/routes";
@@ -100,6 +100,11 @@ export function CommandsProvider({ children }: { children: ReactNode }) {
     Map<symbol, readonly AppCommand[]>
   >(() => new Map());
   const running = useRef(new Set<string>());
+  // 请求属于发起窗口。切换页面保留结果，销毁窗口后结束反馈。
+  useLayoutEffect(() => {
+    const active = running.current;
+    return () => active.clear();
+  }, []);
   const paletteReturnFocus = useRef<HTMLElement | null>(null);
   const revealActivityPage = useCallback(
     (pageId: string) => {
@@ -399,13 +404,28 @@ export function CommandsProvider({ children }: { children: ReactNode }) {
       const command = commands.find((item) => item.id === id);
       if (!command || !commandAvailable(command) || running.current.has(id))
         return false;
+      const windowFailure =
+        id === "open-window"
+          ? "desktop.openWindowFailed"
+          : id === "recover-main-window"
+            ? "desktop.recoverWindowFailed"
+            : undefined;
       running.current.add(id);
       try {
         const result = command.run();
         if (result) await result;
+        if (windowFailure && running.current.has(id)) dismissNotification(id);
         return true;
       } catch (error) {
-        notifyMessage("error", nativeErrorText(error, t));
+        if (!running.current.has(id)) return false;
+        if (windowFailure) {
+          const code = nativeErrorCode(error);
+          const message =
+            code && code !== "WINDOW_ERROR"
+              ? nativeErrorText(error, t)
+              : t(windowFailure);
+          notifyMessage("error", message, { id });
+        } else notifyMessage("error", nativeErrorText(error, t));
         return false;
       } finally {
         running.current.delete(id);

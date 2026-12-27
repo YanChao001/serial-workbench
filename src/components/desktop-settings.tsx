@@ -1,10 +1,13 @@
-import { useLayoutEffect, useEffect, useRef, useState } from "react";
-import { guardControlActivation } from "@/commands/guard-action-enter";
 import {
-  type WindowAction,
-  requestWindowAction,
-  useWindowActionPending,
-} from "@/hooks/use-window-action";
+  useContext,
+  useLayoutEffect,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import { guardControlActivation } from "@/commands/guard-action-enter";
+import { useWindowActionPending } from "@/hooks/use-window-action";
+import { CommandsContext } from "@/providers/commands-context";
 import { NotificationTestButton } from "@/components/notification-test-button";
 import { SETTINGS_ICONS } from "@/lib/settings-icons";
 import { notifyMessage } from "@/lib/notifications";
@@ -68,6 +71,7 @@ function NativeDesktopSettings() {
   const latest = useLatestTranslator();
   const { settings, update } = useSettings();
   const trayNote = useRef<HTMLSpanElement>(null);
+  const commands = useContext(CommandsContext);
   const opening = useWindowActionPending("open-window");
   const recovering = useWindowActionPending("recover-main-window");
   const { data, error, loading, reload } = useNativeResource(getDesktopStatus);
@@ -140,12 +144,6 @@ function NativeDesktopSettings() {
       // 缓存页隐藏时保留状态，完成后也要解锁供再次进入。
       setPending(false);
     }
-  }
-  function runWindow(id: WindowAction) {
-    void requestWindowAction(id).catch((reason: unknown) => {
-      if (mounted.current)
-        notifyMessage("error", nativeErrorText(reason, latest));
-    });
   }
   return (
     <section
@@ -281,7 +279,8 @@ function NativeDesktopSettings() {
           >
             <Button
               variant="outline"
-              onClick={() => runWindow("open-window")}
+              disabled={!commands}
+              onClick={() => void commands?.execute("open-window")}
               aria-busy={opening}
               aria-disabled={opening}
               data-testid="open-secondary-window"
@@ -292,7 +291,8 @@ function NativeDesktopSettings() {
               variant="outline"
               aria-busy={recovering}
               aria-disabled={recovering}
-              onClick={() => runWindow("recover-main-window")}
+              disabled={!commands}
+              onClick={() => void commands?.execute("recover-main-window")}
             >
               {t(
                 recovering
