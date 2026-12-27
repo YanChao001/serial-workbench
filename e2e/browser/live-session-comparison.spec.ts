@@ -705,6 +705,61 @@ test("live comparison links two authorized scroll positions and keeps the other 
   await expect(menu).toBeFocused();
 });
 
+for (const input of ["pointer", "Space"]) {
+  test(`device timeline keeps the pressed RX across arrivals (${input})`, async ({
+    page,
+  }, info) => {
+    const { dialog } = await openComparison(page, true, 1);
+    await page.setViewportSize({
+      width: input === "pointer" ? 900 : 440,
+      height: 750,
+    });
+    await dialog
+      .getByRole("button", { name: "设备时间轴", exact: true })
+      .click();
+    const timeline = dialog.getByRole("region", { name: "设备时间轴" });
+    const peer = timeline.getByRole("group", {
+      name: "Peer serial",
+      exact: true,
+    });
+    const cursor = peer.getByRole("slider");
+    const pin = peer.getByRole("button", { name: "固定此条", exact: true });
+    const follow = timeline.getByRole("button", { name: "跟随最新" });
+    await expect(cursor).toHaveAttribute("aria-valuetext", "事件 1");
+    if (input === "pointer") {
+      await pin.hover();
+      await page.mouse.down();
+    } else {
+      await pin.focus();
+      await page.keyboard.down("Space");
+    }
+    try {
+      await appendRecords(page, 1, 4);
+      await expect(cursor).toHaveAttribute("aria-valuetext", "事件 5");
+      await expect(follow).toHaveAttribute("aria-pressed", "true");
+    } finally {
+      if (input === "pointer") await page.mouse.up();
+      else await page.keyboard.up("Space");
+    }
+    await expect(peer.getByRole("button", { name: "已固定" })).toBeFocused();
+    await dialog.screenshot({
+      path: info.outputPath("held-pin-" + input + ".png"),
+    });
+    await expect(cursor).toHaveAttribute("aria-valuetext", "事件 1");
+    await expect(peer).toContainText("[0, 4)");
+    await expect(follow).toHaveAttribute("aria-pressed", "false");
+    await follow.press("Enter");
+    await expect(cursor).toHaveAttribute("aria-valuetext", "事件 5");
+    await pin.press("Enter");
+    await appendRecords(page, 5, 1);
+    await expect(cursor).toHaveAttribute("aria-valuemax", "5");
+    await expect(cursor).toHaveAttribute("aria-valuetext", "事件 5");
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+  });
+}
+
 test("device timeline pins the only RX before arrival of more data", async ({
   page,
 }, info) => {

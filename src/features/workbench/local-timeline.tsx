@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { Button } from "@/components/ui/button";
+import { useEffect, useId, useState } from "react";
+import { GuardedActionButton } from "./guarded-action-button";
 import { useI18n } from "@/providers/i18n";
 import type { LocalTimelineSource } from "@/providers/host-context";
 import type { MetricsReader } from "./timeline-clock";
@@ -17,18 +17,19 @@ export function LocalTimeline({
   remoteMetrics?: MetricsReader;
 }) {
   const { t } = useI18n();
+  const followId = useId();
   const ready = local?.state.status === "ready" ? local : undefined;
   const sessions =
     ready?.state.sessions.filter((session) => session.state === "open") ?? [];
-  // 本机订阅随连接及对比来源重置，保留仍有效的远端轨道和键盘焦点。
-  const scope =
-    ready &&
-    JSON.stringify([
-      ready.attachment.hostId,
-      ready.attachment.instanceEpoch,
-      ready.generation,
-      lanes.map((lane) => lane.identity),
-    ]);
+  // 远端仅重建读流时保留本机选择。游标与校准仍由各自完整的订阅身份约束。
+  const scope = ready
+    ? JSON.stringify([
+        ready.attachment.hostId,
+        ready.attachment.instanceEpoch,
+        ready.generation,
+        lanes.map((lane) => lane.source ?? lane.identity),
+      ])
+    : "";
   const [selection, setSelection] = useState<{
     scope?: string;
     keys: string[];
@@ -69,11 +70,13 @@ export function LocalTimeline({
     : lanes;
   return (
     <>
-      <DeviceTimeline lanes={combined}>
+      <DeviceTimeline lanes={combined} followId={followId}>
         {choices.map(({ value, label }) => {
           const checked = selected.includes(value);
           return (
-            <Button
+            <GuardedActionButton
+              scope={scope}
+              focusTargetId={followId}
               size="sm"
               variant={checked ? "secondary" : "outline"}
               className="min-w-0 max-w-full"
@@ -90,7 +93,7 @@ export function LocalTimeline({
               }
             >
               <span className="truncate">{label}</span>
-            </Button>
+            </GuardedActionButton>
           );
         })}
       </DeviceTimeline>
