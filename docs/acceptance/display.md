@@ -50,6 +50,8 @@
 
 ## ANSI 与原始字节（DISP-06）
 
+[#1662](https://github.com/YanChao001/serial-workbench/pull/1662) [键盘切换](../../e2e/browser/ansi-interactions.spec.ts)先在发送区留一份草稿，在 ANSI 终端粘贴另一段文字。从确认区按住 Enter 移到 HEX，重复键和组字期间的回车应保留原预览。松开后单独按 Enter 切到 HEX，焦点留在 HEX，原始字节为 `4F 4B`。再切到 ANSI，退出显示选项后焦点回到入口，旧预览与键盘发送不恢复，显示 `OK`，发送草稿原样保留。全程零写入。
+
 用 `pnpm test:ui e2e/browser/ansi-interactions.spec.ts e2e/browser/ansi-screen.spec.ts --workers=1` 核对明暗主题的基本色、索引色、真彩色、光标移动、备用屏幕和缺口重置。
 
 [跨视图接收](https://github.com/YanChao001/serial-workbench/pull/654)先在 ANSI 下开启键盘发送，接收 `ESC[31mA CR B ESC[`，屏幕显示红色 B。切到 HEX，焦点留在 HEX，偏移 0 的 10 字节仍含被覆盖的 A。继续接收 `32mC ESC[0mD`，核对合并行完整的 19 字节。切回 ANSI 后应显示红色 B、绿色 C 和默认色 D。整个过程只订阅一次，键盘发送恢复关闭，按键不产生写入。此处空格仅用于分隔示意，ESC、CR 各占一个字节。

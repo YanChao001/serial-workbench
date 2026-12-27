@@ -65,6 +65,8 @@
 
 ## 专业跨源 XY 与李萨如（VIZ-06）
 
+[#1662](https://github.com/YanChao001/serial-workbench/pull/1662) [专业 XY 图](../../e2e/browser/plugins.spec.ts)在连线上按住 Enter，用 → 移焦到散点，连线仍保留。松开后按空格切换为散点，鼠标可切回连线。该路径在[分段控件](../../src/components/ui/toggle-group.tsx)统一处理按键前后均通过。
+
 [#1614](https://github.com/YanChao001/serial-workbench/pull/1614) XY 与统计、频谱共用样本输入和错误关联，保留 49152 字符限制。核对超限、无效 JSON 对象、重载样本及高位坐标的微小变化。
 
 通过高级统计签名扩展调用 Host 动作 `swb.reference.statistics.alignXY`。`x` 和 `y` 都要提供 `sourceId`、`clockId` 和按时间非递减的 `samples`，每轴最多 128 点。样本包含十进制字符串 `monoNs` 和 `value`，空值使用 `null`。已知采集中断在之后的第一个样本标记 `gapBefore: true`。以 X 的样本为输出位置，设置 `method: "exact"` 仅配对同一时刻，或用 `method: "linear"` 在同一连续区段的两个 Y 样本间插值。`maxGapNs` 为 X 时钟上的最大 Y 点间隔，超限也会断开连续曲线。
