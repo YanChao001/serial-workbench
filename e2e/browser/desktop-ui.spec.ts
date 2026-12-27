@@ -285,6 +285,11 @@ for (const profile of [
       await expect(search).toHaveValue("theme");
     };
 
+    // 未选命令时仍回到文件菜单，选中设置后应由搜索框接管。
+    await file.press("ArrowDown");
+    await expect(menu).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(file).toBeFocused();
     await selectSettings();
     await expectSearchReady();
     await page.keyboard.type("font");

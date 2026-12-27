@@ -1,5 +1,6 @@
 import * as React from "react"
 import { cn } from "cn"
+import { preserveMovedFocus } from "../popup-focus"
 import { Popover as PopoverPrimitive } from "radix-ui"
 
 function Popover({
@@ -29,13 +30,7 @@ function PopoverContent({
     <PopoverPrimitive.Portal>
       <PopoverPrimitive.Content
         data-slot="popover-content"
-        onCloseAutoFocus={(event) => {
-          onCloseAutoFocus?.(event)
-          // 卸载后才归还焦点。用户已移到其他控件时，保留新的操作目标。
-          if (document.activeElement && document.activeElement !== document.body) {
-            event.preventDefault()
-          }
-        }}
+        onCloseAutoFocus={preserveMovedFocus(onCloseAutoFocus)}
         data-layout={layout}
         align={align}
         sideOffset={sideOffset}
