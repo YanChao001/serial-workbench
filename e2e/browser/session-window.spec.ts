@@ -32,6 +32,70 @@ async function assertNoTransmissionOrClose(page: Page) {
   ).toEqual({ sent: [], mutations: [] });
 }
 
+test("a resized tab strip keeps the live target visible without taking draft focus", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 1400, height: 640 });
+  await seedWorkbenchFixture(page, {
+    language: "en",
+    sidebarCollapsed: true,
+    theme: "dark",
+  });
+  await page.goto("./#/");
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await button("Open Virtual serial").click();
+  await expect(button("Close session")).toBeEnabled();
+  const list = page.getByRole("tablist", { name: "Sessions" });
+  const tabs = list.getByRole("tab");
+  for (let index = 2; index <= 4; index++) {
+    await button("New view").click();
+    await expect(tabs).toHaveCount(index);
+  }
+  const current = tabs.last();
+  await expect(current).toHaveAttribute("aria-selected", "true");
+  await expect(current).toBeInViewport({ ratio: 1 });
+  const draft = page.getByRole("textbox", { name: "Send draft" });
+  await draft.fill("AT+VIEW=4");
+  await draft.press("Shift+ArrowLeft");
+  for (const width of [720, 560, 520, 420, 960, 600]) {
+    await page.setViewportSize({ width, height: 550 });
+    await expect(current).toBeInViewport({ ratio: 1 });
+    await expect(current).toHaveAttribute("aria-selected", "true");
+    await expect(current).toHaveAccessibleName("Virtual serial (4)");
+    await expect(current.getByText("(4)", { exact: true })).toBeInViewport({
+      ratio: 1,
+    });
+    await expect(draft).toBeFocused();
+    await expect(draft).toHaveJSProperty("selectionStart", 8);
+    await expect(draft).toHaveJSProperty("selectionEnd", 9);
+    expect(
+      await page
+        .locator(".workbench-connection")
+        .evaluate((el) => el.scrollWidth - el.clientWidth),
+    ).toBeLessThanOrEqual(1);
+    if (width <= 720)
+      await page.screenshot({
+        path: info.outputPath(`active-tab-${width}.png`),
+      });
+  }
+  await page.setViewportSize({ width: 900, height: 550 });
+  await button("Expand sidebar").click();
+  await expect(button("Collapse sidebar")).toBeVisible();
+  await expect(page.locator(".app-sidebar")).toHaveCSS("width", "144px");
+  await expect(current).toBeInViewport({ ratio: 1 });
+  await expect(draft).toHaveValue("AT+VIEW=4");
+  await page.screenshot({ path: info.outputPath("active-tab-sidebar.png") });
+  await current.press("Home");
+  await expect(tabs.first()).toBeFocused();
+  await expect(tabs.first()).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press("End");
+  await expect(current).toBeFocused();
+  await expect(current).toBeInViewport({ ratio: 1 });
+  await expect(draft).toHaveValue("AT+VIEW=4");
+  await assertNoTransmissionOrClose(page);
+});
+
 async function receiveOffers(page: Page) {
   const confirmations: unknown[] = [];
   await page.exposeBinding(

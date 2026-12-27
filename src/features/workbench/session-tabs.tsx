@@ -259,12 +259,22 @@ export function SessionTabs({
   useLayoutEffect(() => {
     const list = tablist.current;
     const active = list?.querySelector<HTMLElement>('[aria-selected="true"]');
-    if (!list || !active || list.scrollWidth <= list.clientWidth) return;
-    const bounds = list.getBoundingClientRect();
-    const tab = active.getBoundingClientRect();
-    if (tab.left < bounds.left) list.scrollLeft += tab.left - bounds.left;
-    else if (tab.right > bounds.right)
-      list.scrollLeft += tab.right - bounds.right;
+    if (!list || !active || tabs.length < 2) return;
+    const reveal = () => {
+      if (list.scrollWidth <= list.clientWidth) return;
+      const bounds = list.getBoundingClientRect();
+      const tab = active.getBoundingClientRect();
+      if (tab.left < bounds.left)
+        list.scrollLeft += Math.floor(tab.left - bounds.left);
+      else if (tab.right > bounds.right)
+        list.scrollLeft += Math.ceil(tab.right - bounds.right);
+    };
+    reveal();
+    // 缩窗、收展侧栏或修改字号时，选中项可能不变，实际可见宽度会变。
+    const observer = new ResizeObserver(reveal);
+    observer.observe(list);
+    observer.observe(active);
+    return () => observer.disconnect();
   }, [selected, tabs]);
 
   useEffect(() => {
@@ -367,6 +377,8 @@ export function SessionTabs({
       >
         {tabs.map((tab, index) => {
           const label = names.get(tab.id);
+          // 同名视图靠末尾编号区分。标签过窄时先截短名称。
+          const suffix = label?.match(/ \(\d+\)$/u)?.[0];
           const connection = status(tab);
           const rule = connection?.rules?.[0];
           const RuleIcon = rule?.icon;
@@ -379,7 +391,7 @@ export function SessionTabs({
               role="tab"
               aria-selected={tab.id === selected}
               aria-label={
-                tab.view?.pinned ? `${labels.pinned} ${label}` : undefined
+                tab.view?.pinned ? `${labels.pinned} ${label}` : label
               }
               aria-controls={panelId}
               aria-description={connection?.label}
@@ -479,7 +491,10 @@ export function SessionTabs({
                   />
                 ))}
               {tab.view?.pinned && <PinIcon aria-hidden="true" />}
-              <span className="min-w-0 truncate">{label}</span>
+              <span className="min-w-0 truncate">
+                {suffix ? label?.slice(0, -suffix.length) : label}
+              </span>
+              {suffix && <span className="shrink-0">{suffix}</span>}
             </Button>
           );
           return windowAction ? (
