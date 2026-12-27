@@ -13,7 +13,7 @@
 **当前专注界面审查。** 功能补齐队列暂缓。逐项发现、修复、证据和平台待验范围统一维护在[界面审查进度](./ui-layout.md#界面审查进度)。同步核对仅命令可达的入口。
 
 - **最近完成**　[搜索线程启动](./acceptance/display.md#文本高亮规则disp-07)、[短窗列表与设置](./acceptance/display.md#多字符编码term-05)、[活动面板](./acceptance/lan.md#本机接管)、[终端尺寸与菜单](./acceptance/display.md#尺寸上报term-03)和[浏览器首次配对](./acceptance/lan.md#配对浏览器)。
-- **下一项**　按[回扫清单](./ui-layout.md#界面审查进度)追查 [Linux 游标重复朗读](https://github.com/YanChao001/serial-workbench/actions/runs/52048708114)，再汇总跨界面回归。实体接线留待专用设备可用后复验。
+- **下一项**　按[回扫清单](./ui-layout.md#界面审查进度)复查回放图表的组字和重复提交、HEX 数值检查器与 RS-485 关闭后的回焦，汇总跨界面证据。实体接线留待专用设备可用后复验。
 
 **下次联验。** [局域网共享](./acceptance/lan.md#配对浏览器与-lan)已通过受控双页和四目标双 Host 回环。获准初始化隔离测试身份后，在 Windows 原生双窗口中确认旧草稿不能恢复已撤权限或解除新配对，原会话仍可收发。[更新流程](./acceptance/release.md#更新与安装确认)已用受控测试核对启动时旧快照失效、窗口恢复与手动刷新共用读取、新操作独立刷新、安装前活动清单，以及处理草稿时会话换代或任务替换后的再次确认。用签名候选在多窗口推迟安装，确认会话不中断，再安装并重启复核状态。按[许可清单](./acceptance/release.md#许可清单sec-06)对照同次构建的 `dist/` 和安装包摘要，在安装版「关于」复核八份随包文件、前端依赖清单及导出原文。
 
@@ -41,7 +41,7 @@
 
 - **界面。** [四目标原生窗口](https://github.com/YanChao001/serial-workbench/actions/runs/50571014516)已复验主次窗口往返与复用。[跨屏尺寸恢复](./acceptance/desktop.md#跨屏窗口尺寸ux-04)已用 Wayland 双输出验证异缩放迁移和停用副屏后恢复。后台窗口暂停读屏公告已有模拟验证。Linux 单屏已验[托盘恢复和从次窗口找回主窗口](./acceptance/desktop.md#跨屏窗口尺寸ux-04)。[Windows 虚拟桌面](./acceptance/connections.md#虚拟串口对conn-11)已复验跨窗焦点、[关闭确认期间阻止切窗和通知抢焦点](./acceptance/io.md#一键与热键发送io-08)、重启恢复和[托盘找回主窗口与手动回看报警](./acceptance/desktop.md#通知与托盘ux-07)。[浏览器配对与撤权](./acceptance/lan.md#桌面配对与撤权恢复)已复验旧码清除与原会话保持。
 - **键盘。** [四目标连接专项](https://github.com/YanChao001/serial-workbench/actions/runs/51007684736)已覆盖[草稿确认](https://github.com/YanChao001/serial-workbench/pull/1289)、[组字期间的全局发送、窗口交接与插件参数](https://github.com/YanChao001/serial-workbench/pull/1290)。已核对[无障碍报告](./acceptance/desktop.md#可访问性矩阵ux-14)和[写权回执](./acceptance/lan.md#多客户端写入仲裁net-11)。Windows 已验证 200% 缩放下的键盘定位、查找后恢复显示和草稿保留，以及全局发送热键的面板禁发与预览单次回显。[配对浏览器](./acceptance/lan.md#配对浏览器)已用既有签名终端和图表验证 Esc 退出、焦点返回、原会话和草稿保留。
-- **读屏。** [Windows UI Automation、Linux AT-SPI 与两种 Mac 辅助功能](./acceptance/desktop.md#可访问性矩阵ux-14)已核对中英文设备、接收、查找和草稿焦点。Linux 上 Orca 生成了控件名称、表达式错误、Esc 返回提示和发送格式。[双窗口实时图表](./acceptance/desktop.md#可访问性矩阵ux-14)已验后台收数静默，Alt+Tab 返回原游标后可读末帧。14 次操作各读一次，草稿保留，零写入。
+- **读屏。** [Windows UI Automation、Linux AT-SPI 与两种 Mac 辅助功能](./acceptance/desktop.md#可访问性矩阵ux-14)已核对中英文设备、接收、查找和草稿焦点。Linux 上 Orca 生成了控件名称、表达式错误、Esc 返回提示和发送格式。[双窗口实时图表](./acceptance/desktop.md#可访问性矩阵ux-14)已验后台收数静默，Alt+Tab 返回原游标后可读末帧。[新一轮](https://github.com/YanChao001/serial-workbench/actions/runs/52051496871) 14 次操作各读一次，草稿保留，零写入。此前有一次左键读两遍，仍跟踪系统事件合并。
 - **待验。** UX-02 已验[拼音组字防误发](./acceptance/io.md#一键与热键发送io-08)（X11 和 Wayland 均覆盖 GTK IBus、Fcitx，另核对 Fcitx 候选定位、Sway 原生组字与光标传递及 [X11 系统热键](./acceptance/io.md#桌面全局发送热键)）。已验[两种 Mac 的组合输入](./acceptance/desktop.md#可访问性矩阵ux-14)。补验原生 Wayland 候选浮窗位置、Windows 和 macOS 中文输入法、跨应用全局热键。UX-10 逐平台实听名称、错误和游标公告。UX-14 已验[多窗口公告](./acceptance/desktop.md#可访问性矩阵ux-14)，四目标均已核对[内置图表双窗口](./acceptance/desktop.md#已打开视图的语言切换ux-13)加载中和加载后的标题、系统名称、焦点与持续收数。Windows 和两种 Mac 已核对主次窗口往返时的系统焦点与选帧值，下一步用 Narrator 和 VoiceOver 核对键盘切窗后的实际播报和后台静默。
 
 **已通过软件验收，实机和发行另验**
