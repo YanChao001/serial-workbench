@@ -142,6 +142,105 @@ async function enableAnsiInput(page: Page) {
   return terminal;
 }
 
+test("byte search needs a fresh press for options, nested filters and closing", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 360, height: 320 });
+  await seedWorkbenchFixture(page, {
+    language: "en",
+    theme: "dark",
+    sidebarCollapsed: true,
+  });
+  await page.goto("./#/");
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await button("Open Virtual serial").click();
+  await expect(button("Close session")).toBeEnabled();
+  const draft = page.locator("textarea.workbench-draft");
+  await draft.fill("KEEP DRAFT");
+  await draft.press("Control+Shift+f");
+  const query = page.locator("input.workbench-search");
+  await expect(query).toBeFocused();
+  await query.fill("[");
+  const regex = button("Regular expression");
+  await repeatEnterAfterTab(page, query, regex);
+  await expect(regex).toHaveAttribute("aria-pressed", "false");
+  await regex.dispatchEvent("compositionstart");
+  await page.keyboard.press("Enter");
+  await regex.dispatchEvent("compositionend");
+  await expect(regex).toHaveAttribute("aria-pressed", "false");
+  await page.keyboard.press("Space");
+  const status = page.locator('.workbench-stream-search [role="status"]');
+  await expect(status).toHaveText("Invalid expression");
+  const close = button("Close search");
+  await repeatEnterAfterTab(page, query, close);
+  await expect(close).toBeFocused();
+  await page.keyboard.press("Tab");
+  const filters = button("Record filters");
+  await expect(filters).toBeFocused();
+  await expect(filters).toBeInViewport({ ratio: 1 });
+  for (const names of [
+    ["Match case", "Whole word", "Regular expression"],
+    ["Previous match", "Find next", "Close search", "Record filters"],
+  ]) {
+    const rows = await Promise.all(
+      names.map((name) =>
+        button(name).evaluate((el) => el.getBoundingClientRect().top),
+      ),
+    );
+    expect(new Set(rows).size).toBe(1);
+  }
+  const mode = page.locator(".workbench-stream-search .workbench-choice");
+  expect((await mode.boundingBox())?.height).toBe(
+    (await query.boundingBox())?.height,
+  );
+  await page.screenshot({ path: info.outputPath("short-search.png") });
+  await page.keyboard.down("Enter");
+  const direction = page.getByRole("combobox", {
+    name: "Direction",
+    exact: true,
+  });
+  try {
+    await expect(direction).toBeFocused();
+    await page.keyboard.down("Enter");
+  } finally {
+    await page.keyboard.up("Enter");
+  }
+  await expect(direction).toHaveAttribute("aria-expanded", "false");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("listbox")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(direction).toBeFocused();
+  await page.screenshot({ path: info.outputPath("short-filter.png") });
+  await page.keyboard.press("Escape");
+  await expect(filters).toBeFocused();
+  await expect(filters).toBeInViewport({ ratio: 1 });
+  await expect(query).toHaveValue("[");
+  await page.keyboard.press("Shift+Tab");
+  await expect(close).toBeFocused();
+  await page.keyboard.down("Enter");
+  const trigger = button("Search bytes");
+  try {
+    await expect(trigger).toBeFocused();
+    await page.keyboard.down("Enter");
+  } finally {
+    await page.keyboard.up("Enter");
+  }
+  await expect(trigger).toBeFocused();
+  await expect(trigger).toBeInViewport({ ratio: 1 });
+  await expect(query).toHaveCount(0);
+  await page.keyboard.press("Enter");
+  await expect(query).toBeFocused();
+  await expect(query).toHaveValue("[");
+  await expect(status).toHaveText("Invalid expression");
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+  await expect(draft).toHaveValue("KEEP DRAFT");
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
 test("pane shortcuts reveal the focused control beside a wrapped search error", async ({
   page,
 }, info) => {

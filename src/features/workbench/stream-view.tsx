@@ -2360,6 +2360,7 @@ export function StreamView({
           />
           <WorkbenchIconButton
             ref={searchTrigger}
+            onKeyDown={guardControlActivation}
             label={labels.search}
             aria-keyshortcuts={
               searchShortcut ? ariaShortcut(searchShortcut) : undefined
@@ -2926,6 +2927,7 @@ export function StreamView({
           id={`${id}-search`}
           className="workbench-toolbar workbench-stream-search"
           data-surface="popover"
+          onKeyDownCapture={guardControlActivation}
           onKeyDown={(event) => {
             if (
               event.key === "Escape" &&
@@ -2984,36 +2986,35 @@ export function StreamView({
               </label>
             ))}
           </fieldset>
-          <WorkbenchIconButton
-            data-search-option
-            aria-pressed={caseSensitive}
-            label={labels.searchCase}
-            disabled={queryMode === "hex"}
-            variant={caseSensitive ? "secondary" : "ghost"}
-            onClick={() => setCaseSensitive((value) => !value)}
-          >
-            <CaseSensitive aria-hidden="true" />
-          </WorkbenchIconButton>
-          <WorkbenchIconButton
-            data-search-option
-            aria-pressed={wholeWord}
-            label={labels.searchWord}
-            disabled={queryMode === "hex"}
-            variant={wholeWord ? "secondary" : "ghost"}
-            onClick={() => setWholeWord((value) => !value)}
-          >
-            <WholeWord aria-hidden="true" />
-          </WorkbenchIconButton>
-          <WorkbenchIconButton
-            data-search-option
-            aria-pressed={regex}
-            label={labels.searchRegex}
-            disabled={queryMode === "hex"}
-            variant={regex ? "secondary" : "ghost"}
-            onClick={() => setRegex((value) => !value)}
-          >
-            <Regex aria-hidden="true" />
-          </WorkbenchIconButton>
+          <div className="workbench-toolbar shrink-0">
+            <WorkbenchIconButton
+              aria-pressed={caseSensitive}
+              label={labels.searchCase}
+              disabled={queryMode === "hex"}
+              variant={caseSensitive ? "secondary" : "ghost"}
+              onClick={() => setCaseSensitive((value) => !value)}
+            >
+              <CaseSensitive aria-hidden="true" />
+            </WorkbenchIconButton>
+            <WorkbenchIconButton
+              aria-pressed={wholeWord}
+              label={labels.searchWord}
+              disabled={queryMode === "hex"}
+              variant={wholeWord ? "secondary" : "ghost"}
+              onClick={() => setWholeWord((value) => !value)}
+            >
+              <WholeWord aria-hidden="true" />
+            </WorkbenchIconButton>
+            <WorkbenchIconButton
+              aria-pressed={regex}
+              label={labels.searchRegex}
+              disabled={queryMode === "hex"}
+              variant={regex ? "secondary" : "ghost"}
+              onClick={() => setRegex((value) => !value)}
+            >
+              <Regex aria-hidden="true" />
+            </WorkbenchIconButton>
+          </div>
           <span
             id={id + "-search-status"}
             role="status"
@@ -3049,7 +3050,6 @@ export function StreamView({
             <WorkbenchIconButton
               label={labels.showTransmitEcho}
               variant={hiddenTransmitHit ? "secondary" : "ghost"}
-              onKeyDownCapture={guardControlActivation}
               onClick={() => {
                 setShowTransmitEcho(true);
                 searchInput.current?.focus({ preventScroll: true });
@@ -3058,39 +3058,41 @@ export function StreamView({
               <Eye aria-hidden="true" />
             </WorkbenchIconButton>
           )}
-          <WorkbenchIconButton
-            label={labels.searchPrevious}
-            aria-keyshortcuts="Shift+Enter"
-            disabled={!query || matchVisibility === "hide"}
-            onClick={() => void find(-1)}
-          >
-            <ArrowUp aria-hidden="true" />
-          </WorkbenchIconButton>
-          <WorkbenchIconButton
-            label={labels.find}
-            aria-keyshortcuts="Enter"
-            disabled={!query || matchVisibility === "hide"}
-            onClick={() => void find(1)}
-          >
-            <ArrowDown aria-hidden="true" />
-          </WorkbenchIconButton>
-          <WorkbenchIconButton
-            label={labels.searchClose}
-            onClick={() => {
-              setSearchOpen(false);
-              searchTrigger.current?.focus();
-            }}
-          >
-            <X aria-hidden="true" />
-          </WorkbenchIconButton>
-          <StreamFilterControls
-            labels={labels}
-            direction={searchDirection}
-            visibility={matchVisibility}
-            hasQuery={!!query}
-            onDirection={setSearchDirection}
-            onVisibility={setMatchVisibility}
-          />
+          <div className="workbench-toolbar shrink-0">
+            <WorkbenchIconButton
+              label={labels.searchPrevious}
+              aria-keyshortcuts="Shift+Enter"
+              disabled={!query || matchVisibility === "hide"}
+              onClick={() => void find(-1)}
+            >
+              <ArrowUp aria-hidden="true" />
+            </WorkbenchIconButton>
+            <WorkbenchIconButton
+              label={labels.find}
+              aria-keyshortcuts="Enter"
+              disabled={!query || matchVisibility === "hide"}
+              onClick={() => void find(1)}
+            >
+              <ArrowDown aria-hidden="true" />
+            </WorkbenchIconButton>
+            <WorkbenchIconButton
+              label={labels.searchClose}
+              onClick={() => {
+                setSearchOpen(false);
+                searchTrigger.current?.focus();
+              }}
+            >
+              <X aria-hidden="true" />
+            </WorkbenchIconButton>
+            <StreamFilterControls
+              labels={labels}
+              direction={searchDirection}
+              visibility={matchVisibility}
+              hasQuery={!!query}
+              onDirection={setSearchDirection}
+              onVisibility={setMatchVisibility}
+            />
+          </div>
         </form>
       )}
       <div className="workbench-receive-frame app-reading-surface">
