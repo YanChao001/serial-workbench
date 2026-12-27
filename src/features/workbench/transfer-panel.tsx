@@ -10,7 +10,7 @@ import type { WorkbenchToolContext } from "./workspace-layout";
 import { useWorkbenchToolAccess } from "./use-workbench-tool-access";
 import { operationText } from "./operation-text";
 import { deviceNames } from "./device-names";
-import { canWriteSession } from "./session-write";
+import { sessionWriteRestriction } from "./session-write";
 import { sendWaitMs } from "./send-wait";
 import {
   TransferOptions,
@@ -131,7 +131,8 @@ export default function TransferPanel({
     !target ||
     context.isReplay ||
     session?.state !== "open";
-  const writeDisabled = unavailable || !canWriteSession(session);
+  const restriction = session && sessionWriteRestriction(session);
+  const writeDisabled = unavailable || !!restriction;
   const streamDisabled =
     unavailable || session.capabilities.semantics !== "stream";
   const streamWriteDisabled = writeDisabled || streamDisabled;
@@ -305,13 +306,7 @@ export default function TransferPanel({
         accessLost={
           accessLost || (!!connection?.lanRoute && !!session?.readOnly)
         }
-        writeNotice={
-          session?.readOnly
-            ? t("workbench.readOnly")
-            : session?.txGate === "control_unknown"
-              ? t("workbench.controlUnknown")
-              : undefined
-        }
+        writeNotice={restriction && t(restriction)}
         browserFile={host.browserFile}
         lanFileTransfer={host.lanFileTransfer}
         observeTransfer={context.observeFileTransfer}

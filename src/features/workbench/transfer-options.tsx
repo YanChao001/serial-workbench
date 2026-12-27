@@ -328,6 +328,11 @@ function TransferOptionsForm({
     watchActions,
   )(desktopInputs[0]);
   const allowed = isHandoff ? handoff.allowed : desktopAllowed;
+  const restriction =
+    writeNotice ??
+    (lanFileTransfer && handoff.denied && !accessLost
+      ? labels.writeRestricted
+      : undefined);
   const canPickBrowser = isBrowser && allowed && !locked && !needsReceipt;
   const canSend =
     !locked &&
@@ -521,7 +526,7 @@ function TransferOptionsForm({
       aria-label={labels.transferOptions}
       aria-busy={action.busy}
       onKeyDownCapture={guardControlActivation}
-      className="workbench-tool-form"
+      className="workbench-tool-form workbench-raw-transfer"
     >
       <h3 className="sr-only">{labels.transferOptions}</h3>
       <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
@@ -669,13 +674,6 @@ function TransferOptionsForm({
         {browserProgress?.kind === "submitting" && (
           <p role="status">{browserLabels.submitting}</p>
         )}
-        {writeNotice ? (
-          <p role="status">{writeNotice}</p>
-        ) : (
-          lanFileTransfer &&
-          handoff.denied &&
-          !accessLost && <p role="status">{labels.writeRestricted}</p>
-        )}
         {feedback && <p role="status">{feedback}</p>}
         {needsReceipt && !action.busy && (
           <p role="status">{browserLabels.receiptPending}</p>
@@ -704,7 +702,7 @@ function TransferOptionsForm({
               );
             })}
           </div>
-        ) : pacing ? (
+        ) : pacing && !restriction ? (
           <p
             role="status"
             className="text-sm tabular-nums text-muted-foreground wrap-anywhere"
@@ -712,6 +710,15 @@ function TransferOptionsForm({
             {labels.pacing(String(pacing.chunks), String(pacing.delayMs))}
           </p>
         ) : null)}
+      {restriction && (
+        <p
+          role="status"
+          id={issueId + "-write"}
+          className="text-sm wrap-anywhere"
+        >
+          {restriction}
+        </p>
+      )}
       <div className="workbench-tool-footer">
         {destination && (
           <p className="min-w-0 flex-1 text-sm font-medium text-balance break-keep wrap-anywhere">
@@ -766,7 +773,13 @@ function TransferOptionsForm({
             {browserLabels.checkReceipt}
           </Button>
         ) : (
-          <Button type="button" size="sm" disabled={!canSend} onClick={send}>
+          <Button
+            type="button"
+            size="sm"
+            disabled={!canSend}
+            aria-describedby={restriction ? issueId + "-write" : undefined}
+            onClick={send}
+          >
             {labels.sendFile}
           </Button>
         )}

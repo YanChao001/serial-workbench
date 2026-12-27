@@ -1,12 +1,16 @@
 import { pasteLines } from "./automation-hex";
 import { expect, test, type Page } from "@playwright/test";
 import type { Operation, SessionSnapshot } from "@serial-workbench/contracts";
-import { operation, session } from "../../src/features/workbench/test-fixtures";
+import { operation } from "../../src/features/workbench/test-fixtures";
 import { auditAccessibility } from "./accessibility";
 import { repeatEnterAfterTab } from "./keyboard";
 import { holdWorkbenchChunk } from "./hold-workbench-chunk";
 import { openProtocolTransfer, transferFile } from "./file-transfer.fixture";
-import { seedWorkbenchFixture } from "./workbench.fixture";
+import {
+  publishSessionChange,
+  seedWorkbenchFixture,
+} from "./workbench.fixture";
+import { en } from "../../src/i18n/en";
 
 async function openSerial(page: Page, watchSessionChanges = false) {
   await seedWorkbenchFixture(page, {
@@ -170,6 +174,15 @@ test("raw file confirmation keeps the full source and ignores held Enter in a na
     await dialog.evaluate((el) => el.scrollWidth - el.clientWidth),
   ).toBeLessThanOrEqual(1);
   await dialog.screenshot({ path: info.outputPath("raw-name-410-zh.png") });
+  await send.press("Shift+Tab");
+  const wait = dialog.getByLabel("写入等待（毫秒）", { exact: true });
+  await expect(wait).toBeFocused();
+  await expect(wait).toBeInViewport({ ratio: 1 });
+  await expect(dialog.getByText(name, { exact: true })).toBeInViewport({
+    ratio: 1,
+  });
+  await expect(send).toBeInViewport({ ratio: 1 });
+  await dialog.screenshot({ path: info.outputPath("raw-keyboard-410-zh.png") });
   expect(
     await page.evaluate(() =>
       window.workbenchFixture.invocations.filter(
@@ -241,36 +254,81 @@ test("closing a loading transfer panel keeps the draft and only attaches drop ha
   ).toEqual({ claims: [], picks: [], sends: [] });
 });
 
-test("a closed TX gate blocks file sends despite existing authorization", async ({
+test("raw transfer explains write restrictions and never resumes sending on its own", async ({
   page,
-}) => {
+}, info) => {
+  await page.setViewportSize({ width: 460, height: 700 });
   await openSerial(page, true);
-  await expect
-    .poll(() => page.evaluate(() => window.workbenchFixture.watchingSession))
-    .toBe(true);
   const dialog = await openFileTransfer(page);
   await dialog.getByRole("button", { name: "Select source file" }).click();
   const send = dialog.getByRole("button", { name: "Send file", exact: true });
   await expect(send).toBeEnabled();
-  const snapshot: SessionSnapshot = {
-    ...session(),
-    revision: "2",
-    txGate: "control_unknown",
-  };
-  expect(
-    await page.evaluate(
-      (value) =>
-        window.workbenchFixture.publishSession(
-          JSON.parse(value) as SessionSnapshot,
-        ),
-      JSON.stringify(snapshot),
-    ),
-  ).toBe(1);
-  await expect(send).toBeDisabled();
+  await dialog.getByRole("tab", { name: "Advanced", exact: true }).click();
+  const chunk = dialog.getByLabel("Chunk size (bytes)", { exact: true });
+  await chunk.fill("4");
+  const lease = {
+    kind: "file_protocol",
+    state: "active",
+    leaseId: "transfer",
+    actorId: "sender",
+    sessionId: "session",
+    sessionEpoch: "1",
+    ownerOperationId: "operation",
+    executionMode: "independent",
+    expiresAtMonoNs: "5000",
+  } as const;
+  let revision = 1;
+  async function restrict(
+    change: Partial<SessionSnapshot>,
+    reason: string,
+    shot?: string,
+  ) {
+    await publishSessionChange(page, ++revision, change);
+    await expect(send).toBeDisabled();
+    await expect(send).toHaveAccessibleDescription(reason);
+    if (shot) await dialog.screenshot({ path: info.outputPath(shot) });
+    await expect(dialog.getByText(reason, { exact: true })).toBeInViewport({
+      ratio: 1,
+    });
+    await expect(dialog.getByText(/Estimated pacing delay/)).toHaveCount(0);
+    await expect(
+      dialog.getByLabel("Write wait (ms)", { exact: true }),
+    ).toBeInViewport({ ratio: 1 });
+    await expect(dialog.getByText(/Target · Virtual serial/)).toBeInViewport({
+      ratio: 1,
+    });
+    await expect(chunk).toHaveValue("4");
+    await expect(
+      dialog.getByText("payload.bin", { exact: true }),
+    ).toBeVisible();
+  }
+  await restrict(
+    { txGate: "configuration_pending" },
+    en["workbench.configurationPending"],
+    "raw-pending.png",
+  );
+  await restrict({ txGate: "control_unknown" }, en["workbench.controlUnknown"]);
+  await restrict({ readOnly: true }, en["workbench.readOnly"]);
+  await restrict({ lease }, en["nativeError.fileProtocolConflict"]);
+  await restrict(
+    { lease: { ...lease, state: "revoking" } },
+    en["nativeError.fileProtocolConflict"],
+  );
+  await restrict(
+    { lease: { ...lease, kind: "configuration_trial" } },
+    en["nativeError.configurationTrial"],
+    "raw-trial.png",
+  );
+  await publishSessionChange(page, ++revision);
+  await expect(send).toBeEnabled();
+  await expect(send).not.toHaveAttribute("aria-describedby");
   await expect(
-    dialog.getByText("Outcome unknown. Sending paused."),
-  ).toBeVisible();
-  await expect(dialog.getByText("payload.bin", { exact: true })).toBeVisible();
+    dialog.getByText(/Chunks: 3 · Estimated pacing delay/),
+  ).toBeInViewport({ ratio: 1 });
+  await expect(chunk).toHaveValue("4");
+  await expect(
+    dialog.getByText(en["nativeError.configurationTrial"]),
+  ).toHaveCount(0);
   expect(
     await page.evaluate(() =>
       window.workbenchFixture.invocations.filter(
