@@ -328,6 +328,7 @@
 | P0     | 设备与协议 → 设备文件、寄存器、从站、时间线及回环  | [#1613](https://github.com/YanChao001/serial-workbench/pull/1613) [设备文件](./acceptance/transfer.md#设备文件工作台xfer-06)、[寄存器和事务](./acceptance/protocols.md#modbus-寄存器与监视proto-10proto-20)及[环回](./acceptance/desktop.md#环回自检diag-01line-15)分别核对分行数值、越界提示、禁止提交和更正。                                           |
 | P1     | 文件传输 → 横向协议标签                            | [#1616](https://github.com/YanChao001/serial-workbench/pull/1616) 窄窗用两端箭头[翻看协议](./acceptance/transfer.md#文件发送与原始流传输)，保留已选任务、输入焦点和路径。宽窗放得下时收起箭头。                                                                                                                                                           |
 | P1     | 分析与显示 → 采样、范围、定位、历史和列宽          | [#1615](https://github.com/YanChao001/serial-workbench/pull/1615) [图表和回放](./acceptance/charts.md#长录制字段图表viz-02)、[波形](./acceptance/analysis.md#离线-uart-波形包diag-08)、[终端与定位](./acceptance/display.md#ansi-历史与搜索term-15term-16)校验分行输入，覆盖采样、窗口、列宽、记录和[示例端口](./acceptance/clients.md#会话模板sess-03)。 |
+| P0     | 连接栏 → 设备选择与无线菜单                        | [#1620](https://github.com/YanChao001/serial-workbench/pull/1620) 刷新被拒绝时，用户可能把旧列表当成最新结果。已验[菜单内提示、重试、晚返回与草稿保留](./acceptance/connections.md#端口枚举与友好名conn-01)，日志只记一次。                                                                                                                               |
 
 ## 交互与反馈
 
