@@ -390,6 +390,7 @@
 | P1     | 工作区菜单 → 故障定位 → 乱码                       | [#1698](https://github.com/YanChao001/serial-workbench/pull/1698) 自动识别等待或失败时曾丢失当前编码、样本字节数与 HEX 入口。已验[中英窄窗、键盘回原会话、候选应用、撤权、换代与草稿](./acceptance/desktop.md#故障向导diag-02)。                                                                                                                          |
 | P0     | 故障定位 → 连接故障、断连 → 错误码、重试与查看绑定 | [#1699](https://github.com/YanChao001/serial-workbench/pull/1699) 退出错误码后按住回车移焦曾再次连接或打开设备绑定。已验[重新按键、撤下失效操作、回焦与零发送](./acceptance/connections.md#连接故障与系统引导conn-08conn-09)。                                                                                                                            |
 | P0     | 连接栏 → 停止重连、复核绑定与恢复连接访问          | [#1700](https://github.com/YanChao001/serial-workbench/pull/1700) 按住停止按钮时设备恢复，松手曾关闭新会话。旧菜单还会沿用替换设备。已验[重连状态、操作失效、重新选择与焦点](./acceptance/connections.md#自动重连conn-07)。                                                                                                                               |
+| P0     | 工作区 → 连接与脚本 → 同端口换板                   | [#1701](https://github.com/YanChao001/serial-workbench/pull/1701) 松手曾打开替换设备，同编号换板也未取消脚本授权等待。已验[零误连、焦点与参数保留、重选目标](./acceptance/clients.md#工作区打开与恢复sess-02)。                                                                                                                                           |
 
 ### 跨界面复验
 

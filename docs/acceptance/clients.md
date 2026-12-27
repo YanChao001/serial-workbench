@@ -106,6 +106,10 @@ HTTP 监听器和配对浏览器 WebSocket 文件发送用例共用 [Virtual Ech
 
 ## 工作区打开与恢复（SESS-02）
 
+[#1701](https://github.com/YanChao001/serial-workbench/pull/1701) 运行 `pnpm test:ui e2e/browser/workspace-workflow.spec.ts --grep "startup connection ignores|reopens saved views"`。在虚拟端口上分别按住鼠标或空格，换成同名不同编号、同编号不同指纹的设备。松开后零连接、零写入，焦点留在原行，另一行可用。核对新序列号后重新按回车，只打开新设备一次。脚本参数输入期间换板，核对重选提示、输入焦点、参数内容与禁用状态。
+
+用 `pnpm test src/features/workbench/workspace-startup.test.tsx` 延迟脚本授权。同编号换序列号或端口名后取消等待，换回原板再返回旧授权，执行次数仍为零。只更新描述时保留选择与等待。
+
 [#1651](https://github.com/YanChao001/serial-workbench/pull/1651) [连接与脚本](../../e2e/browser/workspace-workflow.spec.ts)在 420 × 650 窄窗核对同名设备、别名、长标识和同端口的设备与会话选项。按 Enter 连接后焦点留在当前行，Tab 进入下一台可连接设备。从 JSON 输入框长按 Enter 移到运行按钮不启动，重新按下一次只运行一次。[受控授权](../../src/features/workbench/workspace-startup.test.tsx)等待期间更换设备再切回，保留参数、清空目标，旧授权返回也不启动。目录增加同名设备只更新名称，过期后恢复需重新选择设备。
 
 [#1640](https://github.com/YanChao001/serial-workbench/pull/1640) [添加视图](../../e2e/browser/workspace-workflow.spec.ts)与连接栏共用[展开期间的身份核对](../../src/features/workbench/use-device-choices.ts)。用两个同名 COM5 核验来源和序列号。在第二项聚焦时替换同编号设备，旧选择不能添加，第一项仍可选。目录过期时暂停新增绑定。Esc 返回后重开，组字和长按回车不选择，独立确认后焦点回到「添加视图」。检查主动移焦、单项与多项绑定、实际保存的设备和序列号，确认没有连接或发送。
