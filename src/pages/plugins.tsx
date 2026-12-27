@@ -68,7 +68,6 @@ import {
   pluginEnablement,
   PluginCard,
   PluginGrid,
-  PluginId,
   pluginName,
 } from "@/features/plugins/plugin-card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -85,6 +84,7 @@ import { LicenseExportButton } from "@/components/license-export-button";
 import { installedLicenseInventory } from "@/features/plugins/license-inventory";
 import { PackageDetails } from "@/features/plugins/package-details";
 import { UnsavedWorkScope, useRequestLeave } from "@/providers/unsaved-work";
+import { PluginDetailsHeader } from "@/features/plugins/plugin-details-header";
 import { SourceForm } from "@/features/plugins/source-form";
 import {
   approvedSource,
@@ -308,7 +308,6 @@ const PluginManager = memo(function PluginManager({
           : selection && sameArchive(item, selection),
       );
   const activeItem = activePlugin?.item;
-  const pluginInfoId = useId();
   const blocked = busy || loading || Boolean(error);
   const { inputRef: search, setOpenId } = market;
   const intent = confirmation?.intent;
@@ -882,11 +881,11 @@ const PluginManager = memo(function PluginManager({
                       id={item.id}
                       name={label}
                       disambiguator={disambiguator}
-                      meta={
-                        item.version
-                          ? `${t("plugins.version", { version: item.version })} · ${t(status)}`
-                          : t(status)
+                      version={
+                        item.version &&
+                        t("plugins.version", { version: item.version })
                       }
+                      status={t(status)}
                       open={() => selectPlugin(item)}
                     />
                   );
@@ -958,32 +957,14 @@ const PluginManager = memo(function PluginManager({
                   ? "app-scroll-dialog sm:max-w-5xl"
                   : "app-scroll-dialog sm:max-w-xl"
               }
-              aria-describedby={
-                activeItem.version || activePlugin.disambiguator
-                  ? pluginInfoId
-                  : undefined
-              }
             >
-              <DialogHeader>
-                <DialogTitle
-                  ref={actionAnchor}
-                  tabIndex={-1}
-                  className="wrap-anywhere pe-8"
-                >
-                  {activePlugin.label}
-                </DialogTitle>
-                <div
-                  id={pluginInfoId}
-                  className="text-xs text-muted-foreground empty:hidden"
-                >
-                  {activeItem.version &&
-                    t("plugins.version", { version: activeItem.version })}
-                  {activePlugin.disambiguator && (
-                    <PluginId id={activePlugin.disambiguator} />
-                  )}
-                </div>
-              </DialogHeader>
-              <div className="app-scroll-dialog-body px-0.5">
+              <PluginDetailsHeader
+                anchor={actionAnchor}
+                name={activePlugin.label}
+                version={activeItem.version}
+                packageId={activePlugin.disambiguator}
+              />
+              <div className="app-scroll-dialog-body scroll-py-1 px-0.5">
                 {listRecovery}
                 <PackageDetails
                   key={JSON.stringify([
