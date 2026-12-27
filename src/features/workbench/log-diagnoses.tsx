@@ -1,15 +1,11 @@
-import { useEffect, useState } from "react";
-import type {
-  RawEvent,
-  SessionAnnotation,
-  StreamItem,
-  Target,
-} from "@serial-workbench/contracts";
+import { useId, useLayoutEffect, useMemo, useState } from "react";
+import type { RawEvent, StreamItem, Target } from "@serial-workbench/contracts";
 import { formatHex } from "@serial-workbench/host-client";
+import { guardActionEnter } from "@/commands/guard-action-enter";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/providers/i18n";
-import { nativeErrorCode } from "@/lib/native-error";
 import { sliceRawBytes } from "./stream-model";
+import { useSessionAnnotations } from "./use-session-annotations";
 import type { AnnotationSource } from "./session-annotations";
 
 const prefix = "SWB-DIAG/1 ";
@@ -58,10 +54,19 @@ export function DiagnosisText({
         <strong>{t("workbench.diagnosisCause")}</strong> ·{" "}
         <bdi>{diagnosis.cause}</bdi>
       </span>
+      <DiagnosisSteps steps={diagnosis.steps} />
+    </span>
+  );
+}
+
+function DiagnosisSteps({ steps }: { steps: readonly string[] }) {
+  const { t } = useI18n();
+  return (
+    <span className="grid min-w-0 gap-1 wrap-anywhere">
       <span className="text-muted-foreground">
         {t("workbench.diagnosisSteps")}
       </span>
-      {diagnosis.steps.map((step, i) => (
+      {steps.map((step, i) => (
         <span key={i}>
           {i + 1}. <bdi>{step}</bdi>
         </span>
@@ -82,73 +87,74 @@ export function LogDiagnoses({
   items: readonly StreamItem[];
 }) {
   const { t } = useI18n();
-  const [revision, setRevision] = useState(0);
-  const [notes, setNotes] = useState<SessionAnnotation[]>([]);
-  const [issue, setIssue] = useState<"annotationFailed" | "annotationDenied">();
-  const [loading, setLoading] = useState(false);
-  const { hostId, id, sessionId, sessionEpoch, kind } = target;
-  useEffect(() => {
-    if (!revision) return;
-    const controller = new AbortController();
-    const { signal } = controller;
-    void read({ hostId, id, kind, sessionId, sessionEpoch }, signal).then(
-      (result) => {
-        if (signal.aborted) return;
-        setNotes(result.filter((note) => parseDiagnosis(note.text)).reverse());
-        setLoading(false);
-      },
-      (error) => {
-        if (signal.aborted) return;
-        setIssue(
-          nativeErrorCode(error) === "PERMISSION_DENIED"
-            ? "annotationDenied"
-            : "annotationFailed",
-        );
-        setLoading(false);
-      },
-    );
-    return () => controller.abort();
-  }, [read, hostId, id, kind, sessionId, sessionEpoch, revision]);
+  const { reading, refresh, result } = useSessionAnnotations(
+    read,
+    target,
+    "manual",
+  );
+  const notes = useMemo(
+    () =>
+      result?.items.flatMap((note) => {
+        const diagnosis = parseDiagnosis(note.text);
+        return diagnosis
+          ? [{ eventSeq: note.eventSeq, actorId: note.actorId, diagnosis }]
+          : [];
+      }),
+    [result],
+  );
+  const statusId = useId();
   return (
     <section className="grid min-w-0 gap-2 text-sm">
-      <Button
-        type="button"
-        variant="outline"
-        disabled={loading}
-        onClick={() => {
-          setNotes([]);
-          setIssue(undefined);
-          setLoading(true);
-          setRevision((r) => r + 1);
-        }}
-      >
-        {t("workbench.diagnosisLoad")}
-      </Button>
-      <span
-        role="status"
-        className="text-xs text-muted-foreground empty:hidden"
-      >
-        {issue
-          ? t(`workbench.${issue}`)
-          : revision && !loading && !notes.length
-            ? t("workbench.diagnosisEmpty")
-            : null}
-      </span>
-      {notes.map(({ actorId, eventSeq, text }, i) => (
-        <details
-          key={i}
-          className="min-w-0 rounded-md border p-2 wrap-anywhere"
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          aria-busy={reading}
+          aria-disabled={reading || undefined}
+          aria-describedby={statusId}
+          className="aria-busy:cursor-wait aria-busy:opacity-100"
+          onKeyDown={guardActionEnter}
+          onClick={refresh}
         >
-          <summary className="cursor-pointer">
+          {t("workbench.diagnosisLoad")}
+        </Button>
+        <span
+          id={statusId}
+          role="status"
+          className="text-xs text-muted-foreground empty:hidden"
+        >
+          {reading
+            ? t("common.loading")
+            : result?.issue
+              ? t(`workbench.${result.issue}`)
+              : notes
+                ? notes.length
+                  ? t("workbench.diagnosisCount", { count: notes.length })
+                  : t("workbench.diagnosisEmpty")
+                : null}
+        </span>
+      </div>
+      {notes?.map(({ actorId, eventSeq, diagnosis }, i) => (
+        <details key={i} className="min-w-0 wrap-anywhere">
+          <summary
+            className="cursor-pointer text-xs"
+            onKeyDown={guardActionEnter}
+          >
             {t("workbench.locationEvent")} {eventSeq} · <bdi>{actorId}</bdi>
+            <span className="block text-sm font-medium">
+              <bdi>{diagnosis.cause}</bdi>
+            </span>
           </summary>
-          <Evidence
-            items={items}
-            target={target}
-            instanceEpoch={instanceEpoch}
-            seq={eventSeq}
-          />
-          <AnnotationText text={text} />
+          <div className="grid min-w-0 gap-2 p-2">
+            <Evidence
+              items={items}
+              target={target}
+              instanceEpoch={instanceEpoch}
+              seq={eventSeq}
+            />
+            <DiagnosisSteps steps={diagnosis.steps} />
+          </div>
         </details>
       ))}
     </section>
@@ -167,31 +173,56 @@ function Evidence({
   seq: string;
 }) {
   const { t } = useI18n();
-  // Only search on request. Recheck the slot when the history window moves.
+  const sampleId = useId();
   const [index, setIndex] = useState<number>();
-  const matches = (entry: StreamItem) =>
-    entry.kind === "source" &&
-    entry.event.eventSeq === seq &&
-    entry.event.hostId === target.hostId &&
-    entry.event.instanceEpoch === instanceEpoch &&
-    entry.event.sessionId === target.sessionId &&
-    entry.event.sessionEpoch === target.sessionEpoch;
+  const { hostId, sessionId, sessionEpoch } = target;
+  const matches = useMemo(
+    () => (entry: StreamItem | undefined) =>
+      entry?.kind === "source" &&
+      entry.event.eventSeq === seq &&
+      entry.event.hostId === hostId &&
+      entry.event.instanceEpoch === instanceEpoch &&
+      entry.event.sessionId === sessionId &&
+      entry.event.sessionEpoch === sessionEpoch,
+    [hostId, sessionId, sessionEpoch, instanceEpoch, seq],
+  );
   const item = index === undefined ? undefined : items[index];
-  const preview =
-    item?.kind === "source" && matches(item) && rawSample(item.event);
-  if (preview) return <code className="block py-2">{preview}</code>;
+  // 仅点开时查找。历史窗口前移后按完整来源重新定位，已淘汰的样本不再跟随新数据扫描。
+  useLayoutEffect(() => {
+    if (index !== undefined && index >= 0 && !matches(item))
+      setIndex(items.findIndex(matches));
+  }, [index, item, items, matches]);
+  const preview = useMemo(
+    () =>
+      item?.kind === "source" && matches(item)
+        ? rawSample(item.event)
+        : undefined,
+    [item, matches],
+  );
   return (
-    <div>
+    <div className="grid min-w-0 gap-1">
       <Button
         type="button"
         variant="link"
-        onClick={() => setIndex(items.findIndex(matches))}
+        size="sm"
+        aria-controls={sampleId}
+        aria-expanded={!!preview}
+        onKeyDown={guardActionEnter}
+        onClick={() => setIndex(preview ? undefined : items.findIndex(matches))}
       >
-        {t("workbench.diagnosisSample")}
+        {t(
+          preview
+            ? "workbench.diagnosisHideSample"
+            : "workbench.diagnosisSample",
+        )}
       </Button>
-      {index !== undefined && (
-        <p role="status">{t("workbench.locationUnavailable")}</p>
-      )}
+      <div id={sampleId} className="min-w-0 empty:hidden">
+        {preview ? (
+          <code className="block select-text wrap-anywhere">{preview}</code>
+        ) : index !== undefined ? (
+          <p role="status">{t("workbench.locationUnavailable")}</p>
+        ) : null}
+      </div>
     </div>
   );
 }

@@ -301,6 +301,7 @@ export type WorkbenchFixture = {
   openedNodeViews: { id: string; presentation: unknown }[];
   queuedView?: Operation;
   sessionAnnotations: SessionAnnotation[];
+  annotationGate?: Promise<void>;
   confirmedScripts: import("../../src/lib/tauri").LocalScriptIntent[];
   credentialSaves: { name: string; hostId: string; bytes: number }[];
   credentialSends: import("../../src/lib/tauri").LocalCredentialIntent[];
@@ -6565,14 +6566,18 @@ export async function seedWorkbenchFixture(
                       ok: true,
                       result: { kind: "queue", value: fixture.queueSample },
                     };
-              if (query.actionId === "session.annotations")
+              if (query.actionId === "session.annotations") {
+                const items = [...fixture.sessionAnnotations];
+                const gate = fixture.annotationGate;
+                if (gate) {
+                  delete fixture.annotationGate;
+                  await gate;
+                }
                 return {
                   ok: true,
-                  result: {
-                    kind: "session_annotations",
-                    value: { items: [...fixture.sessionAnnotations] },
-                  },
+                  result: { kind: "session_annotations", value: { items } },
                 };
+              }
               if (query.actionId === "session.inputs")
                 return observationProfile?.inputs &&
                   observationProfile.inputs !== "unsupported"

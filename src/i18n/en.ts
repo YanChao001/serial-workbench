@@ -1390,6 +1390,12 @@ export const en = {
   "workbench.diagnosisLoad": "Read shared log diagnoses",
   "workbench.diagnosisEmpty": "No shared diagnoses in this session.",
   "workbench.diagnosisSample": "Inspect sample",
+  "workbench.diagnosisHideSample": "Hide sample",
+  "workbench.diagnosisCount": "Diagnoses · {count}",
+  "workbench.annotationCount": "Notes {count}",
+  "workbench.annotationLocate": "Select an annotation to locate its event.",
+  "workbench.annotationFinishDraft":
+    "Event navigation is paused while you have a draft.",
   "workbench.annotationHint":
     "Anyone with access to this session can read these notes. Only the latest 64 are kept, until the source event expires or the session ends.",
   "workbench.annotationText": "Annotation",
