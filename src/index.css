@@ -98,7 +98,7 @@
   --card-foreground: oklch(0.145 0 0);
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
+  --primary: var(--neutral-light);
   --primary-foreground: oklch(0.985 0 0);
   --secondary: oklch(0.97 0 0);
   --secondary-foreground: oklch(0.205 0 0);
@@ -153,7 +153,7 @@
   --card-foreground: oklch(0.985 0 0);
   --popover: oklch(0.205 0 0);
   --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
+  --primary: var(--neutral-dark);
   --primary-foreground: oklch(0.205 0 0);
   --secondary: oklch(0.269 0 0);
   --secondary-foreground: oklch(0.985 0 0);
@@ -218,27 +218,29 @@ html[data-accent]:not([data-accent="neutral"]) {
 
 /* ============================================================
  * 可切换的外观设置
- * 全部由 <html> 上的 data-* 驱动，组件不需要知道当前设置。
+ * 页面使用 <html> 上的 data-*。配色预览只在样本元素内指定候选。
  * ========================================================== */
 
-/* 预设的色块与主题共用取色；neutral 继续使用基础变量。 */
+/* 页面、预设和导入样本共用同一对颜色。导入跟随系统时独立于当前页面模式。 */
 :root {
-  --accent-swatch-neutral: oklch(0.205 0 0);
-  --accent-swatch-indigo: oklch(0.51 0.23 277);
-  --accent-swatch-blue: oklch(0.55 0.19 250);
-  --accent-swatch-cyan: oklch(0.52 0.11 220);
-  --accent-swatch-teal: oklch(0.51 0.1 185);
-  --accent-swatch-emerald: oklch(0.51 0.12 164);
-  --accent-swatch-lime: oklch(0.51 0.13 130);
-  --accent-swatch-amber: oklch(0.76 0.16 80);
-  --accent-swatch-orange: oklch(0.55 0.17 45);
-  --accent-swatch-rose: oklch(0.56 0.22 12);
-  --accent-swatch-pink: oklch(0.56 0.2 350);
-  --accent-swatch-violet: oklch(0.53 0.24 300);
-  --accent-swatch-slate: oklch(0.48 0.035 255);
+  --neutral-light: oklch(0.205 0 0);
+  --neutral-dark: oklch(0.922 0 0);
 }
-html.dark {
-  --accent-swatch-neutral: oklch(0.922 0 0);
+[data-accent="neutral"] {
+  --accent-light: var(--neutral-light);
+  --accent-dark: var(--neutral-dark);
+}
+[data-accent-sample] {
+  background-color: var(--accent-light);
+}
+html.dark [data-accent-sample="current"],
+[data-accent-sample="dark"] {
+  background-color: var(--accent-dark);
+}
+@media (prefers-color-scheme: dark) {
+  [data-accent-sample="system"] {
+    background-color: var(--accent-dark);
+  }
 }
 html[data-accent]:not([data-accent="neutral"]) {
   --primary: var(--accent-light);
@@ -251,58 +253,58 @@ html.dark[data-accent]:not([data-accent="neutral"]) {
   --primary: var(--accent-dark);
   --primary-foreground: var(--accent-label-dark, oklch(0.145 0 0));
 }
-html[data-accent="indigo"] {
-  --accent-light: var(--accent-swatch-indigo);
+[data-accent="indigo"] {
+  --accent-light: oklch(0.51 0.23 277);
   --accent-dark: oklch(0.64 0.2 277);
 }
-html[data-accent="blue"] {
-  --accent-light: var(--accent-swatch-blue);
+[data-accent="blue"] {
+  --accent-light: oklch(0.55 0.19 250);
   --accent-dark: oklch(0.67 0.16 250);
 }
-html[data-accent="cyan"] {
-  --accent-light: var(--accent-swatch-cyan);
+[data-accent="cyan"] {
+  --accent-light: oklch(0.52 0.11 220);
   --accent-dark: oklch(0.75 0.12 215);
 }
-html[data-accent="teal"] {
-  --accent-light: var(--accent-swatch-teal);
+[data-accent="teal"] {
+  --accent-light: oklch(0.51 0.1 185);
   --accent-dark: oklch(0.72 0.12 185);
 }
-html[data-accent="emerald"] {
-  --accent-light: var(--accent-swatch-emerald);
+[data-accent="emerald"] {
+  --accent-light: oklch(0.51 0.12 164);
   --accent-dark: oklch(0.69 0.13 160);
   --accent-label-dark: oklch(0.205 0 0);
 }
-html[data-accent="lime"] {
-  --accent-light: var(--accent-swatch-lime);
+[data-accent="lime"] {
+  --accent-light: oklch(0.51 0.13 130);
   --accent-dark: oklch(0.78 0.17 130);
 }
-html[data-accent="amber"] {
-  --accent-light: var(--accent-swatch-amber);
+[data-accent="amber"] {
+  --accent-light: oklch(0.76 0.16 80);
   --accent-dark: oklch(0.8 0.15 80);
   --accent-label-light: oklch(0.205 0 0);
   --accent-label-dark: oklch(0.205 0 0);
 }
-html[data-accent="orange"] {
-  --accent-light: var(--accent-swatch-orange);
+[data-accent="orange"] {
+  --accent-light: oklch(0.55 0.17 45);
   --accent-dark: oklch(0.75 0.16 50);
 }
-html[data-accent="rose"] {
-  --accent-light: var(--accent-swatch-rose);
+[data-accent="rose"] {
+  --accent-light: oklch(0.56 0.22 12);
   --accent-dark: oklch(0.67 0.19 12);
 }
-html[data-accent="pink"] {
-  --accent-light: var(--accent-swatch-pink);
+[data-accent="pink"] {
+  --accent-light: oklch(0.56 0.2 350);
   --accent-dark: oklch(0.72 0.17 350);
 }
-html[data-accent="violet"] {
-  --accent-light: var(--accent-swatch-violet);
+[data-accent="violet"] {
+  --accent-light: oklch(0.53 0.24 300);
   --accent-dark: oklch(0.66 0.21 300);
 }
-html[data-accent="slate"] {
-  --accent-light: var(--accent-swatch-slate);
+[data-accent="slate"] {
+  --accent-light: oklch(0.48 0.035 255);
   --accent-dark: oklch(0.72 0.04 255);
 }
-html[data-accent="custom"] {
+[data-accent="custom"] {
   --accent-light: var(--custom-accent-light);
   --accent-dark: var(--custom-accent-dark);
   --accent-label-light: #fff;

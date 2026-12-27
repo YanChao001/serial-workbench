@@ -593,6 +593,7 @@ export const en = {
   "settings.importColors": "Import colors",
   "settings.exportColors": "Export colors",
   "settings.previewColors": "Preview",
+  "settings.sourceAccent": "File color {color}",
   "settings.applyColors": "Apply colors",
   "settings.invalidColors":
     "Choose a valid Workbench color scheme (version 1, up to 4 KiB).",

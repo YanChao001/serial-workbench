@@ -6,6 +6,7 @@ import {
 } from "@/commands/guard-action-enter";
 import { isInitialShortcutPress } from "@/commands/shortcuts";
 import { SETTINGS_ICONS } from "@/lib/settings-icons";
+import { AccentSwatch } from "@/components/accent-swatch";
 import { SettingLabel } from "@/components/setting-row";
 import { ColorPicker } from "@/components/color-picker";
 import { Button } from "@/components/ui/button";
@@ -70,7 +71,8 @@ export function AccentPicker() {
                 active &&
                   "ring-2 ring-ring ring-offset-2 ring-offset-background",
               )}
-              style={{ backgroundColor: `var(--accent-swatch-${accent})` }}
+              data-accent={accent}
+              data-accent-sample="current"
             >
               {active ? (
                 <span className="grid size-4 place-items-center rounded-full bg-foreground text-background">
@@ -105,11 +107,9 @@ export function AccentPicker() {
                 settings.accent === "custom" && "border-primary",
               )}
             >
-              <span
-                aria-hidden="true"
-                data-surface="artwork"
-                className="size-4 rounded-full border"
-                style={{ backgroundColor: settings.customAccent }}
+              <AccentSwatch
+                accent="custom"
+                customAccent={settings.customAccent}
               />
               {t("settings.color.custom")}
               {settings.accent === "custom" ? (
