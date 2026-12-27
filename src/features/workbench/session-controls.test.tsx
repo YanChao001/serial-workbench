@@ -948,6 +948,90 @@ it("registers only the unsubmitted configuration and aborts a pending apply on u
   expect(work.size).toBe(0);
 });
 
+it("keeps temporary trial values out of the editable configuration", () => {
+  const { props, rerender } = setup(session(), "parameters");
+  const current = props.session;
+  const baud = screen.getByLabelText("Baud rate");
+  rerender(
+    <SessionControls
+      {...props}
+      session={{
+        ...current,
+        configuration: { ...current.configuration, baudRate: "19200" },
+        lease: {
+          leaseId: "trial",
+          ownerOperationId: "op-1",
+          actorId: operation().actorId,
+          kind: "configuration_trial",
+          sessionId: current.sessionId,
+          sessionEpoch: current.sessionEpoch,
+          expiresAtMonoNs: "15000000000",
+          state: "active",
+          executionMode: "interactive",
+        },
+      }}
+      waitForOperation={async (value) => value}
+    />,
+  );
+  expect(baud).toHaveValue(current.configuration.baudRate);
+  expect(baud).toBeDisabled();
+});
+
+it("keeps only edited fields per device and follows a new baseline when the original returns", () => {
+  const { props, rerender, invoke } = setup(session(), "parameters");
+  const show = (deviceId: string, portName: string, readWaitMs = "100") =>
+    rerender(
+      <SessionControls
+        {...props}
+        session={{
+          ...props.session,
+          deviceId,
+          configuration: { ...props.session.configuration, readWaitMs },
+        }}
+        portName={portName}
+        waitForOperation={async (value) => value}
+      />,
+    );
+  const baud = () => screen.getByLabelText("Baud rate");
+  fireEvent.change(baud(), { target: { value: "57600" } });
+  show(props.session.deviceId, "Port · device");
+  expect(baud()).toHaveValue("57600");
+  show("peer", "Port · peer");
+  expect(baud()).toHaveValue(props.session.configuration.baudRate);
+  fireEvent.change(baud(), { target: { value: "38400" } });
+  show(props.session.deviceId, "Port", "27");
+  expect(baud()).toHaveValue("57600");
+  expect(screen.getByLabelText("Read wait (ms)")).toHaveValue("27");
+  fireEvent.click(screen.getByRole("button", { name: "Reset configuration" }));
+  show("peer", "Port");
+  expect(baud()).toHaveValue("38400");
+  expect(
+    screen.queryByText(controlLabels.otherConfigurationDrafts),
+  ).not.toBeInTheDocument();
+  expect(invoke).not.toHaveBeenCalled();
+});
+
+it("drops a purge review on a different device even with identical port text and revision", async () => {
+  const { props, rerender, invoke } = setup();
+  const show = (deviceId: string) =>
+    rerender(
+      <SessionControls
+        {...props}
+        session={{ ...props.session, deviceId }}
+        portName="Port"
+        waitForOperation={async (value) => value}
+      />,
+    );
+  show(props.session.deviceId);
+  fireEvent.click(screen.getByRole("button", { name: controlLabels.purge }));
+  expect(await screen.findByRole("dialog")).toHaveTextContent("Port");
+  show("peer");
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  show(props.session.deviceId);
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(invoke).not.toHaveBeenCalled();
+});
+
 it("submits a custom baud and independent timeouts with the exact session revision", async () => {
   const { invoke } = setup(session(), "parameters");
   fireEvent.change(screen.getByLabelText("Baud rate"), {
