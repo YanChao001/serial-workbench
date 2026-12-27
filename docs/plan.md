@@ -12,8 +12,8 @@
 
 **当前专注界面审查。** 功能补齐队列暂缓。逐项发现、修复、证据和平台待验范围统一维护在[界面审查进度](./ui-layout.md#界面审查进度)。同步核对仅命令可达的入口。
 
-- **最近完成**　[短窗列表与设置](./acceptance/display.md#多字符编码term-05)、[活动面板](./acceptance/lan.md#本机接管)、[终端尺寸与菜单](./acceptance/display.md#尺寸上报term-03)、[浏览器首次配对](./acceptance/lan.md#配对浏览器)、[回放图表键盘确认](./acceptance/charts.md#长录制字段图表viz-02)和[弹层关闭与焦点交接](./acceptance/display.md#hex-格式与数值解释disp-02disp-03)。
-- **下一项**　按[回扫清单](./ui-layout.md#界面审查进度)复验插件统计窗口的组字和重复提交，汇总跨界面证据。实体接线留待专用设备可用后复验。
+- **最近完成**　[短窗列表与设置](./acceptance/display.md#多字符编码term-05)、[活动面板](./acceptance/lan.md#本机接管)、[终端尺寸与菜单](./acceptance/display.md#尺寸上报term-03)、[浏览器首次配对](./acceptance/lan.md#配对浏览器)、[回放图表键盘确认](./acceptance/charts.md#长录制字段图表viz-02)、[弹层关闭与焦点交接](./acceptance/display.md#hex-格式与数值解释disp-02disp-03)和[统计窗口](./acceptance/analysis.md#高级统计窗口viz-05)。
+- **下一项**　按[回扫清单](./ui-layout.md#界面审查进度)核对命令库同前缀长名称的分组、装载和移动目标，汇总跨界面证据。实体接线留待专用设备可用后复验。
 
 **下次联验。** [局域网共享](./acceptance/lan.md#配对浏览器与-lan)已通过受控双页和四目标双 Host 回环。获准初始化隔离测试身份后，在 Windows 原生双窗口中确认旧草稿不能恢复已撤权限或解除新配对，原会话仍可收发。[更新流程](./acceptance/release.md#更新与安装确认)已用受控测试核对启动时旧快照失效、窗口恢复与手动刷新共用读取、新操作独立刷新、安装前活动清单，以及处理草稿时会话换代或任务替换后的再次确认。用签名候选在多窗口推迟安装，确认会话不中断，再安装并重启复核状态。按[许可清单](./acceptance/release.md#许可清单sec-06)对照同次构建的 `dist/` 和安装包摘要，在安装版「关于」复核八份随包文件、前端依赖清单及导出原文。
 

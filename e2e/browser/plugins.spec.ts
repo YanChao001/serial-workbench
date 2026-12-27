@@ -1,3 +1,4 @@
+import { holdCompositionEnter } from "./keyboard";
 import { pasteLines } from "./automation-hex";
 import { en } from "../../src/i18n/en";
 import { auditAccessibility } from "./accessibility";
@@ -4893,7 +4894,20 @@ async function verifyWindowStatistics(
     (report) => window.workbenchFixture.setFramingResult(report),
     file(countReport),
   );
-  await run.click();
+  await sampleGrid.focus();
+  await sampleGrid.evaluate((element: HTMLTextAreaElement) => {
+    element.setSelectionRange(element.value.length, element.value.length);
+  });
+  await page.keyboard.press("Enter");
+  await expect(sampleGrid).toHaveValue(source + "\n");
+  await sampleGrid.fill(source);
+  await holdCompositionEnter(page, length);
+  await holdCompositionEnter(page, step);
+  expect(
+    await page.evaluate(() => window.workbenchFixture.lastFramingOperation()),
+  ).toBeUndefined();
+  await expect(result).toHaveCount(0);
+  await step.press("Enter");
   await expect(result.getByRole("status")).toContainText("[5, 9)");
   await expect(result.getByText("1 / 2 · 50%", { exact: true })).toBeVisible();
   const selected = result.getByRole("region", {
