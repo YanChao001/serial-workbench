@@ -10,6 +10,8 @@
 
 ## 文本与 HEX 并排（DISP-01）
 
+[#1664](https://github.com/YanChao001/serial-workbench/pull/1664) 在 360 × 320 中英窗口[从显示选项进入缓存设置](../../e2e/browser/receive-history.spec.ts)。标题行进入高亮编辑，下一行切换「文本 + HEX」或 ANSI，选中项带勾。静默分帧的当前值在首屏可见。倒选 `63 6B` 后启用 HEX 小写。用 Tab 到记录上限，展开后按 Home、Esc，三条记录均应保留。到字节策略后按 End 可读末尾说明。退出后焦点回到入口，选区为 `63 6b`。按住 Enter 进入高亮规则，Esc 返回后续键不再打开显示选项。全程零发送。
+
 [#1572](https://github.com/YanChao001/serial-workbench/pull/1572) 在 [接收日志](../../e2e/browser/receive-history.spec.ts) 中复验 `split view aligns`、`folds long receive` 和 `Tab skips receive`。原先 `OK` 与字节连成 `OK4F 4B`。1080 px 深色窗口下三条不同长度的记录各自对齐，HEX 列起点一致。368 px 时文本在上，HEX 在下，日志无需左右滚动。第二条 `27.5 °C` 的原始偏移为 2，切入 ANSI、返回并排和改用单列 HEX 后仍为 2。长记录第 2 页保留跨页字符、字节偏移和整行分页控件。
 
 [字符重映射](../../e2e/browser/character-remap.spec.ts) 从映射切换到并排，再回到映射，核对选中态、原始字节定位和 Esc 回焦。另验[右键分屏和只读回放](#接收区右键操作ux-08)。

@@ -896,7 +896,7 @@ export const en = {
   "workbench.terminal": "Receive",
   "workbench.text": "Text",
   "workbench.hex": "HEX",
-  "workbench.split": "Split",
+  "workbench.split": "Text + HEX",
   "workbench.freeze": "Freeze",
   "workbench.resume": "Resume",
   "workbench.displayPaused": "Display paused",

@@ -941,6 +941,17 @@
   overflow-y: auto;
   overscroll-behavior: contain;
 }
+.workbench-display-options:has(.workbench-display-modes) {
+  gap: var(--app-space-2);
+}
+.workbench-display-modes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr));
+  gap: var(--app-space-1);
+}
+.workbench-display-modes > button[aria-pressed="true"] {
+  background: var(--surface-state-selected);
+}
 /* 给开关超出轨道的点击区留出空间，避免弹层横向滚动。 */
 .workbench-display-options label > [data-slot="switch"] {
   margin-inline-end: 0.25rem;

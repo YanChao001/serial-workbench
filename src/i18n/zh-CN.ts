@@ -807,7 +807,7 @@ export const zhCN = {
   "workbench.terminal": "接收",
   "workbench.text": "文本",
   "workbench.hex": "HEX",
-  "workbench.split": "并排",
+  "workbench.split": "文本 + HEX",
   "workbench.freeze": "冻结显示",
   "workbench.resume": "恢复显示",
   "workbench.displayPaused": "显示已暂停",

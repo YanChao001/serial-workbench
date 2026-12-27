@@ -1,5 +1,6 @@
 import { Buffer } from "node:buffer";
 import { expect, test, type Page } from "@playwright/test";
+import { en } from "../../src/i18n/en";
 import { seedWorkbenchFixture } from "./workbench.fixture";
 import { workbenchStreamItems } from "./workbench-stream.fixture";
 
@@ -410,7 +411,10 @@ test("applied receive rules follow live RX, honour freeze, and locate untouched 
   await terminal.screenshot({
     path: info.outputPath("mapped-receive-narrow.png"),
   });
-  const split = page.getByRole("button", { name: "Split", exact: true });
+  const split = page.getByRole("button", {
+    name: en["workbench.split"],
+    exact: true,
+  });
   await display.press("Enter");
   await expect(split).toHaveAttribute("aria-pressed", "false");
   await split.press("Enter");

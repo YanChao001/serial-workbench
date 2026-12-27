@@ -19,6 +19,7 @@ import {
   Binary,
   CaseSensitive,
   ChartLine,
+  Check,
   Circle,
   Download,
   Eraser,
@@ -92,6 +93,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
+import { Toggle } from "@/components/ui/toggle";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
   Popover,
@@ -2503,6 +2505,7 @@ export function StreamView({
             <PopoverTrigger asChild>
               <WorkbenchIconButton
                 ref={displayTrigger}
+                onKeyDown={guardControlActivation}
                 label={displayLabels?.displayOptions ?? labels.encodingHelp}
                 {...displaySelection.triggerProps}
               >
@@ -2531,48 +2534,55 @@ export function StreamView({
                   );
               }}
             >
-              <PopoverTitle>
-                {displayLabels?.displayOptions ?? labels.encodingHelp}
-              </PopoverTitle>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => {
-                  openingHighlights.current = true;
-                  setDisplayOpen(false);
-                  setHighlightEditorOpen(true);
-                }}
-              >
-                {labels.highlightRules}
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                aria-pressed={showSplit}
-                onClick={() => {
-                  setUnmappedRules(receiveRules);
-                  setShowAnsi(false);
-                  setSplit(!showSplit);
-                }}
-              >
-                {labels.split}
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                aria-pressed={showAnsi}
-                onClick={() => {
-                  setUnmappedRules(receiveRules);
-                  setShowAnsi(!showAnsi);
-                  if (!showAnsi) {
-                    setSearchOpen(false);
-                    searching.current?.abort();
-                    setMatch(null);
-                  }
-                }}
-              >
-                {labels.ansiScreen}
-              </Button>
+              <div className="flex flex-wrap items-center justify-between gap-1">
+                <PopoverTitle>
+                  {displayLabels?.displayOptions ?? labels.encodingHelp}
+                </PopoverTitle>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  aria-haspopup="dialog"
+                  onClick={() => {
+                    openingHighlights.current = true;
+                    setDisplayOpen(false);
+                    setHighlightEditorOpen(true);
+                  }}
+                >
+                  {labels.highlightRules}
+                </Button>
+              </div>
+              <div className="workbench-display-modes">
+                <Toggle
+                  size="sm"
+                  variant="outline"
+                  pressed={showSplit}
+                  onPressedChange={(pressed) => {
+                    setUnmappedRules(receiveRules);
+                    setShowAnsi(false);
+                    setSplit(pressed);
+                  }}
+                >
+                  {showSplit && <Check aria-hidden="true" />}
+                  {labels.split}
+                </Toggle>
+                <Toggle
+                  size="sm"
+                  variant="outline"
+                  pressed={showAnsi}
+                  onPressedChange={(pressed) => {
+                    setUnmappedRules(receiveRules);
+                    setShowAnsi(pressed);
+                    if (pressed) {
+                      setSearchOpen(false);
+                      searching.current?.abort();
+                      setMatch(null);
+                    }
+                  }}
+                >
+                  {showAnsi && <Check aria-hidden="true" />}
+                  {labels.ansiScreen}
+                </Toggle>
+              </div>
               {receiveIdleMs !== undefined && onReceiveIdleMsChange && (
                 <div className="grid gap-1.5">
                   <div className="flex flex-wrap items-center justify-between gap-2 text-sm">

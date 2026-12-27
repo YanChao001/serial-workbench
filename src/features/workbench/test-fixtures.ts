@@ -205,7 +205,7 @@ export const labels: WorkbenchLabels = {
   text: "Text",
   binary: en["websocketConnection.binary"],
   hex: "HEX",
-  split: "Split",
+  split: en["workbench.split"],
   freeze: "Freeze",
   resume: "Resume",
   search: "Search bytes",
