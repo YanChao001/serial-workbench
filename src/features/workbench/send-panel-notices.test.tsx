@@ -39,6 +39,43 @@ afterEach(() => {
   observer.state.operationSummaries = [];
 });
 
+it("announces separate interrupted presses and never replays one for another session", () => {
+  const current = session();
+  const target = {
+    hostId: "host",
+    kind: "session" as const,
+    id: current.sessionId,
+    sessionId: current.sessionId,
+    sessionEpoch: current.sessionEpoch,
+  };
+  const send = vi.fn();
+  const panel = (revision: string, epoch = "1") => (
+    <SendPanel
+      session={{ ...current, revision, sessionEpoch: epoch }}
+      draft="A"
+      labels={labels}
+      onDraftChange={vi.fn()}
+      onSend={send}
+      holdSend={{ scope: "view", target: { ...target, sessionEpoch: epoch } }}
+      turnaround={{
+        enabled: true,
+        params: { txRts: false, beforeMs: "7", afterMs: "19" },
+      }}
+    />
+  );
+  const view = render(panel("1"));
+  const button = screen.getByRole("button", { name: labels.send });
+  for (const revision of ["2", "3"]) {
+    fireEvent.keyDown(button, { key: " " });
+    view.rerender(panel(revision));
+    fireEvent.keyUp(button, { key: " " });
+    expect(toast.custom).toHaveBeenCalledTimes(Number(revision) - 1);
+  }
+  view.rerender(panel("1", "2"));
+  expect(toast.custom).toHaveBeenCalledTimes(2);
+  expect(send).not.toHaveBeenCalled();
+});
+
 function admitted(id: string): Operation {
   return {
     ...operation(id),

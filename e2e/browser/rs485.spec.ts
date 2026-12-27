@@ -4,13 +4,18 @@ import { expect, test, type Page } from "@playwright/test";
 import { auditAccessibility } from "./accessibility";
 import { zhCN } from "../../src/i18n/zh-CN";
 import { session } from "../../src/features/workbench/test-fixtures";
-import { seedWorkbenchFixture } from "./workbench.fixture";
+import { releaseAfterGateChange } from "./schedule-activation";
+import {
+  seedWorkbenchFixture,
+  publishSessionChange,
+} from "./workbench.fixture";
 import { workbenchStreamItems } from "./workbench-stream.fixture";
 
 async function openSender(
   page: Page,
   mode?: "rts" | "drain" | "rtsCts" | "driver" | "rs422" | "history",
   language: "en" | "zh" = "en",
+  { watchSessionChanges = false } = {},
 ) {
   await page.setViewportSize({ width: 420, height: 640 });
   const { capabilities, configuration } = session();
@@ -18,8 +23,9 @@ async function openSender(
   await seedWorkbenchFixture(page, {
     language,
     sidebarCollapsed: true,
+    watchSessionChanges,
     sendHistory: mode === "history",
-    manualSendReceipts: mode === "history",
+    manualSendReceipts: mode === "history" || watchSessionChanges,
     openedCapabilities:
       missing === "driver" || missing === "rs422"
         ? {
@@ -145,6 +151,81 @@ test("RS-485 keeps a rejected delay visible and returns to the invalid field", a
   await expect(send).toBeDisabled();
   expect(await writes()).toEqual([]);
 });
+
+for (const input of ["pointer", "Space"] as const) {
+  test(`RS-485 single press expires when the write gate closes and reopens (${input})`, async ({
+    page,
+  }, info) => {
+    const { draft, send, trigger, writes, sent } = await openSender(
+      page,
+      undefined,
+      "zh",
+      { watchSessionChanges: true },
+    );
+    const dialog = page.getByRole("dialog", { name: "RS-485", exact: true });
+    const enable = dialog.getByRole("checkbox", { name: zhCN["rs485.enable"] });
+    const high = dialog.getByRole("checkbox", { name: zhCN["rs485.high"] });
+    const before = dialog.getByRole("textbox", { name: zhCN["rs485.before"] });
+    const after = dialog.getByRole("textbox", { name: zhCN["rs485.after"] });
+    await trigger.click();
+    await enable.check();
+    await high.uncheck();
+    await before.fill("7");
+    await after.fill("19");
+    await page.keyboard.press("Escape");
+    await releaseAfterGateChange(page, send, input);
+
+    await page.screenshot({
+      path: info.outputPath(`rs485-${input}-released.png`),
+    });
+    expect(await writes()).toEqual([]);
+    expect(await sent()).toEqual([]);
+    await expect(draft).toHaveValue("A");
+    await expect(draft).toBeFocused();
+    const notice = page.getByText(zhCN["workbench.sendPressInterrupted"], {
+      exact: true,
+    });
+    await expect(notice).toBeVisible();
+    if (input === "Space") {
+      await send.focus();
+      await page.keyboard.down("Space");
+      try {
+        await publishSessionChange(page, 4, {
+          txGate: "configuration_pending",
+        });
+        await expect(send).toBeDisabled();
+        await publishSessionChange(page, 5);
+        await expect(send).toBeEnabled();
+        await expect(draft).toBeFocused();
+        await page.keyboard.down("Space");
+      } finally {
+        await page.keyboard.up("Space");
+      }
+      await expect(draft).toHaveValue("A");
+      await expect(notice).toBeVisible();
+      expect(await writes()).toEqual([]);
+      await page.keyboard.press("Space");
+      await expect(draft).toHaveValue("A ");
+      await draft.fill("A");
+    }
+    await trigger.click();
+    await expect(enable).toBeChecked();
+    await expect(high).not.toBeChecked();
+    await expect(before).toHaveValue("7");
+    await expect(after).toHaveValue("19");
+    await page.keyboard.press("Escape");
+
+    await send.press("Enter");
+    await expect.poll(sent).toEqual(["QQ=="]);
+    await expect(send).toBeEnabled();
+    expect(await writes()).toMatchObject([
+      {
+        bytesBase64: "QQ==",
+        rs485: { txRts: false, beforeMs: "7", afterMs: "19" },
+      },
+    ]);
+  });
+}
 
 test("RS-485 validates turnaround delays and restores ordinary single sends", async ({
   page,

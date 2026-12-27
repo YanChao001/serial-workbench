@@ -326,6 +326,7 @@ export function SendPanel({
   const composer = useComposerLayout();
   const draftInput = useRef<HTMLTextAreaElement>(null);
   const [composing, setComposing] = useState(false);
+
   const currentDraft = useRef(draft);
   currentDraft.current = draft;
   const id = useId();
@@ -374,6 +375,12 @@ export function SendPanel({
     : null;
   // 行输入只改变本编辑器的提交手势，不持久化到收发共用的 TerminalMode。
   const checksumOwner = JSON.stringify([draftOwnerKey, sessionScope]);
+  const [interruption, setInterruption] = useState<{
+    owner: string;
+    attempt: number;
+  }>();
+  if (interruption && interruption.owner !== checksumOwner)
+    setInterruption(undefined);
   const [lineScope, setLineScope] = useState<{
     owner: string;
     application: symbol | undefined;
@@ -729,6 +736,7 @@ export function SendPanel({
       return;
     const controller = new AbortController();
     const version = admissionVersion.current;
+    setInterruption(undefined);
     preparing.current = controller;
     tracker.update({
       pending: controller,
@@ -814,32 +822,44 @@ export function SendPanel({
   }
   const sendDisabled =
     disabled || preview.invalid || !preview.prepared?.byteLength;
-  const canHold =
-    !composing && !turnaround?.enabled && !!holdSend && !sendDisabled;
   const sendScope =
-    canHold && holdSend
+    !composing && !sendDisabled && holdSend
       ? JSON.stringify([
           holdSend.scope,
           sessionScope,
           session?.revision,
+          session?.configurationRevision,
           checksumOwner,
+          rs485,
         ])
       : undefined;
+  const canHold = !!sendScope && !turnaround?.enabled;
   const hold = useHoldSend(
     sendScope,
     preview.prepared,
     !busy,
     () => void send(),
-    async (signal) => {
-      if (!holdSend || !preview.prepared) return false;
-      const settled = await send(signal);
-      if (!settled || signal.aborted) return false;
-      const bytes = preview.prepared.readBytes();
-      return !!confirmedSessionWrite(
-        settled,
-        { bytes, bytesBase64: bytesToBase64(bytes) },
-        holdSend.target,
-      );
+    canHold
+      ? async (signal) => {
+          if (!holdSend || !preview.prepared) return false;
+          const settled = await send(signal);
+          if (!settled || signal.aborted) return false;
+          const bytes = preview.prepared.readBytes();
+          return !!confirmedSessionWrite(
+            settled,
+            { bytes, bytesBase64: bytesToBase64(bytes) },
+            holdSend.target,
+          );
+        }
+      : undefined,
+    (button) => {
+      setInterruption((previous) => ({
+        owner: checksumOwner,
+        attempt: (previous?.attempt ?? 0) + 1,
+      }));
+      const doc = button.ownerDocument;
+      if (doc.activeElement === button || doc.activeElement === doc.body)
+        draftInput.current?.focus({ preventScroll: true });
     },
   );
   function sendOnce() {
@@ -858,9 +878,9 @@ export function SendPanel({
     };
   });
   useLayoutEffect(() => {
-    if (!sendScope || !globalDraft) return;
+    if (!canHold || !globalDraft) return;
     return registerGlobalTarget?.((signal) => globalSend.current?.(signal));
-  }, [globalDraft, registerGlobalTarget, sendScope]);
+  }, [canHold, globalDraft, registerGlobalTarget, sendScope]);
   const sendButtonHint = hold.holding
     ? labels.holdingSend
     : canHold && !busy
@@ -1525,6 +1545,12 @@ export function SendPanel({
       <span id={`${id}-send-reason`} hidden>
         {sendButtonHint}
       </span>
+      <WorkbenchNotice
+        noticeKey={`send-interrupted:${interruption?.attempt}`}
+        level="warning"
+      >
+        {interruption && <p role="status">{labels.sendPressInterrupted}</p>}
+      </WorkbenchNotice>
       <WorkbenchNotice
         noticeKey={`draft-validation:${encoding}:${preview.reason ?? "none"}:${encodingStatus}`}
         level="error"

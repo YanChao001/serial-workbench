@@ -3,6 +3,7 @@ import type { Operation, Target } from "@serial-workbench/contracts";
 import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { guardActionEnter } from "@/commands/guard-action-enter";
+import { GuardedActionButton } from "./guarded-action-button";
 import { WorkbenchListFilter } from "./workbench-list-filter";
 import { useI18n } from "@/providers/i18n";
 import type {
@@ -25,6 +26,7 @@ const pageSize = 40;
 
 type Destination = {
   target: Target;
+  revision: string;
   port: string;
   send: (bytes: Uint8Array, signal: AbortSignal) => Promise<Operation>;
   wait: HostContextValue["waitForOperation"];
@@ -101,7 +103,9 @@ export function SendHistoryPanel({
   const [selected, setSelected] = useState<string[]>([]);
   const [preview, setPreview] = useState<HistoryPayload[]>();
   const [phase, setPhase] = useState<"idle" | "reading" | "sending">("idle");
-  const [status, setStatus] = useState<"unavailable" | "sent" | "stopped">();
+  const [status, setStatus] = useState<
+    "unavailable" | "sent" | "stopped" | "interrupted"
+  >();
   const [confirmed, setConfirmed] = useState(0);
   const [lastAccepted, setLastAccepted] = useState<string>();
   const pending = useRef<AbortController | null>(null);
@@ -138,6 +142,13 @@ export function SendHistoryPanel({
       ? t("rs485.singleOnly")
       : undefined);
   const writable = !!destination && !issue;
+  const confirmScope = JSON.stringify([
+    destination?.revision,
+    writable,
+    selected,
+  ]);
+  // 停止针对已启动的批次，普通会话刷新不能让按下的停止按钮失效。
+  const [batchScope, setBatchScope] = useState("");
   useLayoutEffect(() => {
     if (revoked && selected.length) setSelected([]);
     if (!sourceAvailable) {
@@ -214,6 +225,7 @@ export function SendHistoryPanel({
     const controller = new AbortController();
     const { signal } = controller;
     pending.current = controller;
+    if (phase === "sending") setBatchScope(confirmScope);
     setPhase(phase);
     setStatus(undefined);
     setConfirmed(0);
@@ -505,7 +517,7 @@ export function SendHistoryPanel({
       )}
       {preview && sourceAvailable && (
         <div className="grid gap-2 rounded-md border p-3">
-          <p id={destinationId} className="break-all">
+          <p id={destinationId} tabIndex={-1} className="wrap-anywhere">
             {destination
               ? t("sendHistory.destination", {
                   port: destination.port,
@@ -513,6 +525,11 @@ export function SendHistoryPanel({
                   epoch: destination.target.sessionEpoch ?? "",
                 })
               : (writeNotice ?? t("sendHistory.noDestination"))}
+            {writable && status === "interrupted" && (
+              <span role="status" className="block text-sm">
+                {t("workbench.sendPressInterrupted")}
+              </span>
+            )}
           </p>
           <ol className="list-decimal space-y-2 pl-5">
             {preview.map(({ operationId, bytes }) => (
@@ -525,26 +542,26 @@ export function SendHistoryPanel({
             ))}
           </ol>
           {issue && <p role="status">{issue}</p>}
-          {phase === "sending" ? (
-            <Button
-              size="sm"
-              variant="outline"
-              ref={batchButton}
-              onClick={() => pending.current?.abort()}
-            >
-              {t("sendHistory.stop")}
-            </Button>
-          ) : (
-            <Button
-              size="sm"
-              ref={batchButton}
-              aria-describedby={destinationId}
-              disabled={busy || !writable || status === "sent"}
-              onClick={() => void run("sending", preview)}
-            >
-              {t("sendHistory.resend")}
-            </Button>
-          )}
+          <GuardedActionButton
+            size="sm"
+            ref={batchButton}
+            focusTargetId={destinationId}
+            scope={phase === "sending" ? batchScope : confirmScope}
+            aria-describedby={destinationId}
+            onInterrupt={() => {
+              if (phase === "idle") setStatus("interrupted");
+            }}
+            variant={phase === "sending" ? "outline" : "default"}
+            disabled={
+              phase !== "sending" && (busy || !writable || status === "sent")
+            }
+            onClick={() => {
+              if (phase === "sending") pending.current?.abort();
+              else void run("sending", preview);
+            }}
+          >
+            {t(phase === "sending" ? "sendHistory.stop" : "sendHistory.resend")}
+          </GuardedActionButton>
         </div>
       )}
       {result}

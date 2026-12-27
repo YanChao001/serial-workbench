@@ -16,6 +16,7 @@ import {
   validateReplayReadResult,
 } from "../../packages/contracts/src/generated/validators.mjs";
 import { repeatEnterAfterTab } from "./keyboard";
+import { releaseAfterChange } from "./schedule-activation";
 import { defaults, builtinAutomation } from "./json-fixtures";
 import { builtinCommandSequenceAction } from "../../packages/plugin-sdk/examples/reference-automation/command-sequence-model";
 import { builtinRepeatSendAction } from "../../packages/plugin-sdk/examples/reference-automation/repeat-send-settings";
@@ -2997,6 +2998,44 @@ async function historyPreview(page: Page, language: "zh" | "en" = "en") {
   await expect(dialog.getByText("56 45 52 3F", { exact: true })).toBeVisible();
   expect(await writes()).toBe(2);
   return { dialog, writes, preview, resend };
+}
+
+for (const input of ["pointer", "Space"] as const) {
+  test(`LAN history resend press expires across write permission changes (${input})`, async ({
+    page,
+  }, info) => {
+    const { dialog, writes, resend } = await historyPreview(page);
+    const interrupted = dialog.getByText(
+      "Not sent. Check the target and data, then confirm.",
+      { exact: true },
+    );
+    await releaseAfterChange(page, resend, input, async () => {
+      await page.evaluate(() => {
+        window.workbenchFixture.sharedWriteAllowed = false;
+      });
+      await expect(resend).toBeDisabled();
+      await page.evaluate(() => {
+        window.workbenchFixture.sharedWriteAllowed = true;
+      });
+    });
+    await page.screenshot({
+      path: info.outputPath(`history-${input}-released.png`),
+    });
+    expect(await writes()).toBe(2);
+    for (const id of [1, 2])
+      await expect(
+        dialog.getByRole("checkbox", { name: new RegExp("manual-tx-" + id) }),
+      ).toBeChecked();
+    for (const hex of ["53 54 41 54 55 53 3F", "56 45 52 3F"])
+      await expect(dialog.getByText(hex, { exact: true })).toBeVisible();
+    const destination = await resend.getAttribute("aria-describedby");
+    await expect(dialog.locator(`p[id="${destination}"]`)).toBeFocused();
+    await expect(interrupted).toBeVisible();
+
+    await resend.press("Enter");
+    await expect.poll(writes).toBe(4);
+    await expect(interrupted).toHaveCount(0);
+  });
 }
 
 test("LAN send history keeps selection order through filtering, deselection and clearing", async ({

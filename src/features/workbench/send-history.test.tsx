@@ -109,7 +109,9 @@ function setup({
         turnaround={{ enabled: rs485 }}
         onPin={vi.fn()}
         destination={
-          writable ? { target, port: "COM12", send, wait } : undefined
+          writable
+            ? { target, revision: "1", port: "COM12", send, wait }
+            : undefined
         }
         hostId="host"
         read={read}
@@ -353,7 +355,9 @@ it("allows a read-only preview and requires confirmation when a destination retu
   expect(submit).toBeDisabled();
   expect(screen.getByText("00 FF")).toBeVisible();
   update(true);
-  expect(submit).toBeEnabled();
+  expect(
+    screen.getByRole("button", { name: "Resend in preview order" }),
+  ).toBeEnabled();
   expect(send).not.toHaveBeenCalled();
 });
 
