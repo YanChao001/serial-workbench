@@ -358,8 +358,11 @@
 | P0     | 命令库 → 变量与正文文件                            | [#1668](https://github.com/YanChao001/serial-workbench/pull/1668) 长按移焦曾覆盖选中的变量，导入的命令末尾多出换行。已验[原文、预览、取消与保存](./acceptance/io.md#命令库变量与行尾io-05io-07)。                                                                                                                                                         |
 | P0     | 协议分帧 → 字段示例与撤销丢弃                      | [#1668](https://github.com/YanChao001/serial-workbench/pull/1668) 按住 Enter 曾给 JSON 多加首行，撤销后丢失选区。已验[示例替换](./acceptance/protocols.md#帧字段定义与报文构造proto-02proto-05proto-07proto-19)及[草案反选和滚动](./acceptance/protocols.md#协议学习模式proto-12fut-05)。                                                                 |
 | P0     | 命令库 → 变量状态与替换草稿                        | [#1669](https://github.com/YanChao001/serial-workbench/pull/1669) 删光输入曾被当成显式空值，空正文可清掉草稿。已验[待填定位、空参数、空格与双视图发送](./acceptance/io.md#命令库变量与行尾io-05io-07)。                                                                                                                                                   |
+| P1     | 发送历史 → 批次顺序与记录定位                      | [#1670](https://github.com/YanChao001/serial-workbench/pull/1670) 列表倒序与重发次序难对照，固定和展开后焦点丢失。已验[跨页、筛选、恢复与选取顺序](./acceptance/io.md#发送历史io-06)。                                                                                                                                                                    |
 
 ### 跨界面复验
+
+[主线 26fe225e](https://github.com/YanChao001/serial-workbench/commit/26fe225e5eb3cd4e079d7ae87e5adf641502daf2) 在收发、查找、命令库、协议草案与会话视图七批改动合流后，复验 26 个文件的 594 项单测、34 项清单和账本检查、67 项无头 Chromium 用例。覆盖[双视图草稿与热键](../e2e/browser/global-send.spec.ts)、[缩窗与窗口交接](../e2e/browser/session-window.spec.ts)、[模板加载目标](../e2e/browser/command-library.spec.ts)、[协议草案撤销](../e2e/browser/protocol-learning.spec.ts)和[配对重发的撤权与迟到回执](../e2e/browser/lan-access.spec.ts)。与各批回归有重叠。原生输入法、多屏缩放与系统窗口仍需独立环境。
 
 [#1662](https://github.com/YanChao001/serial-workbench/pull/1662) 回扫 15 处 [ToggleGroup](../src/components/ui/toggle-group.tsx) 调用，收发、设置和专业 XY 的外层按键处理不同。抽查[中英收发、插件页签、强制颜色下的设置](../e2e/browser/ui-spacing-final.spec.ts)和[连线切散点](../e2e/browser/plugins.spec.ts)。键盘焦点轮廓内收 3 px，横向移动焦点与切换选中项分别验证。其他工具仍按各自操作验收。
 
