@@ -76,7 +76,7 @@ HTTP 监听器和配对浏览器 WebSocket 文件发送用例共用 [Virtual Ech
 
 1. 在[视图图表绑定](#视图图表绑定viz-12)中选择两个数值通道，添加仪表页并重命名。选定格位、通道和控件类型后添加控件。未选格位时放到首个空位。选中已有控件可改绑或删除。
    用键盘添加页面，直接输入新名称并按 Enter，焦点应回到改名后的页按钮。组字和重复回车不改名。新增、修改和删除控件后焦点回到对应格位，按住 Enter 应用修改不占用下一格。超过 32 个 UTF-16 码元的页名保留原文并禁止确认。删除时核对页序、名称与控件数，默认焦点在取消，取消后焦点回到删除按钮。确认删除最后一页后焦点回到「添加仪表页」。保存前核对零配置写入、零串口发送。
-2. 拖动数值控件，再用方向键移动。落到已有控件时互换，按 Esc 或在网格外松开取消。第二页添加趋势控件，保存工作区并重开，核对页序、名称、位置和通道。改绑或删除控件后才能取消对应通道。移除全部仪表页后可移除图表绑定。
+2. [#1619](https://github.com/YanChao001/serial-workbench/pull/1619) 在[仪表格](../../e2e/browser/workspace-configuration.spec.ts)拖动数值控件时按方向键，松手前保留原位置和预览。按 Esc 再松开，位置不变。在网格外松开也应取消。正常拖放后再用方向键移动，落到已有控件时互换位置。第二页添加趋势控件，保存工作区并重开，核对页序、名称、位置和通道。改绑或删除控件后才能取消对应通道。移除全部仪表页后可移除图表绑定。
 3. 在配置包预览展开图表绑定和仪表板，核对每页控件类型、通道和格位。普通工作区导入对比也应显示位置变化。另一客户端先修改工作区时，旧修订不能覆盖新布局。编辑中收到不同绑定时，原弹窗禁止提交，文字仍可复制。格位控件改变时，重新选择才能修改或删除。
 4. 手动加载工作区图表并展开实时字段图，启动采样前读数为 `—`。用[受控帧](../../e2e/browser/workspace-configuration.spec.ts)核对两页读数和趋势，切页不增加订阅、不发送。暂停后切页保持原快照，移除显示通道时不借用其他通道的值。
 
@@ -171,7 +171,7 @@ Windows 另用[固定 Node 测试](../../crates/host/src/node_actions/activation
 
 - 在「发送区布局」中用键盘选择「调高草稿框」或「调低草稿框」（UX-02）。菜单显示当前高度，每次调整 24 像素，至上下限时停用对应项。调整后焦点返回手柄，草稿保持不变。左右并排或收起接收区时隐藏两项，窄窗恢复上下排列后可调。只在「保存当前布局」后持久化发送区总高。
 - 按住 Enter 从手柄进入菜单，重复按键不得选择菜单项。按住 Enter 折叠面板，焦点应停在展开按钮。松开再按才展开，焦点回到手柄且菜单保持关闭。组字按键不得改变停靠位置。
-- 窄窗拖动两侧时对照高亮与松手后的位置。按 Esc 取消后不应打开菜单，再点手柄仍可操作。菜单打开时放宽窗口，左右选项应去掉窄窗提示，保留原方向。
+- [#1619](https://github.com/YanChao001/serial-workbench/pull/1619) 窄窗拖动[收发区手柄](../../e2e/browser/panel-dock.spec.ts)时，对照高亮与松手后的位置。按回车、向下键或空格时不弹菜单，保留预览与焦点。按 Esc 取消后再点手柄，菜单仍可打开。菜单打开时放宽窗口，左右选项应去掉窄窗提示，保留原方向。
 - 用手柄拖动或键盘菜单调整收发区，选择「保存当前布局」后重载。核对折叠状态、展开后的焦点和重置后的默认布局。左右并排时保存应保留原有上下布局的发送区高度。
 - 在受控虚拟串口输入草稿，折叠接收区并注入数据，展开后仍可阅读。折叠再展开发送区，草稿保留，全程无发送。录制文件和回放视图沿用专用布局。
 - `panel-dock.spec.ts` 覆盖上述工作台操作及双窗独立预览。工作台可用宽度小于 780 px 时，左停靠临时置顶，右停靠临时置底，恢复宽度后按原方向显示。Rust 工作区与 Host 共享文档测试核对缺省字段、非法值及布局读回。
@@ -184,7 +184,7 @@ Windows 另用[固定 Node 测试](../../crates/host/src/node_actions/activation
 - 拖出窗口并松开鼠标应得到相同结果。取消、捕获丢失、拖动中重连均不触发定位。目标会话已换代时拒绝请求，源窗提示失败。离线、回放、录制文件和远端会话不提供跨窗操作。
 - [目标会话稍晚出现](https://github.com/YanChao001/serial-workbench/pull/666)时，先打开设置窗口，再让同一 Host 的会话目录包含目标。每个缺失目标的请求只触发一次状态同步，不读取设备列表或枚举串口。原生端每 300 ms 重投同号请求，最多等待 12 秒。刷新回调本身不导航。同步结束后重投仍无目标，应立即拒绝一次，保留设置页。目标随后出现时，旧编号不再生效，只有新请求核对 Host 和会话代次后才能定位。换代、已关闭、回放或模态弹窗仍拒绝。
 - 自动验证见 `session-tabs.test.tsx`、`session-window.spec.ts` 和 Rust 的 `session_window`、`window_geometry` 测试。原生 `fresh` 阶段在 Virtual Echo 双视图保存后，由 WebView 派发 Shift+F10 打开菜单，核对已有设置窗口切换、目标标签选中且获得焦点、会话代次不变、零写入和关闭次窗后源草稿可用。[Windows](https://github.com/YanChao001/serial-workbench/actions/runs/49608098097)、[Intel Mac](https://github.com/YanChao001/serial-workbench/actions/runs/49655596361/job/152939981617) 和 [Apple Silicon](https://github.com/YanChao001/serial-workbench/actions/runs/49659861594/job/152955225762) 的跨窗步骤已通过。
-- 无头 Chromium 双页分别从左右边界拖出标签，第一次按 Esc 取消（右侧场景让键盘焦点留在草稿框），第二次正常松开。核对仅一次请求与确认，原草稿和两页阅读位置独立，不增加连接、发送或断开。物理键盘、异缩放双屏及移除显示器后重开另验。[配对浏览器](../../e2e/paired-browser.mjs)在同一浏览器上下文显式新建首窗，次窗挂接同一个 Virtual Echo。关闭发起接管的首窗后，次窗应保留，回到工作台仍能读到 MCP 回显且没有继承首窗草稿。CLI 核对只有原会话、代次不变、接管请求已清除，原写入授权仍有效。[四目标 `05fe435e`](https://github.com/YanChao001/serial-workbench/actions/runs/49680623795) 均已核对 `mcpFollow.remainingWindowReadSameSession` 和接管清理收据。
+- [#1619](https://github.com/YanChao001/serial-workbench/pull/1619) [无头双页](../../e2e/browser/session-window.spec.ts)分别从左右边界拖出标签。拖动中按 Delete、方向键或 Shift+F10 不关闭或切换标签，也不弹菜单。第一次按 Esc 取消（右侧场景让键盘焦点留在草稿框），第二次模拟失焦后松开，第三次正常拖出并释放。核对仅一次请求与确认，原草稿和两页阅读位置独立，不增加连接、发送或断开。物理键盘、异缩放双屏及移除显示器后重开另验。[配对浏览器](../../e2e/paired-browser.mjs)在同一浏览器上下文显式新建首窗，次窗挂接同一个 Virtual Echo。关闭发起接管的首窗后，次窗应保留，回到工作台仍能读到 MCP 回显且没有继承首窗草稿。CLI 核对只有原会话、代次不变、接管请求已清除，原写入授权仍有效。[四目标 `05fe435e`](https://github.com/YanChao001/serial-workbench/actions/runs/49680623795) 均已核对 `mcpFollow.remainingWindowReadSameSession` 和接管清理收据。
 - [原生拖出](../../e2e/specs/session-drag.mjs)在 GitHub 托管的隔离桌面中使用系统指针事件。Windows 使用工作台客户区物理像素，macOS 使用屏幕点，Ubuntu 使用 X11 显示坐标。从主窗向左拖出标签，核对次窗新建、聚焦和原会话代次，移动次窗并关闭。向右拖出同一标签后检查次窗位置误差不超过 2 个物理像素。两次关闭后主窗均保留原草稿，Virtual Echo 只有一个活动会话且无 TX 意图或写入。收据见 `artifacts/e2e/fresh/{x11,windows,macos}-session-drag.json`。
 - 原生双向拖出用例已分别通过。次窗关闭前和重开后的位置一致，[Ubuntu](https://github.com/YanChao001/serial-workbench/actions/runs/49684984643/job/153043872891) 为 `(148, 24)`，[Windows](https://github.com/YanChao001/serial-workbench/actions/runs/49676090960/job/153012761645) 为 `(84, 0)`，[Apple Silicon](https://github.com/YanChao001/serial-workbench/actions/runs/49685922586/job/153047079704) 为 `(84, 25)`，[Intel Mac](https://github.com/YanChao001/serial-workbench/actions/runs/49686544033/job/153049199673) 为 `(788, 49)`。两种 Mac 均在首次显示时显式聚焦 WebView。上述平台分别通过原生预检，两个 Mac 作业还核对了配置回执、ANSI 键盘与文件拖放。异缩放多屏、移除显示器后恢复及物理键盘保留实机验收。
 
