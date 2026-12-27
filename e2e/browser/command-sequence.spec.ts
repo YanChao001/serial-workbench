@@ -1,6 +1,8 @@
 import { rejectLongHex } from "./automation-hex";
 import { repeatEnterAfterTab } from "./keyboard";
 import { holdWorkbenchChunk } from "./hold-workbench-chunk";
+import { releaseAfterGateChange } from "./schedule-activation";
+import { en } from "../../src/i18n/en";
 import { expect, test, type Page } from "@playwright/test";
 import {
   fixtureDevice,
@@ -797,6 +799,63 @@ test("sequence rejects a long paste without turning its valid prefix into a runn
     ),
   ).toBe(0);
 });
+
+for (const input of ["pointer", "Space"] as const) {
+  test(`command sequence start press expires when writing resumes (${input})`, async ({
+    page,
+  }, info) => {
+    await page.setViewportSize({ width: 410, height: 540 });
+    await seedWorkbenchFixture(page, {
+      watchSessionChanges: true,
+      automation: { action, state: "ready" },
+    });
+    await selectSerial(page);
+    const dialog = await openSequence(page);
+    await dialog.getByRole("button", { name: "Load example" }).click();
+    const editor = dialog.getByRole("textbox", {
+      name: "Sequence definition (JSON)",
+    });
+    const draft = await editor.inputValue();
+    const run = dialog.getByRole("button", { name: "Run sequence" });
+    const calls = () =>
+      page.evaluate(
+        (id) =>
+          window.workbenchFixture.invocations.filter(
+            (call) => call.actionId === id,
+          ),
+        builtinCommandSequenceAction,
+      );
+    await releaseAfterGateChange(page, run, input);
+    await dialog.screenshot({
+      path: info.outputPath(`sequence-${input}-released.png`),
+    });
+    expect(await calls()).toEqual([]);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+    await expect(editor).toHaveValue(draft);
+    const destination = dialog.locator('[id$="-destination"]');
+    await expect(destination).toBeFocused();
+    await expect(destination.getByRole("status")).toHaveText(
+      en["repeatSend.changed"],
+    );
+    await expect(run).toHaveAccessibleDescription(
+      /Destination Virtual serial · session generation 1/,
+    );
+
+    await run.press("Enter");
+    await expect(dialog.getByRole("status")).toContainText(
+      "Command sequence completed.",
+    );
+    await expect(destination.getByRole("status")).toHaveCount(0);
+    const submitted = await calls();
+    expect(submitted).toHaveLength(1);
+    expect(submitted[0]).toMatchObject({
+      target: { sessionId: "session", sessionEpoch: "1" },
+      params: { definition: draft },
+    });
+  });
+}
 
 test("sequence retains its draft when a gate changes and allows stopping after read-only", async ({
   page,

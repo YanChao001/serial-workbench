@@ -49,7 +49,11 @@ import type {
   HostInvocation,
 } from "@/providers/host-context";
 import { SequenceDefinitionLimitError } from "./sequence-definition";
-import { ScheduleDestination } from "./schedule-destination";
+import { GuardedActionButton } from "./guarded-action-button";
+import {
+  ScheduleDestination,
+  ScheduleStartButton,
+} from "./schedule-destination";
 import { ScheduleStatus } from "./schedule-status";
 import {
   useScheduleAdmission,
@@ -336,6 +340,7 @@ export function CommandSequenceTool({
   const [credentialNames, setCredentialNames] = useState(
     new Map<string, string>(),
   );
+  const [pressInterrupted, setPressInterrupted] = useState(false);
   const [credentialReview, setCredentialReview] = useState<CredentialReview>();
   const credentialBack = useRef<HTMLButtonElement>(null);
   const startButton = useRef<HTMLButtonElement>(null);
@@ -618,6 +623,7 @@ export function CommandSequenceTool({
       busy
     )
       return;
+    setPressInterrupted(false);
     setCredentialReview({
       assertions: sequenceAssertions(plan ?? []),
       port: access.port,
@@ -652,6 +658,7 @@ export function CommandSequenceTool({
     )
       return;
     const controller = new AbortController();
+    setPressInterrupted(false);
     if (!review) statusField.current?.focus({ preventScroll: true });
     command.current = controller;
     const { signal } = controller;
@@ -1038,6 +1045,7 @@ export function CommandSequenceTool({
       choose();
   }
 
+  const changed = (pressInterrupted || run.phase === "changed") && !current;
   const progressText = t(
     run.phase === "starting" && run.submitted
       ? "commandSequence.submitting"
@@ -1054,7 +1062,7 @@ export function CommandSequenceTool({
         id={id + "-destination"}
         access={access}
         restriction={restriction}
-        changed={run.phase === "changed" && !current}
+        changed={changed}
       />
       <div className="workbench-tool-page grid min-w-0 flex-1 content-start">
         {!actionId && (
@@ -1454,10 +1462,7 @@ export function CommandSequenceTool({
         )}
       </div>
       <div className="workbench-tool-footer">
-        <ScheduleStatus
-          statusRef={statusField}
-          changed={run.phase === "changed" && !current}
-        >
+        <ScheduleStatus statusRef={statusField} changed={changed}>
           {stopState?.failure && (
             <p role="alert" className="text-destructive">
               {stopState.failure}
@@ -1544,35 +1549,37 @@ export function CommandSequenceTool({
           )}
         </ScheduleStatus>
         <div className="flex min-w-0 flex-wrap justify-end gap-2">
-          <Button
-            ref={startButton}
-            aria-describedby={recoveryPending ? undefined : id + "-destination"}
-            type="button"
-            size="sm"
-            disabled={
-              !access ||
-              !actionId ||
-              (!recoveryPending &&
-                (!!restriction ||
-                  !credentialsReady ||
-                  !runtimeDefinition ||
-                  !filesReady)) ||
-              busy
-            }
-            onClick={() =>
-              requiresCredentialExecution && !recoveryPending
-                ? reviewCredentials()
-                : void start()
-            }
-          >
-            {t(
-              recoveryPending
-                ? "commandSequence.checkSubmission"
-                : requiresCredentialExecution && credentialAccess
+          {recoveryPending ? (
+            <Button
+              type="button"
+              size="sm"
+              disabled={!actionId || busy}
+              onClick={() => void start()}
+            >
+              {t("commandSequence.checkSubmission")}
+            </Button>
+          ) : (
+            <ScheduleStartButton
+              ref={startButton}
+              access={access}
+              actionId={actionId}
+              restriction={restriction}
+              destinationId={id + "-destination"}
+              onInterrupt={() => setPressInterrupted(true)}
+              disabled={
+                busy || !credentialsReady || !runtimeDefinition || !filesReady
+              }
+              onClick={() =>
+                requiresCredentialExecution ? reviewCredentials() : void start()
+              }
+            >
+              {t(
+                requiresCredentialExecution && credentialAccess
                   ? "commandSequence.reviewCredentialRun"
                   : "commandSequence.start",
-            )}
-          </Button>
+              )}
+            </ScheduleStartButton>
+          )}
           {uploadPercent !== undefined && (
             <Button
               type="button"
@@ -1661,11 +1668,21 @@ export function CommandSequenceTool({
               </p>
             )}
             <DialogFooter>
-              <DialogCancel ref={credentialBack} disabled={busy}>
+              <DialogCancel
+                id={id + "-credential-back"}
+                ref={credentialBack}
+                disabled={busy}
+              >
                 {t("credential.back")}
               </DialogCancel>
-              <Button
-                type="button"
+              <GuardedActionButton
+                focusTargetId={id + "-credential-back"}
+                scope={JSON.stringify([
+                  reviewCurrent,
+                  !!credentialReview.packet,
+                  credentialAccess?.sessionRevision,
+                  credentialAccess?.configurationRevision,
+                ])}
                 disabled={busy || !reviewCurrent}
                 onClick={() => void start(credentialReview)}
               >
@@ -1674,7 +1691,7 @@ export function CommandSequenceTool({
                     ? "credential.retry"
                     : "commandSequence.confirmCredentialRun",
                 )}
-              </Button>
+              </GuardedActionButton>
             </DialogFooter>
           </DialogContent>
         )}
