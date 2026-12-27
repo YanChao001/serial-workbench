@@ -350,6 +350,7 @@
 | P0     | ANSI 链接、更新说明与浏览器访问地址                | [#1660](https://github.com/YanChao001/serial-workbench/pull/1660) 组字时的回车曾触发外链，终端链接独占一行且 Esc 无法返回。已验[共享控件、折叠布局、长地址与键盘返回](./acceptance/display.md#不可信终端序列sec-08)。                                                                                                                                     |
 | P1     | ANSI 正文 → 对端切换链接目标                       | [#1661](https://github.com/YanChao001/serial-workbench/pull/1661) 文件和含用户信息的地址曾带链接下划线。已验[连续切换、拆包、文字样式、零误开与原始字节](./acceptance/display.md#vim鼠标与链接term-02term-11)。                                                                                                                                           |
 | P0     | 终端粘贴确认区 → HEX 模式                          | [#1662](https://github.com/YanChao001/serial-workbench/pull/1662) 长按 Enter 移焦曾丢失预览，焦点框被组边框遮挡。已验[跨模式保护、主动退出与草稿归属](./acceptance/display.md#ansi-与原始字节disp-06)，另验[XY 图的方向键和空格](./acceptance/analysis.md#专业跨源-xy-与李萨如viz-06)。                                                                   |
+| P1     | 接收区 → 字节查找 → 匹配选项与筛选                 | [#1663](https://github.com/YanChao001/serial-workbench/pull/1663) 长按 Enter 移焦曾误开正则，三个选项在窄窗分行。已验[分组换行、筛选逐层返回、保留查询和零发送](./acceptance/display.md#查找与过滤的录制一致性disp-12)。                                                                                                                                  |
 
 ### 跨界面复验
 
