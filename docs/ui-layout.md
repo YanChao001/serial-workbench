@@ -47,7 +47,7 @@
 | 工作台／字段与寄存器 | 接收区解码结果，写回从已授权的协议工具进入 | 字段、值、单位、质量、字节来源，支持从观察跳到对应工具的所选行 | 表格在数据区横滚，写回的目标和确认留在协议工具 | [对照](../src/features/workbench/modbus-register-tool.tsx) |
 | 工作台／图表与监控 | 当前会话的图表视图 | 数据源、范围、曲线或仪表、选点、读数、导出 | 保留图表与坐标，统计和来源下移 | [对照](../src/features/workbench/field-chart.tsx) |
 | 工作台／发送区 | 常显底栏 | 文本按 Enter 换行，行输入按 Enter 发送非空单行，沿用所选行尾。切到 HEX、更换会话或装载命令后需重新选择行输入。保留草稿、字节数、发送、失败及本次回执 | 次操作入菜单，草稿与主按钮保留可达 | [对照](../src/features/workbench/send-panel.tsx) |
-| 工作台／命令库与发送历史 | 发送区 → 命令库／历史 | 分组、搜索、命令条目、正文、变量、预览、使用 | 列表先行，点选后进入编辑，返回保留草稿来源 | [入口](../src/features/workbench/command-library.tsx) · [面板](../src/features/workbench/command-library-panel.tsx) |
+| 工作台／命令库与发送历史 | 发送区 → 命令库／历史 | 分组、搜索、命令条目、正文、变量、预览、使用 | 列表先行，点选后进入编辑，返回保留草稿来源 | [入口](../src/features/workbench/command-library.tsx) · [面板](../src/features/workbench/command-library-panel.tsx) · [模板](../src/features/workbench/command-template-application.tsx) |
 | 工作台／发送配置 | 发送区的配置菜单 | 行尾、编码、转义、字符映射、校验及前处理和最终样本 | 步序纵列，错误紧跟单步，预览与回执收进本组 | [发送前处理设置](../src/features/workbench/send-preprocess-settings.tsx) |
 | 工作台／分帧与协议定义 | 当前会话工具 → 协议分帧 | 分帧、字段、校验、模板、样本、未解析数据 | 配置先行，原字节与解析结果分别在内部滚动 | [分帧](../src/features/workbench/framing-tool.tsx) · [字段编辑](../src/features/workbench/protocol-field-preview.tsx) |
 | 工作台／Modbus | 协议分帧中的 Modbus 工具区 | 报文、主站时序、寄存器与监视、从站模拟 | 保留页签顺序，实时写入、模拟和离线输出各有目标 | [主站事务验收](./acceptance/protocols.md#modbus-主站事务参考动作proto-09proto-17proto-20) |
@@ -357,6 +357,7 @@
 | P0     | 连接栏 → 缩窗时辨认当前会话                        | [#1667](https://github.com/YanChao001/serial-workbench/pull/1667) 缩窄后选中标签曾完全移出可见区，同名编号被截断。已验[多视图、侧栏、键盘与草稿选区](./acceptance/clients.md#会话标签sess-04)。                                                                                                                                                           |
 | P0     | 命令库 → 变量与正文文件                            | [#1668](https://github.com/YanChao001/serial-workbench/pull/1668) 长按移焦曾覆盖选中的变量，导入的命令末尾多出换行。已验[原文、预览、取消与保存](./acceptance/io.md#命令库变量与行尾io-05io-07)。                                                                                                                                                         |
 | P0     | 协议分帧 → 字段示例与撤销丢弃                      | [#1668](https://github.com/YanChao001/serial-workbench/pull/1668) 按住 Enter 曾给 JSON 多加首行，撤销后丢失选区。已验[示例替换](./acceptance/protocols.md#帧字段定义与报文构造proto-02proto-05proto-07proto-19)及[草案反选和滚动](./acceptance/protocols.md#协议学习模式proto-12fut-05)。                                                                 |
+| P0     | 命令库 → 变量状态与替换草稿                        | [#1669](https://github.com/YanChao001/serial-workbench/pull/1669) 删光输入曾被当成显式空值，空正文可清掉草稿。已验[待填定位、空参数、空格与双视图发送](./acceptance/io.md#命令库变量与行尾io-05io-07)。                                                                                                                                                   |
 
 ### 跨界面复验
 
