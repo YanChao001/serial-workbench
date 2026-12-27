@@ -37,7 +37,7 @@ import type {
 } from "@/providers/host-context";
 import { useI18n } from "@/providers/i18n";
 import { deviceNames } from "./device-names";
-import { workspaceViewNames } from "./workspace-model";
+import { sameOpenDevice, workspaceViewNames } from "./workspace-model";
 import { operationText } from "./operation-text";
 import { useToolAction } from "./transfer-capture-actions";
 import { resolveViewDevice } from "./view-device";
@@ -219,6 +219,42 @@ function startupViews({ base, host, connections }: StartupProps) {
   });
 }
 
+// 视图名和端口号都可能不变。只有真正影响打开目标的变化才使旧按压和脚本选择失效。
+function useStartupViews(props: StartupProps) {
+  const views = startupViews(props);
+  const [previous, setPrevious] = useState(
+    () =>
+      new Map(
+        views.map(({ view, device }) => [view.id, { device, revision: 0 }]),
+      ),
+  );
+  let updated: typeof previous | undefined;
+  const current = views.map((entry) => {
+    const { view, device } = entry;
+    const last = previous.get(view.id);
+    let revision = last?.revision ?? 0;
+    if (!last || !sameOpenDevice(last.device, device)) {
+      if (last) revision++;
+      (updated ??= new Map(previous)).set(view.id, { device, revision });
+    }
+    const reviewDevice =
+      revision && device
+        ? device.fingerprint.serialNumber || device.deviceId
+        : undefined;
+    return { ...entry, revision, reviewDevice };
+  });
+  if (updated) setPrevious(updated);
+  return current;
+}
+
+function keepConnectionRow(button: HTMLButtonElement | null) {
+  if (!button) return;
+  return () => {
+    if (button.ownerDocument.activeElement === button)
+      button.closest("li")?.focus({ preventScroll: true });
+  };
+}
+
 function StartupContents({
   id,
   host,
@@ -229,7 +265,7 @@ function StartupContents({
 }: StartupProps & { id: string; read?: StartupPlanState; retry: () => void }) {
   const { t } = useI18n();
   const [selectedScript, setSelectedScript] = useState<string>();
-  const views = startupViews({ base, host, connections });
+  const views = useStartupViews({ base, host, connections });
   const scripts = read && "plan" in read ? read.plan.scripts : [];
   const showScripts =
     host.readWorkspaceStartupPlan &&
@@ -272,6 +308,11 @@ function StartupContents({
                   : port;
               const description = [
                 source !== name ? source : undefined,
+                !session && entry.reviewDevice && !host.state.devicesStale
+                  ? t("workbench.startup.deviceChanged", {
+                      device: entry.reviewDevice,
+                    })
+                  : undefined,
                 blocked,
               ]
                 .filter(Boolean)
@@ -293,6 +334,8 @@ function StartupContents({
                       </span>
                     ) : (
                       <Button
+                        key={entry.revision}
+                        ref={keepConnectionRow}
                         size="sm"
                         variant="outline"
                         aria-label={t("workbench.startup.connectView", {
@@ -415,12 +458,12 @@ function StartupScriptForm({
   views,
   script,
 }: Pick<StartupProps, "base" | "host"> & {
-  views: ReturnType<typeof startupViews>;
+  views: ReturnType<typeof useStartupViews>;
   script: WorkspaceStartupScript;
 }) {
   const { t } = useI18n();
   const id = useId();
-  const [targetKey, setTargetKey] = useState("");
+  const [targetKey, setTargetKey] = useState<string>();
   const [json, setJson] = useState("{}");
   const scope = base.scope.target;
   const connection = host.connection;
@@ -444,7 +487,7 @@ function StartupScriptForm({
       });
     if (script.targetKinds.includes("device") && !host.state.devicesStale) {
       const seen = new Set<string>();
-      for (const { device, port } of views) {
+      for (const { device, port, revision, reviewDevice } of views) {
         if (
           !device ||
           !port ||
@@ -454,8 +497,13 @@ function StartupScriptForm({
           continue;
         seen.add(device.deviceId);
         targets.push({
-          key: JSON.stringify(["device", device.hostId, device.deviceId]),
-          label: port,
+          key: JSON.stringify([
+            "device",
+            device.hostId,
+            device.deviceId,
+            revision,
+          ]),
+          label: reviewDevice ? port + " · " + reviewDevice : port,
           target: {
             hostId: device.hostId,
             kind: "device",
@@ -503,6 +551,7 @@ function StartupScriptForm({
   } = targets.find((choice) => choice.key === targetKey)?.target ?? {};
   // 目标暂时消失时也要清空选择，恢复目录不能恢复执行意图。
   if (targetKey && !kind) setTargetKey("");
+  const review = targetKey === "" && targets.length > 0;
   const params = useMemo(() => scriptParameters(json), [json]);
   const actionId = script.reference.actionId;
   const input = useMemo(
@@ -533,7 +582,8 @@ function StartupScriptForm({
         id={id + "-target"}
         className="w-full min-w-0"
         multiline
-        value={kind ? targetKey : ""}
+        value={targetKey ?? ""}
+        aria-describedby={review ? id + "-review" : undefined}
         onValueChange={setTargetKey}
         disabled={targets.length === 0}
         placeholder={t("workbench.startup.selectTarget")}
@@ -541,6 +591,15 @@ function StartupScriptForm({
           targets.map(({ key, label }) => ({ value: key, label })),
         )}
       />
+      {review && (
+        <p
+          role="status"
+          className="text-xs text-muted-foreground"
+          id={id + "-review"}
+        >
+          {t("workbench.startup.reviewTarget")}
+        </p>
+      )}
       {targets.length === 0 && (
         <p className="text-muted-foreground">
           {t("workbench.startup.noTarget")}
