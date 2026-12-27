@@ -3,7 +3,12 @@ import { expect, test, type Page } from "@playwright/test";
 import type { SerialBridgeState, Target } from "@serial-workbench/contracts";
 import { session } from "../../src/features/workbench/test-fixtures";
 import { networkCapabilities } from "./transport.fixture";
-import { seedWorkbenchFixture } from "./workbench.fixture";
+import {
+  publishSessionChange,
+  seedWorkbenchFixture,
+} from "./workbench.fixture";
+import { auditAccessibility } from "./accessibility";
+import { zhCN } from "../../src/i18n/zh-CN";
 
 function interceptBridge(page: Page, messagePeer?: Target) {
   return page.evaluateHandle((peer) => {
@@ -170,6 +175,9 @@ for (const ui of [
     await expect(start).toBeEnabled();
     await expect(status).toHaveText(ui.stopped);
     await expect(notice).toContainText(ui.failed);
+    await expect(
+      dialog.getByText(/Read-only by default|默认只读/),
+    ).toBeInViewport({ ratio: 1 });
     await expect(notice).toBeInViewport({ ratio: 1 });
     const dismiss = dialog.getByRole("button", { name: ui.dismiss });
     await expect(dismiss).toBeInViewport({ ratio: 1 });
@@ -206,12 +214,68 @@ for (const ui of [
   });
 }
 
+test("message bridge explains a restricted source separately from missing destinations", async ({
+  page,
+}, info) => {
+  const capabilities = {
+    ...networkCapabilities,
+    semantics: "message",
+  } as const;
+  await page.setViewportSize({ width: 420, height: 620 });
+  await seedWorkbenchFixture(page, {
+    language: "zh",
+    theme: "light",
+    watchSessionChanges: true,
+    device: {
+      deviceId: "device",
+      hostId: "workbench-gui-host",
+      systemName: "Message peer",
+      fingerprint: { transport: "virtual", evidence: "unreliable" },
+      capabilities,
+    },
+    openedCapabilities: capabilities,
+  });
+  await page.goto("./#/");
+  const bridge = await interceptBridge(page);
+  await page
+    .getByRole("button", { name: "打开 Message peer", exact: true })
+    .click();
+  await expect(page.locator(".workbench-device-action")).toBeEnabled();
+  await page.getByRole("button", { name: "工作区菜单", exact: true }).click();
+  await page.getByRole("menuitem", { name: "串口网络桥" }).click();
+  const dialog = page.getByRole("dialog", { name: "串口网络桥" });
+  const destination = dialog.getByRole("combobox", { name: "桥接到" });
+  const start = dialog.getByRole("button", { name: "启动", exact: true });
+  await expect(destination).toBeDisabled();
+  await expect(dialog.getByText(zhCN["serialBridge.needStream"])).toBeVisible();
+  await publishSessionChange(page, 2, { capabilities, readOnly: true });
+  await expect(dialog.getByText(zhCN["serialBridge.needStream"])).toHaveCount(
+    0,
+  );
+  await dialog.screenshot({ path: info.outputPath("bridge-restricted.png") });
+  await expect(destination).toHaveAccessibleDescription(/当前会话.*只读/);
+  await destination.focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(page.getByRole("listbox")).toHaveCount(0);
+  await expect(destination).toBeFocused();
+  await expect(start).toBeDisabled();
+  await auditAccessibility(page, info, "bridge-readonly");
+  await publishSessionChange(page, 3, { capabilities });
+  await expect(destination).toHaveAccessibleDescription(
+    zhCN["serialBridge.needStream"],
+  );
+  await expect(start).toBeDisabled();
+  expect(await bridge.evaluate((checks) => checks.actions)).toEqual([]);
+  await bridge.dispose();
+});
+
 test("linking a serial port to a message session requires fresh confirmation", async ({
   page,
 }, info) => {
   const hostId = "workbench-gui-host";
   const message = { ...networkCapabilities, semantics: "message" } as const;
   await seedWorkbenchFixture(page, {
+    watchSessionChanges: true,
     device: {
       deviceId: "device",
       hostId,
@@ -263,6 +327,54 @@ test("linking a serial port to a message session requires fresh confirmation", a
   await confirm.check();
   await expect(start).toBeEnabled();
   expect(await actions()).toEqual([]);
+  await publishSessionChange(page, 2, {
+    capabilities: message,
+    readOnly: true,
+  });
+  await expect(start).toBeDisabled();
+  await expect(confirm).toBeDisabled();
+  await expect(confirm).not.toBeChecked();
+  await dialog.screenshot({
+    path: info.outputPath("bridge-peer-readonly.png"),
+  });
+  await expect(destination).toHaveText(peer);
+  await expect(destination).toHaveAccessibleDescription(
+    /Destination.*Read only/,
+  );
+  await destination.press("Enter");
+  await expect(
+    page.getByRole("option", { name: peer, exact: true }),
+  ).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(destination).toBeFocused();
+  await publishSessionChange(page, 3, { capabilities: message });
+  await expect(confirm).toBeEnabled();
+  await expect(confirm).not.toBeChecked();
+  await expect(start).toBeDisabled();
+  expect(await actions()).toEqual([]);
+  await confirm.check();
+  await expect(start).toBeEnabled();
+  await destination.press("Enter");
+  await expect(page.getByRole("listbox")).toBeVisible();
+  await publishSessionChange(page, 4, {
+    capabilities: message,
+    deviceId: "new-device",
+  });
+  await expect(page.getByRole("listbox")).toHaveCount(0);
+  await expect(destination).toBeFocused();
+  await expect(destination).toHaveAccessibleDescription(/destination changed/i);
+  await expect(confirm).toBeDisabled();
+  await publishSessionChange(page, 5, { capabilities: message });
+  await expect(destination).toHaveText("Choose a session");
+  await expect(start).toBeDisabled();
+  await expect(confirm).toBeDisabled();
+  expect(await actions()).toEqual([]);
+  await destination.press("Enter");
+  await page.getByRole("option", { name: peer, exact: true }).press("Enter");
+  await expect(confirm).not.toBeChecked();
+  await expect(start).toBeDisabled();
+  await confirm.check();
+  await expect(start).toBeEnabled();
   await dialog.screenshot({ path: info.outputPath("bridge-confirmation.png") });
   await start.click();
   const status = dialog.getByRole("status");
