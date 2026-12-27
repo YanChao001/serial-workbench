@@ -1146,6 +1146,122 @@ test("closing a recording before its panel loads only reads the remaining tab", 
   for (const read of reads) expect(read.query.target.id).toBe(refA.id);
 });
 
+for (const language of ["zh", "en"] as const) {
+  test(`recording diagnosis retains focus and verifies one exact sample at a time (${language})`, async ({
+    page,
+  }, info) => {
+    const zh = language === "zh";
+    const result = tail(refA, "TRACE");
+    await page.setViewportSize({ width: 390, height: 520 });
+    await seedWorkbenchFixture(page, {
+      workspace: { ...workspace, captures: [refA] },
+      language,
+      theme: zh ? "light" : "dark",
+      sidebarCollapsed: true,
+      sharedSettings: { fontSize: "lg" },
+      captureTails: { results: { [refA.id]: result } },
+    });
+    await page.goto("./#/");
+    const name = zh ? "日志诊断" : "Log diagnosis";
+    const trigger = page.getByRole("button", { name, exact: true });
+    await trigger.click();
+    const dialog = page.getByRole("dialog", { name });
+    const verify = dialog.getByRole("button", {
+      name: zh ? "核对样本" : "Verify sample",
+    });
+    const input = dialog.getByRole("textbox", {
+      name: zh ? "诊断 JSON" : "Diagnosis JSON",
+    });
+    const cause = zh ? "答复出现异常" : "Unexpected reply";
+    const evidence = {
+      captureRef: refA,
+      mode: "raw",
+      sourceFingerprint: result.sourceFingerprint,
+      recordOrdinal: "41",
+      cause,
+      steps: [
+        zh ? "检查波特率" : "Check baud rate",
+        zh ? "核对传输格式" : "Check framing",
+      ],
+    };
+    const count = () =>
+      page.evaluate(() => window.workbenchFixture.captureTailRequests.length);
+    const before = await count();
+    const exact = JSON.stringify(evidence).padEnd(4096);
+    await input.fill(exact + " ");
+    await expect(input).toHaveValue(exact + " ");
+    await expect(input).toHaveAccessibleDescription(/4096/);
+    await expect(input).toHaveAttribute("aria-invalid", "true");
+    await expect(verify).toBeDisabled();
+    await page.screenshot({ path: info.outputPath("limit.png") });
+    await input.fill("{");
+    await verify.press("Enter");
+    await expect(dialog.getByRole("alert")).toContainText("JSON");
+    await expect(input).toHaveAccessibleDescription(/JSON/);
+    expect(await count()).toBe(before);
+    await input.fill(exact);
+    await page.evaluate(
+      (id) => window.workbenchFixture.holdCaptureTail(id),
+      refA.id,
+    );
+    await verify.press("Enter");
+    await expect.poll(count).toBe(before + 1);
+    await expect(verify).toBeFocused();
+    await expect(verify).toHaveAttribute("aria-busy", "true");
+    await expect(verify).toBeDisabled();
+    await expect(input).not.toBeEditable();
+    await page.screenshot({ path: info.outputPath("waiting.png") });
+    await verify.press("Enter");
+    await page.evaluate(
+      (id) => window.workbenchFixture.releaseCaptureTail(id),
+      refA.id,
+    );
+    await expect(dialog.getByText(cause, { exact: true })).toBeVisible();
+    await expect(verify).toBeFocused();
+    await expect(verify).toBeEnabled();
+    await expect(dialog).toContainText(zh ? "版本 3" : "Version 3");
+    await expect(dialog.locator("pre")).toHaveText(
+      "RX [0, 5) · 54 52 41 43 45",
+    );
+    await captureEvidence(page, info, "done");
+    await page.setViewportSize({ width: 390, height: 360 });
+    const viewport = dialog.locator(".app-scroll-dialog-body");
+    await expect(viewport).toHaveAttribute("tabindex", "0");
+    await page.keyboard.press("Shift+Tab");
+    await expect(input).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
+    await expect(viewport).toBeFocused();
+    await page.keyboard.press("End");
+    await expect(
+      dialog.getByText(evidence.steps[1]!, { exact: true }),
+    ).toBeInViewport({ ratio: 1 });
+    await page.screenshot({ path: info.outputPath("last-step.png") });
+    await page.setViewportSize({ width: 390, height: 520 });
+    await verify.focus();
+    expect(
+      await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+    ).toBe(true);
+    await page.keyboard.down("Enter");
+    try {
+      await expect.poll(count).toBe(before + 2);
+      await expect(verify).toBeEnabled();
+      await page.keyboard.down("Enter");
+    } finally {
+      await page.keyboard.up("Enter");
+    }
+    await input.fill(JSON.stringify({ ...evidence, recordOrdinal: "42" }));
+    await expect(dialog.locator("pre")).toHaveCount(0);
+    await verify.press("Enter");
+    await expect(dialog.getByRole("alert")).toBeVisible();
+    expect(await count()).toBe(before + 2);
+    await page.keyboard.press("Escape");
+    await expect(trigger).toBeFocused();
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+  });
+}
+
 test("raw log diagnosis binds the published revision and rejects gaps, settlements and large record references", async ({
   page,
 }) => {
@@ -1187,6 +1303,61 @@ test("raw log diagnosis binds the published revision and rejects gaps, settlemen
   await expect(dialog.locator("pre")).toHaveText("RX [0, 2) · 4F 4B");
   await expect(dialog.getByText(draft.cause, { exact: true })).toBeVisible();
   await expect(dialog.getByText(/Recording incomplete/)).toBeVisible();
+  // 未固定版本的工作区引用只用于打开录制，诊断始终核对已经读到的版本。
+  await page.evaluate((id) => {
+    const recording = window.workbenchFixture.captureTailResults[id];
+    if (!recording) throw new Error("Missing recording");
+    // 替换下一次响应，已展示的样本仍属于上次读取。
+    window.workbenchFixture.captureTailResults[id] = {
+      ...recording,
+      captureRef: { ...recording.captureRef, revision: "9" },
+    };
+  }, refB.id);
+  await verify.press("Enter");
+  await expect(dialog.getByRole("alert")).toContainText("Cannot reread");
+  await expect(verify).toBeFocused();
+  await expect(verify).toHaveAccessibleDescription(/Cannot reread/);
+  await expect(input).not.toHaveAttribute("aria-invalid", "true");
+  await expect(dialog.locator("pre")).toHaveCount(0);
+  const count = await page.evaluate((ref) => {
+    const fixture = window.workbenchFixture;
+    const recording = fixture.captureTailResults[ref.id];
+    if (!recording) throw new Error("Missing recording");
+    fixture.captureTailResults[ref.id] = { ...recording, captureRef: ref };
+    fixture.holdCaptureTail(ref.id);
+    return fixture.captureTailRequests.length;
+  }, result.captureRef);
+  await verify.press("Enter");
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.workbenchFixture.captureTailRequests.length),
+    )
+    .toBe(count + 1);
+  expect(
+    await page.evaluate(
+      () =>
+        window.workbenchFixture.captureTailRequests.at(-1)?.query.params
+          .captureRef,
+    ),
+  ).toEqual(result.captureRef);
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+  await trigger.press("Enter");
+  await expect(input).toHaveValue("");
+  await page.evaluate(
+    (id) => window.workbenchFixture.releaseCaptureTail(id),
+    refB.id,
+  );
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.workbenchFixture.captureTailResponses.length),
+    )
+    .toBe(count + 1);
+  await expect(dialog.getByText(draft.cause, { exact: true })).toHaveCount(0);
+  await expect(verify).toBeDisabled();
+  await input.fill(JSON.stringify(draft));
+  await verify.press("Enter");
+  await expect(dialog.getByText(draft.cause, { exact: true })).toBeVisible();
   expect(
     await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
   ).toBe(true);
@@ -1264,10 +1435,13 @@ test("log diagnosis verifies the redacted record and rejects stale or unrelated 
   await page.evaluate((id) => {
     const recording = window.workbenchFixture.captureTailResults[id];
     if (!recording) throw new Error("Missing recording");
-    recording.sourceFingerprint = "b".repeat(64);
+    window.workbenchFixture.captureTailResults[id] = {
+      ...recording,
+      sourceFingerprint: "b".repeat(64),
+    };
   }, refA.id);
   await verify();
-  await expect(dialog.getByRole("alert")).toBeVisible();
+  await expect(dialog.getByRole("alert")).toContainText("sample changed");
   await expect(dialog.getByText(diagnosis.cause, { exact: true })).toHaveCount(
     0,
   );
@@ -1275,7 +1449,10 @@ test("log diagnosis verifies the redacted record and rejects stale or unrelated 
     const fixture = window.workbenchFixture;
     const recording = fixture.captureTailResults[id];
     if (!recording) throw new Error("Missing recording");
-    recording.sourceFingerprint = "a".repeat(64);
+    fixture.captureTailResults[id] = {
+      ...recording,
+      sourceFingerprint: "a".repeat(64),
+    };
     fixture.holdCaptureTail(id);
     return fixture.captureTailRequests.length;
   }, refA.id);
