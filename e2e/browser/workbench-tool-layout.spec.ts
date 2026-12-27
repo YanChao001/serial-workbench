@@ -941,6 +941,124 @@ test("device filter waits for confirmed input before replacing the visible devic
   }
 });
 
+test("stale catalog stays visible across device tabs and supports a focused refresh", async ({
+  page,
+}, info) => {
+  const { first, second, panel, kept, search } =
+    await openDeviceDirectory(page);
+  await page.setViewportSize({ width: 420, height: 660 });
+  await search.fill("COM5");
+  await page.evaluate(() =>
+    window.workbenchFixture.publishDeviceDirectory([], true),
+  );
+  await expect(kept).toHaveCount(0);
+  await page.screenshot({
+    path: info.outputPath("directory-empty.png"),
+    animations: "disabled",
+  });
+  await expect(
+    panel.getByText(en["workbench.noDevices"], { exact: true }),
+  ).toHaveCount(0);
+  const warning = panel.getByText(en["workbench.tools.deviceListStale"]);
+  await expect(warning).toBeInViewport();
+  await expect(search).toBeFocused();
+  await page.evaluate(
+    (devices) => window.workbenchFixture.publishDeviceDirectory(devices, true),
+    [first, second],
+  );
+  await expect(kept).toBeVisible();
+  await expect(search).toHaveValue("COM5");
+  const recent = panel.getByRole("tab", {
+    name: en["workbench.tools.recentConnections"],
+  });
+  await recent.click();
+  await expect(warning).toBeVisible();
+  await expect(panel).not.toContainText(en["workbench.tools.offlineDevice"]);
+  const online = panel.getByRole("tab", {
+    name: en["workbench.tools.onlineDevices"],
+  });
+  await online.click();
+  await expect(search).toHaveValue("COM5");
+  const refresh = panel.getByRole("button", {
+    name: en["workbench.tools.recheckPorts"],
+    exact: true,
+  });
+  await page.evaluate(() => {
+    window.workbenchFixture.deviceRefreshError = {
+      code: "HOST_BUSY",
+      message: "PRIVATE_REFRESH_REASON",
+      retryable: true,
+    };
+  });
+  await refresh.press("Enter");
+  await expect(
+    panel.getByText(en["nativeError.hostBusy"], { exact: true }),
+  ).toBeInViewport();
+  await expect(page.locator("body")).not.toContainText(
+    "PRIVATE_REFRESH_REASON",
+  );
+  await expect(page.locator("[data-sonner-toast] [role=alert]")).toHaveCount(0);
+  await expect(refresh).toBeFocused();
+  await page.screenshot({
+    path: info.outputPath("directory-retry.png"),
+    animations: "disabled",
+  });
+  await auditAccessibility(page, info, "device-directory-retry");
+  await page.evaluate((device) => {
+    const fixture = window.workbenchFixture;
+    delete fixture.deviceRefreshError;
+    fixture.nextDeviceRefresh = [device];
+    fixture.deviceRefreshGate = new Promise<void>((resolve) => {
+      fixture.releaseDeviceRefresh = resolve;
+    });
+  }, second);
+  await refresh.press("Enter");
+  const pending = panel.getByRole("button", {
+    name: en["workbench.tools.checkingPorts"],
+    exact: true,
+  });
+  await expect(pending).toHaveAttribute("aria-busy", "true");
+  await expect(pending).toBeFocused();
+  await page.keyboard.press("Enter");
+  await page.evaluate(() => window.workbenchFixture.releaseDeviceRefresh?.());
+  await expect(warning).toHaveCount(0);
+  await expect(online).toBeFocused();
+  await expect(search).toHaveValue("COM5");
+  await expect(kept).toHaveAttribute("aria-pressed", "true");
+  await page.evaluate(
+    (device) => window.workbenchFixture.publishDeviceDirectory([device], true),
+    second,
+  );
+  await expect(warning).toBeVisible();
+  await page.evaluate((device) => {
+    const fixture = window.workbenchFixture;
+    fixture.nextDeviceRefresh = [device];
+    fixture.deviceRefreshGate = new Promise<void>((resolve) => {
+      fixture.releaseDeviceRefresh = resolve;
+    });
+  }, second);
+  await refresh.press("Enter");
+  await expect(pending).toBeFocused();
+  await search.focus();
+  await page.evaluate(() => window.workbenchFixture.releaseDeviceRefresh?.());
+  await expect(warning).toHaveCount(0);
+  await expect(search).toBeFocused();
+  const state = await page.evaluate(() => ({
+    enumerations: window.workbenchFixture.hostQueries.filter(
+      (id) => id === "device.refresh",
+    ).length,
+    written: window.workbenchFixture.sentBytes,
+    opened: window.workbenchFixture.connectCalls,
+    writes: window.workbenchFixture.workspaceWrites,
+  }));
+  expect(state).toEqual({
+    enumerations: 3,
+    written: [],
+    opened: [],
+    writes: [],
+  });
+});
+
 test("the open device library follows unplug, recovery and replug in place", async ({
   page,
 }) => {

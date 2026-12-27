@@ -586,6 +586,16 @@ it.each(["identity change", "removal", "stale catalog"])(
     const other = device("device-b");
     if (event === "stale catalog") {
       view.rerender(content(base.devices, true));
+      expect(
+        savedDevice().getByText(deviceLabels.deviceAvailabilityUnknown),
+      ).toBeVisible();
+      expect(screen.queryByText(deviceLabels.offlineDevice)).toBeNull();
+      expect(screen.queryByText(deviceLabels.noDevices)).toBeNull();
+      expect(
+        screen.getByRole("combobox", {
+          name: "Choose a device explicitly Binding 1",
+        }),
+      ).toBeDisabled();
       await expect(oldSave()).rejects.toThrow(deviceLabels.chooseDevice);
       expect([...work.values()][0]?.save).toBeUndefined();
       expect(onRebindDevice).not.toHaveBeenCalled();

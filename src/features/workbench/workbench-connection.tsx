@@ -170,6 +170,7 @@ export function WorkbenchConnection({
     key: string;
     log?: WorkspaceLayoutProps["connectionLog"];
     forDevices: boolean;
+    inDeviceLibrary: boolean;
     content: ReactNode;
   };
   draftRecovery?: WorkspaceLayoutProps["draftRecovery"];
@@ -783,7 +784,7 @@ export function WorkbenchConnection({
         log={notice.log}
         level={recovery?.busy ? "info" : (notice.log?.level ?? "error")}
         duration={recovery?.busy ? Infinity : 5000}
-        inline={inlineRefresh}
+        inline={inlineRefresh || notice.inDeviceLibrary}
       >
         {notice.content && (
           <div role={recovery?.busy ? "status" : "alert"}>{notice.content}</div>

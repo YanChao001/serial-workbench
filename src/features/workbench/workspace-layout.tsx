@@ -3886,6 +3886,8 @@ export function WorkspaceLayout({
           key: `connection:${state.status}:${state.errorSource ?? ""}:${connectionLog?.code ?? state.error?.name ?? ""}`,
           log: connectionLog,
           forDevices: deviceRefreshFailed,
+          inDeviceLibrary:
+            deviceRefreshFailed && dialog === "devices" && state.devicesStale,
           content:
             connectionStatus ?? (state.error && <p>{labels.unavailable}</p>),
         }}
