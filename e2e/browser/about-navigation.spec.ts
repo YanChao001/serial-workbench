@@ -94,6 +94,16 @@ for (const entry of ["palette", "menu", "compact"] as const) {
     await expect(search).toBeFocused();
     await expect(search).toHaveValue("@xterm/xterm");
     await expect(licenses.locator("details[open]")).toHaveCount(1);
+    for (const flags of [{ isComposing: true }, { repeat: true }]) {
+      await search.dispatchEvent("keydown", { key: "Escape", ...flags });
+      await expect(search).toHaveValue("@xterm/xterm");
+    }
+    await page.keyboard.down("Escape");
+    await page.keyboard.down("Escape");
+    await page.keyboard.up("Escape");
+    await expect(search).toBeFocused();
+    await expect(search).toHaveValue("");
+    await expect(licenses.locator("summary")).toHaveCount(12);
     await frontend.press("Enter");
     await expect(about.getByRole("region")).toHaveCount(0);
     await expect(frontend).toBeFocused();

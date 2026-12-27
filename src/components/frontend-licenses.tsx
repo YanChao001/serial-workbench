@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { LicenseEntry } from "./license-entry";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { isInitialShortcutPress } from "@/commands/shortcuts";
+import { useQueryInput } from "@/hooks/use-query-input";
 import { useI18n } from "@/providers/i18n";
 import { readLicenseDocument } from "@/lib/license-document";
 import { LicenseDigests } from "./license-digests";
@@ -15,6 +17,10 @@ type License = {
   text: string;
 };
 const pageSize = 12;
+
+function licenseTerm(query: string) {
+  return query.trim().toLowerCase();
+}
 
 function validLicense(entry: unknown): entry is License {
   return (
@@ -125,7 +131,12 @@ export function FrontendLicenses({ active }: { active: boolean }) {
   useEffect(() => {
     if (active) search.current?.focus();
   }, [active]);
-  const term = query.trim().toLowerCase();
+  const term = licenseTerm(query);
+  function changeQuery(value: string) {
+    setQuery(value);
+    if (licenseTerm(value) !== term) setLimit(pageSize);
+  }
+  const { inputProps, composing } = useQueryInput(query, changeQuery);
   const result = typeof status === "object" ? status : undefined;
   const changed = result?.verification === "changed" ? result : undefined;
   const inventory = result?.verification === "changed" ? undefined : result;
@@ -140,12 +151,16 @@ export function FrontendLicenses({ active }: { active: boolean }) {
         className="shrink-0"
         ref={search}
         type="search"
-        value={query}
+        {...inputProps}
         aria-label={t("licenses.search")}
         placeholder={t("licenses.search")}
-        onChange={(event) => {
-          setQuery(event.currentTarget.value);
-          setLimit(pageSize);
+        onKeyDown={(event) => {
+          if (
+            event.key === "Escape" &&
+            !composing &&
+            isInitialShortcutPress(event.nativeEvent)
+          )
+            changeQuery("");
         }}
       />
 

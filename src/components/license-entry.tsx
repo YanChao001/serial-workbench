@@ -14,7 +14,14 @@ export function LicenseEntry({
   children: ReactNode;
 }) {
   return (
-    <details className="group min-w-0 rounded-none border-0">
+    <details
+      className="group min-w-0 rounded-none border-0"
+      onToggle={({ currentTarget }) => {
+        // 翻页后焦点常落在列表底边。展开时一并露出原文，保持摘要可操作。
+        if (currentTarget.open && currentTarget.clientHeight)
+          currentTarget.scrollIntoView({ block: "nearest", inline: "nearest" });
+      }}
+    >
       <summary
         onKeyDown={guardActionEnter}
         className="flex list-none items-start gap-2 rounded-none px-2 py-2 text-xs wrap-anywhere hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"

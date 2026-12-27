@@ -5,6 +5,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { en } from "../../src/i18n/en";
 import { zhCN } from "../../src/i18n/zh-CN";
 import { auditAccessibility } from "./accessibility";
+import { withComposition } from "./keyboard";
 import { seedBrowserSettings } from "./browser-settings.fixture";
 
 const xterm = createRequire(import.meta.url)("@xterm/xterm/package.json") as {
@@ -101,7 +102,7 @@ for (const [language, t, button, label] of [
     const save = changed.getByRole("button", {
       name: t["licenses.exportNotice"],
     });
-    await save.scrollIntoViewIfNeeded();
+    await expect(save).toBeInViewport({ ratio: 0.95 });
     await expect(changed.locator("pre")).toHaveText(original.toString("utf8"));
     const [download] = await Promise.all([
       page.waitForEvent("download"),
@@ -122,6 +123,75 @@ for (const [language, t, button, label] of [
     await expect(about).toBeHidden();
     expect(requests).toBe(2);
     expect(external).toEqual([]);
+  });
+
+  test(`license search keeps expanded pages until the filter changes (${language})`, async ({
+    page,
+  }, info) => {
+    let reads = 0;
+    page.on("request", (request) => {
+      if (
+        new URL(request.url()).pathname.endsWith(
+          "/third-party/frontend-licenses.json",
+        )
+      )
+        reads++;
+    });
+    const about = await openAbout(page);
+    await about
+      .getByRole("button", { name: button, exact: true })
+      .press("Enter");
+    const search = about.getByRole("searchbox");
+    await search.fill("MIT");
+    const entries = about.locator("details");
+    await expect(entries).toHaveCount(12);
+    await about
+      .getByRole("button", { name: t["licenses.more"] })
+      .press("Enter");
+    const entry = entries.nth(12);
+    const summary = entry.locator("summary");
+    await expect(summary).toBeFocused();
+    await summary.press("Enter");
+    await expect(entry.locator("pre")).toBeInViewport();
+    await expect(summary).toBeInViewport({ ratio: 0.95 });
+    await expect(summary).toBeFocused();
+    await search.focus();
+    await search.press("End");
+    const list = entries.first().locator("..");
+    const scroll = await list.evaluate((el) => el.scrollTop);
+    expect(scroll).toBeGreaterThan(0);
+    const count = await entries.count();
+    async function checkPage(value: string) {
+      await expect(search).toBeFocused();
+      await expect(search).toHaveValue(value);
+      await expect(entries).toHaveCount(count);
+      await expect(entry.locator("pre")).toBeInViewport();
+      expect(await list.evaluate((el) => el.scrollTop)).toBe(scroll);
+    }
+    await withComposition(page, async (compose, commit) => {
+      await compose("zhong");
+      await checkPage("MITzhong");
+      await page.screenshot({
+        path: info.outputPath(`license-candidate-${language}.png`),
+      });
+      await compose("");
+      await checkPage("MIT");
+      await search.fill("mit ");
+      await checkPage("mit ");
+      await compose("zhong");
+      await commit("中");
+      await expect(search).toHaveValue("mit 中");
+      await expect(entries).toHaveCount(0);
+      await expect(about.getByRole("status")).toHaveText(t["licenses.empty"]);
+    });
+    await search.fill("MIT");
+    await expect(entries).toHaveCount(12);
+    await search.press("Escape");
+    await expect(search).toBeFocused();
+    await expect(search).toHaveValue("");
+    await search.press("Escape");
+    await expect(about).toBeHidden();
+    expect(reads).toBe(1);
   });
 
   test(`offline frontend licenses load on demand and open by keyboard (${language})`, async ({
