@@ -414,6 +414,8 @@ Windows 已通过随机命名管道验证。[工作台用例](../../e2e/browser/
 
 ## 在线配置恢复（CONN-16）
 
+[#1650](https://github.com/YanChao001/serial-workbench/pull/1650) [同名设备切换](../../e2e/browser/m1b-observability.spec.ts)在开端口前后都显示来源。同一会话和代次内，第一台输入 57600，换到第二台仍显示其实际值 115200，应用禁用。按 Esc 默认聚焦取消，取消后切回第一台可继续编辑，未提交配置。[组件回归](../../src/features/workbench/session-controls.test.tsx)核对同一设备改名保留编辑，还原一台不影响另一台，未编辑字段跟随最新值，试探期间不显示临时速率。
+
 **在线编辑与还原。** [#1558](https://github.com/YanChao001/serial-workbench/pull/1558) 用 `pnpm test:ui e2e/browser/configuration-events.spec.ts` 核对端口和会话。原值 115200，本地输入 57600 后由另一视图更新为 38400，读取等待更新为 33 ms。保留本地波特率和外部等待值，底栏列出还原值 38400。在 380 × 425 窄窗填 0，错误关联输入框，还原与应用同排可见。还原后焦点回编辑字段，未改参或发送。中文深色场景在复核授权时撤权，保留草稿且不提交。
 
 [组件回归](../../src/features/workbench/session-controls.test.tsx)另验提交期间可继续编辑、还原暂不可用。部分成功只更新确认过的还原值，可展开参数回执对照请求与实际状态。配置修订更新后，迟到的旧回执不覆盖新值。
@@ -458,6 +460,8 @@ RTS 结算后焦点回到原按钮。发送定时 BREAK 后，停止可用时接
 [内置处理器测试](../../scripts/command-sequence.test.mjs)通过随包注册入口执行同一录制步骤，受控写入恰好一次，不再追加行尾。[发送面板测试](../../src/features/workbench/send-panel.test.tsx)另验退格删除全部正文时不发裸行尾。真实输入法候选确认与原生快捷键另验，设备实际参数支持、驱动读回和控制线响应留待实机。
 
 ## 队列观察与清理（LINE-16）
+
+[#1650](https://github.com/YanChao001/serial-workbench/pull/1650) [控制页与清空确认](../../e2e/browser/m1b-observability.spec.ts)在 420 × 540 窄窗显示相同的设备来源。换设备后确认关闭，焦点留在控制页，切回也不恢复确认，清空请求为零。另用[相同显示名和修订号](../../src/features/workbench/session-controls.test.tsx)验证仅设备标识变化也能撤销确认。
 
 [#1578](https://github.com/YanChao001/serial-workbench/pull/1578) 在[受控会话](../../e2e/browser/m1b-observability.spec.ts)区分应用队列等待与驱动排空，计时口径见[等待与超时](#等待与超时line-17)。
 
