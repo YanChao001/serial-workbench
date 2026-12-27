@@ -1,5 +1,8 @@
 import {
+  useCallback,
   useEffect,
+  useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -14,11 +17,15 @@ import { nativeErrorText } from "@/lib/native-error";
 import { isTauri } from "@/lib/tauri";
 import { useI18n } from "@/providers/i18n";
 import { useSettings } from "@/providers/settings";
+import { GuardedActionButton } from "./guarded-action-button";
+import { useObservedActions } from "./use-tool-action-availability";
+import { useBeforeWorkbenchLeave } from "./workbench-dialog-exit";
 import { workspaceChartSource } from "./workspace-chart-model";
 import { thresholdMessage } from "./live-field-threshold";
 import type { createRuleTaskObservations } from "./rule-task-observations";
 import { useThresholdFields } from "./threshold-fields";
 import {
+  monitorParameters,
   startThresholdTask,
   type ThresholdAccess,
   type ThresholdTask,
@@ -34,9 +41,13 @@ function MonitorForm({
   access,
   chart,
   backgroundEnabled,
+  expanded,
+  summaryId,
   onStart,
 }: Omit<Props, "observations" | "chart"> & {
   chart: WorkspaceChartBinding;
+  expanded: boolean;
+  summaryId: string;
   backgroundEnabled: () => boolean;
   onStart: (task: ThresholdTask) => void;
 }) {
@@ -56,6 +67,29 @@ function MonitorForm({
     true,
     { onEdit: () => confirm(false) },
   );
+  const [interrupted, setInterrupted] = useState(false);
+  const definition =
+    source && rule
+      ? JSON.stringify({ protocol: source.definition, ...rule })
+      : "";
+  const over = definition.length > 32768;
+  const { actionId, target, configurationRevision, readDenied } = access;
+  const armed = expanded && confirmed && !over && !invalid && !readDenied;
+  // 只在帧首确认后观察读取权限。这里的首事件只用于参数校验，实际提交重新读取会话游标。
+  const checks = useMemo(
+    () =>
+      armed && actionId && definition
+        ? [
+            {
+              actionId,
+              target,
+              params: monitorParameters(definition, configurationRevision, "1"),
+            },
+          ]
+        : [],
+    [armed, actionId, target, definition, configurationRevision],
+  );
+  const [check] = useObservedActions(checks, access.watchActions, access.scope);
   if (
     !source ||
     !rule ||
@@ -63,9 +97,16 @@ function MonitorForm({
     chart.fields.some((id) => !source.channels.some((c) => c.id === id))
   )
     return <p role="alert">{t("ruleTrigger.chartInvalid")}</p>;
-  const definition = JSON.stringify({ protocol: source.definition, ...rule });
-  const over = definition.length > 32768;
-  const disabled = invalid || over || !confirmed;
+  const disabled = !armed || !check?.result?.allowed;
+  const useTray = tray && settings.runInBackground;
+  let reason = interrupted ? t("monitor.recheck") : undefined;
+  if (readDenied) reason = t("workbench.accessLost");
+  else if (armed && disabled) {
+    if (check?.error) reason = nativeErrorText(check.error, t);
+    else if (check?.result?.allowed === false)
+      reason = t("ruleTrigger.actionDenied", { action: t("monitor.title") });
+    else reason = t("monitor.checking");
+  }
   return (
     <div className="grid min-w-0 gap-2 text-sm">
       <p className="text-muted-foreground">
@@ -101,8 +142,28 @@ function MonitorForm({
         />
         {t("monitor.boundary")}
       </label>
-      <Button
+      {reason && (
+        <p
+          role="status"
+          id={summaryId + "-reason"}
+          className="text-muted-foreground"
+        >
+          {reason}
+        </p>
+      )}
+      <GuardedActionButton
         size="sm"
+        focusTargetId={summaryId}
+        onInterrupt={() => setInterrupted(true)}
+        scope={JSON.stringify([
+          actionId,
+          disabled,
+          confirmed,
+          sound,
+          useTray,
+          expanded,
+        ])}
+        aria-describedby={reason ? summaryId + "-reason" : undefined}
         disabled={disabled}
         onKeyDown={guardActionEnter}
         onClick={() => {
@@ -113,7 +174,7 @@ function MonitorForm({
               rule,
               definition,
               sound,
-              tray: tray && settings.runInBackground,
+              tray: useTray,
               backgroundEnabled,
               label: (latest, raised) =>
                 port + " " + thresholdMessage(t, rule.field, latest, raised),
@@ -122,7 +183,7 @@ function MonitorForm({
         }}
       >
         {t("monitor.start")}
-      </Button>
+      </GuardedActionButton>
     </div>
   );
 }
@@ -131,14 +192,19 @@ export function MonitorStatus({
   task,
   reset,
   position,
+  focusOnStart = false,
 }: {
   task: ThresholdTask;
+  focusOnStart?: boolean;
   reset?: () => void;
   position?: string;
 }) {
   const { t } = useI18n();
   const state = useSyncExternalStore(task.subscribe, task.snapshot);
   const status = useRef<HTMLParagraphElement>(null);
+  useLayoutEffect(() => {
+    if (focusOnStart) status.current?.focus();
+  }, [focusOnStart]);
   // 操作会移除或禁用当前按钮。把焦点移到持续存在的状态行，不落到停止按钮。
   function act(action: () => void) {
     status.current?.focus();
@@ -287,21 +353,53 @@ export function MonitorStatus({
 
 export function ThresholdPanel({ access, chart, observations }: Props) {
   const { t } = useI18n();
-  const task = observations.monitors.get(access.scope);
+  const { scope, actionId, configurationRevision, readDenied } = access;
+  const task = observations.monitors.get(scope);
+  const summaryId = useId();
+  const summary = useRef<HTMLElement>(null);
+  const [expanded, setExpanded] = useState(false);
+  const [started, setStarted] = useState(false);
+  // 只撤回本面板发起、仍在检查的任务。提交后由 Host 独立运行，关闭面板不会停止。
+  const pending = useRef<ThresholdTask | null>(null);
+  const cancelCheck = useCallback(() => {
+    const own = pending.current;
+    if (
+      own &&
+      observations.monitors.get(scope) === own &&
+      own.snapshot().phase === "checking"
+    )
+      own.stop();
+  }, [observations, scope]);
+  useBeforeWorkbenchLeave(cancelCheck);
+  useLayoutEffect(
+    () => cancelCheck,
+    [cancelCheck, actionId, configurationRevision, readDenied],
+  );
   if (!task && !chart) return null;
   return (
     <details
       open={!!task}
+      onToggle={(event) => setExpanded(event.currentTarget.open)}
       className="min-w-0 rounded-md border p-2 text-sm wrap-anywhere"
     >
-      <summary className="cursor-pointer font-medium">
+      <summary
+        ref={summary}
+        id={summaryId}
+        className="cursor-pointer font-medium"
+      >
         {t("monitor.title")}
       </summary>
       <div className="mt-2 grid min-w-0 gap-2">
         {task ? (
           <MonitorStatus
             task={task}
-            reset={() => observations.setMonitor(access.scope)}
+            focusOnStart={started}
+            reset={() => {
+              summary.current?.focus();
+              pending.current = null;
+              setStarted(false);
+              observations.setMonitor(scope);
+            }}
           />
         ) : (
           chart &&
@@ -316,7 +414,13 @@ export function ThresholdPanel({ access, chart, observations }: Props) {
               chart={chart}
               access={access}
               backgroundEnabled={observations.backgroundEnabled}
-              onStart={(next) => observations.setMonitor(access.scope, next)}
+              expanded={expanded}
+              summaryId={summaryId}
+              onStart={(next) => {
+                pending.current = next;
+                setStarted(true);
+                observations.setMonitor(scope, next);
+              }}
             />
           )
         )}

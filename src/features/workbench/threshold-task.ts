@@ -41,6 +41,7 @@ export type ThresholdAccess = Pick<
   target: Target;
   port: string;
   configurationRevision: string;
+  readDenied?: boolean;
   check(input: HostInvocation, signal: AbortSignal): Promise<void>;
   cancel(operation: Operation, signal: AbortSignal): Promise<void>;
 };
@@ -102,6 +103,19 @@ async function readOutcome(
   return {
     phase: value.outcome,
     lastPosition: value.lastPosition,
+  };
+}
+
+export function monitorParameters(
+  definition: string,
+  configurationRevision: string,
+  startEventSeq: string,
+) {
+  return {
+    definition,
+    configurationRevision,
+    startEventSeq,
+    startAtBoundary: true,
   };
 }
 
@@ -356,12 +370,11 @@ export function startThresholdTask(
         actionId,
         target,
         executionMode: "independent",
-        params: {
-          definition: options.definition,
+        params: monitorParameters(
+          options.definition,
           configurationRevision,
           startEventSeq,
-          startAtBoundary: true,
-        },
+        ),
       };
       await access.check(input, signal);
       signal.throwIfAborted();
