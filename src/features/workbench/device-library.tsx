@@ -1,3 +1,4 @@
+import { distinctLabels } from "@/lib/distinct-labels";
 import { WorkbenchListFilter, plainNavigation } from "./workbench-list-filter";
 import { guardControlActivation } from "@/commands/guard-action-enter";
 import { useToolAction } from "./transfer-capture-actions";
@@ -35,7 +36,6 @@ import {
 import { operationFailureEventKey, WorkbenchNotice } from "./workbench-notice";
 import { nativeErrorCode } from "@/lib/native-error";
 import {
-  distinctWorkspaceLabels,
   matchesRebind,
   sameJsonValue,
   workspaceViewNames,
@@ -410,7 +410,7 @@ function LibraryContent({
   const binding =
     bindings.find((item) => item.bindingId === activeBinding) ?? bindings[0];
   const { byBinding } = workspaceViewNames(document?.views ?? []);
-  const names = distinctWorkspaceLabels(
+  const names = distinctLabels(
     bindings.map((item, index) => ({
       value: item.bindingId,
       label: byBinding.get(item.bindingId) ?? `${labels.binding} ${index + 1}`,

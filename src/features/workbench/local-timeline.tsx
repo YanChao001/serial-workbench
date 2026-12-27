@@ -5,7 +5,7 @@ import type { LocalTimelineSource } from "@/providers/host-context";
 import type { MetricsReader } from "./timeline-clock";
 import { DeviceTimeline } from "./device-timeline";
 import { sessionSource, type TimelineLane } from "./device-timeline-model";
-import { distinctWorkspaceLabels } from "./workspace-model";
+import { distinctLabels } from "@/lib/distinct-labels";
 
 export function LocalTimeline({
   remoteMetrics,
@@ -33,7 +33,7 @@ export function LocalTimeline({
     scope?: string;
     keys: string[];
   }>({ scope, keys: [] });
-  const choices = distinctWorkspaceLabels(
+  const choices = distinctLabels(
     sessions.map((session) => ({
       value: JSON.stringify([session.sessionId, session.sessionEpoch]),
       label: t("timeline.local", {

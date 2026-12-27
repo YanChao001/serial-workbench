@@ -1,3 +1,4 @@
+import { distinctLabels } from "@/lib/distinct-labels";
 import {
   lazy,
   Suspense,
@@ -100,7 +101,6 @@ import { nativeErrorCode } from "@/lib/native-error";
 import {
   withSidebarDock,
   uniqueViewName,
-  distinctWorkspaceLabels,
   sameWorkspace,
   workspaceViewNames,
 } from "./workspace-model";
@@ -497,7 +497,7 @@ function WorkspaceEditorDraft({
       .filter(Boolean)
       .join(" · ");
   }
-  const bindingChoices = distinctWorkspaceLabels(
+  const bindingChoices = distinctLabels(
     draft.bindings
       .filter(
         (item) =>

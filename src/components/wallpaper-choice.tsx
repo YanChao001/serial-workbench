@@ -1,3 +1,4 @@
+import { CompactLabel } from "@/components/compact-label";
 import { useId } from "react";
 import { useWallpaperMedia } from "@/hooks/use-wallpaper-media";
 import type { MediaPort } from "@/lib/media";
@@ -6,6 +7,7 @@ import { useI18n } from "@/providers/i18n";
 
 export function WallpaperChoice({
   entry,
+  label,
   media,
   active,
   shared,
@@ -13,6 +15,7 @@ export function WallpaperChoice({
   onApply,
 }: {
   entry: GalleryEntry;
+  label: string;
   media?: MediaPort;
   active: boolean;
   shared: ReturnType<typeof useWallpaperMedia> | null;
@@ -31,7 +34,7 @@ export function WallpaperChoice({
       className="block w-full rounded-md text-left transition-shadow hover:ring-2 hover:ring-ring/60 aria-pressed:ring-2 aria-pressed:ring-primary aria-pressed:ring-inset focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed"
       aria-label={t(
         failed ? "settings.retryWallpaperPreview" : "settings.chooseWallpaper",
-        { name: entry.name },
+        { name: label },
       )}
       aria-pressed={failed ? undefined : active}
       aria-describedby={failed ? hint : undefined}
@@ -83,8 +86,8 @@ export function WallpaperChoice({
           className="aspect-video w-full object-cover"
         />
       )}
-      <span title={entry.name} className="block truncate px-2 py-1 text-sm">
-        {entry.name}
+      <span title={label} className="block truncate px-2 py-1 text-sm">
+        <CompactLabel name={label} />
       </span>
     </button>
   );

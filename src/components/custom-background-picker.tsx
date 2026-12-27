@@ -12,6 +12,7 @@ import {
 } from "@/commands/guard-action-enter";
 import { isInitialShortcutPress } from "@/commands/shortcuts";
 import { GALLERY_MAX_COUNT, validGalleryName } from "@/lib/client-settings";
+import { distinctLabels } from "@/lib/distinct-labels";
 import { settingsErrorCode } from "@/lib/settings-sync";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -54,13 +55,15 @@ export function CustomBackgroundPicker() {
   const [action, setAction] = useState<{
     kind: "rename" | "remove";
     entry: GalleryEntry;
+    label: string;
   }>();
   const renaming = action?.kind === "rename";
   const cancelButton = useRef<HTMLButtonElement>(null);
   const [name, setName] = useState("");
   const importButton = useRef<HTMLButtonElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
-  const restoreToGallery = useRef(false);
+  const list = useRef<HTMLUListElement>(null);
+  const restoreIndex = useRef<number | null>(null);
   const request = useRef<AbortController | null>(null);
   const [pending, setPending] = useState<{ port: MediaPort | undefined }>();
   const [importResult, setImportResult] = useState<ImportResult>();
@@ -107,17 +110,24 @@ export function CustomBackgroundPicker() {
         sameGalleryReference(selected.reference, entry.reference),
       )
     : undefined;
+  const choices = distinctLabels(
+    entries.map((entry) => ({ value: entry, label: entry.name })),
+  );
   const busy = pending !== undefined && pending.port === media;
   const validName = validGalleryName(name);
   function closeAction() {
     setAction(undefined);
     setFailed(false);
   }
-  function openAction(kind: "rename" | "remove", entry: GalleryEntry) {
+  function openAction(
+    kind: "rename" | "remove",
+    entry: GalleryEntry,
+    label: string,
+  ) {
     setFailed(false);
     setImportResult(undefined);
     setName(entry.name);
-    setAction({ kind, entry });
+    setAction({ kind, entry, label });
   }
   const disabled = busy || loading || loadFailed;
   const full = !loading && !loadFailed && entries.length >= GALLERY_MAX_COUNT;
@@ -312,14 +322,15 @@ export function CustomBackgroundPicker() {
           {t("common.loading")}
         </p>
       ) : entries.length ? (
-        <ul className="wallpaper-grid">
-          {entries.map((entry) => (
+        <ul ref={list} className="wallpaper-grid">
+          {choices.map(({ value: entry, label }) => (
             <li
               key={JSON.stringify([entry.reference.hostId, entry.reference.id])}
               className="min-w-0 overflow-hidden rounded-lg border bg-background"
             >
               <WallpaperChoice
                 entry={entry}
+                label={label}
                 active={currentEntry === entry}
                 shared={currentEntry === entry ? preview : null}
                 media={media}
@@ -332,10 +343,10 @@ export function CustomBackgroundPicker() {
                   size="sm"
                   variant="ghost"
                   aria-label={t("settings.renameWallpaper", {
-                    name: entry.name,
+                    name: label,
                   })}
                   disabled={disabled}
-                  onClick={() => openAction("rename", entry)}
+                  onClick={() => openAction("rename", entry, label)}
                 >
                   {t("settings.renameWallpaperAction")}
                 </Button>
@@ -344,10 +355,10 @@ export function CustomBackgroundPicker() {
                   size="sm"
                   variant="ghost"
                   aria-label={t("settings.deleteWallpaper", {
-                    name: entry.name,
+                    name: label,
                   })}
                   disabled={disabled}
-                  onClick={() => openAction("remove", entry)}
+                  onClick={() => openAction("remove", entry, label)}
                 >
                   {t("settings.removeWallpaperAction")}
                 </Button>
@@ -396,9 +407,22 @@ export function CustomBackgroundPicker() {
                 event.preventDefault();
             }}
             onCloseAutoFocus={(event) => {
-              if (!restoreToGallery.current) return;
-              restoreToGallery.current = false;
+              const index = restoreIndex.current;
+              if (index === null) return;
+              restoreIndex.current = null;
               event.preventDefault();
+              // 移除后落在相邻预览上，避免继续确认时指向另一个移除按钮。
+              const cards = list.current?.children;
+              if (index >= 0 && cards?.length) {
+                const next =
+                  cards[Math.min(index, cards.length - 1)]?.querySelector(
+                    "button",
+                  );
+                if (next && !next.disabled) {
+                  next.focus();
+                  return;
+                }
+              }
               (importButton.current?.disabled
                 ? heading.current
                 : importButton.current
@@ -415,11 +439,20 @@ export function CustomBackgroundPicker() {
                 )}
               </DialogTitle>
               <DialogDescription className="wrap-anywhere">
-                {renaming
-                  ? t("settings.renameWallpaperHint")
-                  : t("settings.deleteWallpaperDescription", {
-                      name: action.entry.name,
-                    })}
+                {renaming ? (
+                  <>
+                    {action.label !== action.entry.name && (
+                      <bdi className="block font-medium text-foreground">
+                        {action.label}
+                      </bdi>
+                    )}
+                    {t("settings.renameWallpaperHint")}
+                  </>
+                ) : (
+                  t("settings.deleteWallpaperDescription", {
+                    name: action.label,
+                  })
+                )}
               </DialogDescription>
             </DialogHeader>
             <form
@@ -438,7 +471,8 @@ export function CustomBackgroundPicker() {
                       ? gallery.rename(action.entry, name, signal)
                       : gallery.remove(action.entry, signal),
                   () => {
-                    restoreToGallery.current = !renaming;
+                    if (!renaming)
+                      restoreIndex.current = entries.indexOf(action.entry);
                     closeAction();
                   },
                 );
@@ -493,7 +527,7 @@ export function CustomBackgroundPicker() {
                   <Button
                     type="button"
                     onClick={() => {
-                      restoreToGallery.current = true;
+                      restoreIndex.current = -1;
                       closeAction();
                       reload();
                     }}

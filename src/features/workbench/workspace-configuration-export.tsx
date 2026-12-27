@@ -20,7 +20,7 @@ import { saveTextExport } from "@/lib/tauri";
 import { useHost } from "@/providers/host-context";
 import { useI18n } from "@/providers/i18n";
 import { useToolAction } from "./transfer-capture-actions";
-import { distinctWorkspaceLabels } from "./workspace-model";
+import { distinctLabels } from "@/lib/distinct-labels";
 import { WorkspaceConfigurationSummary } from "./workspace-configuration-summary";
 
 type CommandChoices = {
@@ -306,7 +306,7 @@ export function WorkspaceConfigurationExport({
                   label={t("workbench.configuration.commandGroup")}
                   placeholder={t("workbench.configuration.commandGroup")}
                   value={group?.id ?? ""}
-                  options={distinctWorkspaceLabels(
+                  options={distinctLabels(
                     commands.groups.map((item) => ({
                       value: item.id,
                       label: item.name,

@@ -6,6 +6,83 @@ import {
   seedMediaFixture,
 } from "./media.fixture";
 
+test("gallery distinguishes duplicate names through cancel, rename and removal", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 400, height: 650 });
+  await seedMediaFixture(page, { theme: "dark" });
+  await page.goto("./#/settings");
+  const name = "oscilloscope-calibration-night.png";
+  const gallery = page.getByRole("region", { name: "My wallpapers" });
+  const button = (name: string) =>
+    gallery.getByRole("button", { name, exact: true });
+  const add = button("Add wallpapers");
+  const writes = () =>
+    page.evaluate(() =>
+      window.workbenchFixture.settingsWrites.map((s) => s.background),
+    );
+  await add.press("Enter");
+  await expect(add).toBeEnabled();
+  await expect(add).toBeFocused();
+  expect(await writes()).toEqual([]);
+  const imported = [];
+  for (const [filename, color] of [
+    [name, "#247271"],
+    [name, "#773552"],
+    [name + " (1)", "#574c86"],
+  ] as const) {
+    imported.push(
+      await chooseFixtureMedia(page, await colorMedia(page, filename, color)),
+    );
+    await expect(add).toBeEnabled();
+  }
+  const first = name + " (2)",
+    second = name + " (3)";
+  const active = button("Use wallpaper: " + name + " (1)");
+  await expect(active).toHaveAttribute("aria-pressed", "true");
+  await expect(button("Use wallpaper: " + first)).toBeVisible();
+  await expect(button("Use wallpaper: " + second)).toBeVisible();
+  await gallery.screenshot({ path: info.outputPath("wallpaper-names.png") });
+  const before = await writes();
+  expect(before).toHaveLength(3);
+  const rename = button("Rename wallpaper: " + second);
+  await rename.click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText(second);
+  await expect(dialog.getByRole("textbox")).toHaveValue(name);
+  await expect(dialog.getByRole("button", { name: "Save" })).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(rename).toBeFocused();
+  const remove = button("Remove wallpaper: " + first);
+  await remove.click();
+  await expect(dialog).toContainText(first);
+  await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await dialog.screenshot({ path: info.outputPath("target-remove.png") });
+  await page.keyboard.press("Escape");
+  await expect(remove).toBeFocused();
+  await remove.click();
+  const confirm = dialog.getByRole("button", {
+    name: "Remove wallpaper",
+    exact: true,
+  });
+  await confirm.focus();
+  await page.keyboard.down("Enter");
+  const next = button("Use wallpaper: " + name);
+  await expect(next).toBeFocused();
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect(active).toHaveAttribute("aria-pressed", "true");
+  expect(await writes()).toEqual(before);
+  await page.reload();
+  await expect(next).toBeVisible();
+  await expect(active).toHaveAttribute("aria-pressed", "true");
+  await expect(gallery.getByRole("listitem")).toHaveCount(2);
+  await expect(next.locator("img")).toHaveAttribute(
+    "src",
+    new RegExp("/" + imported[1]!.id + "$"),
+  );
+});
+
 test("gallery removal requires a separate confirmation and keeps the active background", async ({
   page,
 }, info) => {

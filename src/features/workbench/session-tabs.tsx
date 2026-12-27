@@ -29,7 +29,7 @@ import { WorkspaceViewIcon } from "./workspace-view-icon";
 import { Button } from "@/components/ui/button";
 import { WorkbenchIconButton } from "./workbench-icon-button";
 import type { WorkbenchLabels } from "./labels";
-import { distinctWorkspaceLabels } from "./workspace-model";
+import { distinctLabels } from "@/lib/distinct-labels";
 export type SessionTab = {
   id: string;
   sessionId?: string;
@@ -248,7 +248,7 @@ export function SessionTabs({
   onEmptyFocus?: () => void;
 }) {
   const names = new Map(
-    distinctWorkspaceLabels(
+    distinctLabels(
       tabs.map((tab) => ({ value: tab.id, label: name(tab) })),
     ).map((item) => [item.value, item.label]),
   );
