@@ -368,6 +368,7 @@
 | P1     | 设置 → 主题色与配色导入                            | [#1677](https://github.com/YanChao001/serial-workbench/pull/1677) 深色下 12 个预设仍用浅色样本，文件名只露出后缀。已核对[13 组深浅色、跟随系统、原色和实际颜色](./acceptance/desktop.md#配色导入与导出ux-03)，替换预览不改插件选择。                                                                                                                      |
 | P0     | 设置 → 图库同名壁纸与连续移除                      | [#1678](https://github.com/YanChao001/serial-workbench/pull/1678) 同名目标和带编号的文件在窄卡片中难以区分。已验[识别、取消与按住回车移除](./acceptance/desktop.md#配色导入与导出ux-03)，刷新后保留正确资源和背景。                                                                                                                                       |
 | P0     | 工作台 → 保存布局时再次调宽                        | [#1679](https://github.com/YanChao001/serial-workbench/pull/1679) 原来旧回执会把 216 px 改回 184 px。按工作区保留后一次修改，已验[停靠、焦点、二次保存及重载](./acceptance/desktop.md#菜单与侧栏布局)。                                                                                                                                                   |
+| P1     | 设置 → 窗口与工作区 → 侧栏宽度                     | [#1680](https://github.com/YanChao001/serial-workbench/pull/1680) 原来拖动 10 步就写入 11 次，Esc 无法还原。改为拖动预览，已验[取消零写入、松手一次与键盘定位](./acceptance/desktop.md#菜单与侧栏布局)。                                                                                                                                                  |
 
 ### 跨界面复验
 
