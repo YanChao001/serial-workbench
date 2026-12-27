@@ -361,6 +361,7 @@
 | P1     | 发送历史 → 批次顺序与记录定位                      | [#1670](https://github.com/YanChao001/serial-workbench/pull/1670) 列表倒序与重发次序难对照，固定和展开后焦点丢失。已验[跨页、筛选、恢复与选取顺序](./acceptance/io.md#发送历史io-06)。                                                                                                                                                                    |
 | P0     | 插件 → 授权、撤销与卸载确认                        | [#1671](https://github.com/YanChao001/serial-workbench/pull/1671) 短窗默认焦点带走目标信息，菜单操作取消后失焦。已验[同名筛选、滚动核对、取消归焦与清单失效](./acceptance/extensions.md#扩展授权sec-07)。                                                                                                                                                 |
 | P1     | 插件 → 已安装和市场列表、详情                      | [#1672](https://github.com/YanChao001/serial-workbench/pull/1672) 名称末尾和授权状态被省略，缩窗返回时焦点仅露出一角。已验[长名称区分、目标与键盘归位](./acceptance/extensions.md#宿主市场目录与归档fut-07)。                                                                                                                                             |
+| P0     | 插件市场 → 关闭详情后追踪安装                      | [#1673](https://github.com/YanChao001/serial-workbench/pull/1673) 退出详情再改搜会失去取消入口。已验[跨页签追踪原包、取消、终态和焦点](./acceptance/extensions.md#宿主市场目录与归档fut-07)。                                                                                                                                                             |
 
 ### 跨界面复验
 
