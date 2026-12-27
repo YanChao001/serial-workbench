@@ -2581,6 +2581,13 @@ export function WorkspaceLayout({
     return { disconnected, binding, scope, reboundDevice };
   }
   const viewDevice = selectedTab?.source?.device ?? selectedBinding;
+  // 自定义视图名可能完全不含端口。原绑定仅用于辨认，匹配仍只由 resolveViewDevice 决定。
+  const viewName = selectedTab?.view?.name;
+  const savedPort = selectedBinding?.portName;
+  const bindingLabel =
+    savedPort && !viewName?.split(/\s+/).includes(savedPort)
+      ? [savedPort, viewName].filter(Boolean).join(" · ")
+      : viewName;
   const boundDevice = resolveViewDevice(
     viewDevice,
     state.devices,
@@ -3957,7 +3964,7 @@ export function WorkspaceLayout({
             ? (scopedChoice?.device.systemName ??
               (viewDevice
                 ? (selectedTab?.source?.device.systemName ??
-                  selectedTab?.view?.name ??
+                  bindingLabel ??
                   labels.devices)
                 : undefined))
             : undefined
