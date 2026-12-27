@@ -429,6 +429,7 @@
 | P1     | 设置 → 搜索与定位                                  | [#1729](https://github.com/YanChao001/serial-workbench/pull/1729) 换词曾保留上一次的列表底部，Enter 却跳到屏外首项。现首项可见，取消选词保留原位置，长按 Esc 不清新词。[中英文窄窗](./acceptance/desktop.md#可访问性矩阵ux-14)。                                                                                                                          |
 | P1     | F1 → 快捷键速查筛选                                | [#1729](https://github.com/YanChao001/serial-workbench/pull/1729) 候选期间保留原命中和播报内容，确认换词从首项展示。另验[短窗改键、取消和回焦](./acceptance/desktop.md#快捷键速查diag-05)。                                                                                                                                                               |
 | P1     | 协议分帧 → 协议模板目录                            | [#1730](https://github.com/YanChao001/serial-workbench/pull/1730) 未确认的候选曾切换到离线模板并启用打开工具。现在保留选择、示例和会话提示，窄窗完整展示模板的角色和接入条件。[中英及零发送复验](./acceptance/protocols.md#协议模板目录proto-04)。                                                                                                        |
+| P1     | 脚本调试 → 变量筛选与切帧                          | [#1731](https://github.com/YanChao001/serial-workbench/pull/1731) 预编辑曾改变匹配计数与精确监视名称。现在只按确认的文字筛选，迟到的调用帧清除旧条件，焦点留在原操作区。[中英、撤权与调试命令复验](./acceptance/automation.md#用户脚本调试auto-03)。                                                                                                      |
 
 ### 跨界面复验
 
