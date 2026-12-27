@@ -37,6 +37,7 @@ import { NativePage, SurfaceState } from "@/components/native-page";
 import { ToolbarActionSlot } from "@/components/toolbar-status";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useQueryInput } from "@/hooks/use-query-input";
 import {
   Dialog,
   DialogContent,
@@ -201,6 +202,10 @@ const PluginManager = memo(function PluginManager({
   const showMarket = !connection.browser && !connection.lanRoute;
   const marketSelected = showMarket && tab === "market";
   const market = usePluginMarketSearch(connection.generation);
+  const { inputProps: queryInput, composing } = useQueryInput(
+    market.text,
+    market.updateText,
+  );
   const [sourcesOpen, setSourcesOpen] = useState(false);
   const sourcesId = useId();
   const requestLeave = useRequestLeave();
@@ -794,7 +799,7 @@ const PluginManager = memo(function PluginManager({
             className="flex min-w-0 max-w-md flex-1 basis-56 flex-wrap items-center gap-1.5"
             onSubmit={(event) => {
               event.preventDefault();
-              if (marketSelected) void market.search();
+              if (marketSelected && !composing) void market.search();
             }}
           >
             <div className="relative min-w-0 flex-1">
@@ -812,11 +817,10 @@ const PluginManager = memo(function PluginManager({
                     : "plugins.searchInstalled",
                 )}
                 className="w-full ps-9"
-                value={market.text}
+                {...queryInput}
                 aria-invalid={market.tooLong || undefined}
                 aria-describedby={market.tooLong ? searchHintId : undefined}
                 autoComplete="off"
-                onChange={(event) => market.updateText(event.target.value)}
               />
             </div>
             {marketSelected ? (

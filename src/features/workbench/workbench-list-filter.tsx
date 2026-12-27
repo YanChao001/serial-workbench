@@ -1,5 +1,5 @@
 import type { RefObject } from "react";
-import { useQueryInput } from "./use-query-input";
+import { useQueryInput } from "@/hooks/use-query-input";
 import { isImeKey } from "@/commands/shortcuts";
 import { Input } from "@/components/ui/input";
 import { dismissWorkbenchPopup } from "./workbench-dialog-exit";

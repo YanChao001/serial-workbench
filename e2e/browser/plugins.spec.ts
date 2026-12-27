@@ -643,6 +643,101 @@ test("market distinguishes an installed archive from a blocked downgrade", async
 });
 
 for (const language of ["zh", "en"] as const) {
+  test(`plugin search keeps the installed list and market pages through composition (${language})`, async ({
+    page,
+  }, info) => {
+    const zh = language === "zh";
+    const plugin = terminalMarket();
+    const second = plugin.market.next.packages[0]!;
+    second.name = plugin.market.first.packages[0]!.name;
+    await page.setViewportSize({ width: zh ? 415 : 880, height: 650 });
+    await seedWorkbenchFixture(page, {
+      language,
+      theme: zh ? "dark" : "light",
+      plugin: {
+        ...plugin,
+        initiallyInstalled: true,
+        market: { ...plugin.market, holdNextPage: true },
+      },
+    });
+    await page.goto("./#/plugins");
+    const search = page.getByRole("searchbox");
+    const input = " terminal ";
+    await search.fill(input);
+    const installed = page.locator(
+      '[data-slot="tabs-content"][data-state="active"] li > button[aria-haspopup="dialog"]',
+    );
+    await expect(installed).toHaveCount(1);
+    const reads = () =>
+      page.evaluate(() => window.workbenchFixture.marketReads);
+    const ime = await page.context().newCDPSession(page);
+    const compose = (text: string) =>
+      ime.send("Input.imeSetComposition", {
+        text,
+        selectionStart: text.length,
+        selectionEnd: text.length,
+      });
+    try {
+      await search.press("End");
+      await compose("zhong");
+      await expect(search).toHaveValue(input + "zhong");
+      expect.soft(await installed.count()).toBe(1);
+      await compose("");
+      await expect(search).toHaveValue(input);
+      await expect(installed).toHaveCount(1);
+      expect(await reads()).toEqual([]);
+      await page
+        .getByRole("tab", { name: zh ? "插件市场" : "Plugin market" })
+        .click();
+      await search.press("Enter");
+      const cards = page.getByRole("button", {
+        name: /Serial Terminal Market/,
+      });
+      const more = page.getByRole("button", {
+        name: zh ? "加载更多" : "Load more",
+      });
+      await expect(cards).toHaveCount(1);
+      await more.press("Enter");
+      await expect(more).toHaveAttribute("aria-busy", "true");
+      await expect.poll(reads).toHaveLength(2);
+      await search.press("End");
+      await compose("zhong");
+      await expect(search).toHaveValue(input + "zhong");
+      await page.screenshot({
+        path: info.outputPath(`market-waiting-${language}.png`),
+      });
+      expect.soft(await cards.count()).toBe(1);
+      await page.evaluate(() => window.workbenchFixture.finishMarketPage!());
+      await expect(cards).toHaveCount(2, { timeout: 2000 });
+      await expect(search).toBeFocused();
+      await compose("");
+      await expect(search).toHaveValue(input);
+      await expect(cards.last()).toContainText(second.id);
+      await compose("wen");
+      await compose("");
+      await expect(cards).toHaveCount(2);
+      expect(await reads()).toHaveLength(2);
+      await page.screenshot({
+        path: info.outputPath(`market-kept-${language}.png`),
+      });
+      await compose("wen");
+      await ime.send("Input.insertText", { text: "温" });
+      await expect(search).toHaveValue(input + "温");
+      await expect(cards).toHaveCount(0);
+      expect(await reads()).toHaveLength(2);
+      await search.press("Enter");
+      await expect(cards).toHaveCount(1);
+      const requests = await reads();
+      expect(requests).toHaveLength(3);
+      expect(requests.at(-1)).toEqual({ text: "terminal 温" });
+      expect(
+        await page.evaluate(() => window.workbenchFixture.pluginIntents),
+      ).toEqual([]);
+    } finally {
+      await ime.detach();
+    }
+  });
+
   test(`market keyboard separates search, same-name pages and install (${language})`, async ({
     page,
   }, info) => {
@@ -1251,8 +1346,10 @@ test("Chinese product cards have distinct icons and keep their positions through
       ];
     }),
   );
-  expect(surfaces[0]![0]).not.toBe(surfaces[1]![0]);
-  expect(surfaces[0]!.slice(1)).toEqual(surfaces[1]!.slice(1));
+  // 自定义提示和普通消息属于同一错误级别，底色也应一致。
+  await expect(pluginFailure).toHaveClass(/\bcn-toast-error\b/);
+  await expect(previousNotice).toHaveAttribute("data-type", "error");
+  expect(surfaces[0]).toEqual(surfaces[1]);
   await expect(toasts.locator("button, a")).toHaveCount(0);
   await expect(page.locator("body")).not.toContainText(
     "private signing details",

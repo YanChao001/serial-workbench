@@ -78,7 +78,7 @@ import {
   guardControlActivation,
   searchEnterStep,
 } from "@/commands/guard-action-enter";
-import { useQueryInput } from "./use-query-input";
+import { useQueryInput } from "@/hooks/use-query-input";
 import { useByteSearchCommand } from "./use-byte-search-command";
 import { WorkbenchIconButton } from "./workbench-icon-button";
 import { WorkbenchNotice } from "./workbench-notice";
