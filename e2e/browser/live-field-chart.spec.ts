@@ -132,6 +132,127 @@ test("alarm preview stays separate from sampling and releases a waiting device w
   ).toEqual([]);
 });
 
+for (const gesture of ["pointer", "Space"] as const) {
+  test(`live sampling does not restart when a boundary ends the held stop (${gesture})`, async ({
+    page,
+  }, info) => {
+    const { chart, dialog, rx, field } = await openChineseChart(page);
+    await page.evaluate(() => {
+      window.workbenchFixture.automationCursorPosition = "3";
+    });
+    await chart.getByRole("checkbox", { name: "阈值报警" }).check();
+    const limit = chart.getByRole("spinbutton", { name: "报警上限 (V)" });
+    await limit.fill("20");
+    const start = chart.getByRole("button", { name: "开始采样", exact: true });
+    const stop = chart.getByRole("button", { name: "停止采样", exact: true });
+    const reads = () =>
+      page.evaluate(() => window.workbenchFixture.rawSubscriptions.length);
+    await start.press("Enter");
+    await expect(stop).toBeFocused();
+    await expect.poll(reads).toBe(2);
+    const original = await page.evaluate(
+      () => window.workbenchFixture.rawSubscriptions[0],
+    );
+    const emit = (items: unknown[]) =>
+      page.evaluate((batch) => {
+        const fixture = window.workbenchFixture;
+        return fixture.emitRaw(batch, undefined, fixture.rawSubscriptions[1]!);
+      }, items);
+    // 事件 3 已在启动水位内，报警只统计之后的两个样本。
+    expect(await emit([rx(3, 0, [0, 24]), rx(4, 2, [0, 25, 0, 26])])).toBe(1);
+    const save = chart.getByRole("button", {
+      name: "导出报警事件",
+      exact: true,
+    });
+    await expect(save).toBeEnabled();
+    await stop.hover();
+    if (gesture === "pointer") await page.mouse.down();
+    else await page.keyboard.down("Space");
+    try {
+      const boundary = rx(5, 6, [0, 99]);
+      expect(
+        await emit([
+          {
+            ...boundary,
+            event: { ...boundary.event, configurationRevision: "2" },
+          },
+        ]),
+      ).toBe(1);
+      await expect(chart.getByText("已在来源边界停止采样。")).toBeVisible();
+      await expect(start).toBeEnabled();
+      await expect(save).toBeEnabled();
+    } finally {
+      if (gesture === "pointer") await page.mouse.up();
+      else await page.keyboard.up("Space");
+    }
+    await dialog.screenshot({
+      path: info.outputPath(`boundary-${gesture}.png`),
+    });
+    await expect
+      .poll(() => page.evaluate(() => window.workbenchFixture.rawSubscriptions))
+      .toEqual([original]);
+    await expect(start).toBeFocused();
+    await expect(start).toBeEnabled({ timeout: 1500 });
+    await expect(save).toBeEnabled();
+    const channel = chart.getByRole("checkbox", { name: field + " (V)" });
+    await channel.uncheck();
+    const previous = chart.getByText(
+      "图表保留上次采样。通道更改将在下次采样时生效。",
+    );
+    await expect(previous).toBeVisible();
+    await previous.scrollIntoViewIfNeeded();
+    await dialog.screenshot({ path: info.outputPath("previous.png") });
+    await expect(start).toBeDisabled();
+    await channel.check();
+    await expect(previous).toHaveCount(0);
+    await save.click();
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () => window.workbenchFixture.savedTextExports.at(-1)?.content,
+        ),
+      )
+      .toContain(field);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+  });
+}
+
+test("live sampling rejects a held start after editing the threshold", async ({
+  page,
+}) => {
+  const { chart } = await openChineseChart(page);
+  await page.evaluate(() => {
+    window.workbenchFixture.automationCursorPosition = "3";
+  });
+  await chart.getByRole("checkbox", { name: "阈值报警" }).check();
+  const limit = chart.getByRole("spinbutton", { name: "报警上限 (V)" });
+  await limit.fill("20");
+  const start = chart.getByRole("button", { name: "开始采样", exact: true });
+  await start.hover();
+  await page.mouse.down();
+  try {
+    await limit.fill("25");
+    await start.hover();
+  } finally {
+    await page.mouse.up();
+  }
+  await expect(start).toBeEnabled({ timeout: 1500 });
+  expect(
+    await page.evaluate(() => window.workbenchFixture.rawSubscriptions.length),
+  ).toBe(1);
+  await expect(limit).toHaveValue("25");
+  await expect(limit).toBeFocused();
+  await expect(
+    chart.getByText("设置已变化，请核对后重新开始采样。"),
+  ).toBeVisible();
+  await start.press("Enter");
+  await expect(
+    chart.getByRole("button", { name: "停止采样", exact: true }),
+  ).toBeFocused();
+});
+
 test("live field chart shows a gap and a paused cursor in a narrow Chinese dark view", async ({
   page,
 }, info) => {

@@ -3,6 +3,8 @@ import { flushSync } from "react-dom";
 import type { DashboardPage } from "@serial-workbench/contracts";
 import { DashboardView } from "./dashboard-view";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { guardActionEnter } from "@/commands/guard-action-enter";
+import { GuardedActionButton } from "./guarded-action-button";
 import { isImeKey } from "@/commands/shortcuts";
 import { selectPlotFrame } from "@/lib/chart-selection";
 import { notifyMessage } from "@/lib/notifications";
@@ -87,7 +89,9 @@ export function LiveFieldChart({
     source: LiveFrameSource;
     windowExpired: boolean;
   }>();
-  const [notice, setNotice] = useState<"boundary" | "source" | "error">();
+  const [notice, setNotice] = useState<
+    "boundary" | "source" | "error" | "changed"
+  >();
   const owner = useRef<{
     controller: AbortController;
     ended: boolean;
@@ -360,6 +364,12 @@ export function LiveFieldChart({
     (channels.length > liveChartChannelLimit &&
       fields.length === liveChartChannelLimit);
   const paused = running && !following;
+  const channelsChanged =
+    !running &&
+    preview &&
+    frame &&
+    (preview.traces.length !== fields.length ||
+      preview.traces.some((trace, index) => trace.id !== fields[index]));
   const lastAlarm = running && alarm.history?.alarm.events[0];
 
   return (
@@ -423,8 +433,22 @@ export function LiveFieldChart({
       </fieldset>
       {alarm.controls}
       <div className="mt-2 flex flex-wrap items-center gap-2">
-        <Button
-          type="button"
+        <GuardedActionButton
+          scope={
+            running
+              ? "stop"
+              : JSON.stringify([
+                  fields,
+                  alarm.rule,
+                  alarm.invalid,
+                  alarm.sound,
+                  alarm.trayEnabled,
+                ])
+          }
+          onKeyDown={guardActionEnter}
+          onInterrupt={() => {
+            if (!running) setNotice((current) => current ?? "changed");
+          }}
           size="sm"
           variant="outline"
           disabled={!running && (!fields.length || alarm.invalid)}
@@ -442,7 +466,7 @@ export function LiveFieldChart({
               ? "workbench.fieldChart.liveStop"
               : "workbench.fieldChart.liveStart",
           )}
-        </Button>
+        </GuardedActionButton>
         <Button
           type="button"
           size="sm"
@@ -500,6 +524,15 @@ export function LiveFieldChart({
               : t("workbench.fieldChart.monitoring")}
           </span>
         </div>
+      )}
+      {channelsChanged && (
+        <p
+          role="status"
+          aria-live={live}
+          className="mt-1 text-xs text-muted-foreground"
+        >
+          {t("workbench.fieldChart.liveSnapshot")}
+        </p>
       )}
       {pages && pages.length > 0 && (
         <DashboardView

@@ -5396,6 +5396,10 @@ export const en = {
   "workbench.fieldChart.liveInvalid": "Invalid readings {count}",
   "workbench.fieldChart.liveSelected":
     "LTTB selected {selected} / {valid} valid points",
+  "workbench.fieldChart.liveSnapshot":
+    "The chart shows the last run. Channel changes apply to the next run.",
+  "workbench.fieldChart.liveNotice.changed":
+    "Settings changed. Review them and start sampling again.",
   "workbench.fieldChart.liveNotice.boundary":
     "Sampling stopped at a source boundary.",
   "workbench.fieldChart.liveNotice.source":
