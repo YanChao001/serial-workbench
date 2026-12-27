@@ -1641,7 +1641,9 @@ test("folds long receive messages until requested and shows only one bounded pag
     exact: true,
   });
   await display.click();
-  await page.getByRole("button", { name: "Split", exact: true }).click();
+  await page
+    .getByRole("button", { name: en["workbench.split"], exact: true })
+    .click();
   await page.keyboard.press("Escape");
   await expect(detail.getByRole("status")).toContainText("2/2");
   await expect(detail.locator("pre").first()).toHaveText("中LONG-TAIL");
@@ -3240,7 +3242,9 @@ test("Tab skips receive payloads and Enter reviews text and HEX in the current r
   });
   await options.click();
   await page.getByRole("switch", { name: "Wrap received text" }).click();
-  await page.getByRole("button", { name: "Split", exact: true }).click();
+  await page
+    .getByRole("button", { name: en["workbench.split"], exact: true })
+    .click();
   await choose(page, "HEX bytes per line", "16");
   const columns = page.getByRole("combobox", { name: "HEX bytes per line" });
   await expect(columns).toHaveAttribute("aria-expanded", "false");
@@ -4294,6 +4298,137 @@ async function moveFocus(page: Page, target: Locator) {
   }
   await expect(target).toBeFocused();
   await expect(target).toBeInViewport({ ratio: 1 });
+}
+
+for (const [language, theme, t] of [
+  ["en", "light", en],
+  ["zh", "dark", zhCN],
+] as const) {
+  test(`short display options reach retention and return to the same HEX selection (${language})`, async ({
+    page,
+  }, info) => {
+    await page.setViewportSize({ width: 360, height: 320 });
+    await seedWorkbenchFixture(page, {
+      language,
+      theme,
+      sidebarCollapsed: true,
+    });
+    await page.goto("./#/");
+    await page
+      .getByRole("button", { name: `${t["workbench.open"]} Virtual serial` })
+      .click();
+    await expect
+      .poll(() =>
+        page.evaluate(() => window.workbenchFixture.rawSubscriptions.length),
+      )
+      .toBe(1);
+    await page.evaluate(
+      (items) => window.workbenchFixture.emitRaw(items),
+      packets(1, 3),
+    );
+    const receive = page.getByRole("region", {
+      name: t["workbench.terminal"],
+      exact: true,
+    });
+    await receive.getByText("HEX", { exact: true }).first().click();
+    const bytes = receive.locator("[data-hex-source]").last();
+    await expect(bytes).toContainText("70 61 63 6B");
+    await bytes.evaluate((el) => {
+      const text = el.firstChild;
+      if (!text) throw new Error("Missing HEX packet");
+      window.getSelection()?.setBaseAndExtent(text, 11, text, 6);
+    });
+    const selection = () =>
+      page.evaluate(() => window.getSelection()?.toString());
+    await expect.poll(selection).toBe("63 6B");
+    const name = t["workbench.tools.displayOptions"];
+    const trigger = receive.getByRole("button", { name, exact: true });
+    await trigger.click();
+    const menu = page.getByRole("dialog", { name, exact: true });
+    const first = menu.getByRole("button", {
+      name: t["workbench.highlightRules"],
+    });
+    await expect(first).toBeFocused();
+    await expect(first).toHaveAttribute("aria-haspopup", "dialog");
+    await expect(
+      menu.getByRole("combobox", { name: t["workbench.receiveIdleGap"] }),
+    ).toBeInViewport({ ratio: 1 });
+    await page.screenshot({ path: info.outputPath("short-display-top.png") });
+    const lower = menu.getByRole("switch", {
+      name: t["workbench.hexLowerCase"],
+    });
+    await moveFocus(page, lower);
+    await page.keyboard.press("Space");
+    await expect(lower).toBeChecked();
+    await page.screenshot({ path: info.outputPath("short-display-hex.png") });
+    const limit = menu.getByRole("combobox", {
+      name: t["workbench.historyRecords"],
+    });
+    await moveFocus(page, limit);
+    const previous = await limit.innerText();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("listbox")).toBeVisible();
+    await page.keyboard.press("Home");
+    await page.keyboard.press("Escape");
+    await expect(limit).toBeFocused();
+    await expect(limit).toHaveText(previous);
+    const policy = menu.getByRole("combobox", {
+      name: t["workbench.historyEviction"],
+    });
+    await moveFocus(page, policy);
+    await page.screenshot({
+      path: info.outputPath("short-display-budget.png"),
+    });
+    await page.keyboard.press("End");
+    const hint = menu.getByText(t["workbench.historyHint"], { exact: true });
+    await expect(hint).toBeInViewport({ ratio: 1 });
+    await page.screenshot({ path: info.outputPath("short-display-last.png") });
+    expect(
+      await menu.evaluate((el) => el.scrollWidth - el.clientWidth),
+    ).toBeLessThanOrEqual(1);
+    await page.keyboard.press("Escape");
+    await expect(trigger).toBeFocused();
+    await expect(trigger).toBeInViewport({ ratio: 1 });
+    await expect.poll(selection).toBe("63 6b");
+    await expect(receive.locator("[data-hex-source]")).toHaveCount(3);
+    await page.keyboard.press("Enter");
+    await expect(first).toBeFocused();
+    await page.keyboard.down("Enter");
+    try {
+      await expect(
+        page.getByRole("dialog", {
+          name: t["workbench.highlightRules"],
+          exact: true,
+        }),
+      ).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(trigger).toBeFocused();
+      await page.keyboard.down("Enter");
+    } finally {
+      await page.keyboard.up("Enter");
+    }
+    await expect(menu).toHaveCount(0);
+    await expect(trigger).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(first).toBeFocused();
+    const dual = menu.getByRole("button", { name: t["workbench.split"] });
+    await page.keyboard.press("Tab");
+    await expect(dual).toBeFocused();
+    const ansi = menu.getByRole("button", {
+      name: t["workbench.ansiScreen"],
+      exact: true,
+    });
+    const position = await ansi.boundingBox();
+    await page.keyboard.press("Space");
+    await expect(dual).toHaveAttribute("aria-pressed", "true");
+    expect(await ansi.boundingBox()).toEqual(position);
+    await page.screenshot({ path: info.outputPath("short-display-dual.png") });
+    await page.keyboard.press("Escape");
+    await expect(trigger).toBeFocused();
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+  });
 }
 
 test.describe("compact keyboard search", () => {
