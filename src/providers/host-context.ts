@@ -196,8 +196,22 @@ export type HostContextValue = {
       intent: LocalCredentialSave,
       signal: AbortSignal,
     ): Promise<WorkspaceCredentialReference>;
+    pending(target: Target): LocalCredentialIntent | undefined;
     send(
       intent: LocalCredentialIntent,
+      signal: AbortSignal,
+    ): Promise<Operation>;
+    lookup(
+      intent: LocalCredentialIntent,
+      signal: AbortSignal,
+    ): Promise<Operation | undefined>;
+    retry(
+      intent: LocalCredentialIntent,
+      signal: AbortSignal,
+    ): Promise<Operation>;
+    receipt(
+      intent: LocalCredentialIntent,
+      admitted: Operation,
       signal: AbortSignal,
     ): Promise<Operation>;
   };

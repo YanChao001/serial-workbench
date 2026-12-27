@@ -112,7 +112,7 @@ for (const { narrow, unknown } of [
     unknown
       ? "credential send displays the retained unknown write range"
       : narrow
-        ? "credential send retries the same confirmed request in a narrow window"
+        ? "credential send checks the receipt without resubmitting in a narrow window"
         : "credential creation and explicit send stay separate",
     async ({ page }, info) => {
       const label = (english: string, chinese: string) =>
@@ -124,6 +124,7 @@ for (const { narrow, unknown } of [
         language: narrow ? "zh" : "en",
         theme: narrow ? "dark" : "light",
         loseFirstCredentialReply: narrow,
+        watchSessionChanges: narrow,
         credentialOutcomeUnknown: unknown,
         device: {
           deviceId: "com4-test",
@@ -221,16 +222,51 @@ for (const { narrow, unknown } of [
       ).toEqual([]);
       await send.press("Enter");
       if (narrow) {
-        await expect(confirmation.getByRole("alert")).toContainText(
-          "Host 尚未确认是否接纳",
-        );
-        await page.keyboard.press("Escape");
+        const pending = page.getByRole("dialog", { name: "上次凭据发送" });
+        const check = pending.getByRole("button", { name: "查询回执" });
+        const later = pending.getByRole("button", { name: "稍后查看" });
+        await expect(pending.getByRole("alert")).toContainText("查询不会发送");
+        await expect(later).toBeFocused();
+        await expect(goBack).toHaveCount(0);
+        await expect(review).toHaveCount(0);
+        await pending.screenshot({
+          path: info.outputPath("direct-lost-zh.png"),
+        });
+        await later.press("Enter");
         await expect(trigger).toBeFocused();
         await trigger.press("Enter");
-        await expect(goBack).toBeFocused();
-        await confirmation
-          .getByRole("button", { name: "重查原请求", exact: true })
-          .press("Enter");
+        await expect(later).toBeFocused();
+        await expect(pending.getByRole("status")).toContainText("只读取");
+        await page.evaluate(() => {
+          window.workbenchFixture.credentialReceipt = "unrelated";
+        });
+        await check.press("Enter");
+        await expect(pending.getByRole("alert")).toContainText("无法核实");
+        const retry = pending.getByRole("button", { name: "重试发送" });
+        await expect(retry).toHaveCount(0);
+        await page.keyboard.press("Escape");
+        await expect(trigger).toBeFocused();
+        await publishSessionChange(page, 2, {
+          readOnly: true,
+          deviceId: "com4-test",
+        });
+        await trigger.press("Enter");
+        await expect(later).toBeFocused();
+        await page.evaluate(() => {
+          window.workbenchFixture.credentialReceipt = "missing";
+        });
+        await check.press("Enter");
+        await expect(retry).toBeDisabled();
+        await expect(pending.getByRole("alert")).toContainText("不允许重试");
+        await pending.screenshot({
+          path: info.outputPath("direct-missing-zh.png"),
+        });
+        await page.evaluate(() => {
+          window.workbenchFixture.credentialReceipt = "available";
+        });
+        await check.press("Enter");
+        await expect(dialog.getByText("COM4", { exact: true })).toBeVisible();
+        await expect(review).toBeDisabled();
       }
       await expect(dialog.getByRole("status")).toHaveText(
         unknown
@@ -238,7 +274,7 @@ for (const { narrow, unknown } of [
           : label("2 bytes accepted.", "已接纳 2 字节。"),
       );
       await expect(
-        dialog.getByRole("button", { name: "Retry original request" }),
+        dialog.getByRole("button", { name: label("Retry send", "重试发送") }),
       ).toHaveCount(0);
       const sends = await page.evaluate(() => ({
         intents: window.workbenchFixture.credentialSends,
@@ -249,11 +285,20 @@ for (const { narrow, unknown } of [
         ),
       }));
       expect(sends.generic).toEqual([]);
-      expect(sends.intents).toHaveLength(narrow ? 2 : 1);
+      expect(sends.intents).toHaveLength(1);
       const original = sends.intents[0];
       if (!original) throw new Error("Credential send was not submitted");
       expect(sends.writes).toEqual([original.requestId]);
-      if (narrow) expect(sends.intents[1]).toEqual(original);
+      if (narrow) {
+        expect(
+          await page.evaluate(() =>
+            window.workbenchFixture.queryInputs.filter(
+              ({ actionId, params }) =>
+                actionId === "operation.get" && params.requestId,
+            ),
+          ),
+        ).toHaveLength(3);
+      }
       expect(original).toMatchObject({
         sessionRevision: "1",
         target: { kind: "session", hostId: "workbench-gui-host" },
@@ -281,6 +326,83 @@ for (const { narrow, unknown } of [
   );
 }
 
+test("a retry can perform the first write only after an explicit check and outside a recording", async ({
+  page,
+}, info) => {
+  const action = builtinAutomation.contributes.actions.find(
+    ({ actionId }) => actionId === "swb.builtin.automation.sequence",
+  );
+  if (!validateActionSpec(action))
+    throw new Error("Missing signed command-sequence action");
+  await page.setViewportSize({ width: 445, height: 570 });
+  await seedWorkbenchFixture(page, {
+    automation: { action, state: "ready" },
+    manualSendReceipts: true,
+    device: {
+      deviceId: "device",
+      hostId: "workbench-gui-host",
+      systemName: "TEST",
+      fingerprint: { transport: "serial", evidence: "unreliable" },
+      capabilities: session().capabilities,
+    },
+  });
+  await page.goto("./#/");
+  await page.evaluate(() => {
+    window.workbenchFixture.credentialSaves.push({
+      name: "demo",
+      hostId: "workbench-gui-host",
+      bytes: 2,
+    });
+    window.workbenchFixture.credentialReceipt = "before";
+  });
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await button("Open TEST").click();
+  await button("Send credential").click();
+  const name = page.getByLabel("Local credential name");
+  await name.fill("demo");
+  await button("Review send…").click();
+  await button("Confirm credential send").click();
+  const check = button("Check receipt");
+  const retry = button("Retry send");
+  await expect(check).toBeVisible();
+  await button("Check later").press("Enter");
+  await button("Record manual sends").click();
+  await button("Start recording").click();
+  await button("Send credential").click();
+  await check.press("Enter");
+  await expect(retry).toBeDisabled();
+  await expect(page.getByRole("alert")).toContainText("Stop recording");
+  await page.keyboard.press("Escape");
+  await button("Record manual sends").click();
+  await button("Stop recording").click();
+  await page.keyboard.press("Escape");
+  await button("Send credential").click();
+  await expect(retry).toHaveCount(0);
+  await check.press("Enter");
+  await expect(retry).toBeEnabled();
+  const pending = page.getByRole("dialog", {
+    name: "Previous credential send",
+  });
+  await expect(pending.getByRole("status")).toContainText("Retrying will send");
+  await expect(retry).toBeInViewport({ ratio: 1 });
+  await pending.screenshot({ path: info.outputPath("direct-retry-en.png") });
+  expect(
+    await page.evaluate(() => window.workbenchFixture.credentialWrites),
+  ).toEqual([]);
+  await retry.press("Enter");
+  await expect(page.getByRole("dialog").getByRole("status")).toHaveText(
+    "2 bytes accepted.",
+  );
+  await expect(name).toBeFocused();
+  const { credentialWrites, credentialSends } = await page.evaluate(() => ({
+    credentialWrites: window.workbenchFixture.credentialWrites,
+    credentialSends: window.workbenchFixture.credentialSends,
+  }));
+  expect(credentialSends).toHaveLength(2);
+  expect(credentialSends[0]).toEqual(credentialSends[1]);
+  expect(credentialWrites).toEqual([credentialSends[0]!.requestId]);
+});
 test("records a credential as a portable slot between ordinary sends", async ({
   page,
 }, info) => {
@@ -337,11 +459,23 @@ test("records a credential as a portable slot between ordinary sends", async ({
   await expect(page.getByText("Confirmed sends: 1.")).toBeVisible();
   await recorder.press("Escape");
 
+  await page.evaluate(() => {
+    window.workbenchFixture.holdCredentialReply = true;
+  });
   await credential.click();
   await dialog.getByRole("button", { name: "Review send…" }).click();
   await page
     .getByRole("button", { name: "Confirm credential send", exact: true })
     .click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => !!window.workbenchFixture.releaseCredentialReply),
+    )
+    .toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(credential).toBeFocused();
+  await page.evaluate(() => window.workbenchFixture.releaseCredentialReply?.());
+  await credential.click();
   await expect(dialog.getByRole("status")).toHaveText("2 bytes accepted.");
   await page.keyboard.press("Escape");
   await composer.fill("B");

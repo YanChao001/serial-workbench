@@ -4608,15 +4608,23 @@ export function WorkspaceLayout({
                     destination={
                       turnaround.enabled ? undefined : credentialDestination
                     }
+                    receiptTarget={
+                      target && session
+                        ? {
+                            target,
+                            port: sessionDeviceName || session.deviceId,
+                          }
+                        : undefined
+                    }
+                    recording={recording.snapshot?.phase === "recording"}
                     credential={{
-                      save: credential.save,
+                      ...credential,
                       send: (intent, signal) =>
                         recording.observeCredential(
                           intent.params.writeWaitMs,
                           () => credential.send(intent, signal),
                         ),
                     }}
-                    wait={host.waitForOperation}
                   />
                 )}
                 {renderTool && toolLabels?.manualRecording && (
