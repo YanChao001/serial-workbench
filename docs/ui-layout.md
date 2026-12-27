@@ -372,6 +372,7 @@
 | P1     | 设置 → 壁纸可见度 → 拖动和切页                     | [#1681](https://github.com/YanChao001/serial-workbench/pull/1681) 曾把 20% 到 90% 的 8 个档位逐次写入共享设置。已验[本窗实时预览、Esc 与切页取消、松手单次保存](./acceptance/desktop.md#配色导入与导出ux-03)。                                                                                                                                            |
 | P1     | 快速操作 → 菜单栏与侧栏                            | [#1682](https://github.com/YanChao001/serial-workbench/pull/1682) 两项「显示菜单栏」曾分别打开设置和隐藏菜单。已验[定位与直接执行](./acceptance/desktop.md#菜单与侧栏布局)分名、旧搜索词、回焦及零误写。                                                                                                                                                  |
 | P1     | 设置 → 登录时启动 → 后台运行帮助                   | [#1682](https://github.com/YanChao001/serial-workbench/pull/1682) Tab 自动滚动曾关闭刚打开的帮助。已验[屏外移入、Esc 与后续滚动](./acceptance/desktop.md#通知与托盘ux-07)。复查登录启动读取失败、重试、缓存返回和托盘不可用，未见新问题。                                                                                                                 |
+| P1     | 浏览器 → 窄窗与全屏 → 折叠侧栏                     | [#1683](https://github.com/YanChao001/serial-workbench/pull/1683) 常规窄窗曾显示即时动作，全屏却仍要求加宽。已验[390、720 与 721 px 菜单、快速操作、设置说明和全屏切换](./acceptance/desktop.md#菜单与侧栏布局)。                                                                                                                                         |
 
 ### 跨界面复验
 
