@@ -557,6 +557,9 @@ export default function Overview({
       browserTakeoverEffect: (client) =>
         t("workbench.browserTakeoverEffect", { client }),
       emptyActivity: t("workbench.emptyActivity"),
+      emptyClientActivity: t("workbench.emptyClientActivity"),
+      chooseActivityClient: t("workbench.chooseActivityClient"),
+      hiddenBackgroundActivity: t("workbench.hiddenBackgroundActivity"),
       takeoverPort: (port) => t("workbench.takeoverPort", { port }),
       takeoverPending: t("workbench.takeoverPending"),
       browserTakeoverPending: t("workbench.browserTakeoverPending"),

@@ -773,7 +773,12 @@ export const zhCN = {
   "workbench.noSession": "选择设备以打开会话",
   "workbench.readOnly": "只读",
   "workbench.takeover": "接管控制",
-  "workbench.emptyActivity": "暂无符合条件的活动",
+  "workbench.emptyActivity": "暂无活动记录",
+  "workbench.emptyClientActivity": "该客户端暂无活动记录",
+  "workbench.chooseActivityClient":
+    "选中后自动跟随该客户端的活动，可随时暂停。",
+  "workbench.hiddenBackgroundActivity":
+    "当前只有后台操作，勾选「显示后台操作」即可查看。",
   "workbench.takeoverEffect":
     "暂停跟随仅停止自动定位。接管将收回 {client} 在此串口的写入权限。",
   "workbench.browserTakeoverEffect":

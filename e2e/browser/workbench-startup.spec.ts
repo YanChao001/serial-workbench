@@ -3,6 +3,7 @@ import { holdWorkbenchChunk } from "./hold-workbench-chunk";
 import { writeFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 import { seedWorkbenchFixture } from "./workbench.fixture";
+import { en } from "../../src/i18n/en";
 
 function scriptSnapshot(start: number) {
   const readyMs = performance.now() - start;
@@ -398,10 +399,22 @@ for (const [name, chunk, trigger, editor] of [
       ).toBeVisible();
       return;
     }
+    if (name === "Activity") {
+      await expect(dialog.getByRole("status")).toHaveText(
+        en["workbench.emptyActivity"],
+      );
+      await page.keyboard.press("Escape");
+      await expect(dialog).toBeHidden();
+      await expect(button).toBeFocused();
+      return;
+    }
     await expect(
-      dialog.getByText(name === "Logs" ? "All modules" : "No tasks", {
-        exact: true,
-      }),
+      dialog.getByText(
+        name === "Logs" ? "All modules" : en["workbench.emptyTasks"],
+        {
+          exact: true,
+        },
+      ),
     ).toBeVisible();
   });
 }

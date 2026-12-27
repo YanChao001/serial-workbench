@@ -37,6 +37,48 @@ it("names the empty activity list and never starts takeover on a repeated or com
   fireEvent.click(button);
   expect(start).toHaveBeenCalledOnce();
 });
+it("distinguishes hidden background operations from an empty client without changing scope", async () => {
+  const user = userEvent.setup();
+  const props = {
+    labels,
+    operations: [{ ...operation("save"), actionId: "workspace.save" }],
+    following: false,
+    onFollowChange: vi.fn(),
+    onLocate: vi.fn(),
+    onLocateQuery: vi.fn(),
+    onMcpChange: vi.fn(),
+  };
+  const { rerender } = render(<ActivityPanel {...props} />);
+  expect(screen.getByRole("status")).toHaveTextContent(
+    labels.hiddenBackgroundActivity,
+  );
+  expect(screen.queryByRole("listitem")).not.toBeInTheDocument();
+  const show = screen.getByRole("checkbox", {
+    name: labels.operationText.background,
+  });
+  await user.click(show);
+  expect(screen.getByRole("listitem")).toBeVisible();
+  expect(
+    screen.queryByText(labels.hiddenBackgroundActivity),
+  ).not.toBeInTheDocument();
+  await user.click(show);
+  expect(screen.getByRole("status")).toHaveTextContent(
+    labels.hiddenBackgroundActivity,
+  );
+  rerender(
+    <ActivityPanel
+      {...props}
+      mcpClient={{ actorId: "other", name: "Other" }}
+    />,
+  );
+  expect(screen.getByRole("status")).toHaveTextContent(
+    labels.emptyClientActivity,
+  );
+  expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+  expect(props.onMcpChange).not.toHaveBeenCalled();
+  expect(props.onFollowChange).not.toHaveBeenCalled();
+  expect(props.onLocate).not.toHaveBeenCalled();
+});
 it("shows readable activity details without exposing technical identities", async () => {
   const source = operation("ai");
   const summary: OperationSummary = {

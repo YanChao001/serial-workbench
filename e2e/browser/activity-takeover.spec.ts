@@ -57,7 +57,17 @@ for (const zh of [false, true]) {
       await selector.click();
       await page.getByRole("option", { name: client, exact: true }).click();
     }
+    const hint = dialog.getByText(
+      zh
+        ? "选中后自动跟随该客户端的活动，可随时暂停。"
+        : "Selecting a client starts following its activity. You can pause at any time.",
+      { exact: true },
+    );
+    await expect(hint).toBeVisible();
+    await expect(dialog.getByRole("listitem")).toHaveCount(0);
+    await dialog.screenshot({ path: info.outputPath("activity-empty.png") });
     await select("bench-assistant");
+    await expect(hint).toBeHidden();
     const control = dialog.getByRole("button", {
       name: zh ? "接管 Virtual serial" : "Take control of Virtual serial",
       exact: true,
@@ -103,6 +113,7 @@ for (const zh of [false, true]) {
     ).toHaveCount(0);
     await dialog.screenshot({ path: info.outputPath("activity-done.png") });
     await select(other);
+    await expect(pause).toBeVisible();
     await expect(control).toHaveAccessibleDescription(new RegExp(other));
     expect(
       await dialog
