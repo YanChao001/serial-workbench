@@ -426,6 +426,8 @@
 | P0     | 接收区 → HEX 查找与按方向过滤                      | [#1726](https://github.com/YanChao001/serial-workbench/pull/1726) 改无关编码曾跳回第一处或让跟随中的画面再次冻结。现在只用当前模式和方向相关的编码，HEX 下文本选项禁用且未选中，切回文本恢复偏好。见[切编码与恢复跟随](./acceptance/display.md#查找与过滤的录制一致性disp-12)。                                                                           |
 | P1     | ANSI 终端 → 屏幕搜索                               | [#1727](https://github.com/YanChao001/serial-workbench/pull/1727) 预编辑和取消保留当前命中与在途查找。浅色选区曾与底色同为白色，现用[中英截图对照选区与相邻空白](./acceptance/display.md#ansi-历史与搜索term-15term-16)，提交新词才清除旧结果。                                                                                                           |
 | P1     | 关于 → 前端依赖许可                                | [#1728](https://github.com/YanChao001/serial-workbench/pull/1728) 候选曾移除全部记录，取消丢失第二页和展开项。现展开即能读到原文，取消候选保留位置。搜索框有词时先清词，独立再按 Esc 退出。[中英文窄窗及三种入口](./acceptance/release.md#许可清单sec-06)。                                                                                               |
+| P1     | 设置 → 搜索与定位                                  | [#1729](https://github.com/YanChao001/serial-workbench/pull/1729) 换词曾保留上一次的列表底部，Enter 却跳到屏外首项。现首项可见，取消选词保留原位置，长按 Esc 不清新词。[中英文窄窗](./acceptance/desktop.md#可访问性矩阵ux-14)。                                                                                                                          |
+| P1     | F1 → 快捷键速查筛选                                | [#1729](https://github.com/YanChao001/serial-workbench/pull/1729) 候选期间保留原命中和播报内容，确认换词从首项展示。另验[短窗改键、取消和回焦](./acceptance/desktop.md#快捷键速查diag-05)。                                                                                                                                                               |
 
 ### 跨界面复验
 

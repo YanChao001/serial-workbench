@@ -1,4 +1,20 @@
-import { useState, type ChangeEvent, type CompositionEvent } from "react";
+import {
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type CompositionEvent,
+} from "react";
+
+// 确认换词后从首项展示，预编辑、取消或只改大小写时保留阅读位置。
+export function useQueryScroll<T extends HTMLElement>(query: string) {
+  const list = useRef<T>(null);
+  const term = query.trim().toLowerCase();
+  useLayoutEffect(() => {
+    if (list.current) list.current.scrollTop = 0;
+  }, [term]);
+  return list;
+}
 
 // 输入法候选只更新输入框。取消、失焦或收起时保留原查询和当前命中。
 export function useQueryInput(

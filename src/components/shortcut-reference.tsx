@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { navigateSearchResults } from "@/commands/navigate-search-results";
 import { Input } from "@/components/ui/input";
+import { useQueryInput, useQueryScroll } from "@/hooks/use-query-input";
 import { Button } from "@/components/ui/button";
 import { shortcutAvailable, type AppCommand } from "@/commands/types";
 import {
@@ -35,6 +36,8 @@ export default function ShortcutReference({
   const listRef = useRef<HTMLUListElement>(null);
   const { t } = useI18n();
   const [query, setQuery] = useState("");
+  const { inputProps, composing } = useQueryInput(query, setQuery);
+  const results = useQueryScroll<HTMLDivElement>(query);
   const [editing, setEditing] = useState<string>();
   const trigger = useRef<HTMLButtonElement | null>(null);
   const available = commands.filter(shortcutAvailable);
@@ -149,9 +152,9 @@ export default function ShortcutReference({
           aria-label={t("commands.shortcutSearch")}
           placeholder={t("commands.shortcutSearch")}
           aria-describedby="shortcut-navigation"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
+          {...inputProps}
           onKeyDown={(event) => {
+            if (composing) return;
             navigate(event);
             // 搜索框可能先于弹窗的全局监听器取得焦点。只接管尚未处理的 Esc。
             if (
@@ -234,7 +237,10 @@ export default function ShortcutReference({
           }
         />
       )}
-      <div className="min-h-14 max-h-[min(50dvh,20rem)] overflow-y-auto p-1">
+      <div
+        ref={results}
+        className="min-h-14 max-h-[min(50dvh,20rem)] overflow-y-auto p-1"
+      >
         <p
           aria-live="polite"
           aria-atomic="true"

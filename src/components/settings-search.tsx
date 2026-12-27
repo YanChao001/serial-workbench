@@ -22,7 +22,8 @@ import {
 } from "@/commands/settings-search";
 import { navigateSearchResults } from "@/commands/navigate-search-results";
 import { guardActionEnter } from "@/commands/guard-action-enter";
-import { isImeKey } from "@/commands/shortcuts";
+import { isImeKey, isInitialShortcutPress } from "@/commands/shortcuts";
+import { useQueryInput, useQueryScroll } from "@/hooks/use-query-input";
 import { useI18n } from "@/providers/i18n";
 import { isTauri } from "@/lib/tauri";
 
@@ -33,6 +34,7 @@ export function SettingsSearch({
 }) {
   const { t } = useI18n();
   const [query, setQuery] = useState("");
+  const { inputProps, composing } = useQueryInput(query, setQuery);
   const [params] = useSearchParams();
   const { key: locationKey } = useLocation();
   const desktop = isTauri();
@@ -45,7 +47,7 @@ export function SettingsSearch({
   const localInput = useRef<HTMLInputElement>(null);
   const input = inputRef ?? localInput;
   const anchor = useRef<HTMLDivElement>(null);
-  const resultList = useRef<HTMLUListElement>(null);
+  const resultList = useQueryScroll<HTMLUListElement>(query);
   const requested = params.get("focus");
   const section = params.get("section");
   useEffect(() => {
@@ -70,6 +72,15 @@ export function SettingsSearch({
     guardActionEnter(event);
     navigateSearchResults(event, input.current, resultList.current, "first");
   }
+  // 弹层在输入框之前收到 Esc。两处都要拦住重复按键和输入法取消。
+  function clearSearch(event: KeyboardEvent) {
+    if (composing || !isInitialShortcutPress(event)) {
+      event.preventDefault();
+      return;
+    }
+    setQuery("");
+    input.current?.focus({ preventScroll: true });
+  }
   function chooseSetting(target: string) {
     focusSetting(target);
     setQuery("");
@@ -92,8 +103,7 @@ export function SettingsSearch({
           <Input
             ref={input}
             type="search"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
+            {...inputProps}
             aria-label={t("settings.search")}
             aria-haspopup="dialog"
             aria-controls={open ? `${id}-results` : undefined}
@@ -101,9 +111,9 @@ export function SettingsSearch({
             placeholder={t("settings.searchPlaceholder")}
             className="pl-9"
             onKeyDown={(event) => {
-              if (isImeKey(event.nativeEvent)) return;
-              navigate(event);
-              if (event.key === "Escape") setQuery("");
+              if (event.key === "Escape") clearSearch(event.nativeEvent);
+              else if (!composing && !isImeKey(event.nativeEvent))
+                navigate(event);
             }}
           />
         </div>
@@ -123,15 +133,7 @@ export function SettingsSearch({
           )
             event.preventDefault();
         }}
-        onEscapeKeyDown={(event) => {
-          // 弹层在输入框之前收到 Esc，取消选词时保留搜索词和结果。
-          if (isImeKey(event)) {
-            event.preventDefault();
-            return;
-          }
-          setQuery("");
-          input.current?.focus({ preventScroll: true });
-        }}
+        onEscapeKeyDown={clearSearch}
       >
         <p
           id={id}

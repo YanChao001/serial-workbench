@@ -17,6 +17,7 @@ import { en } from "../../src/i18n/en";
 import { zhCN } from "../../src/i18n/zh-CN";
 import { seedWorkbenchFixture } from "./workbench.fixture";
 import { renderedPixel } from "./rendered-pixel";
+import { withComposition } from "./keyboard";
 
 for (const desktop of [false, true]) {
   for (const language of ["zh", "en"] as const) {
@@ -145,6 +146,80 @@ for (const language of ["zh", "en"] as const) {
     await expect(target).toBeInViewport();
     await expect(dialog).toHaveCount(0);
     await expect(input).toHaveValue("");
+  });
+}
+
+for (const language of ["zh", "en"] as const) {
+  test(`settings search keeps the current page until a new filter is committed (${language})`, async ({
+    page,
+  }, info) => {
+    const t = language === "zh" ? zhCN : en;
+    await seed(page, {
+      language,
+      theme: language === "zh" ? "dark" : "light",
+      sidebarCollapsed: true,
+    });
+    await page.setViewportSize({ width: 360, height: 520 });
+    await page.goto("./#/settings?focus=search");
+    const name = t["settings.search"];
+    const input = page.getByRole("searchbox", { name });
+    const popup = page.getByRole("dialog", { name });
+    const list = popup.getByRole("list");
+    const rows = popup.getByRole("button");
+    const scroll = () => list.evaluate((el) => el.scrollTop);
+    async function goToEnd() {
+      await input.fill("a");
+      await input.press("ArrowUp");
+      await expect(rows.last()).toBeFocused();
+      await page.keyboard.press("ArrowDown");
+      await expect(input).toBeFocused();
+      expect(await scroll()).toBeGreaterThan(0);
+    }
+    await goToEnd();
+    await input.fill("e");
+    await expect(rows.first()).toContainText(t["shell.diagnostics"]);
+    await page.screenshot({
+      path: info.outputPath(`settings-first-${language}.png`),
+      animations: "disabled",
+    });
+    expect(await scroll()).toBe(0);
+    await expect(rows.first()).toBeInViewport({ ratio: 0.98 });
+    await input.press("Enter");
+    await expect(page.locator("#settings-recovery")).toBeFocused();
+    await goToEnd();
+    const atEnd = await scroll();
+    const previous = await rows.allTextContents();
+    await input.press("End");
+    await withComposition(page, async (compose, commit) => {
+      await compose("zhong");
+      await expect(input).toHaveValue("azhong");
+      expect(await rows.allTextContents()).toEqual(previous);
+      await compose("");
+      await expect(input).toHaveValue("a");
+      expect(await scroll()).toBe(atEnd);
+      await input.fill("A ");
+      expect(await scroll()).toBe(atEnd);
+      await compose("zhong");
+      await commit("中文");
+      await expect(input).toHaveValue("A 中文");
+      await expect(rows).toHaveCount(1);
+      await expect(rows.first()).toContainText(t["common.language"]);
+      await input.fill("no-match-786125");
+      await expect(popup.getByRole("status")).toHaveText(
+        t["settings.searchEmpty"],
+      );
+      await expect(input).toBeFocused();
+    });
+    await page.keyboard.down("Escape");
+    await expect(input).toHaveValue("");
+    await page.keyboard.insertText("font");
+    await expect(rows.first()).toBeVisible();
+    await page.keyboard.down("Escape");
+    await page.keyboard.up("Escape");
+    await expect(input).toHaveValue("font");
+    await input.press("Escape");
+    await expect(input).toHaveValue("");
+    await expect(popup).toHaveCount(0);
   });
 }
 
