@@ -74,11 +74,29 @@ function Tooltip({
   const trigger = React.useRef<HTMLElement>(null)
   const [localOpen, setLocalOpen] = React.useState(defaultOpen)
   const visible = open ?? localOpen
+  const pending = React.useRef<number | null>(null)
+  const cancelPending = React.useCallback(() => {
+    if (pending.current !== null) cancelAnimationFrame(pending.current)
+    pending.current = null
+  }, [])
+  React.useLayoutEffect(() => cancelPending, [cancelPending])
+
   const change = React.useCallback((next: boolean) => {
-    if (next && behindModal(trigger.current)) return
-    if (open === undefined) setLocalOpen(next)
-    onOpenChange?.(next)
-  }, [open, onOpenChange])
+    cancelPending()
+    const target = trigger.current
+    function apply() {
+      if (next && behindModal(target)) return
+      if (open === undefined) setLocalOpen(next)
+      onOpenChange?.(next)
+    }
+    // Tab 移到屏外按钮会伴随滚动。等该帧的滚动结束再打开，之后的滚动照常关闭。
+    if (next && focusFromNavigation && target?.matches(":focus")) {
+      pending.current = requestAnimationFrame(() => {
+        pending.current = null
+        if (focusFromNavigation && trigger.current === target && target.matches(":focus")) apply()
+      })
+    } else apply()
+  }, [open, onOpenChange, cancelPending])
 
   // 键盘打开模态框时，背景按钮不一定收到 pointerleave。撤下已打开的提示，
   // 延迟回调也须核对当前焦点，避免旧提示先消费 Esc。
