@@ -33,6 +33,8 @@ import {
   parseHex,
   formatHex,
 } from "@serial-workbench/host-client";
+import { GripVertical, Pencil } from "lucide-react";
+import { WorkbenchIconButton } from "./workbench-icon-button";
 import { OptionsSelect } from "@/components/options-select";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -742,20 +744,16 @@ export default function CommandLibraryPanel({
                       size="sm"
                       data-library-focus={`group:${item.id}`}
                       aria-pressed={group?.id === item.id}
-                      className="min-w-0 flex-1 justify-start"
+                      className="workbench-command-name min-w-0 flex-1 justify-start"
                       variant={group?.id === item.id ? "secondary" : "ghost"}
                       onClick={() => browseCommands(item, [undefined])}
                     >
-                      <span className="truncate" title={item.name}>
-                        {item.name}
-                      </span>
+                      <span className="min-w-0 wrap-anywhere">{item.name}</span>
                     </Button>
                     {writable && group?.id === item.id && (
-                      <Button
+                      <WorkbenchIconButton
                         data-library-focus={`edit:${item.id}`}
-                        type="button"
-                        size="sm"
-                        variant="ghost"
+                        label={t("commandLibrary.editGroup")}
                         onClick={() =>
                           revision !== undefined &&
                           beginEdit({
@@ -766,8 +764,8 @@ export default function CommandLibraryPanel({
                           })
                         }
                       >
-                        {t("commandLibrary.editGroup")}
-                      </Button>
+                        <Pencil aria-hidden="true" />
+                      </WorkbenchIconButton>
                     )}
                   </li>
                 ))}
@@ -790,8 +788,7 @@ export default function CommandLibraryPanel({
                 data-library-focus="commands"
                 tabIndex={-1}
                 id={id + "-commands"}
-                className="min-w-0 truncate font-medium"
-                title={group?.name}
+                className="min-w-0 wrap-anywhere font-medium"
               >
                 {group?.name ?? t("commandLibrary.commands")}
               </h3>
@@ -892,12 +889,12 @@ export default function CommandLibraryPanel({
                       type="button"
                       size="sm"
                       variant="ghost"
-                      className="min-w-0 flex-1 justify-start"
+                      className="workbench-command-name min-w-0 flex-1 justify-start"
                       ref={index === 0 ? firstResult : undefined}
                       data-library-focus={`command:${command.id}`}
                       onClick={() => openCommand(command)}
                     >
-                      <span className="truncate" title={command.name}>
+                      <span className="min-w-0 wrap-anywhere">
                         {command.name}
                       </span>
                     </Button>
@@ -923,12 +920,10 @@ export default function CommandLibraryPanel({
                           {t("commandLibrary.placeBefore")}
                         </Button>
                       ) : (
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="ghost"
+                        <WorkbenchIconButton
                           data-library-focus={`move:${command.id}`}
-                          aria-label={t("commandLibrary.moveName", {
+                          tooltip={t("commandLibrary.move")}
+                          label={t("commandLibrary.moveName", {
                             name: command.name,
                           })}
                           aria-pressed={picked?.id === command.id}
@@ -936,8 +931,8 @@ export default function CommandLibraryPanel({
                             picked ? cancelMove(picked) : setPicked(command)
                           }
                         >
-                          {t("commandLibrary.move")}
-                        </Button>
+                          <GripVertical aria-hidden="true" />
+                        </WorkbenchIconButton>
                       ))}
                   </li>
                 ))}
@@ -1107,7 +1102,7 @@ export default function CommandLibraryPanel({
                   discard();
                 }}
               >
-                {t(dirty ? "common.cancel" : "common.close")}
+                {t(dirty ? "common.cancel" : "commandLibrary.backToList")}
               </Button>
               {writable && !editor.isNew && (
                 <Button

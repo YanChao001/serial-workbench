@@ -5689,6 +5689,7 @@ export const zhCN = {
   "commandLibrary.noCommands": "此分组暂无命令",
   "commandLibrary.previous": "上一页",
   "commandLibrary.next": "下一页",
+  "commandLibrary.backToList": "返回列表",
   "commandLibrary.name": "名称",
   "commandLibrary.editHistory": "编辑历史",
   "commandLibrary.undo": "撤销编辑",

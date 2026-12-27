@@ -33,6 +33,8 @@ async function mockLibrary(
     template?: string;
     holdFirstOpen?: boolean;
     note?: string;
+    groupNames?: string[];
+    commandNames?: string[];
     fileLength?: string;
     holdBodyRead?: boolean;
     language?: "en" | "zh";
@@ -97,8 +99,8 @@ async function mockLibrary(
         [
           "default",
           [
-            { id: "g1", name: "Modem" },
-            { id: "g2", name: "Controller" },
+            { id: "g1", name: options.groupNames?.[0] ?? "Modem" },
+            { id: "g2", name: options.groupNames?.[1] ?? "Controller" },
           ],
         ],
         ["other", [{ id: "g3", name: "Bench B commands" }]],
@@ -109,7 +111,7 @@ async function mockLibrary(
           summary: {
             id: "c" + index,
             groupId: "g1",
-            name: "Command " + index,
+            name: options.commandNames?.[index] ?? "Command " + index,
             note: index === 0 ? (options.note ?? "") : "",
           },
           body:
@@ -589,6 +591,78 @@ for (const language of ["zh", "en"] as const) {
     await expect(
       dialog.getByText(wide ? "此分组暂无命令" : "This group has no commands"),
     ).toBeVisible();
+    expect(
+      await page.evaluate(() => window.commandLibraryFixture.acceptedWrites),
+    ).toBe(0);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+  });
+}
+
+for (const wide of [true, false]) {
+  test(`command names with a shared prefix remain distinct when moving (${wide ? "wide" : "narrow"})`, async ({
+    page,
+  }, info) => {
+    await page.setViewportSize(
+      wide ? { width: 1400, height: 925 } : { width: 410, height: 640 },
+    );
+    const station = "生产线 L03 / 温控器固件参数校验工装 / 站位 ";
+    const channel =
+      "读取实时工况 / 执行器运动控制 / 通道 001 总线反馈字 / 限位开关状态 / ";
+    const groups: [string, string] = [station + "A", station + "B"];
+    const names: [string, string] = [channel + "前端", channel + "后端"];
+    const { entry, dialog } = await mockLibrary(page, {
+      groupNames: groups,
+      commandNames: names,
+    });
+    const button = (name: string) =>
+      dialog.getByRole("button", { name, exact: true });
+    await entry.click();
+    await button(groups[0]).click();
+    await expect(button(names[0])).toBeVisible();
+    async function expectNames() {
+      const labels = [...groups, ...names].map((name) =>
+        button(name).getByText(name, { exact: true }),
+      );
+      labels.push(
+        dialog.getByRole("heading", { name: groups[0], exact: true }),
+      );
+      for (const label of labels) {
+        expect(
+          await label.evaluate(
+            (el) =>
+              el.scrollWidth <= el.clientWidth + 1 &&
+              el.scrollHeight <= el.clientHeight + 1,
+          ),
+        ).toBe(true);
+      }
+      expect(
+        await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+      ).toBe(true);
+    }
+    await expectNames();
+    await button(names[1]).focus();
+    await dialog.screenshot({ path: info.outputPath("identities.png") });
+    await page.keyboard.press("Tab");
+    const move = button("Move " + names[1]);
+    await expect(move).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(button("Place before " + names[0])).toBeVisible();
+    await expectNames();
+    await dialog.screenshot({ path: info.outputPath("destinations.png") });
+    await button("Cancel").click();
+    await expect(move).toBeFocused();
+    await button(names[1]).press("Enter");
+    await expect(
+      dialog.getByRole("textbox", { name: "Name", exact: true }),
+    ).toHaveValue(names[1]);
+    await expect(
+      dialog.getByRole("textbox", { name: /Command body/ }),
+    ).toHaveValue("41 ${byte}");
+    await expect(button("Close")).toHaveCount(1);
+    await button("Back to list").click();
+    await expect(button(names[1])).toBeFocused();
     expect(
       await page.evaluate(() => window.commandLibraryFixture.acceptedWrites),
     ).toBe(0);

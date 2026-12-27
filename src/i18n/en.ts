@@ -6264,6 +6264,7 @@ export const en = {
   "commandLibrary.noCommands": "This group has no commands",
   "commandLibrary.previous": "Previous page",
   "commandLibrary.next": "Next page",
+  "commandLibrary.backToList": "Back to list",
   "commandLibrary.name": "Name",
   "commandLibrary.editHistory": "Edit history",
   "commandLibrary.undo": "Undo edit",
