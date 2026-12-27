@@ -1482,7 +1482,7 @@ export const zhCN = {
   "lanConnection.title": "局域网连接",
   "lanConnection.description":
     "先配对两台电脑，再粘贴从共享串口的电脑复制的连接信息。",
-  "lanConnection.connected": "当前使用 {address} 共享的串口。",
+  "lanConnection.connected": "已连接到共享主机。",
   "lanAccess.hostId": "对端主机 ID",
   "lanAccess.invitationTooLong":
     "配对信息超过 {limit} 个字符。请只粘贴一份完整信息。",

@@ -2949,9 +2949,14 @@ export async function seedWorkbenchFixture(
               const route = args.route as LanRoute | null;
               const generation = args.generation as string | null;
               fixture.lanSwitches.push({ generation, route });
-              if (
-                generation !== (remoteAttachment ?? hostAttachment).generation
-              )
+              if (fixture.lanChangeGate) await delayLanChange();
+              // 断线回收连接后只保留路由。重连会分配新的代次，旧请求不能切换它。
+              const activeGeneration = remoteAttachment
+                ? remoteReachable
+                  ? remoteAttachment.generation
+                  : null
+                : hostAttachment.generation;
+              if (generation !== activeGeneration)
                 throw {
                   code: "EPOCH_MISMATCH",
                   message: "Stale connection",

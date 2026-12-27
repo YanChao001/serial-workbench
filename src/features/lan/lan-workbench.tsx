@@ -12,6 +12,7 @@ import {
 import type { LanRoute } from "@serial-workbench/contracts";
 import { HostRequestError } from "@serial-workbench/host-client";
 import { confirmationKeys } from "@/commands/confirmation-keys";
+import { guardControlActivation } from "@/commands/guard-action-enter";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -188,16 +189,19 @@ function LanConnectionDialog({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<unknown>();
   const operation = useRef<AbortController>(null);
+  const title = useRef<HTMLHeadingElement>(null);
+  const submit = useRef<HTMLButtonElement>(null);
+  const origin = useRef(returnFocus);
   const pairingInput = useRef<HTMLInputElement>(null);
   const addressInput = useRef<HTMLInputElement>(null);
   const nextFocus = useRef<"pairing" | "address">(null);
   useEffect(() => () => operation.current?.abort(), []);
   useEffect(() => {
-    if (nextFocus.current === null) return;
+    if (pending || nextFocus.current === null) return;
     const input = nextFocus.current === "pairing" ? pairingInput : addressInput;
     input.current?.focus();
     nextFocus.current = null;
-  }, [route?.hostId]);
+  }, [route?.hostId, pending]);
 
   function chooseInvitation(value: string) {
     const invitation = readLanInvitation(value);
@@ -218,6 +222,8 @@ function LanConnectionDialog({
     if (operation.current) return;
     const controller = new AbortController();
     operation.current = controller;
+    // 地址框转为只读时把焦点交给进度按钮，取消离开时也能回到这里。
+    submit.current?.focus();
     setPending(true);
     setError(undefined);
     try {
@@ -231,12 +237,31 @@ function LanConnectionDialog({
       if (result.lanRoute) rememberLanConnection(result.lanRoute);
       onConnected(result.lanRoute);
     } catch (reason) {
-      if (!controller.signal.aborted) setError(reason);
+      if (controller.signal.aborted) return;
+      if (next && document.activeElement === submit.current)
+        nextFocus.current = "address";
+      setError(reason);
     } finally {
       operation.current = null;
       if (!controller.signal.aborted) setPending(false);
     }
   }
+  const peer = current ?? route;
+  const status =
+    host.state.status === "ready"
+      ? "lanConnection.connected"
+      : host.state.status === "connecting"
+        ? "lanConnection.connecting"
+        : "lanConnection.failed";
+  const failure = error !== undefined && (
+    <p
+      id={id + "-failure"}
+      className="text-sm text-destructive wrap-anywhere"
+      role="alert"
+    >
+      {nativeErrorText(error, t)}
+    </p>
+  );
   return (
     <Dialog
       open
@@ -246,18 +271,22 @@ function LanConnectionDialog({
     >
       <DialogContent
         {...confirmationKeys(pending, onClose)}
-        onCloseAutoFocus={(event) => {
-          if (returnFocus?.isConnected) {
-            event.preventDefault();
-            returnFocus.focus();
-          }
-        }}
+        returnFocusRef={origin}
+        initialFocusRef={current ? title : undefined}
+        showCloseButton={!pending}
+        className="grid-cols-[minmax(0,1fr)]"
       >
         <DialogHeader>
-          <DialogTitle>{t("lanConnection.title")}</DialogTitle>
+          <DialogTitle
+            ref={title}
+            tabIndex={-1}
+            className="rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            {t("lanConnection.title")}
+          </DialogTitle>
           <DialogDescription>
             {current
-              ? t("lanConnection.connected", { address: current.address })
+              ? t(status)
               : route
                 ? t("lanConnection.review")
                 : t("lanConnection.description")}
@@ -267,92 +296,101 @@ function LanConnectionDialog({
           className="grid min-w-0 gap-4"
           onSubmit={(event) => {
             event.preventDefault();
+            if (pending) return;
             if (current) void select(null);
             else if (route?.address.trim() && !issue)
               void select({ ...route, address: route.address.trim() });
           }}
         >
-          {!current && (
-            <div className="grid min-w-0 gap-2">
-              {route ? (
-                <>
-                  <LanPeerIdentity hostId={route.hostId} />
-                  <Label htmlFor={id}>{t("lanConnection.address")}</Label>
-                  <SingleTokenInput
-                    id={id}
-                    ref={addressInput}
-                    required
-                    placeholder="192.168.1.8:8022"
-                    disabled={pending}
-                    value={route.address}
-                    aria-invalid={!!issue}
-                    aria-describedby={
-                      issue
-                        ? id + "-address-error"
+          <div className="grid min-w-0 gap-2">
+            {peer && (
+              <LanPeerIdentity
+                hostId={peer.hostId}
+                address={current?.address}
+              />
+            )}
+            {current ? (
+              failure
+            ) : route ? (
+              <>
+                <Label htmlFor={id}>{t("lanConnection.address")}</Label>
+                <SingleTokenInput
+                  id={id}
+                  ref={addressInput}
+                  required
+                  placeholder="192.168.1.8:8022"
+                  readOnly={pending}
+                  value={route.address}
+                  aria-invalid={!!issue}
+                  aria-describedby={
+                    issue
+                      ? id + "-address-error"
+                      : failure
+                        ? id + "-failure"
                         : route.address.includes("%")
                           ? id + "-scope"
                           : undefined
-                    }
-                    onValueChange={(address) => {
-                      setError(undefined);
-                      setRoute({ ...route, address });
-                    }}
-                  />
-                  {issue && (
-                    <p
-                      id={id + "-address-error"}
-                      role="alert"
-                      className="text-xs text-destructive wrap-anywhere"
-                    >
-                      {t(issue)}
-                    </p>
-                  )}
-                  {!issue && route.address.includes("%") && (
-                    <p
-                      id={id + "-scope"}
-                      className="text-xs text-muted-foreground"
-                    >
-                      {t("lanConnection.localScope")}
-                    </p>
-                  )}
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="justify-self-start"
-                    disabled={pending}
-                    onClick={() => {
-                      nextFocus.current = "pairing";
-                      setRoute(undefined);
-                      setError(undefined);
-                    }}
-                  >
-                    {t("lanConnection.changeComputer")}
-                  </Button>
-                </>
-              ) : (
-                <LanInvitationField
-                  id={id}
-                  label={t("lanConnection.invitation")}
-                  ref={pairingInput}
-                  value={text}
-                  disabled={pending}
-                  invalid={!!text}
-                  onValueChange={chooseInvitation}
+                  }
+                  onValueChange={(address) => {
+                    setError(undefined);
+                    setRoute({ ...route, address });
+                  }}
                 />
-              )}
-            </div>
-          )}
-          {error !== undefined && (
-            <p className="text-sm text-destructive" role="alert">
-              {nativeErrorText(error, t)}
-            </p>
-          )}
+                {issue && (
+                  <p
+                    id={id + "-address-error"}
+                    role="alert"
+                    className="text-xs text-destructive wrap-anywhere"
+                  >
+                    {t(issue)}
+                  </p>
+                )}
+                {failure}
+                {!issue && !failure && route.address.includes("%") && (
+                  <p
+                    id={id + "-scope"}
+                    className="text-xs text-muted-foreground"
+                  >
+                    {t("lanConnection.localScope")}
+                  </p>
+                )}
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="justify-self-start"
+                  disabled={pending}
+                  onClick={() => {
+                    nextFocus.current = "pairing";
+                    setRoute(undefined);
+                    setError(undefined);
+                  }}
+                >
+                  {t("lanConnection.changeComputer")}
+                </Button>
+              </>
+            ) : (
+              <LanInvitationField
+                id={id}
+                label={t("lanConnection.invitation")}
+                ref={pairingInput}
+                value={text}
+                disabled={pending}
+                invalid={!!text}
+                onValueChange={chooseInvitation}
+              />
+            )}
+          </div>
           <DialogFooter>
             <Button
+              ref={submit}
               type="submit"
-              disabled={
-                pending || (!current && (!route?.address.trim() || !!issue))
+              className="aria-busy:cursor-wait aria-busy:opacity-100"
+              disabled={!current && (!route?.address.trim() || !!issue)}
+              onKeyDownCapture={guardControlActivation}
+              aria-disabled={pending || undefined}
+              aria-describedby={
+                current && failure ? id + "-failure" : undefined
               }
               aria-busy={pending}
             >
