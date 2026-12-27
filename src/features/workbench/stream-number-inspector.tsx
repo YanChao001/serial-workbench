@@ -48,7 +48,7 @@ export function StreamNumberInspector({
           >
             <SelectValue />
           </SelectTrigger>
-          <SelectContent className="data-closed:animate-none">
+          <SelectContent className="data-closed:animate-none!">
             {widths.map((option) => (
               <SelectItem key={option} value={String(option * 8)}>
                 {option * 8}
@@ -61,7 +61,7 @@ export function StreamNumberInspector({
           <SelectTrigger id={id + "-order"} size="sm" className="w-full">
             <SelectValue>{width === 1 ? "—" : undefined}</SelectValue>
           </SelectTrigger>
-          <SelectContent className="data-closed:animate-none">
+          <SelectContent className="data-closed:animate-none!">
             <SelectItem value="big">{labels.checksumBigEndian}</SelectItem>
             <SelectItem value="little">
               {labels.checksumLittleEndian}

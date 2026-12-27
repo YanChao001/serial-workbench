@@ -260,6 +260,8 @@ DTR 和 RTS 分别保留本次面板最近一次手动操作的回执。重新�
 
 ## RS-485 方向控制（LINE-09）
 
+[#1630](https://github.com/YanChao001/serial-workbench/pull/1630) [选区回发](../../e2e/browser/rs485.spec.ts)在面板移除时把焦点交给接收区，延迟回焦曾将 Shift+F10 送到 RS-485 按钮。改正延时为 7 ms 后关闭，立即选定 `4F 4B`，保留接收区焦点，快捷菜单能预览原选区。确认前零写入，确认后核对方向控制。正常退出仍应回到原按钮。
+
 [#1622](https://github.com/YanChao001/serial-workbench/pull/1622) [手动换向弹层](../../e2e/browser/rs485.spec.ts)分别输入无效的排空后延时和发送前延时。按 Esc 后在关闭状态刚提交时重开，焦点应留在首个无效字段，原值完整选中，迟到的回焦不打断修改。保持发送禁用，核对没有写入请求。
 
 [Linux 换向预检](https://github.com/YanChao001/serial-workbench/actions/runs/50566838145)通过，LINE-09 已完成软件验收。 实机仍需核对 RTS 电平和换向时序。

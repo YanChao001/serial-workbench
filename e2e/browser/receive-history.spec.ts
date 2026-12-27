@@ -2981,7 +2981,11 @@ test("HEX inspector distinguishes a reverse three-byte selection from its interp
 test("HEX numeric inspector interprets selected raw bytes with explicit width and byte order", async ({
   page,
 }, info) => {
-  await seedWorkbenchFixture(page, { sidebarCollapsed: true, language: "en" });
+  await seedWorkbenchFixture(page, {
+    sidebarCollapsed: true,
+    language: "en",
+    motion: "full",
+  });
   await page.goto("./#/");
   await page.getByRole("button", { name: "Open Virtual serial" }).click();
   await expect
@@ -3012,6 +3016,7 @@ test("HEX numeric inspector interprets selected raw bytes with explicit width an
   const panel = page.getByRole("dialog", { name: "Inspect number" });
   await inspect.click();
   await expect(panel).toContainText("Select 1–8 contiguous bytes");
+  await expect(panel).toHaveCSS("animation-name", "none");
   await page.keyboard.press("Escape");
   await expect(inspect).toBeFocused();
 
@@ -3060,7 +3065,17 @@ test("HEX numeric inspector interprets selected raw bytes with explicit width an
   await expect(value("Float 32")).toHaveText("-0");
   await expect(value("BIN")).toHaveText("1" + "0".repeat(31));
   await expect(value("OCT")).toHaveText("20000000000");
+  const order = panel.getByRole("combobox", { name: "Byte order" });
+  await order.click();
+  await expect(page.getByRole("listbox")).toHaveCSS("animation-name", "none");
+  await page.keyboard.press("Escape");
+  await expect(order).toBeFocused();
+  await expect(order).toHaveAttribute("aria-expanded", "false");
+  await expect(value("HEX")).toHaveText("80000000");
+  await page.emulateMedia({ reducedMotion: "no-preference" });
   await choose(page, "Byte order", "Low byte first");
+  // 确认后不等待退场，下一次 Esc 应能直接退出检查器。
+  expect(await page.locator('[data-slot="select-content"]').count()).toBe(0);
   await expect(value("HEX")).toHaveText("00000080");
   await expect(value("Signed DEC")).toHaveText("128");
   await expect(value(en["workbench.numberSourceBytes"])).toHaveText(

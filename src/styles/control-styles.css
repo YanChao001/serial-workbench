@@ -2014,6 +2014,7 @@ html[data-active="false"]
   animation: app-popup-out 90ms ease-in both;
   pointer-events: none;
 }
+/* 工具类在后层设置动画名。仅缩短到 1ms 仍会让退场的弹层持有键盘焦点。 */
 :where(html[data-motion="reduced"])
   :is(
     [data-slot="dialog-content"],
@@ -2023,7 +2024,7 @@ html[data-active="false"]
     [data-slot="select-content"],
     [data-slot="tooltip-content"]
   ) {
-  animation: none;
+  animation-name: none !important;
 }
 @media (prefers-reduced-motion: reduce) {
   :is(
@@ -2034,6 +2035,6 @@ html[data-active="false"]
     [data-slot="select-content"],
     [data-slot="tooltip-content"]
   ) {
-    animation: none;
+    animation-name: none !important;
   }
 }
