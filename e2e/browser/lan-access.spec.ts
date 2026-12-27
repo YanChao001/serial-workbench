@@ -253,7 +253,7 @@ for (const restore of [false, true]) {
       const start = selected.getByRole("button", { name: first, exact: true });
       await start.click();
       await nextResult(next());
-      const release = await holdScopeReview(page);
+      const release = await holdLanRequest(page);
       await selected.getByRole("button", { name: second, exact: true }).click();
       await expect
         .poll(() => page.evaluate(() => !window.workbenchFixture.lanStatusGate))
@@ -313,7 +313,7 @@ for (const restore of [false, true]) {
     );
     await selected.getByRole("button", { name: first, exact: true }).click();
     await nextResult(next());
-    const release = await holdScopeReview(page, "lanChangeGate");
+    const release = await holdLanRequest(page, "lanChangeGate");
     await selected
       .getByRole("button", { name: second, exact: true })
       .press("Enter");
@@ -374,7 +374,7 @@ test("LAN client review separates the selected client in a narrow window", async
     .getByRole("button", { name: zhCN["lanAccess.restore"] })
     .click();
   await nextResult(lanClientStatus());
-  const release = await holdScopeReview(page, "lanChangeGate");
+  const release = await holdLanRequest(page, "lanChangeGate");
   await selected
     .getByRole("button", { name: zhCN["lanAccess.confirmRestore"] })
     .press("Enter");
@@ -1184,7 +1184,7 @@ test("LAN scope hides save after reverting permissions and recording version", a
   expect(await changes()).toEqual([]);
 });
 
-async function holdScopeReview(
+async function holdLanRequest(
   page: Page,
   gate: "lanStatusGate" | "lanChangeGate" = "lanStatusGate",
 ) {
@@ -1212,7 +1212,7 @@ test("LAN scope discards a pending change when the port is reopened", async ({
     false,
   );
   await recording.click();
-  const release = await holdScopeReview(page);
+  const release = await holdLanRequest(page);
   await save.click();
   await expect
     .poll(() => page.evaluate(() => window.workbenchFixture.lanCommands.length))
@@ -1239,7 +1239,7 @@ for (const review of [false, true])
     await recording.click();
     await archive.click();
     await page.getByRole("option", { name: "View only · Version 2" }).click();
-    const release = review ? await holdScopeReview(page) : undefined;
+    const release = review ? await holdLanRequest(page) : undefined;
     if (release) {
       await save.click();
       await expect
@@ -1511,6 +1511,266 @@ test("desktop LAN sharing manages a peer without showing fingerprints", async ({
   await page.keyboard.press("Escape");
   await expect(manage).toBeFocused();
 });
+
+const routeRequests = (page: Page) =>
+  page.evaluate(() =>
+    window.workbenchFixture.lanSwitches.map(({ route }) => route),
+  );
+
+for (const language of ["zh", "en"] as const) {
+  const text = language === "en" ? en : zhCN;
+  const owner = {
+    hostId: "bench-".padEnd(128, "a"),
+    address: "[2001:0db8:0001:0002:0003:0004:0005:0006]:8022",
+  };
+  test(`LAN route keeps an admitted switch identifiable through failure and retry (${language})`, async ({
+    page,
+  }, info) => {
+    await page.setViewportSize({ width: 340, height: 480 });
+    await seedWorkbenchFixture(page, {
+      language,
+      lanOwner: owner,
+      theme: language === "en" ? "dark" : "light",
+      sidebarCollapsed: true,
+      sharedSettings: { fontSize: "lg" },
+    });
+    await page.goto("./#/");
+    const { lanDialog } = sharedConnection(page, language, owner);
+    const dialog = await lanDialog();
+    const wrong = {
+      hostId: "other-".padEnd(128, "c"),
+      address: "192.168.1.9:8022",
+    };
+    const fingerprint = "b".repeat(64);
+    const invite = dialog.getByLabel(text["lanConnection.invitation"]);
+    await invite.fill(JSON.stringify({ ...wrong, fingerprint }));
+    const address = dialog.getByLabel(text["lanConnection.address"]);
+    await expect(address).toBeFocused();
+    const finish = await holdLanRequest(page, "lanChangeGate");
+    await address.press("Enter");
+    await expect.poll(() => routeRequests(page)).toEqual([wrong]);
+    const busy = dialog.getByRole("button", {
+      name: text["lanConnection.switching"],
+    });
+    await expect(busy).toHaveAttribute("aria-busy", "true");
+    await page.screenshot({
+      path: info.outputPath("waiting-" + language + ".png"),
+    });
+    await expect(busy).toBeFocused();
+    await expect(busy).toBeDisabled();
+    await expect(address).not.toBeEditable();
+    await expect(address).toHaveCSS("opacity", "1");
+    await expect(dialog).toContainText(wrong.hostId);
+    await expect(busy).toHaveCSS("opacity", "1");
+    await expect(
+      dialog.getByRole("button", { name: text["common.close"], exact: true }),
+    ).toHaveCount(0);
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Space");
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeVisible();
+    await page.keyboard.down("Enter");
+    await finish();
+    const failure = dialog.getByRole("alert");
+    await expect(failure).toHaveText(text["lanConnection.unavailable"]);
+    await page.screenshot({
+      path: info.outputPath("failure-" + language + ".png"),
+    });
+    await expect(address).toBeFocused();
+    await page.keyboard.down("Enter");
+    await page.keyboard.up("Enter");
+    await expect(failure).toBeInViewport({ ratio: 1 });
+    await expect(address).toHaveAccessibleDescription(
+      text["lanConnection.unavailable"],
+    );
+    await expect(address).toHaveValue(wrong.address);
+    await expect(dialog).not.toContainText(fingerprint);
+    expect(await routeRequests(page)).toEqual([wrong]);
+    await dialog
+      .getByRole("button", { name: text["lanConnection.changeComputer"] })
+      .click();
+    await expect(invite).toBeFocused();
+    await expect(invite).toHaveValue("");
+    await expect(failure).toHaveCount(0);
+    await invite.fill(JSON.stringify({ ...owner, fingerprint }));
+    await expect(address).toBeFocused();
+    await expect(dialog).toContainText(owner.hostId);
+    await expect(dialog).not.toContainText(wrong.hostId);
+    await address.press("Enter");
+    await expect(dialog).toHaveCount(0);
+    await expect.poll(() => routeRequests(page)).toEqual([wrong, owner]);
+    await expect(
+      page.getByRole("button", {
+        name: text["workbench.open"] + " Shared UART",
+        exact: true,
+      }),
+    ).toBeEnabled();
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+  });
+
+  test(`LAN route identifies the current computer before returning locally (${language})`, async ({
+    page,
+  }, info) => {
+    await seedWorkbenchFixture(page, {
+      language,
+      lanOwner: owner,
+      sidebarCollapsed: true,
+      sharedSettings: { fontSize: "lg" },
+      theme: language === "zh" ? "dark" : "light",
+    });
+    await page.goto("./#/");
+    const { connect, lanDialog } = sharedConnection(page, language, owner);
+    await connect();
+    await expect(
+      page.getByRole("button", {
+        name: text["workbench.open"] + " Shared UART",
+        exact: true,
+      }),
+    ).toBeEnabled();
+    await page.setViewportSize({ width: 340, height: 480 });
+    const panel = await lanDialog();
+    const action = panel.getByRole("button", {
+      name: text["lanConnection.returnLocal"],
+    });
+    await expect(action).toBeVisible();
+    await page.screenshot({
+      path: info.outputPath("current-" + language + ".png"),
+    });
+    await expect(panel).toContainText(owner.hostId);
+    await expect(panel).toContainText(owner.address);
+    await expect(
+      panel.getByRole("heading", { name: text["lanConnection.title"] }),
+    ).toBeFocused();
+    expect(
+      await panel.evaluate((e) => e.scrollWidth - e.clientWidth),
+    ).toBeLessThanOrEqual(1);
+    await expect(action).toBeInViewport({ ratio: 1 });
+    await expect(panel).toHaveAccessibleDescription(
+      text["lanConnection.connected"],
+    );
+    await page.keyboard.press("Enter");
+    await expect(panel).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(panel).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: text["workbench.tools.more"] }),
+    ).toBeFocused();
+    expect(await routeRequests(page)).toEqual([owner]);
+    await lanDialog();
+    const finish = await holdLanRequest(page, "lanChangeGate");
+    await action.press("Enter");
+    await expect.poll(() => routeRequests(page)).toEqual([owner, null]);
+    const pending = panel.getByRole("button", {
+      name: text["lanConnection.switching"],
+    });
+    await expect(pending).toBeFocused();
+    await page.keyboard.press("Enter");
+    await finish();
+    await expect(panel).toHaveCount(0);
+    await expect(
+      page.getByRole("button", {
+        name: text["workbench.open"] + " Virtual serial",
+        exact: true,
+      }),
+    ).toBeEnabled();
+    expect(await routeRequests(page)).toEqual([owner, null]);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+  });
+}
+
+test("LAN route cancellation retains a remote draft and its original target", async ({
+  page,
+}) => {
+  const { draft, writes } = await sharedEditor(page);
+  const owner = { hostId: "paired-owner", address: "192.168.1.8:8022" };
+  const panel = await sharedConnection(page, "en", owner).lanDialog();
+  const action = panel.getByRole("button", {
+    name: en["lanConnection.returnLocal"],
+  });
+  await action.press("Enter");
+  const unsaved = page.getByRole("dialog", { name: "Unfinished work" });
+  await expect(unsaved).toBeVisible();
+  await unsaved.getByRole("button", { name: en["common.cancel"] }).click();
+  await expect(unsaved).toHaveCount(0);
+  await expect(action).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(panel).toHaveCount(0);
+  await expect(draft).toHaveValue("PRIVATE");
+  await expect(
+    page.getByRole("tab", { name: "Shared UART", exact: true }),
+  ).toHaveAttribute("aria-selected", "true");
+  expect(await routeRequests(page)).toEqual([owner]);
+  expect(await writes()).toBe(0);
+});
+
+for (const replaced of [false, true]) {
+  test(`LAN route respects the offline connection slot when returning locally (replaced ${replaced})`, async ({
+    page,
+  }, info) => {
+    const { draft, writes } = await sharedEditor(page);
+    expect(
+      await page.evaluate(() =>
+        window.workbenchFixture.setSharedConnectionAvailable(false),
+      ),
+    ).toBe(1);
+    await expect(
+      page.getByRole("button", { name: en["lanConnection.retry"] }),
+    ).toBeEnabled();
+    await expect(draft).toHaveValue("PRIVATE");
+    const owner = { hostId: "paired-owner", address: "192.168.1.8:8022" };
+    const panel = await sharedConnection(page, "en", owner).lanDialog();
+    const action = panel.getByRole("button", {
+      name: en["lanConnection.returnLocal"],
+    });
+    await expect(action).toBeEnabled();
+    await page.screenshot({ path: info.outputPath("offline.png") });
+    await expect(panel).toHaveAccessibleDescription(en["lanConnection.failed"]);
+    await expect(panel).toContainText(owner.address);
+    const finish = await holdLanRequest(page, "lanChangeGate");
+    await action.click();
+    await page
+      .getByRole("dialog", { name: "Unfinished work" })
+      .getByRole("button", { name: "Save and continue", exact: true })
+      .click();
+    await expect.poll(() => routeRequests(page)).toEqual([owner, null]);
+    expect(
+      await page.evaluate(
+        () => window.workbenchFixture.lanSwitches.at(-1)?.generation,
+      ),
+    ).toBeNull();
+    if (replaced)
+      await page.evaluate(() =>
+        window.workbenchFixture.setSharedConnectionAvailable(true),
+      );
+    await finish();
+    if (replaced) {
+      await expect(panel.getByRole("alert")).toBeVisible();
+      await expect(action).toBeEnabled();
+      await expect(action).toBeFocused();
+      await page.keyboard.press("Escape");
+      await expect(
+        page.getByRole("button", { name: en["lanConnection.retry"] }),
+      ).toBeVisible();
+    } else {
+      await expect(panel).toHaveCount(0);
+      await expect(
+        page.getByRole("button", { name: "Open Virtual serial", exact: true }),
+      ).toBeEnabled();
+    }
+    expect(
+      await page.evaluate(() =>
+        Object.values(
+          window.workbenchFixture.clientStateWrites.at(-1)?.drafts ?? {},
+        ),
+      ),
+    ).toContain("PRIVATE");
+    expect(await writes()).toBe(0);
+  });
+}
 
 test("LAN connection checks the whole invitation and remote address", async ({
   page,

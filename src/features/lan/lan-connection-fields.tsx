@@ -53,12 +53,29 @@ export function LanInvitationField({
   );
 }
 
-export function LanPeerIdentity({ hostId }: { hostId: string }) {
+function PeerField({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex min-w-0 flex-wrap items-baseline gap-x-1 text-xs text-muted-foreground">
+      <span>{label}</span>
+      <bdi className="min-w-0 font-mono text-foreground break-all">{value}</bdi>
+    </div>
+  );
+}
+
+export function LanPeerIdentity({
+  hostId,
+  address,
+}: {
+  hostId: string;
+  address?: string;
+}) {
   const { t } = useI18n();
   return (
-    <div className="min-w-0 text-xs text-muted-foreground">
-      {t("lanAccess.hostId")}{" "}
-      <bdi className="font-mono text-foreground wrap-anywhere">{hostId}</bdi>
-    </div>
+    <>
+      <PeerField label={t("lanAccess.hostId")} value={hostId} />
+      {address && (
+        <PeerField label={t("lanConnection.address")} value={address} />
+      )}
+    </>
   );
 }

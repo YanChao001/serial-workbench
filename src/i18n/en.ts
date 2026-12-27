@@ -1629,7 +1629,7 @@ export const en = {
   "lanConnection.title": "LAN connection",
   "lanConnection.description":
     "Pair the two computers, then paste the connection information copied from the computer sharing its serial port.",
-  "lanConnection.connected": "Using serial ports shared by {address}.",
+  "lanConnection.connected": "Connected to the sharing computer.",
   "lanAccess.hostId": "Peer host ID",
   "lanAccess.invitationTooLong":
     "More than {limit} characters. Paste one complete invitation.",
