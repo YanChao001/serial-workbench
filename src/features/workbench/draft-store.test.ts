@@ -2,6 +2,37 @@ import { expect, it } from "vitest";
 import { createDraftStore } from "./draft-store";
 import { viewDraftKey } from "./draft-identity";
 
+it("ties editor positions to unchanged local drafts without dirtying or serializing them", () => {
+  const saved = { A: "AT", B: "AT" };
+  const store = createDraftStore(saved);
+  const place = {
+    selection: { start: 1, end: 2, direction: "backward" as const },
+    top: 12,
+    left: 0,
+  };
+  const snapshot = store.snapshot();
+  let notifications = 0;
+  store.subscribe(() => notifications++);
+  store.rememberPosition("A", "AT", place);
+  expect(store.position("A")).toEqual(place);
+  expect(store.position("B")).toBeUndefined();
+  expect(createDraftStore(saved).position("A")).toBeUndefined();
+  expect(store.snapshot()).toBe(snapshot);
+  expect(store.isDirty()).toBe(false);
+  expect(notifications).toBe(0);
+  store.change("B", "BT");
+  expect(store.position("A")).toEqual(place);
+  store.update({ A: "AB", B: "BT" });
+  store.rememberPosition("A", "AT", place);
+  expect(store.position("A")).toBeUndefined();
+  store.rememberPosition("A", "AB", place);
+  store.clear("A");
+  expect(store.position("A")).toBeUndefined();
+  store.rememberPosition("B", "BT", place);
+  store.restoreSaved({ B: "BT" });
+  expect(store.position("B")).toBeUndefined();
+});
+
 it("reports the draft count without truncation and rolls back a removed entry on discard", () => {
   const saved = Object.fromEntries(
     Array.from({ length: 128 }, (_, i) => [String(i), "A"]),

@@ -296,6 +296,56 @@ test("restoring a collapsed sender keeps the selected bytes and rejects old glob
   await expect.poll(writes).toEqual(["QVQ="]);
 });
 
+test("identical drafts in two live views keep independent selections and global send targets", async ({
+  page,
+}, info) => {
+  const { draft, enabled, revision, press, pressLive, writes } =
+    await enableGlobalSend(page);
+  const tabs = page.getByRole("tablist", { name: "Sessions" }).getByRole("tab");
+  await draft.press("End");
+  await draft.press("Shift+ArrowLeft");
+  const first = await revision();
+  await page.getByRole("button", { name: "New view", exact: true }).click();
+  await expect(tabs).toHaveCount(2);
+  await draft.fill("AT");
+  await draft.press("Home");
+  await expect.poll(enabled).toBe(true);
+  const second = await revision();
+  expect(second).toBeGreaterThan(first);
+  await press(first);
+  expect(await writes()).toEqual([]);
+  const returnTo = async (index: number) => {
+    await tabs.nth(index).click();
+    await expect(tabs.nth(index)).toHaveAttribute("aria-selected", "true");
+    await expect(draft).not.toBeFocused();
+    await page.keyboard.press("F6");
+    await expect(draft).toBeFocused();
+    await expect(draft).toHaveValue("AT");
+  };
+  await returnTo(0);
+  await expect(draft).toHaveJSProperty("selectionStart", 1);
+  await expect(draft).toHaveJSProperty("selectionEnd", 2);
+  await expect(draft).toHaveJSProperty("selectionDirection", "backward");
+  await page.screenshot({ path: info.outputPath("first-view-selection.png") });
+  await expect.poll(enabled).toBe(true);
+  await press(second);
+  expect(await writes()).toEqual([]);
+  await page.keyboard.type("B");
+  await expect(draft).toHaveValue("AB");
+  await returnTo(1);
+  await expect(draft).toHaveJSProperty("selectionStart", 0);
+  await expect(draft).toHaveJSProperty("selectionEnd", 0);
+  await page.keyboard.type("C");
+  await expect(draft).toHaveValue("CAT");
+  await press(first);
+  await press(second);
+  expect(await writes()).toEqual([]);
+  await pressLive();
+  await expect.poll(writes).toEqual(["Q0FU"]);
+  await tabs.first().click();
+  await expect(draft).toHaveValue("AB");
+});
+
 test("global send pauses during composition outside the send draft", async ({
   page,
 }) => {

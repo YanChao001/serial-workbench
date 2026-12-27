@@ -18,6 +18,7 @@ import {
 } from "@/commands/shortcuts";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import type { DraftOwner } from "./draft-store";
 import { useDraftInput } from "./use-draft-input";
 import { CLIENT_DRAFT_MAX_BYTES } from "@/lib/client-settings";
 import {
@@ -45,6 +46,7 @@ type DraftEditorProps = Omit<
   value: string;
   onValueChange: (value: string) => void;
   grammar: SendDraftGrammar;
+  positionOwner?: DraftOwner;
   editLabels?: {
     indent: string;
     outdent: string;
@@ -72,6 +74,7 @@ export function SendDraftEditor({
   value,
   onValueChange,
   grammar,
+  positionOwner,
   editLabels,
   className,
   style,
@@ -186,6 +189,29 @@ export function SendDraftEditor({
     }
     syncScroll(target);
   }, [grammar, input, syncScroll, value]);
+
+  const ownerStore = positionOwner?.drafts;
+  const ownerKey = positionOwner?.draftKey;
+  useLayoutEffect(() => {
+    const target = input.current;
+    if (!target || !ownerStore || ownerKey === undefined) return;
+    const saved = ownerStore.position(ownerKey);
+    if (saved) {
+      restoreSelection(target, saved.selection);
+      target.scrollTop = saved.top;
+      target.scrollLeft = saved.left;
+      syncScroll(target);
+    }
+    return () => {
+      const body = displayed.current;
+      if (body)
+        ownerStore.rememberPosition(ownerKey, body, {
+          selection: readSelection(target),
+          top: target.scrollTop,
+          left: target.scrollLeft,
+        });
+    };
+  }, [input, ownerKey, ownerStore, syncScroll]);
 
   function perform(command: Command) {
     const target = input.current;

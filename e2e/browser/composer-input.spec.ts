@@ -4,6 +4,65 @@ import { seedWorkbenchFixture } from "./workbench.fixture";
 import { en } from "../../src/i18n/en";
 import { zhCN } from "../../src/i18n/zh-CN";
 
+test("switching live views restores the scrolled draft and its original line", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 560, height: 510 });
+  await seedWorkbenchFixture(page, {
+    language: "zh",
+    theme: "dark",
+    sidebarCollapsed: true,
+  });
+  await page.goto("./#/");
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await button(`${zhCN["workbench.open"]} Virtual serial`).click();
+  await expect(button(zhCN["workbench.closeSession"])).toBeEnabled();
+  const draft = page.getByRole("textbox", {
+    name: zhCN["workbench.draft"],
+    exact: true,
+  });
+  const text = Array.from({ length: 60 }, (_, i) => `AT+READ=${i + 1}`).join(
+    "\n",
+  );
+  await draft.fill(text);
+  await draft.press("PageUp");
+  await draft.press("Home");
+  await draft.press("Shift+End");
+  const position = () =>
+    draft.evaluate((input: HTMLTextAreaElement) => ({
+      top: input.scrollTop,
+      start: input.selectionStart,
+      end: input.selectionEnd,
+      direction: input.selectionDirection,
+    }));
+  const saved = await position();
+  expect(saved.top).toBeGreaterThan(0);
+  expect(text.slice(saved.start, saved.end)).toMatch(/^AT\+READ=\d+$/);
+  await button(zhCN["workbench.duplicateView"]).click();
+  const tabs = page
+    .getByRole("tablist", { name: zhCN["workbench.sessions"] })
+    .getByRole("tab");
+  await expect(tabs).toHaveCount(2);
+  await draft.fill("AT+OTHER");
+  await tabs.first().click();
+  await expect(draft).toHaveValue(text);
+  await expect.poll(position).toEqual(saved);
+  await page.keyboard.press("F6");
+  await expect(draft).toBeFocused();
+  await expect.poll(position).toEqual(saved);
+  await page.screenshot({ path: info.outputPath("view-draft-long.png") });
+  await page.keyboard.type("AT+NEXT");
+  await expect(draft).toHaveValue(
+    text.slice(0, saved.start) + "AT+NEXT" + text.slice(saved.end),
+  );
+  await tabs.last().click();
+  await expect(draft).toHaveValue("AT+OTHER");
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
 test("recover a closed view draft without replacing the active draft or sending", async ({
   page,
 }, info) => {

@@ -10,6 +10,10 @@ import {
   CLIENT_DRAFT_MAX_COUNT,
   clientDraftIssue,
 } from "@/lib/client-settings";
+import type { DraftSelection } from "./send-draft-editor-model";
+
+type DraftPosition = { selection: DraftSelection; top: number; left: number };
+export type DraftOwner = { drafts: DraftStore; draftKey: string };
 
 type Drafts = Readonly<Record<string, string>>;
 
@@ -47,6 +51,7 @@ export function createDraftStore(initial: Drafts) {
   let count = 0;
   // 仅为本次窗口内的草稿提供来源提示，仍按原键保存正文。
   const names = new Map<string, string>();
+  const positions = new Map<string, DraftPosition>();
   const options = new Map<string, DraftOptions>();
   const listeners = new Set<() => void>();
   // 窗口内的草稿整体保存。逐键输入只检查当前正文，批量替换和身份迁移重建索引。
@@ -80,10 +85,14 @@ export function createDraftStore(initial: Drafts) {
   };
   const writeText = (key: string, value: string) => {
     if (!Object.hasOwn(current, key)) count++;
+    positions.delete(key);
     current = { ...current, [key]: value };
     publish(key);
   };
   const replace = (next: Drafts) => {
+    for (const key of positions.keys()) {
+      if (next[key] !== current[key]) positions.delete(key);
+    }
     for (const key of options.keys()) {
       if (next[key] !== current[key]) options.delete(key);
     }
@@ -132,6 +141,11 @@ export function createDraftStore(initial: Drafts) {
     get: (key: string) => (Object.hasOwn(current, key) ? current[key]! : ""),
     isDirty: () => dirty,
     capacityFailure: () => capacityFailure,
+    // 切换视图时旧编辑器可能晚于正文替换卸载。只记原稿坐标，不触发保存或重绘。
+    rememberPosition(key: string, body: string, position: DraftPosition) {
+      if (body && current[key] === body) positions.set(key, position);
+    },
+    position: (key: string) => positions.get(key),
     rememberName(key: string, name: string) {
       if (Object.hasOwn(current, key)) names.set(key, name);
     },
@@ -151,6 +165,7 @@ export function createDraftStore(initial: Drafts) {
     restoreSaved: (drafts: Drafts) => {
       options.clear();
       names.clear();
+      positions.clear();
       current = { ...drafts };
       recheck();
       saved = current;
@@ -207,6 +222,7 @@ export function createDraftStore(initial: Drafts) {
       const source = options.get("unconnected");
       if (Object.hasOwn(current, "unconnected")) {
         const { unconnected, ...rest } = current;
+        positions.delete("unconnected");
         current = { ...rest, [key]: unconnected! };
         recheck();
       } else if (!source || options.has(key)) return;
