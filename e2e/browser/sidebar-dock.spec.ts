@@ -422,13 +422,18 @@ test("sidebar heading previews, cancels and saves docking without starting I/O",
   );
 });
 
-test("a later dock choice survives a delayed save and immersive navigation follows the saved edge", async ({
+test("a later dock and width choice survives a delayed save and immersive navigation follows the saved edge", async ({
   page,
-}) => {
+}, info) => {
   await page.setViewportSize({ width: 1140, height: 760 });
   await seedWorkbenchFixture(page, {
     language: "en",
-    workspace: { ...defaults.workspace, name: "Late layout" },
+    motion: "reduced",
+    workspace: {
+      ...defaults.workspace,
+      name: "Late layout",
+      layout: { sidebarWidth: 176, panelHeight: 192 },
+    },
   });
   await page.goto("./#/");
   await expectDock(page, "left");
@@ -479,8 +484,12 @@ test("a later dock choice survives a delayed save and immersive navigation follo
     name: "Save current layout",
     exact: true,
   });
+  const bar = page.locator("#app-sidebar");
+  const splitter = bar.getByRole("separator");
   await move("right").click();
   await expectDock(page, "right");
+  await splitter.press("ArrowLeft");
+  await expect(bar).toHaveCSS("width", "184px");
   await save.click();
   await expect
     .poll(() =>
@@ -489,19 +498,31 @@ test("a later dock choice survives a delayed save and immersive navigation follo
     .toBe(1);
   await move("left").click();
   await expectDock(page, "left");
+  await splitter.press("Shift+ArrowRight");
+  await expect(bar).toHaveCSS("width", "216px");
   release();
   await expect(save).toBeEnabled();
   await expectDock(page, "left");
+  await bar.screenshot({ path: info.outputPath("after-receipt.png") });
+  await expect(bar).toHaveCSS("width", "216px", { timeout: 1500 });
+  await expect(splitter).toHaveAttribute("aria-valuenow", "216");
+  await expect(splitter).toBeFocused();
   await save.click();
   await expect
     .poll(() =>
       page.evaluate(() =>
-        window.workbenchFixture.workspaceWrites.map(
-          (doc) => doc.layout.sidebarRight ?? false,
-        ),
+        window.workbenchFixture.workspaceWrites.map((doc) => [
+          doc.layout.sidebarRight ?? false,
+          doc.layout.sidebarWidth,
+          doc.layout.sidebarWidthCustom ?? false,
+        ]),
       ),
     )
-    .toEqual([true, false]);
+    .toEqual([
+      [true, 184, true],
+      [false, 216, false],
+    ]);
+  await expect(save).toBeEnabled();
   await move("right").press("Space");
   await expectDock(page, "right");
   await page.keyboard.press("F11");
@@ -512,4 +533,10 @@ test("a later dock choice survives a delayed save and immersive navigation follo
   await expect(page.locator("#app-sidebar")).toBeInViewport({ ratio: 1 });
   await page.keyboard.press("F11");
   await expectDock(page, "right");
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+  await page.reload();
+  await expectDock(page, "left");
+  await expect(bar).toHaveCSS("width", "216px");
 });

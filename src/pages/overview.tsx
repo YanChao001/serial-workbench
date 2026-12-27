@@ -136,22 +136,22 @@ export default function Overview({
       request: 0,
     };
   const renderIdentity = { ...activeIdentity.current };
-  const setWorkspaceSidebarWidth = workspaceSidebar?.setWidth;
   const savedSidebarWidth =
     workspaceBase &&
     workspaceBase.document.revision !== "0" &&
     !workspaceBase.document.value.archived
       ? workspaceSidebarWidth(workspaceBase.document.value.layout)
       : undefined;
-  useLayoutEffect(() => {
-    setWorkspaceSidebarWidth?.(savedSidebarWidth);
-    return () => setWorkspaceSidebarWidth?.(undefined);
-  }, [
-    identityKey,
-    renderIdentity.generation,
-    savedSidebarWidth,
-    setWorkspaceSidebarWidth,
-  ]);
+  // 宽度随本次工作区选择保留。保存等待期间的下一次调整不属于旧回执。
+  const [widthEdit, setWidthEdit] = useState<{
+    selection: number;
+    width: number;
+  }>();
+  const workspaceWidth =
+    savedSidebarWidth !== undefined &&
+    widthEdit?.selection === renderIdentity.generation
+      ? widthEdit.width
+      : savedSidebarWidth;
   function acknowledge(
     result: WorkspaceDocumentResult,
     expected: { key: string; generation: number; request?: number } = {
@@ -229,9 +229,14 @@ export default function Overview({
     setDock({
       right,
       move: () => setDockEdit({ ...localDock, selection, right: !right }),
+      width: workspaceWidth,
+      resize:
+        workspaceWidth === undefined
+          ? undefined
+          : (width) => setWidthEdit({ selection, width }),
     });
     return () => setDock(undefined);
-  }, [activeDocument, setDock, selection, localDock]);
+  }, [activeDocument, setDock, selection, localDock, workspaceWidth]);
   const terminal = settings?.settings.terminal ?? defaults.settings.terminal;
   const currentHost = useRef(host);
   currentHost.current = host;
@@ -1095,8 +1100,7 @@ export default function Overview({
                   request: activeIdentity.current.request + 1,
                 };
                 activeIdentity.current = expected;
-                const width =
-                  workspaceSidebar?.width ?? settings?.settings.sidebarWidth;
+                const width = workspaceWidth ?? settings?.settings.sidebarWidth;
                 const { sidebarWidthCustom: _custom, ...layout } = value.layout;
                 const result = await host.saveWorkspace(
                   workspaceBase,
@@ -1110,6 +1114,9 @@ export default function Overview({
                 );
                 if (signal?.aborted) return;
                 if (!acknowledge(result, expected)) return;
+                setWidthEdit((current) =>
+                  current === widthEdit ? undefined : current,
+                );
                 setDockEdit((current) =>
                   current === dockEdit ? undefined : current,
                 );

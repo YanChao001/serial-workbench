@@ -1,13 +1,16 @@
-import { createContext, type Dispatch, type SetStateAction } from "react";
+import { createContext } from "react";
 
-export type SidebarDock = { right: boolean; move: () => void };
+export type SidebarDock = {
+  right: boolean;
+  move: () => void;
+  width?: number;
+  resize?: (width: number) => void;
+};
 
 export const WorkspaceSidebarContext = createContext<
   | {
-      width: number | undefined;
       limit: number;
       setDock: (dock: SidebarDock | undefined) => void;
-      setWidth: Dispatch<SetStateAction<number | undefined>>;
     }
   | undefined
 >(undefined);

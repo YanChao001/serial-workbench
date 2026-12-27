@@ -55,7 +55,6 @@ export function AppShell() {
     if (width === null) style.removeProperty("--app-sidebar-preview-width");
     else style.setProperty("--app-sidebar-preview-width", `${width}px`);
   }, []);
-  const [workspaceSidebar, setWorkspaceSidebar] = useState<number>();
   const [dock, setDock] = useState<SidebarDock>();
   const workspaceDock = contentLayout === "workspace" ? dock : undefined;
   const dockRight = workspaceDock?.right ?? false;
@@ -68,15 +67,12 @@ export function AppShell() {
   });
   const sidebar = useMemo(
     () => ({
-      width: workspaceSidebar,
       limit: sidebarLimit,
-      setWidth: setWorkspaceSidebar,
       setDock,
     }),
-    [workspaceSidebar, sidebarLimit],
+    [sidebarLimit],
   );
-  const workspaceWidth =
-    contentLayout === "workspace" ? workspaceSidebar : undefined;
+  const workspaceWidth = workspaceDock?.width;
   const sidebarWidth = Math.min(
     workspaceWidth ?? settings.sidebarWidth,
     sidebarLimit,
@@ -123,9 +119,7 @@ export function AppShell() {
           onWidthPreview={previewSidebarWidth}
           workspaceWidth={workspaceWidth}
           maxWidth={sidebarLimit}
-          onWorkspaceWidthChange={
-            workspaceWidth === undefined ? undefined : setWorkspaceSidebar
-          }
+          onWorkspaceWidthChange={workspaceDock?.resize}
         />
         <main
           ref={content}
