@@ -11,7 +11,7 @@ import {
   guardActionEnter,
   guardControlActivation,
 } from "@/commands/guard-action-enter";
-import { notifyMessage } from "@/lib/notifications";
+import { dismissNotification, notifyMessage } from "@/lib/notifications";
 import { LanguageSwitch } from "@/components/language-switch";
 import { SkinPicker } from "@/components/skin-picker";
 import { AccentPicker } from "@/components/accent-picker";
@@ -68,13 +68,18 @@ import {
   setWindowSize,
   type WindowGeometry,
 } from "@/lib/tauri";
-import { nativeErrorText } from "@/lib/native-error";
+import { nativeErrorText, windowErrorText } from "@/lib/native-error";
 import { SETTINGS_ICONS } from "@/lib/settings-icons";
 import { THEME_CHOICES } from "@/lib/theme-choices";
 import { FONTS, FONT_SIZES, MOTIONS, RADII } from "@/lib/settings-model";
 import { cn } from "@/lib/utils";
 import { DiagnosticsContent } from "./diagnostics";
 import { focusSetting } from "@/commands/settings-search";
+
+type SizeFailure = {
+  reason: unknown;
+  message: "settings.windowReadFailed" | "settings.windowResizeFailed";
+};
 
 const FONT_LABELS = {
   geist: "settings.fontGeist",
@@ -163,7 +168,7 @@ export default function Settings() {
   const [rechecking, setRechecking] = useState(false);
   const [watchFailed, setWatchFailed] = useState(false);
   const [watchAttempt, setWatchAttempt] = useState(0);
-  const [windowError, setWindowError] = useState<unknown>(null);
+  const [windowError, setWindowError] = useState<SizeFailure | null>(null);
   const [pending, setPending] = useState(false);
   const resetDescription = useRef<HTMLParagraphElement>(null);
   useLayoutEffect(() => {
@@ -175,11 +180,16 @@ export default function Settings() {
   const geometryGeneration = useRef(0);
   const sizeSection = useRef<HTMLDivElement>(null);
   const sizeRetry = useRef<HTMLButtonElement>(null);
+  const sizeNotice = useRef<string | number | null>(null);
   const sizeFocus = useRef<Element | null>(null);
   const showGeometry = useCallback(
-    (geometry: WindowGeometry | null, error: unknown = null) => {
+    (geometry: WindowGeometry | null, error: SizeFailure | null = null) => {
       const active = document.activeElement;
       sizeFocus.current = sizeSection.current?.contains(active) ? active : null;
+      if (geometry && sizeNotice.current !== null) {
+        dismissNotification(sizeNotice.current);
+        sizeNotice.current = null;
+      }
       setGeometry(geometry);
       setWindowError(error);
       setRechecking(false);
@@ -218,7 +228,10 @@ export default function Settings() {
       showGeometry(geometry);
     } catch (error) {
       if (mounted.current && geometryGeneration.current === generation)
-        showGeometry(null, error);
+        showGeometry(null, {
+          reason: error,
+          message: "settings.windowReadFailed",
+        });
     }
   }, [showGeometry]);
 
@@ -306,8 +319,18 @@ export default function Settings() {
       acceptGeometry(geometry, generation);
     } catch (error) {
       if (mounted.current && geometryGeneration.current === generation) {
-        showGeometry(null, error);
-        notifyMessage("error", nativeErrorText(error, translateLatest));
+        const failure: SizeFailure = {
+          reason: error,
+          message: "settings.windowResizeFailed",
+        };
+        showGeometry(null, failure);
+        // 本组内直接交接给重新读取按钮。已移到其他设置时才另发提醒。
+        if (!sizeFocus.current)
+          sizeNotice.current = notifyMessage(
+            "error",
+            windowErrorText(error, translateLatest, failure.message),
+            { id: "window-resize-error" },
+          );
       }
     } finally {
       finishWindowChange();
@@ -616,20 +639,33 @@ export default function Settings() {
                   onApply={applyWindowSize}
                 />
                 {watchFailed || windowError ? (
-                  <div className="flex min-h-8 min-w-0 items-center justify-between gap-2 text-xs">
-                    <span
-                      role="alert"
-                      className="min-w-0 break-words text-destructive"
-                    >
-                      {watchFailed
-                        ? t("settings.windowWatchFailed")
-                        : nativeErrorText(windowError, t)}
-                    </span>
+                  <div className="flex min-h-8 min-w-0 flex-wrap items-center justify-between gap-2 text-xs">
+                    {rechecking && !watchFailed ? (
+                      <span role="status" className="text-muted-foreground">
+                        {t("settings.windowChecking")}
+                      </span>
+                    ) : (
+                      <span
+                        role="alert"
+                        className="min-w-0 wrap-anywhere text-destructive"
+                      >
+                        {watchFailed
+                          ? t("settings.windowWatchFailed")
+                          : windowError &&
+                            windowErrorText(
+                              windowError.reason,
+                              t,
+                              windowError.message,
+                            )}
+                      </span>
+                    )}
                     <Button
                       ref={sizeRetry}
                       variant="outline"
                       size="sm"
                       aria-disabled={pending || rechecking}
+                      aria-busy={rechecking}
+                      className="h-auto min-h-(--control-height) max-w-full py-1 text-balance whitespace-normal"
                       onClick={() => {
                         if (pending || rechecking) return;
                         if (!watchFailed) return void refreshWindow();
@@ -641,7 +677,11 @@ export default function Settings() {
                         setWatchAttempt((attempt) => attempt + 1);
                       }}
                     >
-                      {t("common.retry")}
+                      {t(
+                        watchFailed
+                          ? "common.retry"
+                          : "settings.windowReadAgain",
+                      )}
                     </Button>
                   </div>
                 ) : null}

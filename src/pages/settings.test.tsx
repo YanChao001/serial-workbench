@@ -779,14 +779,16 @@ describe("设置页", () => {
       .mockRejectedValueOnce({ code: "WINDOW_ERROR" })
       .mockResolvedValueOnce(geometry);
     render(<SettingsView />);
-    expect(await screen.findByRole("alert")).toBeVisible();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "无法读取窗口尺寸和屏幕范围。",
+    );
     const presets = within(screen.getByRole("group", { name: "窗口大小" }));
     expect(
       presets.getByRole("button", {
         name: /^标准 (?:\d+ × \d+|默认尺寸)(?: |$)/,
       }),
     ).toBeDisabled();
-    fireEvent.click(screen.getByRole("button", { name: "重试" }));
+    fireEvent.click(screen.getByRole("button", { name: "重新读取尺寸" }));
     await screen.findByText("当前尺寸 1120 × 740");
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(
@@ -1267,7 +1269,7 @@ describe("设置页", () => {
     await screen.findByRole("alert");
     for (const button of presets.getAllByRole("button"))
       expect(button).toBeDisabled();
-    fireEvent.click(screen.getByRole("button", { name: "重试" }));
+    fireEvent.click(screen.getByRole("button", { name: "重新读取尺寸" }));
     await screen.findByText("当前尺寸 1120 × 740");
     expect(presets.getByRole("button", { name: /^舒适 1280/ })).toBeEnabled();
     expect(desktop.setWindowSize).not.toHaveBeenCalled();
@@ -1325,7 +1327,7 @@ describe("设置页", () => {
     expect(desktop.setWindowSize).not.toHaveBeenCalled();
   });
 
-  it("应用尺寸期间阻止重复操作，失败通知提示并在窗口大小区提供重试", async () => {
+  it("写入窗口尺寸互斥，焦点留在组内时仅显示行内失败，重新读取不再写入", async () => {
     vi.mocked(desktop.isTauri).mockReturnValue(true);
     let rejectSize!: (error: unknown) => void;
     vi.mocked(desktop.setWindowSize).mockImplementation(
@@ -1341,9 +1343,11 @@ describe("设置页", () => {
         presets.getByRole("button", { name: /^紧凑 960 × 640(?: |$)/ }),
       ).toBeEnabled(),
     );
-    fireEvent.click(
-      presets.getByRole("button", { name: /^紧凑 960 × 640(?: |$)/ }),
-    );
+    const compact = presets.getByRole("button", {
+      name: /^紧凑 960 × 640(?: |$)/,
+    });
+    compact.focus();
+    fireEvent.click(compact);
     fireEvent.click(
       presets.getByRole("button", { name: /^舒适 1280 × 800(?: |$)/ }),
     );
@@ -1354,8 +1358,8 @@ describe("设置页", () => {
     await act(async () => rejectSize({ code: "WINDOW_ERROR" }));
     for (const button of presets.getAllByRole("button"))
       expect(button).toBeDisabled();
-    expect(toast.error).toHaveBeenCalledOnce();
-    expect(screen.getByRole("alert")).toBeVisible();
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert")).toHaveTextContent("未能调整窗口大小。");
     vi.mocked(desktop.getWindowGeometry).mockResolvedValue({
       ...geometry,
       width: 1000,
@@ -1363,8 +1367,9 @@ describe("设置页", () => {
       maxWidth: 1000,
       maxHeight: 700,
     });
-    fireEvent.click(screen.getByRole("button", { name: "重试" }));
+    fireEvent.click(screen.getByRole("button", { name: "重新读取尺寸" }));
     await screen.findByText("当前尺寸 1000 × 700");
+    expect(desktop.setWindowSize).toHaveBeenCalledOnce();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(
       presets.getByRole("button", { name: /^舒适 1280 × 800(?: |$)/ }),
