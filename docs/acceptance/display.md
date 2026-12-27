@@ -206,7 +206,7 @@ pnpm test:ui e2e/browser/ansi-interactions.spec.ts e2e/browser/ansi-screen.spec.
 
 [工作台回归](../../e2e/browser/receive-history.spec.ts)在中文深色窄窗检查试样中的「超时」是否加粗，英文窗口核对关键字、正则、颜色与排序。以 `ERROR code=42` 为例，关键字 `ERR` 优先时高亮 `ERR`、`OR`、`42`，正则上移后高亮 `ERROR`、`42`。试样仅用于预览，不写入收发记录。按 Esc 关闭面板，焦点回到显示选项。首个长记录页有 257 段匹配时显示前 256 段，下一页只有 1 段时清除超限提示，保留无效规则提示。
 
-同一包先收到 `ER` 再收到 `R42`，正则 `ERR\d+$` 命中，追加 `X` 后失效。模拟匹配线程不回应，在发起请求后追加 ` ERR`。[客户端](../../src/features/workbench/stream-search-client.test.ts)在 500 ms 超时后终止线程。超时后继续接收 `84`，修改正则后恢复两处匹配，全程单订阅、零发送。[缓存回归](../../src/features/workbench/use-stream-highlights.test.ts)核对翻页后丢弃迟到结果，清空后释放旧正文。
+同一包先收到 `ER` 再收到 `R42`，正则 `ERR\d+$` 命中，追加 `X` 后失效。[#1623](https://github.com/YanChao001/serial-workbench/pull/1623) 将首次加载延迟 680 ms，仍应匹配短试样。共享的[搜索客户端](../../src/features/workbench/stream-search-client.test.ts)给线程最多 2 秒启动，未就绪不交付内容，取消即终止。线程就绪后才开始计算 500 ms 匹配预算。模拟已启动的线程不回应，追加 ` ERR` 后核对超时释放。超时后继续接收 `84`，修改正则后恢复两处匹配，全程单订阅、零发送。[缓存回归](../../src/features/workbench/use-stream-highlights.test.ts)核对翻页后丢弃迟到结果，清空后释放旧正文。
 
 ## 协议字节分色（DISP-08）
 
