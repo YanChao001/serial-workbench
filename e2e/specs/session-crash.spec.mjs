@@ -59,7 +59,8 @@ describe("Crash recovery on the real desktop", () => {
     const locale = await browser.execute(() => document.documentElement.lang);
     const zh = locale.startsWith("zh");
     const recording = zh ? "录制" : "Recording";
-    const tabName = `${recording} 1 · ${zh ? "只读" : "Read only"}`;
+    const version = reference.revision ? ` v${reference.revision}` : "";
+    const tabName = `${recording} 1 · ${zh ? "只读" : "Read only"}${version}`;
     const recordingTab = byText("*[@role='tab']", tabName);
     await recordingTab.waitForDisplayed();
     await focusMainWindow();

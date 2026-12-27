@@ -133,6 +133,16 @@ Windows x64 实现候选 `9763e761d556fec079e85460b1f8887bec93fd25` 通过 65 �
 
 ## 日志来源和时间基准（LOG-13）
 
+### 只读录制标签与读取恢复
+
+[#1695](https://github.com/YanChao001/serial-workbench/pull/1695) 用 `pnpm test:ui e2e/browser/capture-tail.spec.ts e2e/browser/lan-access.spec.ts --grep "recording tab identity" --workers=2` 对照两个入口。
+
+- [已保存工作区](../../e2e/browser/capture-tail.spec.ts)准备两份正文不同的录制。方向键切到第一条核对文件 ID 与固定版本，按 Delete 后第二条仍为「录制 2」，焦点、选中项和正文一致。未固定版本的引用在详情中显示实际读取版本。Esc 回到展开按钮，切回草稿确认原文保留且无发送。
+- [共享录制](../../e2e/browser/lan-access.spec.ts)依次打开同一长 ID 的版本 7 和 8。给版本 7 返回版本 8 时不展示错版数据，390 × 520 下可见失败原因和「重试」。重试请求仍为版本 7。关闭后核对版本 8 的主机和完整 ID，重复打开复用原标签，版本 9 单独打开。
+- [组件回归](../../src/features/workbench/capture-tail-panel.test.tsx)核对错误只入账一次，不回显原始路径，长按或组字回车不重试。重试中撤权须取消读取，忽略迟到正文，重新授权后才重新读取。原生桌面恢复另按[隔离步骤](#隔离原生桌面恢复)复核。
+
+### 采集来源与时钟
+
 用 `cargo test --locked -p serial-workbench-host --lib capture::` 与 `cargo test --locked -p serial-workbench-host --test capture_api_host --test capture_integrity --test capture_storage_limits --test replay_readonly` 核对源身份、格式与权限。跨记录 UTF-8 样本包含主机读取、设备与采样时钟。对照源事件与 JSONL、CSV 中的序号、配置修订、字节范围和时钟，在缺口与断连处复核记录。续录保持历史格式与未知设备，已登记设备变化时拒绝写入。独立读盘按照清单检查设备登记和新卷格式。 [跨记录导出](../../crates/host/src/capture/text_export_tests.rs) · [独立录制格式](#独立录制格式)
 
 用 `pnpm test:ui e2e/browser/replay-layout.spec.ts` 打开回放详情，选择记录并读取跨多个分块的正文。在「录制来源」展开采样时钟，核对 64 位单调时间、分辨率、同步方式和来源设备。再选一条发送回执，核对接纳范围和设备确认。过程中比较弹层尺寸及收发区坐标，并检查没有原始 JSON、校验值或操作 ID。[界面回归](../../e2e/browser/replay-layout.spec.ts)

@@ -998,6 +998,13 @@ export const zhCN = {
   "workbench.captureProvenance.load": "读取正文",
   "workbench.captureProvenance.device": "设备 ID",
   "workbench.captureProvenance.host": "来源主机",
+  "workbench.captureProvenance.storageHost": "存储主机",
+  "workbench.captureProvenance.recordingId": "录制 ID",
+  "workbench.captureProvenance.fileId": "文件 ID",
+  "workbench.captureProvenance.unpinned": "未固定版本",
+  "workbench.captureProvenance.invalidReply":
+    "返回的数据无效，或与所选录制不符。",
+  "workbench.captureProvenance.readFailed": "无法读取这条录制",
   "workbench.captureProvenance.session": "来源会话",
   "workbench.captureProvenance.unknown": "未知",
   "workbench.captureProvenance.gapReason": "缺口原因",

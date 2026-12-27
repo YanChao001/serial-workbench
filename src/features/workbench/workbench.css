@@ -3694,6 +3694,18 @@
   min-inline-size: var(--app-toolbar-control-size);
 }
 
+.workbench-capture-failure {
+  display: grid;
+  flex: 1;
+  place-items: safe center;
+  min-block-size: 0;
+  padding: var(--app-space-2);
+  overflow: auto;
+}
+.workbench-capture-failure .desktop-surface-state {
+  inline-size: min(100%, 26rem);
+}
+
 .workbench-capture-empty {
   position: absolute;
   inset: var(--app-toolbar-row-height) 0 0;

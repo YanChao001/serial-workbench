@@ -1107,6 +1107,13 @@ export const en = {
   "workbench.captureProvenance.load": "Load record",
   "workbench.captureProvenance.device": "Device ID",
   "workbench.captureProvenance.host": "Source host",
+  "workbench.captureProvenance.storageHost": "Storage host",
+  "workbench.captureProvenance.recordingId": "Recording ID",
+  "workbench.captureProvenance.fileId": "File ID",
+  "workbench.captureProvenance.unpinned": "Version not pinned",
+  "workbench.captureProvenance.invalidReply":
+    "The response is invalid or does not match the requested recording.",
+  "workbench.captureProvenance.readFailed": "Unable to read this recording",
   "workbench.captureProvenance.session": "Source session",
   "workbench.captureProvenance.unknown": "Unknown",
   "workbench.captureProvenance.gapReason": "Gap reason",

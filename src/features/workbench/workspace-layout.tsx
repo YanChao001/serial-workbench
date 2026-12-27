@@ -139,7 +139,7 @@ import {
 import type { CommandLibrarySource } from "./command-library";
 import { WorkbenchCommands } from "./workbench-commands";
 import type { CaptureTailReader } from "./capture-tail-panel";
-import { captureTab, workspaceTabs } from "./capture-tabs";
+import { appendCaptureTabs, captureTab, workspaceTabs } from "./capture-tabs";
 import {
   useCaptureOperations,
   type CaptureTracker,
@@ -1406,15 +1406,17 @@ export function WorkspaceLayout({
             next.push(active ? { ...tab, sessionId: active.sessionId } : tab);
           }
         }
-        for (const tab of nextCaptures.values()) {
-          if (!previousCaptureIds.has(tab.id) && !visibleIds.has(tab.id))
-            next.push(tab);
-        }
+        const merged = appendCaptureTabs(
+          next,
+          [...nextCaptures.values()].filter(
+            (tab) => !previousCaptureIds.has(tab.id),
+          ),
+        );
         return {
-          tabs: next,
-          selected: next.some((tab) => tab.id === current.selected)
+          tabs: merged,
+          selected: merged.some((tab) => tab.id === current.selected)
             ? current.selected
-            : visibleTabOrder(next)[0]?.id,
+            : visibleTabOrder(merged)[0]?.id,
         };
       });
     }
@@ -1454,10 +1456,8 @@ export function WorkspaceLayout({
     state.operations,
     (reference) =>
       setViews((current) => {
-        const tab = captureTab(reference);
-        return current.tabs.some((value) => value.id === tab.id)
-          ? current
-          : { ...current, tabs: [...current.tabs, tab] };
+        const tabs = appendCaptureTabs(current.tabs, [captureTab(reference)]);
+        return tabs === current.tabs ? current : { ...current, tabs };
       }),
   );
   const sessionPanelId = useId();
@@ -2863,9 +2863,7 @@ export function WorkspaceLayout({
     focusRevision.current++;
     setFollowing(false);
     setViews((current) => ({
-      tabs: current.tabs.some((value) => value.id === tab.id)
-        ? current.tabs
-        : [...current.tabs, tab],
+      tabs: appendCaptureTabs(current.tabs, [tab]),
       selected: tab.id,
     }));
   }
@@ -3986,7 +3984,7 @@ export function WorkspaceLayout({
             onClose={closeView}
             name={(tab) => {
               if (tab.captureRef)
-                return `${labels.captureTail} ${tabs.filter((value) => value.captureRef).findIndex((value) => value.id === tab.id) + 1} · ${labels.readOnly}`;
+                return `${labels.captureTail} ${tab.captureNumber} · ${labels.readOnly}`;
               if (
                 tab.id === localDraftTabId.current &&
                 !tab.view &&

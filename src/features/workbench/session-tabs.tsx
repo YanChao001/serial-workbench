@@ -27,6 +27,12 @@ import {
 } from "./rule-shortcuts";
 import { WorkspaceViewIcon } from "./workspace-view-icon";
 import { Button } from "@/components/ui/button";
+import {
+  Tooltip,
+  TooltipProvider,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { WorkbenchIconButton } from "./workbench-icon-button";
 import type { WorkbenchLabels } from "./labels";
 import { distinctLabels } from "@/lib/distinct-labels";
@@ -37,6 +43,7 @@ export type SessionTab = {
   source?: { device: DeviceDescriptor; session: SessionSnapshot };
   view?: WorkspaceView;
   captureRef?: ObjectRef;
+  captureNumber?: number;
   transientCapture?: true;
   recordingName?: string;
 };
@@ -380,6 +387,21 @@ export function SessionTabs({
           // 同名视图靠末尾编号区分。标签过窄时先截短名称。
           const suffix = label?.match(/ \(\d+\)$/u)?.[0];
           const connection = status(tab);
+          const capture = tab.captureRef;
+          const provenance = labels.captureProvenance;
+          const identity = capture
+            ? [
+                provenance.storageHost + " " + capture.hostId,
+                (capture.kind === "file"
+                  ? provenance.fileId
+                  : provenance.recordingId) +
+                  " " +
+                  capture.id,
+                capture.revision
+                  ? provenance.version(capture.revision)
+                  : provenance.unpinned,
+              ].join(" · ")
+            : undefined;
           const rule = connection?.rules?.[0];
           const RuleIcon = rule?.icon;
           const openRule = connection?.openRule;
@@ -391,12 +413,20 @@ export function SessionTabs({
               role="tab"
               aria-selected={tab.id === selected}
               aria-label={
-                tab.view?.pinned ? `${labels.pinned} ${label}` : label
+                capture
+                  ? undefined
+                  : tab.view?.pinned
+                    ? `${labels.pinned} ${label}`
+                    : label
               }
               aria-controls={panelId}
-              aria-description={connection?.label}
+              aria-description={identity ?? connection?.label}
               title={
-                connection && label ? `${label} · ${connection.label}` : label
+                capture
+                  ? undefined
+                  : connection && label
+                    ? `${label} · ${connection.label}`
+                    : label
               }
               tabIndex={tab.id === selected ? 0 : -1}
               id={`${panelId}-tab-${index}`}
@@ -495,8 +525,32 @@ export function SessionTabs({
                 {suffix ? label?.slice(0, -suffix.length) : label}
               </span>
               {suffix && <span className="shrink-0">{suffix}</span>}
+              {capture?.revision && (
+                <span className="max-w-[8ch] shrink-0 truncate text-xs tabular-nums">
+                  {` v${capture.revision}`}
+                </span>
+              )}
             </Button>
           );
+          // 只读录制没有可移到其他窗口的实时会话。
+          if (identity)
+            return (
+              <TooltipProvider key={tab.id}>
+                <Tooltip>
+                  <TooltipTrigger asChild>{button}</TooltipTrigger>
+                  <TooltipContent
+                    side="bottom"
+                    sideOffset={6}
+                    collisionPadding={8}
+                    className="workbench-icon-tooltip"
+                  >
+                    <span className="min-w-0 [overflow-wrap:anywhere]">
+                      {identity}
+                    </span>
+                  </TooltipContent>
+                </Tooltip>
+              </TooltipProvider>
+            );
           return windowAction ? (
             <WindowTab key={tab.id} tab={tab} action={windowAction}>
               {button}

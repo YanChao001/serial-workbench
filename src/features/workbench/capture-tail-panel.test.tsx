@@ -59,7 +59,7 @@ it.each([
   ["REVISION_CONFLICT", labels.captureRevision],
   ["IO", labels.operationText.failure("IO")],
 ])(
-  "notifies and logs a real %s read failure without inserting an inline error row",
+  "keeps a %s read failure actionable and logs it once without a duplicate toast",
   async (code, message) => {
     const read = vi
       .fn()
@@ -73,21 +73,29 @@ it.each([
       labels,
     };
     const view = render(<CaptureTailPanel {...props} />);
-    await waitFor(() => expect(toast.custom).toHaveBeenCalledOnce());
-    expect(getUserLog()).toMatchObject([
-      { module: "capture", level: "error", code, message, count: 1 },
-    ]);
+    const failure = await within(
+      screen.getByRole("region", { name: labels.captureTail }),
+    ).findByRole("alert");
+    expect(failure).toHaveTextContent(labels.captureProvenance.readFailed);
+    expect(failure).toHaveTextContent(message);
+    await waitFor(() =>
+      expect(getUserLog()).toMatchObject([
+        { module: "capture", level: "error", code, message, count: 1 },
+      ]),
+    );
     expect(JSON.stringify(getUserLog())).not.toContain("input-secret");
-    expect(
-      within(
-        screen.getByRole("region", { name: labels.captureTail }),
-      ).queryByRole("alert"),
-    ).not.toBeInTheDocument();
     expect(document.body).not.toHaveTextContent("input-secret");
+    const retry = screen.getByRole("button", { name: labels.retry });
+    expect(fireEvent.keyDown(retry, { key: "Enter", repeat: true })).toBe(
+      false,
+    );
+    expect(fireEvent.keyDown(retry, { key: "Enter", isComposing: true })).toBe(
+      false,
+    );
     view.rerender(<CaptureTailPanel {...props} reference={{ ...ref }} />);
     await act(async () => {});
     expect(read).toHaveBeenCalledOnce();
-    expect(toast.custom).toHaveBeenCalledOnce();
+    expect(toast.custom).not.toHaveBeenCalled();
     expect(getUserLog()[0]?.count).toBe(1);
   },
 );
@@ -194,7 +202,7 @@ it("ignores an old read rejection after switching capture references", async () 
     }),
   ).toBeInTheDocument();
 });
-it("rereads a verified prefix when revocation and reauthorization are delivered together", async () => {
+function watchPermission() {
   let notify: (allowed: boolean) => void = () => {};
   const watchActions = (
     inputs: readonly HostActionCheckInput[],
@@ -211,6 +219,51 @@ it("rereads a verified prefix when revocation and reauthorization are delivered 
     notify(true);
     return () => {};
   };
+  return { watchActions, notify: (allowed: boolean) => notify(allowed) };
+}
+it("revoking access aborts a manual retry and rejects its late result", async () => {
+  const { watchActions, notify } = watchPermission();
+  let finish!: (value: CaptureTailResult) => void;
+  const read = vi
+    .fn()
+    .mockRejectedValueOnce({ code: "HOST_BUSY" })
+    .mockImplementationOnce(
+      () =>
+        new Promise<CaptureTailResult>((resolve) => {
+          finish = resolve;
+        }),
+    )
+    .mockResolvedValueOnce(tail("A"));
+  render(
+    <CaptureTailPanel
+      reference={ref}
+      scopeKey="retry"
+      ready
+      read={read}
+      watchActions={watchActions}
+      labels={labels}
+    />,
+  );
+  fireEvent.click(await screen.findByRole("button", { name: labels.retry }));
+  expect(screen.getByRole("status")).toHaveTextContent(labels.captureLoading);
+  expect(read).toHaveBeenCalledTimes(2);
+  const signal: AbortSignal = read.mock.calls[1]![1];
+  act(() => notify(false));
+  expect(signal.aborted).toBe(true);
+  await act(async () => finish(tail("A")));
+  expect(screen.getByRole("status")).toHaveTextContent(labels.captureDenied);
+  expect(screen.queryByRole("button", { name: labels.retry })).toBeNull();
+  expect(
+    screen.queryByRole("button", {
+      name: labels.captureTail + " · " + labels.expand,
+    }),
+  ).toBeNull();
+  act(() => notify(true));
+  await screen.findByRole("status", { name: labels.capturePartial });
+  expect(read).toHaveBeenCalledTimes(3);
+});
+it("rereads a verified prefix when revocation and reauthorization are delivered together", async () => {
+  const { watchActions, notify } = watchPermission();
   const read = vi.fn().mockResolvedValue(tail("A"));
   render(
     <CaptureTailPanel
@@ -367,15 +420,19 @@ it("renders safe stable errors without raw host paths", async () => {
       labels={labels}
     />,
   );
-  await waitFor(() => expect(toast.custom).toHaveBeenCalledOnce());
-  expect(getUserLog()).toMatchObject([
-    {
-      module: "capture",
-      code: "SOURCE_CHANGED",
-      message: labels.captureChanged,
-    },
-  ]);
-  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    labels.captureChanged,
+  );
+  expect(toast.custom).not.toHaveBeenCalled();
+  await waitFor(() =>
+    expect(getUserLog()).toMatchObject([
+      {
+        module: "capture",
+        code: "SOURCE_CHANGED",
+        message: labels.captureChanged,
+      },
+    ]),
+  );
   expect(screen.queryByText(/secret/)).not.toBeInTheDocument();
 });
 
