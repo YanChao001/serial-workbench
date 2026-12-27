@@ -101,7 +101,9 @@ export const zhShell = {
   "desktop.notificationDenied": "未获通知权限。请在系统设置中允许通知后重试。",
   "desktop.windows": "多窗口",
   "desktop.windowsDescription":
-    "另一窗口已打开时直接切换。两个窗口共享语言、主题、皮肤和布局偏好。",
+    "另一窗口已打开时直接切换。两个窗口共享语言和主题，各自记住菜单栏是否显示、侧栏是否折叠。",
+  "desktop.openWindowFailed": "未能打开或切换到另一窗口，请重试。",
+  "desktop.recoverWindowFailed": "未能将主窗口移回主屏，请重试。",
   "diagnostics.title": "诊断与恢复",
   "diagnostics.description":
     "查看运行状态与诊断报告，或处理启动设置故障。报告不自动上传，恢复前保留原文件。",

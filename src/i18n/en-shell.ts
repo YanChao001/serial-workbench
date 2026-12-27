@@ -119,7 +119,11 @@ export const enShell = {
     "Notification permission was not granted. Allow notifications in system settings and try again.",
   "desktop.windows": "Multiple windows",
   "desktop.windowsDescription":
-    "Open the other window or switch to it. Both windows share language, theme, skin and layout preferences.",
+    "Switch to the other window if it’s open. Both windows share language and theme. Each remembers whether the menu bar is visible and the sidebar is collapsed.",
+  "desktop.openWindowFailed":
+    "Could not open or switch to the other window. Try again.",
+  "desktop.recoverWindowFailed":
+    "Could not move the main window to the primary display. Try again.",
   "diagnostics.title": "Diagnostics & recovery",
   "diagnostics.description":
     "View runtime status and diagnostic reports, or resolve startup settings problems. Reports are not uploaded automatically, and recovery preserves the original files.",
