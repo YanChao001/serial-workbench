@@ -354,6 +354,7 @@
 | P1     | 接收区 → 显示选项 → 高亮编辑与缓存设置             | [#1664](https://github.com/YanChao001/serial-workbench/pull/1664) 首屏的三个通栏按钮用途不同，长按 Enter 退出编辑器曾重新打开弹层。已验[模式标记、滚动到底、取消缩容与反向选区](./acceptance/display.md#文本与-hex-并排disp-01)。                                                                                                                         |
 | P0     | 发送面板 → 收起后 F6 恢复                          | [#1665](https://github.com/YanChao001/serial-workbench/pull/1665) 发送草稿和混合输入选区曾被跨控件空格替换。已验[原选区、过期热键零写入、新按键发一次](./acceptance/io.md#桌面全局发送热键)。                                                                                                                                                             |
 | P1     | 发送区 → 同一会话切换视图                          | [#1666](https://github.com/YanChao001/serial-workbench/pull/1666) 原来切回草稿会跳到末尾。已验[同文异选区、长稿原行、旧热键和独立编辑](./acceptance/io.md#发送与命令库的编辑撤销ux-12)。                                                                                                                                                                  |
+| P0     | 连接栏 → 缩窗时辨认当前会话                        | [#1667](https://github.com/YanChao001/serial-workbench/pull/1667) 缩窄后选中标签曾完全移出可见区，同名编号被截断。已验[多视图、侧栏、键盘与草稿选区](./acceptance/clients.md#会话标签sess-04)。                                                                                                                                                           |
 
 ### 跨界面复验
 
