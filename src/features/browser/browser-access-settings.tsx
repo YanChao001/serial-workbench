@@ -11,7 +11,10 @@ import type {
   BrowserAccessMode,
   BrowserAccessState,
 } from "@serial-workbench/contracts";
-import { guardActionEnter } from "@/commands/guard-action-enter";
+import {
+  guardActionEnter,
+  guardControlActivation,
+} from "@/commands/guard-action-enter";
 import { SettingRow } from "@/components/setting-row";
 import { ExternalLink } from "@/components/external-link";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -66,7 +69,15 @@ function BrowserAccessRow({ generation }: { generation: string | undefined }) {
   const [pending, setPending] = useState<LocalBrowserAccess["kind"]>();
   const [retryRevoke, setRetryRevoke] = useState(false);
   const [error, setError] = useState<unknown>(null);
-  const [copied, setCopied] = useState(false);
+  const [copyState, setCopyState] = useState<"ready" | "copying" | "copied">(
+    "ready",
+  );
+  const copying = copyState === "copying";
+  const copyStatus = copying
+    ? t("workbench.copyWorking")
+    : copyState === "copied"
+      ? t("browserAccess.copied")
+      : null;
   const running = useRef(false);
   const mounted = useRef(false);
   const visit = useRef<symbol | undefined>(undefined);
@@ -79,12 +90,27 @@ function BrowserAccessRow({ generation }: { generation: string | undefined }) {
   const codeField = useRef<HTMLInputElement>(null);
   const modeField = useRef<HTMLButtonElement>(null);
 
-  useEffect(() => {
+  const resetVisit = useCallback((next: boolean) => {
+    visit.current = next ? Symbol() : undefined;
+    accessRequest.current++;
+    afterAction.current = undefined;
+    focusBeforeRefresh.current = null;
+    setOpen(next);
+    setCopyState("ready");
+    setError(null);
+    setAccess((previous) =>
+      !next && previous ? withoutCode(previous) : undefined,
+    );
+  }, []);
+
+  useLayoutEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
+      // 缓存页隐藏等同于关闭弹窗。退回时重新确认当前访问，不沿用旧码或复制回执。
+      if (visit.current) resetVisit(false);
     };
-  }, []);
+  }, [resetVisit]);
 
   useLayoutEffect(() => {
     const previous = focusBeforeRefresh.current;
@@ -139,7 +165,7 @@ function BrowserAccessRow({ generation }: { generation: string | undefined }) {
     }
     focusBeforeRefresh.current = document.activeElement;
     accessRequest.current++;
-    setCopied(false);
+    setCopyState("ready");
     return false;
   }, [access, generation, recordAccess]);
 
@@ -160,7 +186,7 @@ function BrowserAccessRow({ generation }: { generation: string | undefined }) {
     setPending(intent.kind);
     if (intent.kind === "revoke") setAccess(undefined);
     setError(null);
-    setCopied(false);
+    setCopyState("ready");
     let refreshForNewVisit = false;
     try {
       const next = await hostBrowserAccess(generation, intent);
@@ -220,33 +246,25 @@ function BrowserAccessRow({ generation }: { generation: string | undefined }) {
   }
 
   function changeOpen(next: boolean) {
-    visit.current = next ? Symbol() : undefined;
-    accessRequest.current++;
-    afterAction.current = undefined;
-    focusBeforeRefresh.current = null;
-    setOpen(next);
-    setCopied(false);
-    setError(null);
-    if (next && !running.current) {
-      setAccess(undefined);
-      void apply({ kind: "status" });
-    } else if (!next && access) {
-      setAccess(withoutCode(access));
-    }
+    resetVisit(next);
+    if (next && !running.current) void apply({ kind: "status" });
   }
 
   async function copyCode(code: string) {
-    if (running.current) return;
+    if (running.current || copying) return;
     const request = ++accessRequest.current;
-    setCopied(false);
+    setCopyState("copying");
     setError(null);
     try {
       if (!(await checkCurrent())) return;
       await copyText(code);
-      if (mounted.current && accessRequest.current === request) setCopied(true);
-    } catch (reason) {
       if (mounted.current && accessRequest.current === request)
+        setCopyState("copied");
+    } catch (reason) {
+      if (mounted.current && accessRequest.current === request) {
+        setCopyState("ready");
         setError(reason);
+      }
     }
   }
 
@@ -326,21 +344,22 @@ function BrowserAccessRow({ generation }: { generation: string | undefined }) {
                     />
                     <Button
                       variant="outline"
-                      className="justify-self-end"
+                      className="min-w-24 justify-self-end aria-busy:cursor-wait"
                       aria-label={t("browserAccess.copy")}
                       disabled={Boolean(pending)}
+                      aria-busy={copying}
+                      aria-disabled={copying || Boolean(pending)}
+                      onKeyDownCapture={guardControlActivation}
                       onClick={() => void copyCode(entry.pairingCode)}
                     >
-                      {t(
-                        copied ? "browserAccess.copied" : "browserAccess.copy",
-                      )}
+                      {copyStatus ?? t("browserAccess.copy")}
                     </Button>
                   </div>
                   <p className="text-sm text-muted-foreground">
                     {t("browserAccess.paste")}
                   </p>
                   <p role="status" className="sr-only">
-                    {copied ? t("browserAccess.copied") : null}
+                    {copyStatus}
                   </p>
                 </div>
               ) : (
