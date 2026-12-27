@@ -272,6 +272,8 @@ FUT-06 通过软件验收。Windows 本地运行双 Host 虚拟回环 4 项和�
 
 ### 共享设置与邀请复制
 
+[#1607](https://github.com/YanChao001/serial-workbench/pull/1607) [连接窗](../../e2e/browser/lan-access.spec.ts)和[共享设置](../../e2e/browser/lan-sharing.spec.ts)使用模拟邀请。第 769 个字符不得被丢弃，超限时保留掩码并阻止后续操作。允许排版换行的 JSON，主机 ID 和地址中的分行不得拼接。有效邀请显示主机 ID，隐藏指纹。监听允许通配地址和端口 0，远端连接须指定目标和非零端口。输入无效时不切换、不监听、不配对。
+
 用[共享弹窗回归](../../e2e/browser/lan-sharing.spec.ts)延迟首次状态查询。在等待时按 Esc，焦点回到管理共享。重新打开后应以最新监听地址为准。读取失败显示原因，重新加载只查状态，未开启监听时焦点回到地址输入框。320 px 大字号下检查中英文按钮无横向溢出。复制期间再次按 Enter 不追加请求，关闭重开后旧的成功或错误提示不能出现在新弹窗。
 
 ### 双 Host
@@ -283,6 +285,8 @@ LAN 进程验收使用同源且相邻的 Host、CLI 和 MCP 程序，运行 `nod
 CLI 授权或撤权后按操作 ID 读到 `authorization_changed` 终态，再打开设备或验证路由。授权切换时被拒绝的只读终态查询可继续等待，授权和撤权各提交一次。CI 失败时从 `rust-failures-<target>` 取回场景收据、命令结果与独立 Host 日志。
 
 ### IPv6 链路本地地址（NET-09）
+
+[#1607](https://github.com/YanChao001/serial-workbench/pull/1607) [地址边界](../../src/features/lan/lan-pairing.test.ts)覆盖未指定地址、端口范围、IPv4 和 IPv6、缺失或无效的接口索引。对端所给的索引合法时仍提示核对本机索引。
 
 在本机监听和远端路由输入中，IPv6 端点使用方括号和端口。链路本地地址须包含这台机器使用的数字接口索引，例如 `[fe80::1%12]:8022`。在接收端填写监听网卡的索引，在发起端填写通往对端的本地网卡索引，两台机器的索引可以不同。先核对缺失或为零的索引被拒绝，再使用各机实测索引检查端点和配对指纹。普通 IPv6 回环、ULA 和 IPv4 继续沿用现有格式。 [IPv6 区域索引](https://datatracker.ietf.org/doc/html/rfc4007#section-11) · [Rust 套接字地址](https://doc.rust-lang.org/std/net/struct.SocketAddrV6.html)
 
