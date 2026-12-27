@@ -84,6 +84,8 @@
 
 **设置搜索定位（UX-01、UX-02）。** 在[设置页](../../e2e/browser/desktop-ui.spec.ts)按[注册表](../../src/commands/settings-search.ts)逐项搜索中英文标题，确认首项匹配，回车后目标获得焦点且可见。浏览器不列桌面专用入口。输入 `font`，用 ↑ ↓ 在搜索框、字体、字号和终端排版间移动。越过边界回到输入框且保留原词，Esc 清空并返回。空结果时按住 Enter，再输入匹配词。重复回车不能跳转，松开后重新按下才定位首项。对照[快捷键搜索](../../e2e/browser/smoke.spec.ts)复验多项匹配不改键、唯一可编辑项可直达。
 
+[#1729](https://github.com/YanChao001/serial-workbench/pull/1729) [设置搜索](../../e2e/browser/desktop-ui.spec.ts)在 360 × 520 中英文窗口查 `a`，↑ 到末项、↓ 回到输入框，改查 `e`。原先仍显示「多窗口」，Enter 却定位「诊断与恢复」。现在首项可见，回车与首项一致。拼音候选与取消保留列表位置，提交中文后才筛选。按住 Esc 清词再输入 `font`，重复键不能清掉新词。
+
 **设置搜索选词（UX-02）。** 在[设置搜索](../../e2e/browser/desktop-ui.spec.ts)输入有匹配结果的词。模拟组字开始，用浏览器键盘依次按 ↓、Enter、Esc，搜索词、焦点和结果列表应保留。结束组字后再按 Esc 应正常关闭列表。用[组件测试](../../src/components/settings-search.test.tsx)补验标有 `isComposing` 和键码 229 的 Esc，以及普通回车选中结果。实际输入法候选另验。
 
 **设置保存失败。** 用 `update-notes.spec.ts` 的 `unsaved startup` 模拟写入失败。全局通知只播报一次，设置页不重复公告。通知消失后聚焦「重试」仍能读到失败原因。按住 Enter 重试，等待时焦点保留，再次失败后长按不得触发新请求。松开再按，保存成功后焦点交给设置搜索。等待期间主动移开焦点则不抢回。实际语音在平台读屏矩阵复验。
@@ -401,6 +403,8 @@ cargo run --locked -p serial-workbench-host --example sign_reference_theme -- .c
 ```
 
 ## 快捷键速查（DIAG-05）
+
+[#1729](https://github.com/YanChao001/serial-workbench/pull/1729) [速查筛选](../../e2e/browser/shortcut-reference.spec.ts)在 320 × 330 从末项回搜索框，查 `Ctrl` 后首项可见。按 `Ctrl+Shift+F7` 查到唯一改键项，输入候选文字不替换结果或改写读屏提示。取消后仍可按 Enter 进入原条目的改键框，退出保留发送草稿且无新窗口请求。
 
 用[快捷键回归](../../e2e/browser/shortcut-reference.spec.ts)检查中英文全量、单项与空态。搜索框保持原位，列表随结果收缩。320 × 330 下确认冲突说明、保存与取消可见，重复点击当前改键按钮回到录入框并保留候选。长按 Enter 保存、取消或移除后不会重新进入改键。按原键位查找并修改，若原条目不再匹配，焦点回到搜索框。关闭速查后草稿保留，窗口调用和发送记录均为空。
 
