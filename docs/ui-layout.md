@@ -348,6 +348,7 @@
 | P0     | ANSI 终端 → 按住 Enter 和鼠标时切窗                | [#1658](https://github.com/YanChao001/serial-workbench/pull/1658) 窗口失焦后曾继续发送回车、拖动和松开。已验[后台零写入、回到前台重新按键和点击](./acceptance/display.md#vim鼠标与链接term-02term-11)。                                                                                                                                                   |
 | P0     | ANSI 终端 → 粘贴预览时移除粘贴能力                 | [#1659](https://github.com/YanChao001/serial-workbench/pull/1659) 只保留键盘发送时，Ctrl+V 曾写入 `16`。已验[撤销预览、快捷键、恢复和原任务回执](./acceptance/io.md#大块粘贴与粘贴保护)。                                                                                                                                                                 |
 | P0     | ANSI 链接、更新说明与浏览器访问地址                | [#1660](https://github.com/YanChao001/serial-workbench/pull/1660) 组字时的回车曾触发外链，终端链接独占一行且 Esc 无法返回。已验[共享控件、折叠布局、长地址与键盘返回](./acceptance/display.md#不可信终端序列sec-08)。                                                                                                                                     |
+| P1     | ANSI 正文 → 对端切换链接目标                       | [#1661](https://github.com/YanChao001/serial-workbench/pull/1661) 文件和含用户信息的地址曾带链接下划线。已验[连续切换、拆包、文字样式、零误开与原始字节](./acceptance/display.md#vim鼠标与链接term-02term-11)。                                                                                                                                           |
 
 ### 跨界面复验
 

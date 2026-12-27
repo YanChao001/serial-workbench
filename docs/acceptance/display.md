@@ -75,6 +75,8 @@
 
 ### Vim、鼠标与链接（TERM-02、TERM-11）
 
+[#1661](https://github.com/YanChao001/serial-workbench/pull/1661) [实时 OSC 8](../../e2e/browser/ansi-interactions.spec.ts)从合法链接直接切换到含用户信息的网址，在第二个引导符中间分包。新文字保留绿色，不继承上一个网址或链接下划线。点击它不打开、不发送。文件地址同样显示普通文字。设备设置的下划线仍可见，切换 HEX 后原始字节完整。[逐字符拆包](../../src/features/workbench/ansi-links.test.ts)同时覆盖两种 OSC 引导符与其他控制序列。
+
 [#1658](https://github.com/YanChao001/serial-workbench/pull/1658) [切窗回归](../../e2e/browser/ansi-interactions.spec.ts)在对端启用 `1002` 和 `1006` 后按住 Enter 和鼠标左键。模拟窗口失焦，输入框仍是当前元素。此前已发的回车和按下各保留一次，后台按键、点击和返回前台后的旧重复键、拖动、松开均不追加字节。重新按 `x` 再单击应收到 `78` 和一对按下、松开报告。原生跨窗焦点另验。
 
 设置 `SWB_TEST_VIM=1` 后运行 `pnpm test:ui e2e/browser/ansi-interactions.spec.ts e2e/browser/capture-tail.spec.ts --workers=1 -g "real Vim|negotiated mouse|OSC 8"`。Windows 使用 Git 自带的 `C:/Program Files/Git/usr/bin/vim.exe`，Linux 完整浏览器任务准备并启用 Vim。未启用时跳过真实编辑器用例。
