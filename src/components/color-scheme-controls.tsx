@@ -1,6 +1,7 @@
 import { useId, useRef, useState } from "react";
 import { guardControlActivation } from "@/commands/guard-action-enter";
 import { isInitialShortcutPress } from "@/commands/shortcuts";
+import { AccentSwatch } from "@/components/accent-swatch";
 import { SettingRow } from "@/components/setting-row";
 import { SETTINGS_ICONS } from "@/lib/settings-icons";
 import { Button } from "@/components/ui/button";
@@ -138,32 +139,26 @@ export function ColorSchemeControls() {
       )}
       {selection && (
         <div id={summaryId} role="status" className="space-y-1">
-          <div className="flex min-w-0 items-baseline gap-2">
+          <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
             <span className="shrink-0 font-medium">
               {t("settings.previewColors")}
             </span>
-            <span
-              dir="rtl"
-              className="min-w-0 truncate text-left text-muted-foreground"
-              title={selection.name}
-            >
-              <bdi>{selection.name}</bdi>
-            </span>
+            <bdi className="min-w-0 select-text wrap-anywhere whitespace-pre-wrap text-muted-foreground">
+              {selection.name}
+            </bdi>
           </div>
           <p className="flex flex-wrap items-center gap-2 text-sm">
             {t(`title.${selection.scheme.theme}`)}
-            <span
-              aria-hidden="true"
-              className="size-4 rounded-full border"
-              style={{
-                backgroundColor:
-                  selection.scheme.customAccent ??
-                  `var(--accent-swatch-${selection.scheme.accent})`,
-              }}
-            />
-            {selection.scheme.customAccent ??
-              t(`settings.color.${selection.scheme.accent}`)}
+            <AccentSwatch {...selection.scheme} />
+            {t(`settings.color.${selection.scheme.accent}`)}
           </p>
+          {selection.scheme.customAccent && (
+            <p className="select-text text-muted-foreground">
+              {t("settings.sourceAccent", {
+                color: selection.scheme.customAccent,
+              })}
+            </p>
+          )}
         </div>
       )}
       {custom && (

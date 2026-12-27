@@ -108,17 +108,21 @@ async function expectNoPageOverflow(page: Page) {
     ).toBeLessThanOrEqual(width.visible + 1);
 }
 
-async function primaryPixel(page: Page) {
-  return page.evaluate(() => {
+function primaryPixel(page: Page) {
+  return colorPixel(page.locator("html"), "--primary");
+}
+
+function colorPixel(target: Locator, property = "background-color") {
+  return target.evaluate((element, property) => {
     const canvas = document.createElement("canvas");
     canvas.width = canvas.height = 1;
     const context = canvas.getContext("2d")!;
-    context.fillStyle = getComputedStyle(document.documentElement)
-      .getPropertyValue("--primary")
+    context.fillStyle = getComputedStyle(element)
+      .getPropertyValue(property)
       .trim();
     context.fillRect(0, 0, 1, 1);
     return [...context.getImageData(0, 0, 1, 1).data].join(",");
-  });
+  }, property);
 }
 
 for (const language of ["en", "zh"] as const) {
@@ -703,6 +707,107 @@ test("applying an imported preset detaches the plugin only after confirmation", 
   await expect(page.locator("html")).toHaveAttribute("data-accent", "indigo");
 });
 
+for (const [theme, accent] of [
+  ["dark", "indigo"],
+  ["light", "neutral"],
+  ["system", "teal"],
+  ["light", "#FFFFFF"],
+  ["dark", "#000000"],
+] as const) {
+  test(
+    "import color swatch matches the applied " +
+      theme +
+      " scheme " +
+      accent +
+      " and distinguishes filenames",
+    async ({ page }, info) => {
+      await page.setViewportSize({ width: 360, height: 600 });
+      await page.emulateMedia({ colorScheme: "dark" });
+      const { picker, load, apply } = await openPluginColorSettings(
+        page,
+        theme === "light" ? "dark" : "light",
+      );
+      const before = await primaryPixel(page);
+      const suffix = "-" + "calibration".repeat(6) + "-night.json";
+      for (const prefix of ["bench-A", "bench-B"]) {
+        const name = prefix + suffix;
+        const chooser = page.waitForEvent("filechooser");
+        await load.click();
+        await (
+          await chooser
+        ).setFiles({
+          name,
+          mimeType: "application/json",
+          buffer: Buffer.from(
+            JSON.stringify({
+              format: "serial-workbench.colors",
+              version: 1,
+              theme,
+              accent,
+            }),
+          ),
+        });
+        const file = page.getByText(name, { exact: true });
+        await expect(file).toBeVisible();
+        await expect(apply).toHaveAccessibleDescription(new RegExp(prefix));
+        expect
+          .soft(
+            await file.evaluate((node) => {
+              const parent = node.parentElement!;
+              return Math.max(
+                node.scrollWidth - node.clientWidth,
+                parent.scrollWidth - parent.clientWidth,
+              );
+            }),
+          )
+          .toBeLessThanOrEqual(1);
+        await expect(picker).toHaveText("Harbor");
+        expect(await primaryPixel(page)).toBe(before);
+        await expectNoPageOverflow(page);
+      }
+      await apply.focus();
+      const sample = page
+        .getByRole("status")
+        .filter({ hasText: "bench-B" })
+        .locator("[aria-hidden=true]");
+      const color = await colorPixel(sample);
+      if (theme === "system") {
+        await page.emulateMedia({ colorScheme: "light" });
+        await expect.poll(() => colorPixel(sample)).not.toBe(color);
+        expect(await primaryPixel(page)).toBe(before);
+        await page.emulateMedia({ colorScheme: "dark" });
+        await expect.poll(() => colorPixel(sample)).toBe(color);
+      }
+      if (accent.startsWith("#"))
+        await expect(apply).toHaveAccessibleDescription(
+          new RegExp("File color " + accent),
+        );
+      await page.screenshot({
+        path: info.outputPath("import-" + theme + ".png"),
+      });
+      await apply.press("Enter");
+      await expect(load).toBeFocused();
+      await expect(picker).toHaveText("Use base accent");
+      await expect(page.locator("html")).toHaveAttribute(
+        "data-accent",
+        accent.startsWith("#") ? "custom" : accent,
+      );
+      await expect
+        .poll(() => primaryPixel(page), { timeout: 2000 })
+        .toBe(color);
+      if (accent.startsWith("#"))
+        expect(
+          await colorPixel(customTrigger(page).locator("[data-accent-sample]")),
+        ).toBe(color);
+      expect(
+        await page.evaluate(
+          () => window.workbenchFixture.settingsWrites.length,
+        ),
+      ).toBe(1);
+    },
+  );
+}
+
 test("color schemes preview before applying and export only portable settings", async ({
   page,
 }, info) => {
@@ -1173,6 +1278,9 @@ test("every preset remains selectable on a narrow page and has distinct light an
         .poll(async () => (await savedAccent(page)).accent)
         .toBe(accent);
       const color = await primaryPixel(page);
+      expect
+        .soft(await colorPixel(choice), accent + " in " + theme)
+        .toBe(color);
       colors.add(color);
       await checkPrimaryContrast(page, accent, theme);
       if (theme === "light") lightColors.set(accent, color);

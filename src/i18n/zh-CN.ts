@@ -541,6 +541,7 @@ export const zhCN = {
   "settings.importColors": "导入配色",
   "settings.exportColors": "导出配色",
   "settings.previewColors": "预览",
+  "settings.sourceAccent": "文件原色 {color}",
   "settings.applyColors": "应用配色",
   "settings.invalidColors":
     "请选择有效的工作台配色文件（版本 1，最大 4 KiB）。",
