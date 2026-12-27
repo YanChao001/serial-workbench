@@ -1,4 +1,5 @@
-import { Input } from "@/components/ui/input";
+import { useId } from "react";
+import { NumericDraftInput } from "./numeric-draft-input";
 import { useI18n } from "@/providers/i18n";
 import { fieldAxis } from "./field-chart-scale";
 import { registerScale, type RegisterDraft } from "./modbus-register-model";
@@ -21,6 +22,7 @@ export function RegisterInstrument({
   onLimitsChange: (limits: InstrumentLimits) => void;
 }) {
   const { t } = useI18n();
+  const hintId = useId();
   const scale = registerScale(draft, limits);
   const low = limits?.[0] ?? String(scale?.[0] ?? "");
   const high = limits?.[1] ?? String(scale?.[1] ?? "");
@@ -123,25 +125,30 @@ export function RegisterInstrument({
       <div className="grid grid-cols-2 gap-2">
         <label className="grid min-w-0 gap-1">
           {t("workbench.instrument.minimum")}
-          <Input
-            type="number"
+          <NumericDraftInput
             step={draft.format === "f32" ? "any" : 1}
+            aria-invalid={(limits && !scale) || undefined}
+            aria-describedby={!scale ? hintId : undefined}
             value={low}
-            onChange={(e) => onLimitsChange([e.currentTarget.value, high])}
+            onValueChange={(value) => onLimitsChange([value, high])}
           />
         </label>
         <label className="grid min-w-0 gap-1">
           {t("workbench.instrument.maximum")}
-          <Input
-            type="number"
+          <NumericDraftInput
             step={draft.format === "f32" ? "any" : 1}
+            aria-invalid={(limits && !scale) || undefined}
+            aria-describedby={!scale ? hintId : undefined}
             value={high}
-            onChange={(e) => onLimitsChange([low, e.currentTarget.value])}
+            onValueChange={(value) => onLimitsChange([low, value])}
           />
         </label>
       </div>
       {!scale && (
-        <p className="text-muted-foreground">
+        <p
+          id={hintId}
+          className={limits ? "text-destructive" : "text-muted-foreground"}
+        >
           {t("workbench.instrument.scaleHint")}
         </p>
       )}

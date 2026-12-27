@@ -18,7 +18,7 @@ import {
   guardControlActivation,
 } from "@/commands/guard-action-enter";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { NumericDraftInput } from "./numeric-draft-input";
 import { Textarea } from "@/components/ui/textarea";
 import { bytesToBase64 } from "@/lib/base64";
 import { useI18n } from "@/providers/i18n";
@@ -257,13 +257,27 @@ export default function ModbusTimelineTool({
   // 4 s per send within the 30 s retry lease (scripts/modbus-transaction.test.mjs).
   const maxWait = Math.floor((30_000 - 4000) / (Number(retries) + 1)) - 4000;
   const totalWait = Number(timeout) + Number(late);
-  const shortWindow = minLate > 0 && late !== "" && Number(late) < minLate;
-  const overBudget = retries !== "0" && totalWait > maxWait;
+  const timeoutError =
+    !frame?.broadcast &&
+    (!timeout ||
+      !Number.isInteger(Number(timeout)) ||
+      Number(timeout) < 50 ||
+      Number(timeout) > 5000);
+  const lateError =
+    !frame?.broadcast &&
+    (!late ||
+      !Number.isInteger(Number(late)) ||
+      Number(late) < 0 ||
+      Number(late) > 3000);
+  const shortWindow = !lateError && minLate > 0 && Number(late) < minLate;
+  const overBudget =
+    !timeoutError && !lateError && retries !== "0" && totalWait > maxWait;
   const timingError = shortWindow
     ? t("workbench.timeline.serialWindow", { min: minLate })
     : overBudget
       ? t("workbench.timeline.waitLimit", { total: totalWait, max: maxWait })
       : undefined;
+  const invalidTiming = timeoutError || lateError || !!timingError;
   const timingHint = timingError ? `${id}-timing` : undefined;
   const draftKey = JSON.stringify([
     transport,
@@ -308,7 +322,7 @@ export default function ModbusTimelineTool({
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!access.available || action.busy || timingError) return;
+    if (!access.available || action.busy || invalidTiming) return;
     if (!frame) {
       setIssue(true);
       focusDraftIssue(
@@ -327,7 +341,13 @@ export default function ModbusTimelineTool({
   }
 
   function handleSend() {
-    if (!frame || !access.available || action.busy || (write && !reviewing))
+    if (
+      !frame ||
+      !access.available ||
+      action.busy ||
+      invalidTiming ||
+      (write && !reviewing)
+    )
       return;
     setReviewing(false);
     const { requestBase64 } = frame;
@@ -499,35 +519,59 @@ export default function ModbusTimelineTool({
                   <label htmlFor={`${id}-timeout`}>
                     {t("workbench.timeline.timeout")}
                   </label>
-                  <Input
+                  <NumericDraftInput
                     onKeyDown={guardActionEnter}
                     id={`${id}-timeout`}
-                    type="number"
                     required
                     min={50}
                     max={5000}
-                    aria-invalid={overBudget || undefined}
-                    aria-describedby={overBudget ? timingHint : undefined}
+                    aria-invalid={timeoutError || overBudget || undefined}
+                    aria-describedby={
+                      timeoutError
+                        ? id + "-timeout-error"
+                        : overBudget
+                          ? timingHint
+                          : undefined
+                    }
                     value={timeout}
-                    onChange={(event) => setTimeoutMs(event.target.value)}
+                    onValueChange={setTimeoutMs}
                   />
+                  {timeoutError && (
+                    <p
+                      role="alert"
+                      className="text-destructive"
+                      id={id + "-timeout-error"}
+                    >
+                      {t("workbench.integerRange", { min: 50, max: 5000 })}
+                    </p>
+                  )}
                 </div>
                 <div className="space-y-1">
                   <label htmlFor={`${id}-late`}>
                     {t("workbench.timeline.lateWindow")}
                   </label>
-                  <Input
+                  <NumericDraftInput
                     onKeyDown={guardActionEnter}
                     id={`${id}-late`}
-                    type="number"
                     required
                     min={minLate}
-                    aria-invalid={timingError ? true : undefined}
-                    aria-describedby={timingHint}
+                    aria-invalid={lateError || timingError ? true : undefined}
+                    aria-describedby={
+                      lateError ? id + "-late-error" : timingHint
+                    }
                     max={3000}
                     value={late}
-                    onChange={(event) => setLate(event.target.value)}
+                    onValueChange={setLate}
                   />
+                  {lateError && (
+                    <p
+                      role="alert"
+                      className="text-destructive"
+                      id={id + "-late-error"}
+                    >
+                      {t("workbench.integerRange", { min: minLate, max: 3000 })}
+                    </p>
+                  )}
                 </div>
                 <div className="space-y-1">
                   <label htmlFor={`${id}-retry`}>
@@ -577,7 +621,7 @@ export default function ModbusTimelineTool({
                 ref={trigger}
                 onKeyDown={guardControlActivation}
                 type="submit"
-                disabled={Boolean(timingError)}
+                disabled={invalidTiming}
                 aria-haspopup={write ? "dialog" : undefined}
                 variant={frame?.broadcast ? "destructive" : "default"}
               >

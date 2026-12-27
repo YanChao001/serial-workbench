@@ -1162,6 +1162,9 @@ test("register watch keeps its PDU address through incomplete settings and settl
   const base = view.getByRole("combobox", {
     name: en["workbench.registers.base"],
   });
+  await pasteLines(address, "1\n02");
+  await expect(address).toHaveAttribute("aria-invalid", "true");
+  await expect(address).toHaveAccessibleDescription(/address range/);
   await address.fill("102");
   await unit.press("ArrowDown");
   await expect(unit).toHaveValue("1");
@@ -1276,8 +1279,27 @@ test("register review keeps rounded Float32 and a cancelled FC16 offline in a na
   const value = view.getByRole("textbox", {
     name: zhCN["workbench.registers.writeValue"],
   });
-  await value.fill("0.1");
   const trigger = view.getByRole("button", { name: "核对写入 · FC16" });
+  const target = view.getByRole("spinbutton", {
+    name: zhCN["workbench.registers.writeAddress"],
+  });
+  const original = await target.inputValue();
+  await value.fill("0.1");
+  await pasteLines(target, "1\n0");
+  await expect(value).toHaveValue("");
+  await expect(target).toHaveAccessibleDescription(
+    zhCN["workbench.registers.invalidAddress"],
+  );
+  await expect(trigger).toBeDisabled();
+  await target.fill(original);
+  await pasteLines(value, "0.1\n2");
+  await expect(value).toHaveValue("0.1 2");
+  await expect(trigger).toBeDisabled();
+  await expect(value).toHaveAccessibleDescription(
+    zhCN["workbench.registers.invalidWrite"],
+  );
+  expect(await modbusCalls(page, "transaction")).toHaveLength(0);
+  await value.fill("0.1");
   await trigger.click();
   const review = page.getByRole("dialog", { name: "写入保持寄存器 · FC16" });
   const cancel = review.getByRole("button", { name: zhCN["common.cancel"] });
@@ -1526,6 +1548,17 @@ test("Modbus read retries respect the total window and explain an early stop", a
   });
   await retry.click();
   await page.getByRole("option", { name: "2", exact: true }).click();
+  for (const [field, value, range] of [
+    [late, "100", /3000/],
+    [timeout, "1000", /5000/],
+  ] as const) {
+    await pasteLines(field, "1\n00");
+    await expect(field).toHaveAccessibleDescription(range);
+    await expect(send).toBeDisabled();
+    await field.press("Enter");
+    await expect(field).toBeFocused();
+    await field.fill(value);
+  }
   await late.fill("49");
   await expect(late).toHaveAccessibleDescription(/50 ms/);
   await expect(send).toBeDisabled();
@@ -1719,7 +1752,13 @@ test("Modbus registers watch confirmed values and write the selected register wo
   await expect(value).toBeFocused();
   await expect(value).toHaveValue("");
   await expect(meter).toHaveAttribute("aria-valuenow", "1");
-  await view.getByRole("spinbutton", { name: "Scale minimum" }).fill("0");
+  const minimum = view.getByRole("spinbutton", { name: "Scale minimum" });
+  await pasteLines(minimum, "1\n2");
+  await expect(minimum).toHaveAccessibleDescription(
+    en["workbench.instrument.scaleHint"],
+  );
+  await expect(slider).toHaveCount(0);
+  await minimum.fill("0");
   await view
     .getByRole("spinbutton", { name: "Scale maximum" })
     .fill("305419896");
@@ -2127,6 +2166,9 @@ async function verifyLiveSlave(
     });
     await rejectOverlongModbusInput(model, start, 65536);
     expect(await modbusCalls(page, "slave.serve")).toHaveLength(0);
+    await pasteLines(delay, "1\n2");
+    await expect(delay).toHaveAccessibleDescription(/2000 ms/);
+    await expect(start).toBeDisabled();
     await delay.fill("2001");
     await expect(delay).toHaveAccessibleDescription(/2000 ms/);
     await expect(start).toBeDisabled();

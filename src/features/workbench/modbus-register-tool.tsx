@@ -11,7 +11,8 @@ import {
   RegisterInstrument,
   type InstrumentLimits,
 } from "./register-instrument";
-import { Input } from "@/components/ui/input";
+import { NumericDraftInput } from "./numeric-draft-input";
+import { SingleTokenInput } from "./single-token-input";
 import { bytesToBase64 } from "@/lib/base64";
 import { useI18n } from "@/providers/i18n";
 import { useUnsavedWork } from "@/providers/unsaved-work";
@@ -118,6 +119,8 @@ export default function ModbusRegisterTool({
   const targetAddress = writeAddress ?? draft.address;
   const write = selectRegisterWrite(draft, range, targetAddress, writeValue);
   const index = range && registerIndex(range, targetAddress);
+  const invalidAddress = !!range && index === undefined;
+  const invalidValue = !!range && !invalidAddress && !!writeValue && !write;
   const offset = range && index !== undefined ? index * range.width : undefined;
   const reading =
     range && confirmed && offset !== undefined
@@ -343,14 +346,20 @@ export default function ModbusRegisterTool({
     return (
       <label className="grid gap-1">
         {t(`workbench.registers.${key}`)}
-        <Input
-          type="number"
+        <NumericDraftInput
           step={1}
           min={min}
           max={max}
           aria-invalid={value === undefined || undefined}
+          aria-describedby={
+            value === undefined
+              ? key === "interval" && range
+                ? id + "-interval-error"
+                : id + "-read-error"
+              : undefined
+          }
           value={draft[key]}
-          onChange={(event) => change({ [key]: event.currentTarget.value })}
+          onValueChange={(value) => change({ [key]: value })}
         />
       </label>
     );
@@ -474,12 +483,16 @@ export default function ModbusRegisterTool({
               })}
             </p>
           ) : (
-            <p role="status" className="text-muted-foreground">
+            <p
+              id={id + "-read-error"}
+              role="status"
+              className="text-destructive"
+            >
               {t("workbench.registers.invalid")}
             </p>
           )}
           {range && range.interval === undefined ? (
-            <p className="text-muted-foreground">
+            <p id={id + "-interval-error"} className="text-destructive">
               {t("workbench.registers.invalidInterval")}
             </p>
           ) : null}
@@ -582,15 +595,18 @@ export default function ModbusRegisterTool({
               {!canWrite && (
                 <label className="grid gap-1">
                   {t("workbench.instrument.address")}
-                  <Input
-                    type="number"
+                  <NumericDraftInput
                     min={range.address + range.base}
                     max={
                       range.address + range.base + range.quantity - range.width
                     }
                     step={range.width}
                     value={targetAddress}
-                    onChange={(e) => selectAddress(e.currentTarget.value)}
+                    aria-invalid={invalidAddress || undefined}
+                    aria-describedby={
+                      invalidAddress ? id + "-address-error" : undefined
+                    }
+                    onValueChange={selectAddress}
                   />
                 </label>
               )}
@@ -603,8 +619,10 @@ export default function ModbusRegisterTool({
                   limits={limits}
                   onLimitsChange={setLimits}
                 />
-              ) : (
-                <p>{t("workbench.registers.invalid")}</p>
+              ) : canWrite ? null : (
+                <p className="text-destructive" id={id + "-address-error"}>
+                  {t("workbench.registers.invalidAddress")}
+                </p>
               )}
             </>
           )}
@@ -616,8 +634,7 @@ export default function ModbusRegisterTool({
               <div className="grid grid-cols-2 gap-2">
                 <label className="grid gap-1">
                   {t("workbench.registers.writeAddress")}
-                  <Input
-                    type="number"
+                  <NumericDraftInput
                     step={range?.width ?? 1}
                     min={
                       range ? range.address + range.base : fields.address.min
@@ -631,19 +648,23 @@ export default function ModbusRegisterTool({
                         : fields.address.max
                     }
                     value={targetAddress}
-                    onChange={(event) =>
-                      selectAddress(event.currentTarget.value)
+                    aria-invalid={invalidAddress || undefined}
+                    aria-describedby={
+                      invalidAddress ? id + "-address-error" : undefined
                     }
+                    onValueChange={selectAddress}
                   />
                 </label>
                 <label className="grid gap-1">
                   {t("workbench.registers.writeValue")}
-                  <Input
+                  <SingleTokenInput
                     ref={writeValueInput}
                     value={writeValue}
-                    onChange={(event) =>
-                      setWriteValue(event.currentTarget.value)
+                    aria-invalid={invalidValue || undefined}
+                    aria-describedby={
+                      invalidValue ? id + "-value-error" : undefined
                     }
+                    onValueChange={setWriteValue}
                   />
                 </label>
               </div>
@@ -688,8 +709,20 @@ export default function ModbusRegisterTool({
                   })}{" "}
                   <code>{wireWords}</code>
                 </p>
-              ) : writeValue ? (
-                <p className="text-muted-foreground">
+              ) : invalidAddress ? (
+                <p
+                  role="status"
+                  className="text-destructive"
+                  id={id + "-address-error"}
+                >
+                  {t("workbench.registers.invalidAddress")}
+                </p>
+              ) : invalidValue ? (
+                <p
+                  role="status"
+                  id={id + "-value-error"}
+                  className="text-destructive"
+                >
                   {t("workbench.registers.invalidWrite")}
                 </p>
               ) : null}

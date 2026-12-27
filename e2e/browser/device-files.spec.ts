@@ -1,4 +1,5 @@
 /// <reference lib="dom" />
+import { pasteLines } from "./automation-hex";
 import { createHash, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { expect, test, type Locator, type Page } from "@playwright/test";
@@ -393,6 +394,26 @@ test("device binary read and range controls fit a narrow Chinese workbench", asy
   await tool
     .getByRole("checkbox", { name: /空白的 MicroPython/ })
     .press("Space");
+  await expect(start).toBeEnabled();
+  const offset = tool.getByRole("textbox", { name: "字节偏移" });
+  const length = tool.getByRole("textbox", { name: "读取字节数" });
+  for (const [field, value] of [
+    [offset, "19"],
+    [length, "4"],
+  ] as const) {
+    await pasteLines(field, "1\n2");
+    await expect(field).toHaveValue("1 2");
+    await expect(field).toHaveAccessibleDescription(/4096/);
+    await expect(start).toBeDisabled();
+    await field.fill(value);
+  }
+  await offset.fill("2147483645");
+  await expect(length).toHaveAccessibleDescription(/2147483647/);
+  await expect(start).toBeDisabled();
+  await dialog.screenshot({
+    path: testInfo.outputPath("file-range-invalid.png"),
+  });
+  await offset.fill("19");
   await expect(start).toBeEnabled();
   await holdAcrossFocus(
     page,

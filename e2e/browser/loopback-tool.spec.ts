@@ -1,3 +1,4 @@
+import { pasteLines } from "./automation-hex";
 import { expect, test, type Page } from "@playwright/test";
 import { validateActionSpec } from "../../packages/contracts/src/generated/validators.mjs";
 import { session } from "../../src/features/workbench/test-fixtures";
@@ -121,6 +122,12 @@ test("virtual loopback uses shared wide form and renders scoped real-result fiel
   );
   expect((await size.boundingBox())?.y).toBe((await count.boundingBox())?.y);
   await size.press("Enter");
+  expect(await starts(page)).toHaveLength(0);
+  await pasteLines(size, "6\n4");
+  await expect(size).toHaveAccessibleDescription(/Bytes per frame.*24.*256/);
+  await expect(
+    dialog.getByRole("button", { name: "Run self-test" }),
+  ).toBeDisabled();
   expect(await starts(page)).toHaveLength(0);
   await size.fill("10");
   const start = dialog.getByRole("button", { name: "Run self-test" });

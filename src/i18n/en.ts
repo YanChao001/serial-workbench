@@ -2795,7 +2795,7 @@ export const en = {
   "workbench.deviceFiles.invalidPath":
     "Enter a complete absolute path on the device.",
   "workbench.deviceFiles.invalidRange":
-    "Enter a valid offset and a length of 1 to 4,096 bytes.",
+    "Use a nonnegative offset and 1 to 4,096 bytes. Their sum must not exceed 2,147,483,647. Omit leading zeros.",
   "workbench.deviceFiles.entry.directory": "Directory",
   "workbench.deviceFiles.entry.file": "File",
   "workbench.deviceFiles.entry.other": "Other",
@@ -4672,8 +4672,10 @@ export const en = {
   "workbench.registers.stopping": "Waiting for the current read to finish.",
   "workbench.registers.writeAddress": "Write address",
   "workbench.registers.writeValue": "Value to write",
+  "workbench.registers.invalidAddress":
+    "Choose an address in the selected range, aligned to the register width.",
   "workbench.registers.invalidWrite":
-    "Enter a value that fits the format and an aligned address in the selected range.",
+    "Enter a value within the selected register format’s range.",
   "workbench.registers.writeWords": "PDU address {address} · wire words (HEX)",
   "workbench.registers.write": "Review write · FC{code}",
   "workbench.registers.review": "Write holding registers · FC{code}",

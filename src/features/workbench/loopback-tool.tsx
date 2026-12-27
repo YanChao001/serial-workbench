@@ -27,7 +27,7 @@ import {
 import { isOperationActive } from "@/lib/operation-state";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
+import { NumericDraftInput } from "./numeric-draft-input";
 import { readVerifiedFile } from "@/lib/host-reader";
 import { nativeErrorCode, nativeErrorText } from "@/lib/native-error";
 import { isRecord } from "@/lib/settings-model";
@@ -798,8 +798,7 @@ export function LoopbackTool({
             return (
               <label key={field} className="workbench-form-row">
                 <span>{t(`loopback.field.${field}`)}</span>
-                <Input
-                  type="number"
+                <NumericDraftInput
                   step={1}
                   min={limits[field].min}
                   max={limits[field].max}
@@ -807,8 +806,7 @@ export function LoopbackTool({
                   disabled={busy || !access}
                   aria-invalid={affected || undefined}
                   aria-describedby={affected ? validationId : undefined}
-                  onChange={(event) => {
-                    const value = event.currentTarget.value;
+                  onValueChange={(value) => {
                     setDraft((current) => ({ ...current, [field]: value }));
                   }}
                 />
@@ -818,8 +816,7 @@ export function LoopbackTool({
           {virtual && (
             <label className="workbench-form-row">
               <span>{t("loopback.rounds")}</span>
-              <Input
-                type="number"
+              <NumericDraftInput
                 min={1}
                 max={maxRounds}
                 step={1}
@@ -829,15 +826,14 @@ export function LoopbackTool({
                 aria-describedby={
                   badRounds && !invalid ? validationId : undefined
                 }
-                onChange={(event) => setRoundDraft(event.currentTarget.value)}
+                onValueChange={setRoundDraft}
               />
             </label>
           )}
           {multiRound && (
             <label className="workbench-form-row">
               <span>{t("loopback.interval")}</span>
-              <Input
-                type="number"
+              <NumericDraftInput
                 min={0}
                 max={maxInterval}
                 step={1}
@@ -847,9 +843,7 @@ export function LoopbackTool({
                 aria-describedby={
                   badInterval && !invalid ? validationId : undefined
                 }
-                onChange={(event) =>
-                  setIntervalDraft(event.currentTarget.value)
-                }
+                onValueChange={setIntervalDraft}
               />
             </label>
           )}
