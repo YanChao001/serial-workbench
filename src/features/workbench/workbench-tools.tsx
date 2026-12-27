@@ -63,6 +63,7 @@ import { resolveViewDevice } from "./view-device";
 import { connectionKey } from "@/lib/client-connection-defaults";
 import {
   sessionToolKey,
+  useToolDevice,
   useWorkbenchToolAccess,
 } from "./use-workbench-tool-access";
 import { UartWaveformTool } from "./uart-waveform-tool";
@@ -210,6 +211,11 @@ export function WorkbenchTools({
   }, [captureEligible, hostId, kind, id, sessionId, sessionEpoch]);
   const { attachmentKey, requireAllowed, invoke, watchActions } =
     useWorkbenchToolAccess(host);
+  const { label: sourceName } = useToolDevice(
+    host,
+    hostId,
+    context.session?.deviceId,
+  );
   const documentKey = JSON.stringify([
     attachmentKey,
     stateScopeKey(base?.scope),
@@ -320,18 +326,11 @@ export function WorkbenchTools({
       readFile: host.readFile,
     };
   }
-  function protocolSourceName() {
-    return host.state.devices.find(
-      (device) =>
-        device.hostId === context.target?.hostId &&
-        device.deviceId === context.session?.deviceId,
-    )?.systemName;
-  }
   function slaveAccess(session: ReturnType<typeof protocolSessionAccess>) {
     if (!session || context.session?.readOnly) return;
     return {
       ...session,
-      sourceName: protocolSourceName() ?? context.session?.deviceId,
+      sourceName: sourceName ?? context.session?.deviceId,
       invoke: host.invoke,
       requireAllowed,
       available: hasModbusSlave,
@@ -387,11 +386,7 @@ export function WorkbenchTools({
         <SerialBridgeTool
           key={JSON.stringify([attachmentKey, target.id, target.sessionEpoch])}
           target={target}
-          port={
-            host.state.devices.find(
-              (device) => device.deviceId === context.session?.deviceId,
-            )?.systemName
-          }
+          port={sourceName}
           sessions={host.state.sessions}
           devices={host.state.devices}
           manage={manage}
@@ -882,10 +877,7 @@ export function WorkbenchTools({
       (!session.readOnly || isScheduledTool(tool))
         ? {
             target,
-            port:
-              host.state.devices.find(
-                (device) => device.deviceId === session.deviceId,
-              )?.systemName ?? session.deviceId,
+            port: sourceName ?? session.deviceId,
             async invoke(input: HostInvocation, signal?: AbortSignal) {
               await verify(input, signal);
               signal?.throwIfAborted();
@@ -1108,10 +1100,7 @@ export function WorkbenchTools({
                   actionId: monitorAction,
                   connection,
                   target,
-                  port:
-                    host.state.devices.find(
-                      (device) => device.deviceId === session.deviceId,
-                    )?.systemName ?? session.deviceId,
+                  port: sourceName ?? session.deviceId,
                   configurationRevision: session.configurationRevision,
                   async check(input, signal) {
                     await requireAllowed(input, signal);
@@ -1405,7 +1394,6 @@ export function WorkbenchTools({
     ]);
     const sessionAccess = protocolSessionAccess(true);
     const followOnly = context.session?.readOnly === true;
-    const sourceName = protocolSourceName();
     const modbusTimeline = sessionAccess && {
       sourceName: sourceName ?? context.session?.deviceId,
       followOnly,

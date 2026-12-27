@@ -7,9 +7,11 @@ import type { Translate } from "@/i18n/translate";
 import { nativeErrorCode, nativeErrorText } from "@/lib/native-error";
 import { isTauri } from "@/lib/tauri";
 import type { WorkbenchToolContext } from "./workspace-layout";
-import { useWorkbenchToolAccess } from "./use-workbench-tool-access";
+import {
+  useToolDevice,
+  useWorkbenchToolAccess,
+} from "./use-workbench-tool-access";
 import { operationText } from "./operation-text";
-import { deviceNames } from "./device-names";
 import { sessionWriteRestriction } from "./session-write";
 import { sendWaitMs } from "./send-wait";
 import {
@@ -149,17 +151,12 @@ export default function TransferPanel({
   const availableProtocol = connection && !host.browserFile;
   const available = (actions: readonly string[]) =>
     actions.every((id) => catalog.some((entry) => entry.actionId === id));
-  const device =
-    session &&
-    host.state.devices.find(
-      (item) =>
-        item.deviceId === session.deviceId && item.hostId === target?.hostId,
-    );
-  const names = useMemo(
-    () => deviceNames(host.state.devices),
-    [host.state.devices],
+  const { device, label } = useToolDevice(
+    host,
+    target?.hostId,
+    session?.deviceId,
   );
-  const deviceName = device ? names.label(device) : (session?.deviceId ?? "");
+  const deviceName = label ?? session?.deviceId ?? "";
   const destination =
     target && session
       ? t("workbench.replayTransmit.destination", {

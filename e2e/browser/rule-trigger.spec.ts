@@ -12,6 +12,7 @@ import { session } from "../../src/features/workbench/test-fixtures";
 import { builtinAutomation } from "./json-fixtures";
 import { workbenchStreamItems } from "./workbench-stream.fixture";
 import {
+  fixtureDevice,
   holdSessionClose,
   publishSessionChange,
   seedWorkbenchFixture,
@@ -24,10 +25,10 @@ const action = builtinAutomation.contributes.actions.find(
 );
 if (!validateActionSpec(action)) throw new Error("Missing signed rule action");
 
-async function openConnectedRuleMenu(page: Page) {
+async function openConnectedRuleMenu(page: Page, device = "Virtual serial") {
   await page.goto("./#/");
   await page
-    .getByRole("button", { name: "Open Virtual serial", exact: true })
+    .getByRole("button", { name: "Open " + device, exact: true })
     .click();
   // 建立会话会重建工具栏，等目标标签选中后再打开菜单。
   await expect(
@@ -807,11 +808,14 @@ test("rule drops a delayed check before asking to discard the draft", async ({
 test("rule blocks pending configuration and still stops an admitted auto-reply in read-only", async ({
   page,
 }, info) => {
+  await page.setViewportSize({ width: 430, height: 580 });
   await seedWorkbenchFixture(page, {
+    theme: "dark",
     watchSessionChanges: true,
+    secondDevice: { ...fixtureDevice, deviceId: "peer" },
     automation: { action, state: "held" },
   });
-  const dialog = await openRule(page);
+  const dialog = await openConnectedRuleMenu(page, "Virtual serial · device");
   const editor = dialog.getByRole("textbox", {
     name: en["ruleTrigger.definition"],
   });
@@ -822,12 +826,24 @@ test("rule blocks pending configuration and still stops an admitted auto-reply i
   const draft = await editor.inputValue();
   const arm = dialog.getByRole("button", { name: "Arm rule", exact: true });
   await publishSessionChange(page, 2, { txGate: "configuration_pending" });
-  await page.screenshot({ path: info.outputPath("rule-restricted.png") });
+
+  const destination = dialog.getByText(
+    "Destination Virtual serial · device · session generation 1",
+    { exact: true },
+  );
+  await expect(destination).toBeInViewport({ ratio: 1, timeout: 2000 });
   await expect(arm).toBeDisabled();
   await expect(
     dialog.getByText("Connection parameters need confirmation"),
   ).toBeVisible();
+  await expect(arm).toHaveAccessibleDescription(
+    /Virtual serial · device.*Connection parameters need confirmation/,
+  );
+  await dialog.screenshot({ path: info.outputPath("rule-restricted.png") });
   await publishSessionChange(page, 3);
+  await expect(arm).toHaveAccessibleDescription(
+    "Destination Virtual serial · device · session generation 1",
+  );
   await arm.click();
   const status = dialog.getByRole("status");
   await expect(status).toContainText(en["ruleTrigger.armed"]);
@@ -836,9 +852,25 @@ test("rule blocks pending configuration and still stops an admitted auto-reply i
   await publishSessionChange(page, 4, { readOnly: true });
   await expect(dialog.getByText("Read only", { exact: true })).toBeVisible();
   const stop = dialog.getByRole("button", { name: "Stop rule", exact: true });
-  await stop.click();
+  await expect(destination).toBeInViewport({ ratio: 1 });
+  await expect(stop).toBeInViewport({ ratio: 1 });
+  await expect(status).toBeInViewport({ ratio: 1 });
+  await dialog.screenshot({ path: info.outputPath("rule-running.png") });
+  await page.setViewportSize({ width: 375, height: 420 });
+  await editor.focus();
+  await editor.press("Control+End");
+  await expect(destination).toBeInViewport({ ratio: 1 });
+  await expect(status).toBeInViewport({ ratio: 1 });
+  await expect(stop).toBeInViewport({ ratio: 1 });
+  await dialog.screenshot({ path: info.outputPath("rule-short.png") });
+  expect((await invocations(page))[0]?.target).toMatchObject({
+    sessionId: "session",
+    sessionEpoch: "1",
+  });
+  await stop.press("Enter");
   await waitForAutomationCancellation(page, "fixture-rule");
   await expect(status).toContainText("Waiting for Host to stop");
+  await expect(status).toBeFocused();
   await page.evaluate(() =>
     window.workbenchFixture.finishAutomationCancellation(),
   );

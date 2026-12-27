@@ -59,6 +59,8 @@ cargo test --locked -p serial-workbench-cli --test commands headless_offline_ --
 
 ## 命令序列（IO-10）
 
+[#1648](https://github.com/YanChao001/serial-workbench/pull/1648) 在 [410 × 540 浅色窗口](../../e2e/browser/command-sequence.spec.ts)连接两个同名候选中的 `device`。目标显示设备标识和代次，运行按钮与目标和限制说明关联。参数待确认时不能运行，等待授权时写入状态变为未知再恢复，迟到答复不触发提交。保留原稿，主动重试只向原会话提交一次。转为只读后仍能按原任务停止。
+
 [#1521](https://github.com/YanChao001/serial-workbench/pull/1521) 在受控任务中让查询暂时失败，确认状态显示待核实，目标和重新查询、停止操作在 375 × 420 窄窗仍可见。按住 Enter 重新查询再 Tab 到停止不应请求取消。主动停止后焦点落在状态区。单测让重新查询先返回已取消，再分别返回停止成功和失败，确认不追加查询、不覆盖终态或补报旧错误。
 
 **定义与预览。** [#1523](https://github.com/YanChao001/serial-workbench/pull/1523) 在 375 × 420 窄窗取消选取或导入未来版本，核对 A1 原稿保留。失败时焦点落到打开按钮关联的错误，编辑后清除。改为 A2 并保存，核对保存按钮焦点、导出内容和零提交。宽窗展开超时分支，运行示例后改成单步 A2，核对预览更新，原四步结果和回执标注上次运行且仍可查，提交总数仍为一次。
@@ -128,6 +130,8 @@ cargo test --locked -p serial-workbench-cli --test commands headless_offline_ --
 用产品固定 Node 运行 `node --test scripts/rule-condition.test.mjs scripts/rule-trigger.test.mjs scripts/product-automation.test.mjs`，核对对齐、限值、取消和重新验权。运行 `pnpm test:ui e2e/browser/rule-trigger.spec.ts --workers=1` 检查宽窄界面、定义错误和提交参数。PROTO-14 已通过软件验收。[四目标 Host 签名包用例](https://github.com/YanChao001/serial-workbench/actions/runs/49630362028)均核对 `PING` 匹配范围和 1250 ms 延时，独立对端依次收到完整的 `MANUAL`、`PONG`。另在租约获取前后分别注入事件断档、游标过期和会话换代，均应停止应答，已获取的租约须原样归还。物理串口和正式发行另行验收。
 
 ## 规则触发（AUTO-07）
+
+[#1648](https://github.com/YanChao001/serial-workbench/pull/1648) [深色自动应答回归](../../e2e/browser/rule-trigger.spec.ts)核对同名设备的标识、实际会话和代次。检查武装按钮的辅助说明，配置确认后只保留当前目标。匹配后切只读，窗口从 430 × 580 缩到 375 × 420，滚动编辑区仍能看到目标、命中状态、任务号和停止按钮。用 Enter 请求停止后聚焦状态，收到终态前只显示等待。编辑和预览独立滚动，命令序列与规则共用[状态栏](../../src/features/workbench/schedule-status.tsx)。
 
 [#1614](https://github.com/YanChao001/serial-workbench/pull/1614) [图表通知草稿](../../e2e/browser/workspace-configuration.spec.ts)输入带负号、141 位整数和 18 位小数的阈值，再追加一位。保留超限数值并禁用创建，分行粘贴也不能改成有效数字。切换字段后重新填写，只有核对后显式启动才提交。
 
