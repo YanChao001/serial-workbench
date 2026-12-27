@@ -2316,6 +2316,9 @@ export const en = {
   "workbench.startup.noViews": "This workspace has no saved session views.",
   "workbench.startup.connected": "Connected",
   "workbench.startup.connect": "Connect",
+  "workbench.startup.deviceChanged": "Check device · {device}",
+  "workbench.startup.reviewTarget":
+    "Select a run target again. Your parameters are unchanged.",
   "workbench.startup.connectView": "Connect {view}",
   "workbench.startup.loading": "Checking saved script references…",
   "workbench.startup.retry": "Check again",

@@ -1180,49 +1180,36 @@ async function provideDeviceCatalog(
   devices: readonly DeviceDescriptor[],
   connectedSession?: SessionSnapshot,
 ) {
-  // 延后首次附着，只替换 Native 设备目录，不触及生产选择或视图状态。
-  await page.evaluate((raw: string) => {
-    const fixture: unknown = JSON.parse(raw);
-    if (typeof fixture !== "object" || fixture === null)
-      throw new Error("Invalid device fixture payload");
-    const devices: unknown = Reflect.get(fixture, "devices");
-    if (!Array.isArray(devices)) throw new Error("Missing fixture devices");
-    const connectedSession: unknown = Reflect.get(fixture, "connectedSession");
-    const internals: unknown = Reflect.get(window, "__TAURI_INTERNALS__");
-    if (typeof internals !== "object" || internals === null)
-      throw new Error("Missing Native fixture");
-    const invoke: unknown = Reflect.get(internals, "invoke");
-    if (typeof invoke !== "function") throw new Error("Missing Native invoke");
-    const object = (value: unknown): value is Record<string, unknown> =>
-      typeof value === "object" && value !== null;
-    Reflect.set(
-      internals,
-      "invoke",
-      async (command: string, args: Record<string, unknown> = {}) => {
-        const result: unknown = await Reflect.apply(invoke, internals, [
-          command,
-          args,
-        ]);
-        if (command === "host_connect_device" && connectedSession)
-          return connectedSession;
-        const request = args.request;
-        if (
-          command === "host_request" &&
-          object(request) &&
-          request.method === "action.query" &&
-          object(request.params) &&
-          (request.params.actionId === "device.list" ||
-            request.params.actionId === "device.refresh")
-        )
-          return {
-            ok: true,
-            result: { kind: "devices", value: { devices, stale: false } },
-          };
-        return result;
-      },
-    );
-    window.workbenchFixture.releaseHost();
-  }, JSON.stringify({ devices, connectedSession }));
+  // 首次附着、手动刷新和订阅快照都从同一份受控目录读取。
+  await page.evaluate(
+    ({ devices, sessionJson }) => {
+      window.workbenchFixture.publishDeviceDirectory(devices);
+      if (sessionJson) {
+        const connectedSession: unknown = JSON.parse(sessionJson);
+        const internals: unknown = Reflect.get(window, "__TAURI_INTERNALS__");
+        if (typeof internals !== "object" || internals === null)
+          throw new Error("Missing Native fixture");
+        const invoke: unknown = Reflect.get(internals, "invoke");
+        if (typeof invoke !== "function")
+          throw new Error("Missing Native invoke");
+        Reflect.set(
+          internals,
+          "invoke",
+          async (command: string, args: Record<string, unknown> = {}) => {
+            const result: unknown = await Reflect.apply(invoke, internals, [
+              command,
+              args,
+            ]);
+            return command === "host_connect_device"
+              ? connectedSession
+              : result;
+          },
+        );
+      }
+      window.workbenchFixture.releaseHost();
+    },
+    { devices: [...devices], sessionJson: JSON.stringify(connectedSession) },
+  );
 }
 
 function restartedSerialWorkspace(fingerprint: DeviceFingerprint) {
@@ -2869,6 +2856,7 @@ test("reopens saved views and starts only the explicitly selected connection or 
   await seedWorkbenchFixture(page, {
     language: "en",
     hostStart: "pending",
+    watchDeviceDirectory: true,
     drafts,
     workspace,
   });
@@ -3104,11 +3092,52 @@ test("reopens saved views and starts only the explicitly selected connection or 
   await expect(
     startup.getByRole("button", { name: "Connect Monitor", exact: true }),
   ).toHaveAccessibleDescription("Virtual serial · " + peer);
-  await target.click();
-  await page.getByRole("option", { name: "Current Host", exact: true }).click();
   const params = startup.getByRole("textbox", {
     name: "Script parameters (JSON object)",
   });
+  await target.click();
+  await page.getByRole("option", { name: "COM5", exact: true }).click();
+  await params.fill('{"channel":2}');
+  await expect(run).toBeEnabled();
+  const publish = async (catalog: DeviceDescriptor[]) => {
+    expect(
+      await page.evaluate(
+        (devices) => window.workbenchFixture.publishDeviceDirectory(devices),
+        catalog,
+      ),
+    ).toBe(1);
+  };
+  await publish(
+    devices.map((device) =>
+      device.deviceId === "current-host-com5"
+        ? {
+            ...device,
+            fingerprint: {
+              transport: "serial",
+              evidence: "serialNumber",
+              serialNumber: "BOARD-B",
+            },
+          }
+        : device,
+    ),
+  );
+  await expect(target).toHaveAccessibleDescription(
+    en["workbench.startup.reviewTarget"],
+  );
+  await expect(params).toBeFocused();
+  await expect(run).toBeDisabled();
+  await run.scrollIntoViewIfNeeded();
+  await expect(target).toBeInViewport({ ratio: 1 });
+  await expect(params).toBeInViewport({ ratio: 1 });
+  await startup.screenshot({
+    path: info.outputPath("startup-script-target-changed.png"),
+  });
+  await publish(devices);
+  await expect(params).toHaveValue('{"channel":2}');
+  await expect(target).toHaveText(en["workbench.startup.selectTarget"]);
+  await expect(run).toBeDisabled();
+  await target.click();
+  await page.getByRole("option", { name: "Current Host", exact: true }).click();
   await params.fill("[]");
   await expect(run).toBeDisabled();
   await params.fill('{"channel":2}');
@@ -3208,6 +3237,100 @@ test("reopens saved views and starts only the explicitly selected connection or 
   await closeStartup();
   await checkRestoredViews();
 });
+
+for (const input of ["pointer", "Space"] as const) {
+  test(`startup connection ignores a press carried over to another board (${input})`, async ({
+    page,
+  }, info) => {
+    const zh = input === "Space";
+    const t = zh ? zhCN : en;
+    const { workspace, devices } = restartedSerialWorkspace({
+      transport: "serial",
+      evidence: "unreliable",
+    });
+    const original = devices[1]!;
+    const replacement = {
+      ...original,
+      deviceId: zh ? original.deviceId : "new-com5",
+      fingerprint: {
+        transport: "serial",
+        evidence: "serialNumber",
+        serialNumber: "BOARD-B",
+      } as const,
+    };
+    await page.setViewportSize({
+      width: zh ? 420 : 1080,
+      height: zh ? 590 : 740,
+    });
+    await seedWorkbenchFixture(page, {
+      language: zh ? "zh" : "en",
+      theme: zh ? "dark" : "light",
+      sidebarCollapsed: true,
+      workspace,
+      device: devices[0],
+      secondDevice: original,
+      watchDeviceDirectory: true,
+    });
+    await page.goto("./#/");
+    await page
+      .getByRole("button", {
+        name: t["workbench.tools.workspace"],
+        exact: true,
+      })
+      .click();
+    const name = t["workbench.startup.title"];
+    await page.getByRole("button", { name, exact: true }).click();
+    const startup = page.getByRole("dialog", { name, exact: true });
+    const action = (view: string) =>
+      startup.getByRole("button", {
+        name: t["workbench.startup.connectView"].replace("{view}", view),
+        exact: true,
+      });
+    const connect = action("COM5");
+    const row = startup.getByRole("listitem").filter({ hasText: "COM5" });
+    const publish = async (device: DeviceDescriptor) => {
+      expect(
+        await page.evaluate(
+          (catalog) => window.workbenchFixture.publishDeviceDirectory(catalog),
+          [devices[0]!, device],
+        ),
+      ).toBe(1);
+    };
+    await connect.focus();
+    await publish({ ...original, description: "Updated" });
+    await expect(connect).toBeFocused();
+    if (zh) await page.keyboard.down("Space");
+    else {
+      await connect.hover();
+      await page.mouse.down();
+    }
+    try {
+      await publish(replacement);
+      await startup.screenshot({ path: info.outputPath("changed.png") });
+    } finally {
+      if (zh) await page.keyboard.up("Space");
+      else await page.mouse.up();
+    }
+    const calls = () =>
+      page.evaluate(() => window.workbenchFixture.connectCalls);
+    await startup.screenshot({ path: info.outputPath("released.png") });
+    expect(await calls()).toEqual([]);
+    await expect(row).toBeFocused();
+    await expect(action("Virtual serial")).toBeEnabled();
+    await expect(connect).toHaveAccessibleDescription(/BOARD-B/);
+    await expect(row).toBeInViewport({ ratio: 1 });
+    expect(
+      await startup.evaluate(
+        (node) => node.scrollWidth <= node.clientWidth + 1,
+      ),
+    ).toBe(true);
+    await connect.press("Enter");
+    await expect.poll(calls).toEqual([replacement.deviceId]);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+  });
+}
 
 test("closing the startup panel leaves its late connection receipt with the Host", async ({
   page,

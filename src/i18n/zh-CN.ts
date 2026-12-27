@@ -2105,6 +2105,8 @@ export const zhCN = {
   "workbench.startup.noViews": "此工作区没有已保存的会话视图。",
   "workbench.startup.connected": "已连接",
   "workbench.startup.connect": "连接",
+  "workbench.startup.deviceChanged": "请核对设备 · {device}",
+  "workbench.startup.reviewTarget": "请重新选择运行目标，已保留脚本参数。",
   "workbench.startup.connectView": "连接 {view}",
   "workbench.startup.loading": "正在检查已保存的脚本引用…",
   "workbench.startup.retry": "重新检查",
