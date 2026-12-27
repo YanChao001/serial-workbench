@@ -6325,7 +6325,7 @@ export const en = {
   "commandLibrary.unsaved": "Command library changes have not been saved",
   "commandLibrary.move": "Move",
   "commandLibrary.moveName": "Move {name}",
-  "commandLibrary.moving": "Moving {name}",
+  "commandLibrary.moving": "Move {name} from {group}",
   "commandLibrary.placeBefore": "Place before",
   "commandLibrary.placeBeforeName": "Place before {name}",
   "commandLibrary.placeLast": "Place at end of group",

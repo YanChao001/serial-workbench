@@ -50,6 +50,8 @@ import type {
 } from "@/providers/host-context";
 import { pasteSeparatedLines } from "./single-line-paste";
 import { WorkbenchListFilter } from "./workbench-list-filter";
+import { useCommandDrag } from "./use-command-drag";
+import { dismissWorkbenchPopup } from "./workbench-dialog-exit";
 import { useUnsavedWork } from "@/providers/unsaved-work";
 import { CommandBodyFile } from "./command-body-file";
 import {
@@ -68,6 +70,14 @@ type Page<Item> = {
   items: Item[];
   cursors: Array<string | undefined>;
   next?: string;
+};
+
+type MoveSource = {
+  command: CommandSummary;
+  groups: Page<CommandGroup>;
+  group: CommandGroup;
+  commands: Page<CommandSummary>;
+  query: string;
 };
 
 type Editor =
@@ -224,7 +234,8 @@ export default function CommandLibraryPanel({
   >();
   const [query, setQuery] = useState("");
   const firstResult = useRef<HTMLButtonElement>(null);
-  const [picked, setPicked] = useState<CommandSummary>();
+  const [moveSource, setMoveSource] = useState<MoveSource>();
+  const picked = moveSource?.command;
   const panel = useRef<HTMLDivElement>(null);
   const pendingFocus = useRef<
     { from: Element | null; target: LibraryFocus } | undefined
@@ -235,7 +246,6 @@ export default function CommandLibraryPanel({
   }
   const endingChoice = useRef<HTMLButtonElement>(null);
   const customEndingField = useRef<HTMLInputElement>(null);
-  const dragging = useRef<CommandSummary | undefined>(undefined);
   const working = useRef(true);
   const owner = session.controller.signal;
   const writable = access.change !== undefined;
@@ -293,16 +303,43 @@ export default function CommandLibraryPanel({
         : key === request.target,
     );
     const fallback = editor ? "editor" : group ? "commands" : "groups";
+    const next =
+      request.target === "destination" && group && picked ? "end" : fallback;
     (
       target ??
-      controls.find((control) => control.dataset.libraryFocus === fallback)
+      controls.find((control) => control.dataset.libraryFocus === next)
     )?.focus();
   });
 
-  function cancelMove(command: CommandSummary) {
-    restoreFocus(`move:${command.id}`);
-    setPicked(undefined);
+  function toggleMove(command: CommandSummary) {
+    if (moveSource) cancelMove();
+    else if (group && groups && commands) {
+      endDrag();
+      setMoveSource({ command, group, groups, commands, query });
+    }
   }
+
+  // 选落点期间只在同一版本内翻页。取消时同步还原来源，重新加载会丢弃旧版本。
+  function cancelMove() {
+    if (!moveSource) return;
+    restoreFocus(`move:${moveSource.command.id}`);
+    setGroup(moveSource.group);
+    setGroups(moveSource.groups);
+    setCommands(moveSource.commands);
+    setQuery(moveSource.query);
+    setMoveSource(undefined);
+  }
+
+  useLayoutEffect(() => {
+    const list = panel.current;
+    if (!moveSource || busy || !list) return;
+    function dismiss(event: Event) {
+      event.preventDefault();
+      cancelMove();
+    }
+    list.addEventListener(dismissWorkbenchPopup, dismiss, true);
+    return () => list.removeEventListener(dismissWorkbenchPopup, dismiss, true);
+  });
 
   async function run(
     task: (signal: AbortSignal) => Promise<void>,
@@ -310,6 +347,7 @@ export default function CommandLibraryPanel({
   ) {
     const signal = additional ? AbortSignal.any([additional, owner]) : owner;
     if (working.current || signal.aborted) return false;
+    endDrag();
     working.current = true;
     setBusy(true);
     setCompleted(undefined);
@@ -350,8 +388,7 @@ export default function CommandLibraryPanel({
 
   async function reload(signal: AbortSignal, keepGroup?: CommandGroup) {
     // 翻页沿用同一版本。重新读取目录时不能把旧的移动意图带入新版本。
-    setPicked(undefined);
-    dragging.current = undefined;
+    setMoveSource(undefined);
     const result = await access.read(
       workspaceId,
       { selection: { view: "groups" } },
@@ -508,11 +545,11 @@ export default function CommandLibraryPanel({
   }
 
   function move(
-    command: CommandSummary | undefined,
+    command: CommandSummary,
     destination: CommandGroup,
     before?: string,
   ) {
-    if (!command || !revision || command.id === before || editor) return;
+    if (!revision || command.id === before || editor) return;
     if (commands && group?.id === destination.id) {
       const index = commands.items.findIndex((item) => item.id === command.id);
       const next = commands.items[index + 1];
@@ -520,12 +557,11 @@ export default function CommandLibraryPanel({
         index >= 0 &&
         (next ? next.id === before : !commands.next && !before)
       ) {
-        if (picked && !dragging.current) cancelMove(command);
-        else setPicked(undefined);
+        if (picked) cancelMove();
         return;
       }
     }
-    if (picked && !dragging.current) restoreFocus(`move:${command.id}`);
+    restoreFocus(`move:${command.id}`);
     void commit(
       { kind: "moveCommand", id: command.id, groupId: destination.id, before },
       revision,
@@ -553,6 +589,8 @@ export default function CommandLibraryPanel({
         : undefined;
   const [deletePending, setDeletePending] = useState(false);
   function beginEdit(next: Editor) {
+    endDrag();
+    setMoveSource(undefined);
     if (next.isNew || next.kind === "group") restoreFocus("editor");
     const baseline = { editor: next };
     setProblem(undefined);
@@ -634,11 +672,10 @@ export default function CommandLibraryPanel({
       )
     : commands?.items;
   const canBrowse = !editor && revision !== undefined;
-  function startDrag(event: React.DragEvent, command: CommandSummary) {
-    dragging.current = command;
-    event.dataTransfer.effectAllowed = "move";
-    event.dataTransfer.setData("application/x-swb-command", "move");
-  }
+  const { endDrag, startDrag, dropTarget, canDrag } = useCommandDrag(
+    writable && !busy && !picked,
+    move,
+  );
 
   return (
     <div
@@ -655,21 +692,40 @@ export default function CommandLibraryPanel({
       }}
     >
       <div className="flex min-w-0 flex-wrap items-center gap-2 empty:hidden">
-        {!editor && (
+        {moveSource && (
+          <div className="flex w-full min-w-0 items-center gap-2 rounded-md bg-primary/10 px-2 py-1 text-sm">
+            <span role="status" className="min-w-0 flex-1 wrap-anywhere">
+              {t("commandLibrary.moving", {
+                group: moveSource.group.name,
+                name: moveSource.command.name,
+              })}
+            </span>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              disabled={busy}
+              onClick={cancelMove}
+            >
+              {t("common.cancel")}
+            </Button>
+          </div>
+        )}
+        {!editor && !moveSource && (
           <WorkbenchListFilter
             className="min-w-0 flex-[1_1_13rem]"
             label={t("commandLibrary.filterPage")}
-            query={picked ? "" : query}
+            query={query}
             onQueryChange={setQuery}
             onPage={
-              group && commandPages && !picked
+              group && commandPages
                 ? (direction) => {
                     const cursors = commandPages[direction]?.();
                     if (cursors) browseCommands(group, cursors, "filter");
                   }
                 : undefined
             }
-            disabled={busy || !commands?.items.length || !!picked}
+            disabled={busy || !commands?.items.length}
             result={firstResult}
           />
         )}
@@ -693,7 +749,7 @@ export default function CommandLibraryPanel({
             {t("common.reload")}
           </Button>
         )}
-        {!editor && access.files && (
+        {!editor && !moveSource && access.files && (
           <div className="ms-auto flex flex-wrap justify-end gap-2">
             <Button
               type="button"
@@ -761,15 +817,7 @@ export default function CommandLibraryPanel({
                   <li
                     key={item.id}
                     className="flex min-w-0 gap-1"
-                    onDragOver={(event) => {
-                      if (writable && !busy && dragging.current)
-                        event.preventDefault();
-                    }}
-                    onDrop={(event) => {
-                      if (!dragging.current || busy) return;
-                      event.preventDefault();
-                      move(dragging.current, item);
-                    }}
+                    {...dropTarget(item)}
                   >
                     <Button
                       type="button"
@@ -824,7 +872,19 @@ export default function CommandLibraryPanel({
               >
                 {group?.name ?? t("commandLibrary.commands")}
               </h3>
-              {writable && group && (
+              {moveSource && writable && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  data-library-focus="end"
+                  disabled={busy || !group}
+                  onClick={() => group && move(moveSource.command, group)}
+                >
+                  {t("commandLibrary.placeLast")}
+                </Button>
+              )}
+              {writable && group && !moveSource && (
                 <Button
                   type="button"
                   size="sm"
@@ -855,31 +915,6 @@ export default function CommandLibraryPanel({
                 </Button>
               )}
             </div>
-            {picked && (
-              <div className="flex flex-wrap items-center gap-2 text-sm">
-                <span role="status" className="min-w-0 wrap-anywhere">
-                  {t("commandLibrary.moving", { name: picked.name })}
-                </span>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  disabled={busy}
-                  onClick={() => cancelMove(picked)}
-                >
-                  {t("common.cancel")}
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  disabled={busy || !group}
-                  onClick={() => group && move(picked, group)}
-                >
-                  {t("commandLibrary.placeLast")}
-                </Button>
-              </div>
-            )}
             <fieldset disabled={busy}>
               {!group && groups && groups.items.length > 0 && (
                 <p>{t("commandLibrary.chooseGroup")}</p>
@@ -903,24 +938,11 @@ export default function CommandLibraryPanel({
                   <li
                     key={command.id}
                     className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-1"
-                    draggable={writable && !busy}
+                    draggable={canDrag}
+                    data-moving={picked?.id === command.id || undefined}
                     onDragStart={(event) => startDrag(event, command)}
-                    onDragEnd={() => {
-                      dragging.current = undefined;
-                    }}
-                    onDragOver={(event) => {
-                      if (
-                        !busy &&
-                        dragging.current &&
-                        dragging.current.id !== command.id
-                      )
-                        event.preventDefault();
-                    }}
-                    onDrop={(event) => {
-                      if (!dragging.current || !group || busy) return;
-                      event.preventDefault();
-                      move(dragging.current, group, command.id);
-                    }}
+                    onDragEnd={endDrag}
+                    {...dropTarget(group, command)}
                   >
                     <Button
                       type="button"
@@ -964,9 +986,7 @@ export default function CommandLibraryPanel({
                             name: command.name,
                           })}
                           aria-pressed={picked?.id === command.id}
-                          onClick={() =>
-                            picked ? cancelMove(picked) : setPicked(command)
-                          }
+                          onClick={() => toggleMove(command)}
                         >
                           <GripVertical aria-hidden="true" />
                         </WorkbenchIconButton>

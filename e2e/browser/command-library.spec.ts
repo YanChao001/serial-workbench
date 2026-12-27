@@ -22,6 +22,7 @@ declare global {
     commandLibraryFixture: {
       opens: number;
       acceptedWrites: number;
+      lastMove?: Extract<CommandLibraryChange, { kind: "moveCommand" }>;
       bodyReads: number;
     };
   }
@@ -412,6 +413,8 @@ async function mockLibrary(
             if (String(revision) !== intent.expectedRevision)
               throw { code: "REVISION_CONFLICT" };
             window.commandLibraryFixture.acceptedWrites += 1;
+            if (intent.params.kind === "moveCommand")
+              window.commandLibraryFixture.lastMove = intent.params;
             pending = {
               id: crypto.randomUUID(),
               change:
@@ -826,6 +829,159 @@ test("the last command of a non-final page can still move to the group end", asy
   await expect(button("Command 31")).toBeVisible();
 });
 
+test("choosing a move target blocks dragging a different command to another group", async ({
+  page,
+}, info) => {
+  const { entry, dialog } = await mockLibrary(page);
+  const button = (name: string) =>
+    dialog.getByRole("button", { name, exact: true });
+  await entry.click();
+  await button("Modem").click();
+  await button("Move Command 0").click();
+  const source = dialog.getByRole("listitem").filter({
+    has: page.getByRole("button", { name: "Command 2", exact: true }),
+  });
+  await dialog.screenshot({ path: info.outputPath("library-moving.png") });
+  await source.dragTo(button("Controller"));
+  expect(
+    await page.evaluate(() => window.commandLibraryFixture.lastMove),
+  ).toBeUndefined();
+  await expect(button("Place before Command 2")).toBeEnabled();
+  expect(
+    await page.evaluate(() => window.commandLibraryFixture.acceptedWrites),
+  ).toBe(0);
+  await button("Cancel").click();
+  await source.dragTo(button("Controller"));
+  await letSaveFinish(page, 1);
+  expect(
+    await page.evaluate(() => window.commandLibraryFixture.lastMove),
+  ).toMatchObject({ id: "c2", groupId: "g2" });
+  await expect(button("Command 2")).toHaveCount(0);
+  await expect(button("Command 0")).toBeVisible();
+  expect(
+    await page.evaluate(() => window.commandLibraryFixture.acceptedWrites),
+  ).toBe(1);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
+test("cancelling a command move returns to the filtered source page and keeps the library open", async ({
+  page,
+}, info) => {
+  const { entry, dialog } = await mockLibrary(page);
+  const button = (name: string) =>
+    dialog.getByRole("button", { name, exact: true });
+  await entry.click();
+  await button("Modem").click();
+  const filter = dialog.getByRole("searchbox");
+  await filter.fill("command 32");
+  await filter.press("PageDown");
+  const source = button("Move Command 32");
+  for (const escape of [false, true]) {
+    await source.click();
+    await button("Previous page").click();
+    await expect(button("Place before Command 0")).toBeFocused();
+    await button("Controller").click();
+    const end = button("Place at end of group");
+    await expect(end).toBeEnabled();
+    await expect(
+      dialog.getByText("Move Command 32 from Modem", { exact: true }),
+    ).toBeVisible();
+    const reads = await libraryReadCount(page);
+    if (escape) {
+      await expect(end).toBeFocused();
+      await page.keyboard.press("Escape");
+    } else {
+      await dialog.screenshot({
+        path: info.outputPath("library-cross-group.png"),
+      });
+      await button("Cancel").click();
+    }
+    await expect(source).toBeFocused();
+    expect(await libraryReadCount(page)).toBe(reads);
+    await expect(filter).toHaveValue("command 32");
+    await expect(button("Modem")).toHaveAttribute("aria-pressed", "true");
+    await expect(button("Previous page")).toBeEnabled();
+  }
+  expect(
+    await page.evaluate(() => window.commandLibraryFixture.acceptedWrites),
+  ).toBe(0);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
+test("opening the group editor ends a move without leaving a hidden target", async ({
+  page,
+}) => {
+  const { entry, dialog } = await mockLibrary(page);
+  const button = (name: string) =>
+    dialog.getByRole("button", { name, exact: true });
+  await entry.click();
+  await button("Modem").click();
+  await button("Move Command 0").click();
+  await button("Edit group").click();
+  await button("Back to list").click();
+  await expect(button("Edit group")).toBeFocused();
+  await expect(button("Move Command 0")).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  );
+  await expect(button("Place before Command 2")).toHaveCount(0);
+  expect(
+    await page.evaluate(() => window.commandLibraryFixture.acceptedWrites),
+  ).toBe(0);
+});
+
+test("filtered dragging marks only the current row or group and Escape keeps the draft", async ({
+  page,
+}, info) => {
+  const { entry, dialog } = await mockLibrary(page, { language: "zh" });
+  const button = (name: string) =>
+    dialog.getByRole("button", { name, exact: true });
+  await page.setViewportSize({ width: 1100, height: 760 });
+  const draft = page.getByRole("textbox", { name: "发送草稿", exact: true });
+  await draft.fill("AT+STATUS");
+  await entry.click();
+  await button("Modem").click();
+  const filter = dialog.getByRole("searchbox");
+  await filter.fill("command 2");
+  await button("Command 2").hover();
+  await page.mouse.down();
+  async function hoverTarget(name: string, kind: string) {
+    const rect = await button(name).boundingBox();
+    if (!rect) throw Error("Missing command target");
+    await page.mouse.move(rect.x + rect.width / 2, rect.y + rect.height / 2, {
+      steps: 8,
+    });
+    const target = dialog.locator("[data-command-drop]");
+    await expect(target).toHaveAttribute("data-command-drop", kind, {
+      timeout: 2000,
+    });
+    await expect(target).toContainText(name);
+    await dialog.screenshot({
+      path: info.outputPath("library-drop-" + kind + ".png"),
+    });
+  }
+  await hoverTarget("Command 21", "before");
+  await hoverTarget("Controller", "group");
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator("[data-command-drop]")).toHaveCount(0);
+  await expect(filter).toHaveValue("command 2");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(draft).toHaveValue("AT+STATUS");
+  expect(
+    await page.evaluate(() => window.commandLibraryFixture.acceptedWrites),
+  ).toBe(0);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
 test("dragging a command reorders it or moves it to a group only after a receipt", async ({
   page,
 }) => {
@@ -843,10 +999,14 @@ test("dragging a command reorders it or moves it to a group only after a receipt
   await expect(first).toContainText("Command 0");
   await letSaveFinish(page, 1);
   await expect(first).toContainText("Command 2");
+  await expect(button("Move Command 2")).toBeFocused();
   await source.dragTo(button("Controller"));
   await expect(first).toContainText("Command 2");
   await letSaveFinish(page, 2);
   await expect(button("Command 2")).toHaveCount(0);
+  await expect(
+    commands.getByRole("heading", { name: "Modem", exact: true }),
+  ).toBeFocused();
   await button("Controller").click();
   await expect(
     dialog
@@ -882,7 +1042,7 @@ test("command filtering keeps page boundaries and restores move targets without 
   await expect(button("Command 0")).toBeFocused();
   await button("Move Command 0").click();
   await expect(button("Place before Command 1")).toBeVisible();
-  await expect(filter).toBeDisabled();
+  await expect(filter).toHaveCount(0);
   await button("Cancel").click();
   await expect(button("Move Command 0")).toBeFocused();
   await expect(filter).toHaveValue(" STATUS ");
