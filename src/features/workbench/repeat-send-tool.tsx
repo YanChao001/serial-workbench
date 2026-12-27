@@ -565,6 +565,7 @@ export function RepeatSendTool({
         </ScheduleStatus>
         <div className="flex min-w-0 flex-wrap justify-end gap-2">
           <ScheduleStartButton
+            inputs={[draft]}
             access={access}
             actionId={actionId}
             restriction={blocked}

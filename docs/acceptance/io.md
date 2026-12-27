@@ -165,6 +165,8 @@ IO-12 和 TERM-10 共用 Host 的 `transfer.paste`。在可写会话的接收区
 
 ## 定时与循环发送（IO-09）
 
+[#1708](https://github.com/YanChao001/serial-workbench/pull/1708) [按住开始期间改稿](./automation.md#按住启动期间改稿)取消旧按压。[定时发送组件](../../src/features/workbench/repeat-send-tool.test.tsx)同时验证仅接收游标从 1 推进到 27 时原按钮保持可用，松手提交一次，沿用原发送内容并使用游标 27。
+
 [#1703](https://github.com/YanChao001/serial-workbench/pull/1703) 在英文浅色窗按住「开始定时发送」，虚拟会话切换为参数待确认再恢复。松开鼠标或空格后未启动任务、未写出字节，目标处保留焦点和未提交提示。核对原始字节 `01 FF`、周期 250 毫秒，重新按回车只提交一次当前会话和代次。
 
 运行 `pnpm test:ui e2e/browser/repeat-send.spec.ts e2e/browser/calendar-schedule.spec.ts e2e/browser/rule-trigger.spec.ts --grep "press expires"`，用[同一按压步骤](../../e2e/browser/schedule-activation.ts)分别检查[日历任务](./automation.md#日历定时任务auto-08)和[自动应答](./automation.md#规则触发auto-07)。

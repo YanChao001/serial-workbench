@@ -57,6 +57,18 @@ cargo test --locked -p serial-workbench-cli --test commands headless_offline_ --
 
 组合验收使用真实 CLI 在同一批次开始录制搜索、执行控制查询并继续第二页。核对 64 和 6 个命中及原始字节边界，再用第二个批次请求原游标，确认该游标仍归属第一条 Raw 通道。将 `SWB_TEST_CLI_BIN` 指向同源 CLI，运行 `cargo test --locked -p serial-workbench-host --test capture_api_host cli_batch_replay_search_ -- --ignored --test-threads=1`。
 
+## 按住启动期间改稿
+
+[#1708](https://github.com/YanChao001/serial-workbench/pull/1708) [共用操作](../../e2e/browser/schedule-activation.ts)按住启动按钮，用 Shift+Tab 回到编辑框，选中全文并换成另一份有效输入。鼠标重新命中可用按钮后松开。各入口均未提交，编辑框保留新值和焦点，目标旁提示任务未提交。重新按回车才启动一次。另用鼠标和空格复验临时限写再恢复。
+
+| 入口                                                    | 变更                    | 重新启动后核对                                                            |
+| ------------------------------------------------------- | ----------------------- | ------------------------------------------------------------------------- |
+| [定时发送](../../e2e/browser/repeat-send.spec.ts)       | `01 FF` → `01 FE`       | 250 毫秒，发送 `01 FE`。另验[游标自然推进](./io.md#定时与循环发送io-09)。 |
+| [日历计划](../../e2e/browser/calendar-schedule.spec.ts) | `AA 55` → `AA 56`       | 执行时刻保留，采用 `AA 56`，能停止并取得回执。                            |
+| [命令序列](../../e2e/browser/command-sequence.spec.ts)  | 示例变量 `41` → `44`    | 原会话代次，提交修改后整份定义。                                          |
+| [测试套件](../../e2e/browser/test-suite.spec.ts)        | 发送与匹配 `53` → `54`  | 松手没有新报告，重新确认后按新用例运行。                                  |
+| [自动应答](../../e2e/browser/rule-trigger.spec.ts)      | 响应延时 250 → 251 毫秒 | 按新延时启用并等待匹配，尚未收到匹配请求时零发送。                        |
+
 ## 命令序列（IO-10）
 
 [#1704](https://github.com/YanChao001/serial-workbench/pull/1704) [命令序列](../../e2e/browser/command-sequence.spec.ts)与[测试套件](#测试套件与报告auto-06)共用[按压步骤](../../e2e/browser/schedule-activation.ts)。按住运行按钮，让虚拟会话进入参数待确认再恢复。松开鼠标或空格均未提交、未写入，焦点移到目标说明，原稿保留。重新按回车只提交一次，核对会话、代次与原定义。另验文件读取晚到和只读时[仅取原上传回执](../../src/features/workbench/command-sequence-tool.test.tsx)。

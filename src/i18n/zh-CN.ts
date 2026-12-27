@@ -3869,7 +3869,7 @@ export const zhCN = {
   "repeatSend.checkConditions": "请检查 HEX 条件",
   "repeatSend.checkTiming": "请检查时间参数",
   "repeatSend.localDraft": "下方为本地草稿，未读取原任务的发送参数。",
-  "repeatSend.changed": "任务未提交。请核对目标和权限后重新启动。",
+  "repeatSend.changed": "任务未提交。请核对目标、内容和权限后重新启动。",
   "repeatSend.start": "开始定时发送",
   "repeatSend.cancel": "停止定时发送",
   "repeatSend.submitting": "正在向 Host 提交定时发送…",

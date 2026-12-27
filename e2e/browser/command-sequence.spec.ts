@@ -1,7 +1,10 @@
 import { rejectLongHex } from "./automation-hex";
 import { repeatEnterAfterTab } from "./keyboard";
 import { holdWorkbenchChunk } from "./hold-workbench-chunk";
-import { releaseAfterGateChange } from "./schedule-activation";
+import {
+  releaseAfterEdit,
+  releaseAfterGateChange,
+} from "./schedule-activation";
 import { en } from "../../src/i18n/en";
 import { expect, test, type Page } from "@playwright/test";
 import {
@@ -800,8 +803,8 @@ test("sequence rejects a long paste without turning its valid prefix into a runn
   ).toBe(0);
 });
 
-for (const input of ["pointer", "Space"] as const) {
-  test(`command sequence start press expires when writing resumes (${input})`, async ({
+for (const input of ["pointer", "Space", "edit"] as const) {
+  test(`command sequence start press expires after a gate or draft change (${input})`, async ({
     page,
   }, info) => {
     await page.setViewportSize({ width: 410, height: 540 });
@@ -815,7 +818,8 @@ for (const input of ["pointer", "Space"] as const) {
     const editor = dialog.getByRole("textbox", {
       name: "Sequence definition (JSON)",
     });
-    const draft = await editor.inputValue();
+    const initial = await editor.inputValue();
+    const draft = input === "edit" ? initial.replace('"41"', '"44"') : initial;
     const run = dialog.getByRole("button", { name: "Run sequence" });
     const calls = () =>
       page.evaluate(
@@ -825,7 +829,8 @@ for (const input of ["pointer", "Space"] as const) {
           ),
         builtinCommandSequenceAction,
       );
-    await releaseAfterGateChange(page, run, input);
+    if (input === "edit") await releaseAfterEdit(page, run, editor, draft);
+    else await releaseAfterGateChange(page, run, input);
     await dialog.screenshot({
       path: info.outputPath(`sequence-${input}-released.png`),
     });
@@ -835,7 +840,7 @@ for (const input of ["pointer", "Space"] as const) {
     ).toEqual([]);
     await expect(editor).toHaveValue(draft);
     const destination = dialog.locator('[id$="-destination"]');
-    await expect(destination).toBeFocused();
+    await expect(input === "edit" ? editor : destination).toBeFocused();
     await expect(destination.getByRole("status")).toHaveText(
       en["repeatSend.changed"],
     );

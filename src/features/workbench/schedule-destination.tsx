@@ -1,4 +1,10 @@
-import { useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
+import {
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { GuardedActionButton } from "./guarded-action-button";
 import { useI18n, type DictKey } from "@/providers/i18n";
 import type { ScheduleAccess } from "./use-schedule-admission";
@@ -7,6 +13,7 @@ import type { ScheduleAccess } from "./use-schedule-admission";
 export function ScheduleStartButton({
   access,
   actionId,
+  inputs,
   restriction,
   destinationId,
   onInterrupt,
@@ -18,6 +25,7 @@ export function ScheduleStartButton({
 }: {
   access?: ScheduleAccess;
   actionId?: string;
+  inputs: readonly unknown[];
   restriction?: DictKey;
   destinationId: string;
   onInterrupt: () => void;
@@ -27,6 +35,14 @@ export function ScheduleStartButton({
   ref?: RefObject<HTMLButtonElement | null>;
   children: ReactNode;
 }) {
+  // 只跟踪用户修改的值和不可变绑定。接收游标自然推进不影响按压，按钮键不包含正文或凭据引用。
+  const [draft, setDraft] = useState({ inputs, revision: 0 });
+  if (
+    inputs.length !== draft.inputs.length ||
+    inputs.some((value, index) => !Object.is(value, draft.inputs[index]))
+  ) {
+    setDraft({ inputs, revision: draft.revision + 1 });
+  }
   return (
     <GuardedActionButton
       size={size}
@@ -34,6 +50,7 @@ export function ScheduleStartButton({
       focusTargetId={destinationId}
       onInterrupt={onInterrupt}
       scope={JSON.stringify([
+        draft.revision,
         actionId,
         restriction,
         access?.session.revision,

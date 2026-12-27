@@ -26,6 +26,28 @@ export async function releaseAfterChange(
   }
 }
 
+export async function releaseAfterEdit(
+  page: Page,
+  button: Locator,
+  editor: Locator,
+  next: string,
+) {
+  expect(await editor.inputValue()).not.toBe(next);
+  await releaseAfterChange(page, button, "pointer", async () => {
+    for (let n = 0; n < 30; n++) {
+      await page.keyboard.press("Shift+Tab");
+      if (
+        await editor.evaluate((element) => element === document.activeElement)
+      )
+        break;
+    }
+    await expect(editor).toBeFocused();
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.insertText(next);
+    await expect(editor).toHaveValue(next);
+  });
+}
+
 export function releaseAfterGateChange(
   page: Page,
   button: Locator,

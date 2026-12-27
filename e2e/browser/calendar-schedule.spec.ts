@@ -7,7 +7,10 @@ import {
 } from "../../packages/plugin-sdk/examples/reference-automation/calendar-settings";
 import { builtinAutomation, referenceAutomation } from "./json-fixtures";
 import { repeatEnterAfterTab } from "./keyboard";
-import { releaseAfterGateChange } from "./schedule-activation";
+import {
+  releaseAfterEdit,
+  releaseAfterGateChange,
+} from "./schedule-activation";
 import {
   seedWorkbenchFixture,
   publishSessionChange,
@@ -345,8 +348,8 @@ test("a cron plan survives panel close and stops by its accepted operation ID", 
   expect(await invocationCount(page, calendarTaskAction)).toBe(1);
 });
 
-for (const input of ["pointer", "Space"] as const) {
-  test(`calendar start press expires when the write gate closes and reopens (${input})`, async ({
+for (const input of ["pointer", "Space", "edit"] as const) {
+  test(`calendar start press expires after a gate or draft change (${input})`, async ({
     page,
   }, info) => {
     await page.setViewportSize({ width: 430, height: 580 });
@@ -363,7 +366,8 @@ for (const input of ["pointer", "Space"] as const) {
     const start = dialog.getByRole("button", { name: "启用计划", exact: true });
     await at.fill(once);
     await bytes.fill("AA 55");
-    await releaseAfterGateChange(page, start, input);
+    if (input === "edit") await releaseAfterEdit(page, start, bytes, "AA 56");
+    else await releaseAfterGateChange(page, start, input);
 
     await dialog.screenshot({ path: info.outputPath("calendar-released.png") });
     expect(await invocationCount(page, builtinCalendarTaskAction)).toBe(0);
@@ -371,12 +375,12 @@ for (const input of ["pointer", "Space"] as const) {
       await page.evaluate(() => window.workbenchFixture.sentBytes),
     ).toEqual([]);
     const destination = dialog.locator('[id$="-destination"]');
-    await expect(destination).toBeFocused();
+    await expect(input === "edit" ? bytes : destination).toBeFocused();
     await expect(destination.getByRole("status")).toHaveText(
-      "任务未提交。请核对目标和权限后重新启动。",
+      "任务未提交。请核对目标、内容和权限后重新启动。",
     );
     await expect(at).toHaveValue(once);
-    await expect(bytes).toHaveValue("AA 55");
+    await expect(bytes).toHaveValue(input === "edit" ? "AA 56" : "AA 55");
 
     await start.press("Enter");
     const status = dialog.getByRole("status");
@@ -385,6 +389,14 @@ for (const input of ["pointer", "Space"] as const) {
     await expect(status).not.toContainText(/等待执行|日历定时任务已完成/);
     const stop = dialog.getByRole("button", { name: "停止计划", exact: true });
     await expect(stop).toBeInViewport({ ratio: 1 });
+    expect(
+      await page.evaluate(
+        (id) =>
+          window.workbenchFixture.invocations.find((c) => c.actionId === id)
+            ?.params.bytesBase64,
+        builtinCalendarTaskAction,
+      ),
+    ).toBe(input === "edit" ? "qlY=" : "qlU=");
     await dialog.screenshot({ path: info.outputPath("calendar-settled.png") });
     await stop.press("Enter");
     await waitForAutomationCancellation(page, "fixture-calendar");

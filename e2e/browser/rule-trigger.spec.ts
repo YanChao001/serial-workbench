@@ -1,4 +1,7 @@
-import { releaseAfterGateChange } from "./schedule-activation";
+import {
+  releaseAfterEdit,
+  releaseAfterGateChange,
+} from "./schedule-activation";
 import { createRequire } from "node:module";
 import { mockNotifications } from "./notifications.fixture";
 import {
@@ -829,8 +832,8 @@ test("rule drops a delayed check before asking to discard the draft", async ({
   expect(await invocations(page)).toHaveLength(1);
 });
 
-for (const input of ["pointer", "Space"] as const) {
-  test(`an auto-reply press expires when the write gate closes and reopens (${input})`, async ({
+for (const input of ["pointer", "Space", "edit"] as const) {
+  test(`an auto-reply press expires after a gate or draft change (${input})`, async ({
     page,
   }, info) => {
     await page.setViewportSize({ width: 430, height: 580 });
@@ -847,8 +850,13 @@ for (const input of ["pointer", "Space"] as const) {
     const draft = dialog.getByRole("textbox", {
       name: en["ruleTrigger.definition"],
     });
-    const definition = await draft.inputValue();
-    await releaseAfterGateChange(page, arm, input);
+    const initial = await draft.inputValue();
+    const definition =
+      input === "edit"
+        ? initial.replace('"responseDelayMs": 250', '"responseDelayMs": 251')
+        : initial;
+    if (input === "edit") await releaseAfterEdit(page, arm, draft, definition);
+    else await releaseAfterGateChange(page, arm, input);
     await dialog.screenshot({
       path: info.outputPath("auto-reply-released.png"),
     });
@@ -857,13 +865,20 @@ for (const input of ["pointer", "Space"] as const) {
     );
     expect(await invocations(page)).toEqual([]);
     await expect(draft).toHaveValue(definition);
-    await expect(dialog.locator('[id$="-destination"]')).toBeFocused();
+    await expect(
+      input === "edit" ? draft : dialog.locator('[id$="-destination"]'),
+    ).toBeFocused();
     await expect(arm).toBeEnabled();
     await arm.press("Enter");
     await expect(dialog.getByRole("status")).toContainText(
       en["ruleTrigger.armed"],
     );
     expect(await invocations(page)).toHaveLength(1);
+    expect(
+      JSON.parse(String((await invocations(page))[0]?.params.definition)),
+    ).toMatchObject({
+      effect: { responseDelayMs: input === "edit" ? 251 : 250 },
+    });
     expect(
       await page.evaluate(() => window.workbenchFixture.sentBytes),
     ).toEqual([]);

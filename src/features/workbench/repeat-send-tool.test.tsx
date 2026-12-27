@@ -30,7 +30,7 @@ const admitted: Operation = {
   state: "running",
 };
 const cancelled: Operation = { ...admitted, state: "cancelled" };
-function setup() {
+function setup(restore = true) {
   const waitForOperation = vi.fn(() => new Promise<Operation>(() => {}));
   let stop!: (success: boolean) => void;
   const cancel = vi.fn(
@@ -54,19 +54,19 @@ function setup() {
     readFile: vi.fn<HostContextValue["readFile"]>(),
     cancel,
   };
-  function panel(operations: Operation[]) {
+  function panel(operations: Operation[], startEventSeq = "1") {
     return (
       <I18nContext.Provider value={{ t, language: "en" }}>
         <RepeatSendTool
-          access={access}
+          access={{ ...access, startEventSeq }}
           actionId={builtinRepeatSendAction}
           operations={operations}
-          pending={pending}
+          pending={restore ? pending : undefined}
         />
       </I18nContext.Provider>
     );
   }
-  const view = render(panel([admitted]));
+  const view = render(panel(restore ? [admitted] : []));
   return {
     cancel,
     invoke,
@@ -78,11 +78,34 @@ function setup() {
         queueMicrotask(() => stop(true)),
       ),
     update: (op: Operation) => view.rerender(panel([op])),
+    receive: (cursor: string) => view.rerender(panel([], cursor)),
   };
 }
 const click = (name: string) =>
   fireEvent.click(screen.getByRole("button", { name }));
 
+it("keeps the press across ordinary receive traffic and submits with the new cursor", async () => {
+  const ui = setup(false);
+  ui.invoke.mockResolvedValue(admitted);
+  const field = screen.getByRole("textbox", { name: "Bytes to send (HEX)" });
+  fireEvent.change(field, { target: { value: "01 FF" } });
+  const start = () =>
+    screen.getByRole("button", { name: "Start scheduled send" });
+  const held = start();
+  fireEvent.pointerDown(held, { button: 0, isPrimary: true });
+  ui.receive("27");
+  expect(start()).toBe(held);
+  expect(screen.queryByText(t("repeatSend.changed"))).toBeNull();
+  expect(ui.invoke).not.toHaveBeenCalled();
+  fireEvent.pointerUp(held, { button: 0, isPrimary: true });
+  fireEvent.click(held);
+  await screen.findByRole("button", { name: "Stop scheduled send" });
+  expect(ui.invoke).toHaveBeenCalledTimes(1);
+  expect(ui.invoke.mock.calls[0]?.[0].params).toMatchObject({
+    startEventSeq: "27",
+    sendBase64: "Af8=",
+  });
+});
 it.each([true, false])(
   "rechecks a restored task during stop and ignores a late stop response (success %s)",
   async (success) => {

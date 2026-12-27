@@ -1,4 +1,7 @@
-import { releaseAfterGateChange } from "./schedule-activation";
+import {
+  releaseAfterEdit,
+  releaseAfterGateChange,
+} from "./schedule-activation";
 import { en } from "../../src/i18n/en";
 import { pasteLines, rejectLongHex } from "./automation-hex";
 import { repeatEnterAfterTab } from "./keyboard";
@@ -243,8 +246,8 @@ test("scheduled send identifies invalid numbers even with a broken frame or hidd
   expect(submitted).not.toHaveProperty("startTimeoutMs");
 });
 
-for (const input of ["pointer", "Space"] as const) {
-  test(`scheduled send start press expires when writing resumes (${input})`, async ({
+for (const input of ["pointer", "Space", "edit"] as const) {
+  test(`scheduled send start press expires after a gate or draft change (${input})`, async ({
     page,
   }, info) => {
     await page.setViewportSize({ width: 960, height: 700 });
@@ -271,18 +274,21 @@ for (const input of ["pointer", "Space"] as const) {
           ),
         builtinRepeatSendAction,
       );
-    await releaseAfterGateChange(page, start, input);
+    if (input === "edit") await releaseAfterEdit(page, start, bytes, "01 FE");
+    else await releaseAfterGateChange(page, start, input);
     await dialog.screenshot({ path: info.outputPath("repeat-released.png") });
     expect(await calls()).toEqual([]);
     expect(
       await page.evaluate(() => window.workbenchFixture.sentBytes),
     ).toEqual([]);
-    await expect(bytes).toHaveValue("01 FF");
+    await expect(bytes).toHaveValue(input === "edit" ? "01 FE" : "01 FF");
     await expect(period).toHaveValue("250");
     await expect(dialog.getByRole("status")).toHaveText(
       en["repeatSend.changed"],
     );
-    await expect(dialog.locator('[id$="-destination"]')).toBeFocused();
+    await expect(
+      input === "edit" ? bytes : dialog.locator('[id$="-destination"]'),
+    ).toBeFocused();
     await expect(start).toHaveAccessibleDescription(
       /Destination Virtual serial · session generation 1/,
     );
@@ -291,7 +297,7 @@ for (const input of ["pointer", "Space"] as const) {
     await expect(dialog.getByText(en["repeatSend.changed"])).toHaveCount(0);
     expect((await calls())[0]).toMatchObject({
       target: { sessionId: "session", sessionEpoch: "1" },
-      params: { periodMs: 250 },
+      params: { periodMs: 250, sendBase64: input === "edit" ? "Af4=" : "Af8=" },
     });
   });
 }

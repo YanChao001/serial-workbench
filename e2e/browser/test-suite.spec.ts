@@ -1,7 +1,10 @@
 import { pasteLines } from "./automation-hex";
 import { expect, test, type Page } from "@playwright/test";
 import { repeatEnterAfterTab } from "./keyboard";
-import { releaseAfterGateChange } from "./schedule-activation";
+import {
+  releaseAfterEdit,
+  releaseAfterGateChange,
+} from "./schedule-activation";
 import {
   publishSessionChange,
   seedWorkbenchFixture,
@@ -690,8 +693,8 @@ test("suite keeps overlong text without enabling its truncated prefix", async ({
   expect(await suiteCalls(page)).toHaveLength(0);
 });
 
-for (const input of ["pointer", "Space"] as const) {
-  test(`test suite start press expires when the write gate closes and reopens (${input})`, async ({
+for (const input of ["pointer", "Space", "edit"] as const) {
+  test(`test suite start press expires after a gate or draft change (${input})`, async ({
     page,
   }, info) => {
     await page.setViewportSize({ width: 420, height: 560 });
@@ -705,9 +708,12 @@ for (const input of ["pointer", "Space"] as const) {
     const editor = dialog.getByRole("textbox", { name: "套件定义（JSON）" });
     const run = dialog.getByRole("button", { name: "运行套件", exact: true });
     const results = dialog.getByRole("table", { name: "用例结果" });
-    const draft = singleCaseSuite("回环检查");
-    await editor.fill(draft);
-    await releaseAfterGateChange(page, run, input);
+    const initial = singleCaseSuite("回环检查");
+    const draft =
+      input === "edit" ? initial.replaceAll('"53"', '"54"') : initial;
+    await editor.fill(initial);
+    if (input === "edit") await releaseAfterEdit(page, run, editor, draft);
+    else await releaseAfterGateChange(page, run, input);
 
     await dialog.screenshot({
       path: info.outputPath(`test-suite-${input}-released.png`),
@@ -719,9 +725,9 @@ for (const input of ["pointer", "Space"] as const) {
     await expect(results).toHaveCount(0);
     await expect(editor).toHaveValue(draft);
     const destination = dialog.locator('[id$="-destination"]');
-    await expect(destination).toBeFocused();
+    await expect(input === "edit" ? editor : destination).toBeFocused();
     await expect(destination.getByRole("status")).toHaveText(
-      "任务未提交。请核对目标和权限后重新启动。",
+      "任务未提交。请核对目标、内容和权限后重新启动。",
     );
 
     await run.press("Enter");
@@ -731,6 +737,13 @@ for (const input of ["pointer", "Space"] as const) {
     await expect(destination.getByRole("status")).toHaveCount(0);
     expect(await suiteCalls(page)).toHaveLength(1);
 
+    if (input === "edit") {
+      const [call] = await suiteCalls(page);
+      expect(JSON.parse(String(call?.params.definition))).toMatchObject({
+        steps: [{ hex: "54" }],
+      });
+      return;
+    }
     await releaseAfterGateChange(page, run, input, 4);
     await expect(destination).toBeFocused();
     await expect(destination.getByRole("status")).toContainText("任务未提交");
