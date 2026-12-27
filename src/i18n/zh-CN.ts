@@ -1604,6 +1604,7 @@ export const zhCN = {
   "browserPairing.code": "配对码",
   "browserPairing.connect": "连接",
   "browserPairing.connecting": "正在连接…",
+  "browserPairing.format": "请输入完整的 43 位配对码，中间不能有空格或换行。",
   "browserPairing.invalid": "配对码无效或已过期。请在串口工作台获取新配对码。",
   "browserPairing.unavailable":
     "连接失败。请确认串口工作台正在运行，再试一次。",

@@ -1,6 +1,7 @@
-import { useState, type FormEvent } from "react";
+import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { ConnectionForm } from "@/features/workbench/connection-form";
+import { SingleTokenInput } from "@/features/workbench/single-token-input";
 import { Label } from "@/components/ui/label";
 import { useI18n } from "@/providers/i18n";
 import { HostRequestError } from "@serial-workbench/host-client";
@@ -11,15 +12,15 @@ export function BrowserPairingScreen({
   pair: (code: string) => Promise<void>;
 }) {
   const { t } = useI18n();
+  const input = useRef<HTMLInputElement>(null);
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<"invalid" | "unavailable">();
-  const submit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (busy) return;
+  const [error, setError] = useState<"format" | "invalid" | "unavailable">();
+  const submit = async () => {
     const ticket = code.trim();
     if (!/^[A-Za-z0-9_-]{43}$/.test(ticket)) {
-      setError("invalid");
+      setError("format");
+      input.current?.focus();
       return;
     }
     setBusy(true);
@@ -37,10 +38,11 @@ export function BrowserPairingScreen({
   };
   return (
     <main className="grid min-h-dvh place-items-center px-4 py-8">
-      <form
+      <ConnectionForm
+        busy={busy}
         className="grid w-full max-w-sm gap-4 rounded-lg border bg-card p-5 text-card-foreground sm:p-6"
-        onSubmit={(event) => {
-          void submit(event);
+        onSubmit={() => {
+          void submit();
         }}
       >
         <div className="grid gap-2">
@@ -53,18 +55,17 @@ export function BrowserPairingScreen({
           <Label htmlFor="browser-pairing-code">
             {t("browserPairing.code")}
           </Label>
-          <Input
+          <SingleTokenInput
+            ref={input}
             id="browser-pairing-code"
             type="password"
-            autoComplete="off"
-            spellCheck={false}
-            aria-invalid={error === "invalid"}
+            aria-invalid={error === "format" || error === "invalid"}
             aria-describedby={error ? "browser-pairing-error" : undefined}
             value={code}
             readOnly={busy}
-            required
-            onChange={(event) => {
-              setCode(event.target.value);
+            aria-required="true"
+            onValueChange={(value) => {
+              setCode(value);
               setError(undefined);
             }}
           />
@@ -74,18 +75,14 @@ export function BrowserPairingScreen({
               role="alert"
               className="text-sm text-destructive"
             >
-              {t(
-                error === "invalid"
-                  ? "browserPairing.invalid"
-                  : "browserPairing.unavailable",
-              )}
+              {t(`browserPairing.${error}`)}
             </p>
           )}
         </div>
-        <Button type="submit" disabled={busy}>
+        <Button type="submit" aria-disabled={busy}>
           {t(busy ? "browserPairing.connecting" : "browserPairing.connect")}
         </Button>
-      </form>
+      </ConnectionForm>
     </main>
   );
 }

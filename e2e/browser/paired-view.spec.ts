@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { build } from "esbuild";
+import { mountBrowserFixture } from "./paired-browser";
 import { readFile } from "node:fs/promises";
 import { getLocale } from "../../src/i18n/registry";
 
@@ -12,25 +12,10 @@ for (const { language, event, message } of [
     page,
   }, info) => {
     const labels = getLocale(language).messages;
-    const bundle = await build({
-      entryPoints: ["e2e/browser/paired-view.fixture.tsx"],
-      bundle: true,
-      platform: "browser",
-      format: "esm",
-      write: false,
-      minify: true,
-      tsconfig: "tsconfig.json",
-      define: { "import.meta.env": "{}" },
-    });
+    await mountBrowserFixture(page, "paired-view");
     const frame = await readFile(
       "crates/host/src/ipc/browser/plugin_frame.js",
       "utf8",
-    );
-    await page.route("**/assets/index-*.js", (route) =>
-      route.fulfill({
-        contentType: "text/javascript",
-        body: bundle.outputFiles[0]!.text,
-      }),
     );
     await page.route("**/browser-plugin-frame", (route) =>
       route.fulfill({

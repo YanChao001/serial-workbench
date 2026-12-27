@@ -1768,6 +1768,8 @@ export const en = {
   "browserPairing.code": "Pairing code",
   "browserPairing.connect": "Connect",
   "browserPairing.connecting": "Connecting…",
+  "browserPairing.format":
+    "Enter all 43 characters on one line without spaces.",
   "browserPairing.invalid":
     "This code is invalid or expired. Get a new code from Serial Workbench.",
   "browserPairing.unavailable":
