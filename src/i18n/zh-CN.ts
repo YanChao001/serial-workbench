@@ -1079,6 +1079,7 @@ export const zhCN = {
   "workbench.tasks": "任务",
   "sendHistory.title": "发送历史",
   "sendHistory.search": "搜索端口、时间、会话或操作编号",
+  "sendHistory.order": "重发第 {number} 项",
   "sendHistory.selected": "已选 {count} 项，上限 {max} 项",
   "sendHistory.outsideList": "其中 {count} 项未显示",
   "sendHistory.shared": "当前会话 · 本次连接的发送记录",

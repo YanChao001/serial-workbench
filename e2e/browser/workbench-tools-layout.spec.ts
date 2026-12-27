@@ -1782,10 +1782,14 @@ test("send history restores pins after page reload and resends only on confirmat
   await expect(
     dialog.getByRole("checkbox", { name: /Virtual serial.*ui-send/ }),
   ).toBeVisible();
-  await dialog.getByRole("button", { name: "Pin", exact: true }).click();
-  await expect(
-    dialog.getByRole("button", { name: "Unpin", exact: true }),
-  ).toBeEnabled();
+  await dialog.getByRole("button", { name: "Pin", exact: true }).press("Enter");
+  const pinnedButton = dialog.getByRole("button", {
+    name: "Unpin",
+    exact: true,
+  });
+  await expect(pinnedButton).toBeEnabled();
+  await expect(pinnedButton).toBeFocused();
+  await expect(pinnedButton).toHaveAccessibleDescription(/ui-send/);
   await expect
     .poll(() =>
       page.evaluate(() =>
@@ -1808,12 +1812,15 @@ test("send history restores pins after page reload and resends only on confirmat
       window.workbenchFixture.hostQueries.includes("operation.get"),
     ),
   ).toBe(false);
-  await dialog.getByRole("button", { name: "Read pinned record" }).click();
+  await dialog
+    .getByRole("button", { name: "Read pinned record" })
+    .press("Enter");
   await expect(
     dialog.getByRole("button", { name: "Unpin", exact: true }),
   ).toHaveAttribute("aria-pressed", "true");
   const pinnedRow = dialog.getByRole("checkbox", { name: /ui-send/ });
   await expect(pinnedRow).toBeVisible();
+  await expect(pinnedRow).toBeFocused();
   await page.evaluate(() => {
     window.workbenchFixture.sendHistoryReadable = false;
   });

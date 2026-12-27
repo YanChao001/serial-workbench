@@ -1194,6 +1194,7 @@ export const en = {
   "workbench.tasks": "Tasks",
   "sendHistory.title": "Send history",
   "sendHistory.search": "Search ports, times, sessions, or operation IDs",
+  "sendHistory.order": "Resend #{number}",
   "sendHistory.selected": "{count} selected, up to {max}",
   "sendHistory.outsideList": "Selected outside this list: {count}",
   "sendHistory.shared": "This client · current connection and session",

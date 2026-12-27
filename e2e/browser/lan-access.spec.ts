@@ -1902,11 +1902,60 @@ async function historyPreview(page: Page, language: "zh" | "en" = "en") {
   return { dialog, writes, preview, resend };
 }
 
+test("LAN send history keeps selection order through filtering, deselection and clearing", async ({
+  page,
+}, info) => {
+  const { dialog, writes, resend } = await historyPreview(page);
+  await page.setViewportSize({ width: 420, height: 570 });
+  const row = (id: number) =>
+    dialog.getByRole("checkbox", { name: new RegExp("manual-tx-" + id) });
+  const first = row(1);
+  const second = row(2);
+  const search = dialog.getByRole("searchbox");
+  await search.fill("manual-tx-2");
+  await expect(first).toHaveCount(0);
+  await expect(dialog.getByText("Selected outside this list: 1")).toBeVisible();
+  await dialog.screenshot({ path: info.outputPath("filtered-order.png") });
+  await expect(second).toHaveAccessibleName(/Resend #2/);
+  const lineCount = await dialog.locator("time").evaluate((time) => {
+    const range = time.ownerDocument.createRange();
+    range.selectNodeContents(time);
+    return range.getClientRects().length;
+  });
+  expect(lineCount).toBe(1);
+  await search.press("Escape");
+  await first.press("Space");
+  await expect(resend).toHaveCount(0);
+  await expect(second).toHaveAccessibleName(/Resend #1/);
+  await first.press("Space");
+  await expect(first).toHaveAccessibleName(/Resend #2/);
+  await dialog
+    .getByRole("button", { name: en["sendHistory.preview"] })
+    .press("Enter");
+  await expect(resend).toBeEnabled();
+  const items = dialog.locator("ol > li");
+  await expect(items.first()).toContainText("manual-tx-2");
+  await expect(items.last()).toContainText("manual-tx-1");
+  await dialog
+    .getByRole("button", { name: en["sendHistory.clearSelection"] })
+    .press("Enter");
+  await expect(second).toBeFocused();
+  await expect(dialog.getByRole("checkbox", { checked: true })).toHaveCount(0);
+  await expect(resend).toHaveCount(0);
+  expect(await writes()).toBe(2);
+});
+
 test("LAN send history sends only the explicitly previewed bytes in selection order", async ({
   page,
 }, info) => {
   const { dialog, writes, resend } = await historyPreview(page, "zh");
   await page.setViewportSize({ width: 640, height: 600 });
+  await expect(
+    dialog.getByRole("checkbox", { name: /manual-tx-1/ }),
+  ).toHaveAccessibleName(/重发第 1 项/);
+  await expect(
+    dialog.getByRole("checkbox", { name: /manual-tx-2/ }),
+  ).toHaveAccessibleName(/重发第 2 项/);
   await resend.focus();
   await page.screenshot({
     path: info.outputPath("lan-history-preview-zh.png"),
