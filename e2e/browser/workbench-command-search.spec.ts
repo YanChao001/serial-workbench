@@ -771,6 +771,67 @@ test("quick actions focus Open without connecting until the next Enter", async (
   );
 });
 
+test("quick actions require reselection after the same port changes identity", async ({
+  page,
+}, info) => {
+  const board = {
+    ...fixtureDevice,
+    fingerprint: {
+      transport: "serial",
+      evidence: "serialNumber",
+      serialNumber: "ORIGINAL",
+    } as const,
+  };
+  await seedWorkbenchFixture(page, {
+    device: board,
+    watchDeviceDirectory: true,
+    sidebarCollapsed: true,
+  });
+  await page.goto("./#/");
+  const open = page.getByRole("button", {
+    name: "Open Virtual serial",
+    exact: true,
+  });
+  await expect(open).toBeEnabled();
+  await page.keyboard.press("Control+k");
+  const palette = page.getByRole("dialog", { name: "Quick actions" });
+  const search = palette.getByRole("combobox");
+  const name = "Focus: Open Virtual serial";
+  await search.fill(name);
+  const command = palette.getByRole("option", { name, exact: true });
+  await expect(command).toHaveAttribute("aria-selected", "true");
+  const publish = (value: typeof fixtureDevice) =>
+    page.evaluate(
+      (device) => window.workbenchFixture.publishDeviceDirectory([device]),
+      value,
+    );
+  expect(await publish({ ...board, description: "New description" })).toBe(1);
+  await expect(command).toHaveAttribute("aria-selected", "true");
+  expect(
+    await publish({
+      ...board,
+      fingerprint: { ...board.fingerprint, serialNumber: "REPLACEMENT" },
+    }),
+  ).toBe(1);
+  await expect(search).toHaveAccessibleDescription(
+    en["commands.selectionChanged"],
+  );
+  await palette.screenshot({ path: info.outputPath("quick-port-change.png") });
+  await search.press("Enter");
+  await expect(palette).toBeVisible();
+  await expect(search).toBeFocused();
+  await search.press("ArrowDown");
+  await search.press("Enter");
+  await expect(palette).toBeHidden();
+  await expect(open).toBeFocused();
+  expect(
+    await page.evaluate(() => window.workbenchFixture.connectCalls),
+  ).toEqual([]);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
 async function openViewCommands(
   page: Page,
   secondDevice?: typeof fixtureDevice,

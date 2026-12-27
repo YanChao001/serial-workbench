@@ -184,6 +184,10 @@ Windows x64 使用真实配对浏览器与两只同型号 CH340。两端均无�
 
 ## 自动重连（CONN-07）
 
+[#1700](https://github.com/YanChao001/serial-workbench/pull/1700) 在中文深色壁纸窄窗和英文浅色宽窗核对目标、阶段与尝试次数。等待转为尝试时，停止按钮位置和焦点不变。分别按住鼠标或空格，在松开前让虚拟设备恢复。状态行收起，焦点退回设备选择器，新代会话零关闭、草稿不变、零写入。编辑草稿时切换阶段不抢焦点。取消复核回到原按钮，保存后回到设备选择器。
+
+用 `pnpm test:ui e2e/browser/session-reconnect.spec.ts e2e/browser/workbench-command-search.spec.ts --grep "recovery between press|reconnect phase changes|duplicate serial numbers|quick actions require reselection"` 复验。快捷操作仅更新设备描述时保留选择，换板后要求重新选择，确认只定位按钮。[恢复访问测试](../../src/features/workbench/workspace-layout.test.tsx)分别替换端口、指纹或挂起关闭。旧菜单不能重新连接或发送。
+
 [#1611](https://github.com/YanChao001/serial-workbench/pull/1611) [工作区](../../e2e/browser/workspace-workflow.spec.ts)在 440 像素宽下填入超出上限的次数后关闭重连，保留完整数值、错误和修正入口。禁用保存、另存和离开时保存。重开浮层聚焦首个错误，能连续修正多位数字。间隔次序只在开启时校验。切到另一个设备视图仍能看到出错的绑定。修正后仅在显式保存、打开时写入配置、请求连接。
 
 **手动停止与焦点。** 在[等待重连和正在重开](../../e2e/browser/session-reconnect.spec.ts)时分别用键盘和鼠标停止，延迟关闭回执。进度按钮和状态文本应同步显示正在停止。焦点从原按钮移到设备选择器，按住回车不得展开列表。转到草稿输入后再放行回执，保留输入和焦点。另验[普通断开](../../e2e/browser/workbench-command-search.spec.ts)。每次只关闭一次，不额外连接或写入。

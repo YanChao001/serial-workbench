@@ -2647,6 +2647,10 @@ export function WorkspaceLayout({
   );
   function connectionBlockReason(id: string, viewId?: string) {
     if (
+      state.sessions.some((value) => value.deviceId === id && isClosing(value))
+    )
+      return labels.closing;
+    if (
       !viewId &&
       openBlockedByReconnect &&
       reconnectSession?.deviceId === id &&
@@ -2936,6 +2940,7 @@ export function WorkspaceLayout({
     !disabled &&
     !isCapture &&
     !!connectionSession &&
+    !isClosing(connectionSession) &&
     !connectionSession.readOnly &&
     !replayIds.has(connectionSession.sessionId) &&
     connectionReadError !== "SOURCE_ENDED" &&
@@ -3885,7 +3890,7 @@ export function WorkspaceLayout({
       <WorkbenchCommands catalog={state.catalog} bindings={commandBindings} />
       <WorkbenchConnection
         viewCommandScope={viewCommandScope}
-        connectionScope={nativeOwnershipKey}
+        connectionScope={closeFeedbackScope}
         recovery={connectionRecovery}
         notice={{
           key: `connection:${state.status}:${state.errorSource ?? ""}:${connectionLog?.code ?? state.error?.name ?? ""}`,
@@ -4880,6 +4885,13 @@ export function WorkspaceLayout({
         returnFocus={dialogTrigger}
         onRequestClose={() => {
           if (dialog === "workspace") stopWorkspaceStartupConnection();
+          if (
+            dialog === "devices" &&
+            dialogTrigger.current?.matches(".workbench-device-action") &&
+            !dialogTrigger.current.isConnected
+          )
+            dialogTrigger.current =
+              deviceSelector(workbenchRoot.current) ?? null;
           if (frameDraft.destination?.status === "loaded") {
             if (collapsed === "send")
               changePanels?.({ dock, collapsed: "none" });

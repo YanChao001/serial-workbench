@@ -8,6 +8,7 @@ import type {
   StreamItem,
 } from "@serial-workbench/contracts";
 import { en } from "../../src/i18n/en";
+import { zhCN } from "../../src/i18n/zh-CN";
 import { session } from "../../src/features/workbench/test-fixtures";
 import { defaults } from "./json-fixtures";
 import { rxSource, workbenchStreamItems } from "./workbench-stream.fixture";
@@ -30,8 +31,10 @@ const device: DeviceDescriptor = {
   capabilities: session().capabilities,
 };
 
-async function openSerial(page: Page) {
+async function openSerial(page: Page, zh = false) {
   await seedWorkbenchFixture(page, {
+    language: zh ? "zh" : "en",
+    theme: zh ? "dark" : "light",
     device,
     watchSessionChanges: true,
     watchDeviceDirectory: true,
@@ -64,7 +67,9 @@ async function openSerial(page: Page) {
     },
   });
   await page.goto("./#/");
-  await page.getByRole("button", { name: "Open COM5" }).click();
+  await page
+    .getByRole("button", { name: zh ? "打开 COM5" : "Open COM5" })
+    .click();
   await expect
     .poll(() =>
       page.evaluate(() => {
@@ -95,22 +100,30 @@ const disconnected: SessionSnapshot = {
 async function waitForRetry(
   page: Page,
   phase: "waiting" | "attempting" = "waiting",
+  zh = false,
 ) {
+  const words = zh ? zhCN : en;
   await changeSession(page, disconnected);
   await changeSession(page, {
     ...disconnected,
     revision: "3",
     reconnect: { state: "waiting", attempts: "0" },
   });
-  const stop = page.getByRole("button", { name: "Stop reconnecting" });
-  await expect(stop).toHaveAccessibleDescription("Waiting to retry");
+  const stop = page.getByRole("button", {
+    name: words["workbench.reconnect.stop"],
+  });
+  await expect(stop).toHaveAccessibleDescription(
+    words["workbench.guide.waitingReconnect"],
+  );
   if (phase === "attempting") {
     await changeSession(page, {
       ...disconnected,
       revision: "4",
       reconnect: { state: "attempting", attempts: "1" },
     });
-    await expect(stop).toHaveAccessibleDescription("Reopening the port");
+    await expect(stop).toHaveAccessibleDescription(
+      words["workbench.guide.attemptingReconnect"],
+    );
   }
   return stop;
 }
@@ -556,6 +569,107 @@ test("same-device recovery keeps prior traffic read-only and sends only explicit
   expect(await writes(page)).toEqual([first, ["session", "2", "Qg=="]]);
 });
 
+const closeTargets = (page: Page) =>
+  page.evaluate(() =>
+    window.workbenchFixture.invocations
+      .filter((call) => call.actionId === "session.close")
+      .map((call) => call.target),
+  );
+
+for (const input of ["Space", "pointer"] as const) {
+  test(`recovery between press and release cannot close the new epoch (${input})`, async ({
+    page,
+  }, info) => {
+    const zh = input === "pointer";
+    const words = zh ? zhCN : en;
+    await openSerial(page, zh);
+    const reader = await page.evaluate(
+      () => window.workbenchFixture.rawSubscriptions[0],
+    );
+    const draft = page.getByRole("textbox", {
+      name: words["workbench.draft"],
+      exact: true,
+    });
+    await draft.fill("NOT SENT");
+    const stop = await waitForRetry(page, "waiting", zh);
+    if (zh) await page.setViewportSize({ width: 450, height: 560 });
+    if (zh) await stop.focus();
+    else await quickActions(page)("Focus: Stop reconnecting");
+    await expect(stop).toBeFocused();
+    const status = page.locator(".workbench-connection").getByRole("status");
+    await expect(status).toHaveText(words["workbench.guide.waitingReconnect"]);
+    await expect(status).toBeInViewport({ ratio: 1 });
+    const buttonBefore = await stop.boundingBox();
+    await changeSession(page, {
+      ...disconnected,
+      revision: "4",
+      reconnect: { state: "attempting", attempts: "1" },
+    });
+    await expect(stop).toHaveAccessibleDescription(
+      words["workbench.guide.attemptingReconnect"],
+    );
+    await expect(stop).toBeFocused();
+    await expect(status).toHaveText(
+      words["workbench.guide.attemptingReconnect"],
+    );
+    await expect(status).toBeInViewport({ ratio: 1 });
+    await expect(page.locator(".workbench-reconnect-status")).toContainText(
+      words["workbench.guide.attemptCount"] + " 1",
+    );
+    expect(await stop.boundingBox()).toEqual(buttonBefore);
+    await page.screenshot({ path: info.outputPath("attempt.png") });
+    if (input === "Space") await page.keyboard.down("Space");
+    else {
+      await stop.hover();
+      await page.mouse.down();
+    }
+    try {
+      await restoreSession(page, reader);
+      await expect(
+        page.getByRole("button", {
+          name: words["workbench.closeSession"],
+          exact: true,
+        }),
+      ).toBeEnabled();
+      await expect(status).toHaveCount(0);
+      await page.screenshot({ path: info.outputPath("recovered.png") });
+    } finally {
+      if (input === "Space") await page.keyboard.up("Space");
+      else await page.mouse.up();
+    }
+    await expect(page.locator(".workbench-device-select")).toBeFocused();
+    await expect(
+      page.getByRole("button", {
+        name: words["workbench.closeSession"],
+        exact: true,
+      }),
+    ).toBeEnabled();
+    expect(await closeTargets(page)).toEqual([]);
+    await expect(draft).toHaveValue("NOT SENT");
+    expect(await writes(page)).toEqual([]);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.connectCalls),
+    ).toEqual(["device"]);
+  });
+}
+
+test("reconnect phase changes do not take focus from an edited draft", async ({
+  page,
+}) => {
+  await openSerial(page);
+  const reader = await page.evaluate(
+    () => window.workbenchFixture.rawSubscriptions[0],
+  );
+  await waitForRetry(page);
+  const draft = page.getByRole("textbox", { name: "Send draft", exact: true });
+  await draft.fill("KEEP");
+  await restoreSession(page, reader);
+  await expect(draft).toBeFocused();
+  await expect(draft).toHaveValue("KEEP");
+  expect(await closeTargets(page)).toEqual([]);
+  expect(await writes(page)).toEqual([]);
+});
+
 for (const phase of ["waiting", "attempting"] as const) {
   test(`stopping reconnect while ${phase} closes the original epoch once and never writes`, async ({
     page,
@@ -731,8 +845,14 @@ test("duplicate serial numbers keep TX disconnected until a matching binding is 
   await quickActions(page)("Focus: " + en["workbench.reconnect.reviewDevice"]);
   await expect(review).toBeFocused();
   await page.keyboard.press("Enter");
+  const devices = page.getByRole("dialog", { name: "Devices", exact: true });
+  await expect(devices).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(review).toBeFocused();
+  await page.keyboard.press("Enter");
   await saveOriginalBinding(page);
   await expect(open).toBeEnabled();
+  await expect(page.locator(".workbench-device-select")).toBeFocused();
   await checkStartup(false);
   await expect(send).toBeDisabled();
   expect(await writes(page)).toEqual([]);

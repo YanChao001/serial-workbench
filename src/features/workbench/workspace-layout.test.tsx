@@ -4196,6 +4196,104 @@ it.each([
   },
 );
 
+it.each(["port", "fingerprint", "closing"] as const)(
+  "prevents access restoration after the connection target changes (%s)",
+  async (change) => {
+    const user = userEvent.setup();
+    const adapter = host();
+    const port = {
+      ...adapter.state.devices[0]!,
+      fingerprint: {
+        transport: "serial",
+        evidence: "serialNumber",
+        serialNumber: "A",
+      } as const,
+    };
+    adapter.state.devices = [port];
+    let finishClose = () => {};
+    const close = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          finishClose = resolve;
+        }),
+    );
+    const content = () => (
+      <WorkspaceLayout host={adapter} labels={labels} onCloseSession={close} />
+    );
+    const view = render(content());
+    await user.click(
+      screen.getByRole("button", { name: "Open Virtual serial" }),
+    );
+    await screen.findByRole("tab", { name: /Virtual serial/ });
+    const restore = vi.fn().mockResolvedValue(session());
+    adapter.trustedConnect = restore;
+    adapter.state = {
+      ...adapter.state,
+      streams: new Map([
+        [
+          "session",
+          {
+            items: [],
+            trimmed: false,
+            error: new HostRequestError({
+              code: "PERMISSION_DENIED",
+              message: "read denied",
+              retryable: false,
+            }),
+          },
+        ],
+      ]),
+    };
+    view.rerender(content());
+    const trigger = screen.getByRole("button", { name: "Expand" });
+    const action = { name: labels.restoreAccess };
+    await user.click(trigger);
+    const item = await screen.findByRole("menuitem", action);
+    expect(item).not.toHaveAttribute("data-disabled");
+    item.focus();
+    expect(item).toHaveFocus();
+    try {
+      if (change === "closing") {
+        await user.keyboard("{Escape}");
+        await waitFor(() => expect(trigger).toHaveFocus());
+        await user.click(
+          screen.getByRole("button", { name: labels.closeSession }),
+        );
+        expect(close).toHaveBeenCalledOnce();
+        expect(
+          screen.getByRole("button", { name: labels.closing }),
+        ).toBeDisabled();
+        await user.click(trigger);
+        await screen.findByRole("menu");
+      } else {
+        adapter.state = {
+          ...adapter.state,
+          devices: [
+            change === "port"
+              ? { ...port, systemName: "Other port" }
+              : {
+                  ...port,
+                  fingerprint: { ...port.fingerprint, serialNumber: "B" },
+                },
+          ],
+        };
+        view.rerender(content());
+      }
+      const remaining = screen.queryByRole("menuitem", action);
+      if (remaining) {
+        remaining.focus();
+        await user.keyboard("{Enter}");
+        expect(remaining).toHaveAttribute("aria-disabled", "true");
+      }
+      expect(restore).not.toHaveBeenCalled();
+      expect(adapter.open).toHaveBeenCalledOnce();
+      expect(adapter.send).not.toHaveBeenCalled();
+    } finally {
+      await act(async () => finishClose());
+    }
+  },
+);
+
 it.each(["readonly", "closed", "SOURCE_ENDED"] as const)(
   "does not offer access restoration for %s",
   async (reason) => {
