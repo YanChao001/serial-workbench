@@ -64,6 +64,14 @@ const source = {
   approved: true,
 } satisfies NodePackageSourceKey;
 
+async function tabToPluginControl(page: Page, target: Locator, maxSteps = 8) {
+  for (let i = 0; i < maxSteps; i++) {
+    if (await target.evaluate((node) => node === document.activeElement)) break;
+    await page.keyboard.press("Tab");
+  }
+  await expect(target).toBeFocused();
+}
+
 function statisticsPlugin() {
   return xyCaptureFixture().plugin;
 }
@@ -180,13 +188,7 @@ for (const language of ["en", "zh"] as const) {
     const card = page.getByRole("button", { name: /Serial Terminal Market/ });
     await expect(card).toHaveAccessibleName("Serial Terminal Market 0.1.3");
     await auditAccessibility(page, info, "market");
-    for (
-      let i = 0;
-      i < 8 && !(await card.evaluate((el) => el === document.activeElement));
-      i++
-    )
-      await page.keyboard.press("Tab");
-    await expect(card).toBeFocused();
+    await tabToPluginControl(page, card);
     await page.keyboard.press("Enter");
     const details = page.getByRole("dialog", {
       name: "Serial Terminal Market",
@@ -707,14 +709,7 @@ for (const language of ["zh", "en"] as const) {
     await expect(install).toBeEnabled();
     await expect(dialog.getByText(original.id, { exact: true })).toBeVisible();
     await expect(dialog).toHaveAccessibleDescription(original.id);
-    for (
-      let i = 0;
-      i < 6 &&
-      !(await install.evaluate((node) => node === document.activeElement));
-      i++
-    )
-      await page.keyboard.press("Tab");
-    await expect(install).toBeFocused();
+    await tabToPluginControl(page, install, 6);
     await dialog.screenshot({ path: info.outputPath("market-target.png") });
     await page.keyboard.down("Enter");
     await page.keyboard.up("Enter");
@@ -1225,6 +1220,99 @@ test("external execution trust revocation updates open details and the installed
     await page.evaluate(() => window.workbenchFixture.pluginIntents),
   ).toEqual([]);
 });
+
+for (const market of [false, true]) {
+  test(`narrow ${market ? "market" : "installed"} plugins distinguish long names and expose the full action`, async ({
+    page,
+  }, info) => {
+    const base = terminalMarket();
+    const prefix = "DeviceAcquisitionController".repeat(market ? 4 : 2);
+    const name = prefix + "-Station-RX";
+    const otherName = prefix + "-Station-TX";
+    const id = terminalManifest.id;
+    base.market.first.packages[0]!.name = name;
+    base.market.next.packages[0]!.name = otherName;
+    await page.setViewportSize({ width: 340, height: 460 });
+    await seedWorkbenchFixture(page, {
+      language: "en",
+      theme: "dark",
+      plugin: {
+        ...base,
+        initiallyInstalled: !market,
+        installation: {
+          ...base.installation,
+          manifest: { ...terminalManifest, displayName: name },
+        },
+        additionalInstalled: market
+          ? []
+          : [
+              {
+                id: "vendor.controller.tx",
+                version: terminalManifest.version,
+                displayName: otherName,
+                archiveSha256: "f".repeat(64),
+                enabled: false,
+                executionApproved: false,
+                sourceVerified: true,
+              },
+            ],
+      },
+    });
+    await page.goto("./#/plugins");
+    if (market) {
+      await page.getByRole("tab", { name: "Plugin market" }).click();
+      await page.getByRole("searchbox").press("Enter");
+      await page.getByRole("button", { name: "Load more" }).press("Enter");
+    }
+    const first = page.getByRole("button", { name: new RegExp(name) });
+    const second = page.getByRole("button", { name: new RegExp(otherName) });
+    await expect(second).toBeVisible();
+    await first.focus();
+    await page.screenshot({ path: info.outputPath("long-plugin-cards.png") });
+    for (const card of [first, second]) {
+      expect
+        .soft(
+          await card.evaluate((node) =>
+            [...node.querySelectorAll("span")]
+              .filter(
+                (item) =>
+                  item.scrollWidth > item.clientWidth + 1 ||
+                  item.scrollHeight > item.clientHeight + 1,
+              )
+              .map((item) => item.textContent),
+          ),
+        )
+        .toEqual([]);
+    }
+    if (!market) await expect(first).toContainText("Needs your approval");
+    await first.press("Enter");
+    const details = page.getByRole("dialog", { name, exact: true });
+    await expect(details).toBeVisible();
+    await page.setViewportSize({ width: 320, height: 230 });
+    const action = details.getByRole("button", {
+      name: market ? "Install 0.1.3" : "Trust this plugin",
+      exact: true,
+    });
+    await expect(action).toBeEnabled();
+    await tabToPluginControl(page, action);
+    await details.screenshot({
+      path: info.outputPath("long-plugin-details.png"),
+    });
+    await expect(action).toBeFocused();
+    await expect(action).toBeInViewport({ ratio: 1 });
+    if (market)
+      await expect(details.getByText(id, { exact: true })).toBeInViewport({
+        ratio: 1,
+      });
+    await page.keyboard.press("Escape");
+    await expect(first).toBeFocused();
+    await page.screenshot({ path: info.outputPath("long-plugin-return.png") });
+    await expect(first).toBeInViewport({ ratio: 1 });
+    expect(
+      await page.evaluate(() => window.workbenchFixture.pluginIntents),
+    ).toEqual([]);
+  });
+}
 
 test("quick actions keep long plugin names distinguishable on a narrow screen", async ({
   page,

@@ -154,30 +154,38 @@ export function PluginCard({
   id,
   name,
   disambiguator,
-  meta,
+  version,
+  status,
   open,
 }: {
   ref?: Ref<HTMLButtonElement>;
   id: string;
   name: string;
   disambiguator?: string;
-  meta?: string;
+  version?: string;
+  status?: string;
   open: () => void;
 }) {
   const Icon = productPresentation(id)?.icon;
   const initials = name.trim().match(/^[\p{Letter}\p{Number}]{1,2}/u)?.[0];
   return (
-    <li className="min-w-0">
+    <li className="@container/plugin min-w-0">
       <button
         ref={ref}
         type="button"
         aria-haspopup="dialog"
         data-surface="solid"
-        className="grid h-full min-h-14 w-full min-w-0 cursor-pointer grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 rounded-lg border border-border p-2 text-start hover:border-primary/50"
+        className="grid h-full min-h-14 w-full min-w-0 scroll-my-1 cursor-pointer grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 @max-[13rem]/plugin:gap-1 rounded-lg border border-border p-2 text-start hover:border-primary/50"
+        onFocus={(event) => {
+          // 详情打开后可能缩窗。键盘返回时让原卡片可见，不移动指针下的点击目标。
+          const card = event.currentTarget;
+          if (card.matches(":focus-visible"))
+            card.scrollIntoView({ block: "nearest", inline: "nearest" });
+        }}
         onClick={open}
       >
         <span
-          className="grid size-8 place-items-center rounded-md bg-primary/10 text-xs font-semibold text-primary"
+          className="grid size-8 @max-[13rem]/plugin:size-6 place-items-center rounded-md bg-primary/10 text-xs font-semibold text-primary"
           aria-hidden="true"
         >
           {Icon ? (
@@ -187,13 +195,14 @@ export function PluginCard({
           )}
         </span>
         <span className="flex min-w-0 flex-col self-stretch justify-center [&>code]:flex-1">
-          <span className="block truncate text-sm font-semibold" title={name}>
+          <span className="block wrap-anywhere text-sm font-semibold leading-tight">
             {name}
           </span>
           {disambiguator && <PluginId id={disambiguator} />}
-          {meta ? (
-            <span className="block truncate text-xs text-muted-foreground">
-              {meta}
+          {version || status ? (
+            <span className="flex flex-wrap gap-x-2 text-xs text-muted-foreground wrap-anywhere">
+              {version && <span>{version}</span>}
+              {status && <span>{status}</span>}
             </span>
           ) : null}
         </span>

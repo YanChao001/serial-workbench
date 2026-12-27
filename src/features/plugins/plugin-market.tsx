@@ -36,20 +36,10 @@ import { PluginMaterials } from "./plugin-materials";
 import { useI18n } from "@/providers/i18n";
 import { openExternal } from "@/lib/tauri";
 import { PluginNotice } from "./plugin-error";
-import {
-  distinguishPlugins,
-  PluginCard,
-  PluginGrid,
-  PluginId,
-} from "./plugin-card";
+import { distinguishPlugins, PluginCard, PluginGrid } from "./plugin-card";
+import { PluginDetailsHeader } from "./plugin-details-header";
 import type { usePluginMarketSearch } from "./use-plugin-market-search";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 
 type InstalledDetails = {
   manageInstalled: (plugin: NodePackageIdentityParams) => void;
@@ -132,7 +122,7 @@ export function PluginMarket({
               id={item.id}
               name={label}
               disambiguator={disambiguator}
-              meta={item.releases[0]?.version}
+              version={item.releases[0]?.version}
               open={() => setOpenId(item.id)}
             />
           ))}
@@ -171,15 +161,8 @@ export function PluginMarket({
       >
         {page && selected ? (
           <DialogContent className="app-scroll-dialog max-h-[28rem] sm:max-h-96 sm:max-w-xl">
-            <DialogHeader className="max-h-[32dvh] overflow-y-auto">
-              <DialogTitle className="wrap-anywhere pe-8">
-                {selected.name}
-              </DialogTitle>
-              <DialogDescription>
-                <PluginId id={selected.id} />
-              </DialogDescription>
-            </DialogHeader>
-            <div className="app-scroll-dialog-body @container/market space-y-3 px-0.5">
+            <PluginDetailsHeader name={selected.name} packageId={selected.id} />
+            <div className="app-scroll-dialog-body @container/market scroll-py-1 space-y-3 px-0.5">
               <p className="text-sm wrap-anywhere">{selected.description}</p>
               <MarketPackageDetails
                 key={page.catalogDigest + ":" + selected.id}
