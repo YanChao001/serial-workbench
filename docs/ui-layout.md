@@ -376,6 +376,7 @@
 | P0     | 系统通知 → 发送测试通知 → 失败后重试               | [#1684](https://github.com/YanChao001/serial-workbench/pull/1684) 两次失败后成功曾保留三条相互矛盾的提示。已验[中英单条反馈](./acceptance/desktop.md#通知与托盘ux-07)、等待授权时切页、规则与阈值监控不重启，实机投递另验。                                                                                                                               |
 | P1     | 设置 → 多窗口 → 切页后重试                         | [#1685](https://github.com/YanChao001/serial-workbench/pull/1685) 设置隐藏曾吞掉回执，提示还将各窗口的布局偏好说成共享。已验[中英偏好分流、同时失败、展开和单项重试](./acceptance/desktop.md#可访问性矩阵ux-14)，草稿与焦点保留。                                                                                                                         |
 | P1     | 设置与工作台 → 展开通知 → 区分结果                 | [#1686](https://github.com/YanChao001/serial-workbench/pull/1686) 普通消息曾全用中性底。已验[中英深浅主题下的错误、警告、成功与文字对比度](./acceptance/desktop.md#可访问性矩阵ux-14)，覆盖普通消息与自定义通知。                                                                                                                                         |
+| P1     | 设置 → 窗口大小 → 失败后重新读取                   | [#1687](https://github.com/YanChao001/serial-workbench/pull/1687) 同一错误曾提示两次，「重试」未说明只读取，适配结果只有读屏能听到。已验[组内外反馈、跨屏适配、禁用说明与启动位置](./acceptance/desktop.md#可访问性矩阵ux-14)，重新读取无额外写入。                                                                                                       |
 
 ### 跨界面复验
 
