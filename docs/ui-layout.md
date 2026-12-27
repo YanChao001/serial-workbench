@@ -432,6 +432,7 @@
 | P1     | 脚本调试 → 变量筛选与切帧                          | [#1731](https://github.com/YanChao001/serial-workbench/pull/1731) 预编辑曾改变匹配计数与精确监视名称。现在只按确认的文字筛选，迟到的调用帧清除旧条件，焦点留在原操作区。[中英、撤权与调试命令复验](./acceptance/automation.md#用户脚本调试auto-03)。                                                                                                      |
 | P0     | 实时字段图表 → 启停与报警导出                      | [#1732](https://github.com/YanChao001/serial-workbench/pull/1732) 按住空格停止时遇到来源边界，松手曾重启采样并清空报警。启停切换或启动设置变化后必须重新按下。保留报警导出，标明通道改选对旧图的影响。[边界、改参和快照复验](./acceptance/charts.md#实时字段图表viz-02)。                                                                                 |
 | P0     | 脚本调试 → 暂停区消失与停止                        | [#1733](https://github.com/YanChao001/serial-workbench/pull/1733) 变量筛选时失去调试权限，后续按键曾误停脚本。失效时焦点转到状态，Tab 可到停止。主动继续且确认运行后保留原快捷操作。[撤权、迟到快照与恢复复验](./acceptance/automation.md#用户脚本调试auto-03)。                                                                                          |
+| P0     | 调试变量 → 长名称预览与精确监视                    | [#1734](https://github.com/YanChao001/serial-workbench/pull/1734) 96 与 97 个代码单元的同前缀变量曾被归到同一个名称下。超长名称保留首尾供筛选和查看，只有完整名称可监视。长名称按宽度独占一行。[断点与宽窄窗复验](./acceptance/automation.md#用户脚本调试auto-03)。                                                                                       |
 
 ### 跨界面复验
 
