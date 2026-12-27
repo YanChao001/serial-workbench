@@ -4,6 +4,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { OptionsSelect } from "@/components/options-select";
 import { useI18n } from "@/providers/i18n";
+import { useQueryInput } from "@/hooks/use-query-input";
 import { protocolSamples } from "./protocol-samples";
 
 type Access = {
@@ -183,6 +184,7 @@ export default function ProtocolCatalog({ access }: { access: Access }) {
   const { t } = useI18n();
   const id = useId();
   const [search, setSearch] = useState("");
+  const { inputProps } = useQueryInput(search, setSearch);
   const [role, setRole] = useState<Role | "all">("all");
   const [need, setNeed] = useState<Need | "all">("all");
   const [choice, setChoice] = useState("");
@@ -210,11 +212,7 @@ export default function ProtocolCatalog({ access }: { access: Access }) {
       <div className="flex flex-wrap items-end gap-2">
         <label className="grid min-w-0 grow gap-1">
           {t("workbench.catalog.search")}
-          <Input
-            type="search"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-          />
+          <Input type="search" {...inputProps} />
         </label>
         <div className="grid gap-1">
           <label htmlFor={id + "-role"}>{t("workbench.catalog.role")}</label>
@@ -268,6 +266,7 @@ export default function ProtocolCatalog({ access }: { access: Access }) {
             </label>
             <OptionsSelect
               id={id + "-entry"}
+              multiline
               value={current.id}
               onValueChange={setChoice}
               options={filtered.map((entry) => ({
@@ -313,7 +312,7 @@ export default function ProtocolCatalog({ access }: { access: Access }) {
             <p
               id={id + "-hint"}
               role="status"
-              className="text-xs text-muted-foreground"
+              className="min-w-0 basis-32 grow text-xs wrap-anywhere text-muted-foreground"
             >
               {reason
                 ? t(`workbench.catalog.missing.${reason}`)

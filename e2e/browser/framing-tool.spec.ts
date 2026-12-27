@@ -1,4 +1,4 @@
-import { holdEnter } from "./keyboard";
+import { holdEnter, repeatEnterAfterTab, withComposition } from "./keyboard";
 import { auditAccessibility } from "./accessibility";
 import { pasteLines } from "./automation-hex";
 import { buildOfflineFraming } from "../../scripts/test-fixtures/offline-plugin.mjs";
@@ -6,7 +6,6 @@ import { readAnomalyPeer, scanAnomalyFrames } from "./framing-anomaly-peer";
 import { once } from "node:events";
 import { Worker } from "node:worker_threads";
 import { createHash } from "node:crypto";
-import { repeatEnterAfterTab } from "./keyboard";
 import { holdWorkbenchChunk } from "./hold-workbench-chunk";
 import { readFileSync } from "node:fs";
 import {
@@ -4613,20 +4612,110 @@ test("SLIP and DLE escape binary samples offline and locate bad escapes", async 
   );
 });
 
-async function openProtocolCatalog(page: Page) {
-  await seedWorkbenchFixture(page, { language: "en" });
+async function openProtocolCatalog(page: Page, language: "zh" | "en" = "en") {
+  const t = language === "zh" ? zhCN : en;
+  await seedWorkbenchFixture(page, {
+    language,
+    theme: language === "zh" ? "dark" : "light",
+  });
   await page.goto("./#/");
-  await page.getByRole("button", { name: en["workbench.tools.more"] }).click();
+  await page.getByRole("button", { name: t["workbench.tools.more"] }).click();
   await page
-    .getByRole("menuitem", { name: en["workbench.tools.framing"] })
+    .getByRole("menuitem", { name: t["workbench.tools.framing"] })
     .click();
   const dialog = page.getByRole("dialog", {
-    name: en["workbench.tools.framing"],
+    name: t["workbench.tools.framing"],
   });
-  await dialog
-    .getByText(en["workbench.catalog.title"], { exact: true })
-    .click();
+  await dialog.getByText(t["workbench.catalog.title"], { exact: true }).click();
   return dialog;
+}
+
+for (const language of ["zh", "en"] as const) {
+  test(`protocol template catalog keeps the chosen tool through composition (${language})`, async ({
+    page,
+  }, info) => {
+    const t = language === "zh" ? zhCN : en;
+    await page.setViewportSize({
+      width: language === "zh" ? 420 : 790,
+      height: 780,
+    });
+    const dialog = await openProtocolCatalog(page, language);
+    const search = dialog.getByRole("searchbox", {
+      name: t["workbench.catalog.search"],
+    });
+    const template = dialog.getByRole("combobox", {
+      name: language === "zh" ? /^模板（/ : /^Templates \(/,
+    });
+    const preview = dialog.getByRole("textbox", {
+      name: t["workbench.catalog.preview"],
+    });
+    const open = dialog.getByRole("button", {
+      name: t["workbench.catalog.open"],
+      exact: true,
+    });
+    const unavailable = dialog.getByText(
+      t["workbench.catalog.missing.session"],
+      { exact: true },
+    );
+    await template.click();
+    await page.getByRole("option", { name: /Modbus FC03 \/ FC04/ }).click();
+    await expect(open).toBeDisabled();
+    await expect(unavailable).toBeVisible();
+    const width = page.viewportSize()!.width;
+    await page.setViewportSize({ width: 340, height: 780 });
+    await page.screenshot({
+      path: info.outputPath(`catalog-selected-${language}.png`),
+      animations: "disabled",
+    });
+    const value = template.locator('[data-slot="select-value"]');
+    await expect(value).toContainText(t["workbench.catalog.need.master"]);
+    for (const area of [value, dialog]) {
+      expect(
+        await area.evaluate((el) => el.scrollWidth - el.clientWidth),
+      ).toBeLessThanOrEqual(1);
+    }
+    expect(
+      await value.evaluate((el) => el.scrollHeight - el.clientHeight),
+    ).toBeLessThanOrEqual(1);
+    await expect(open).toBeInViewport({ ratio: 0.98 });
+    await expect(unavailable).toBeInViewport({ ratio: 0.98 });
+    await page.setViewportSize({ width, height: 780 });
+    await search.click();
+    await withComposition(page, async (compose, commit) => {
+      await compose("RFC 1055");
+      await expect(search).toHaveValue("RFC 1055");
+      await page.screenshot({
+        path: info.outputPath(`catalog-candidate-${language}.png`),
+        animations: "disabled",
+      });
+      await expect(template).toContainText("Modbus FC03 / FC04");
+      await expect(preview).toHaveValue("01 03 00 00 00 02 C4 0B");
+      await expect(unavailable).toBeVisible();
+      await expect(open).toBeDisabled();
+      await compose("");
+      await expect(search).toHaveValue("");
+      await expect(search).toBeFocused();
+      await expect(template).toContainText("Modbus FC03 / FC04");
+      await compose("RFC 1055");
+      await commit("RFC 1055");
+    });
+    await expect(template).toContainText("SLIP");
+    await expect(preview).toHaveValue("C0 00 DB DC DB DD FF C0");
+    await expect(open).toBeEnabled();
+    await page.screenshot({
+      path: info.outputPath(`catalog-committed-${language}.png`),
+      animations: "disabled",
+    });
+    await open.press("Enter");
+    await expect(
+      dialog
+        .locator("summary")
+        .filter({ hasText: t["workbench.escape.title"] }),
+    ).toBeFocused();
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+  });
 }
 
 test("protocol template catalog previews offline frames and preserves a draft on reopen", async ({
