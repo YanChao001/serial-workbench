@@ -5,6 +5,7 @@ import type {
   SessionSnapshot,
   SerialConfiguration,
 } from "@serial-workbench/contracts";
+import { CompactLabel, needsCompactLabel } from "@/components/compact-label";
 import { guardControlActivation } from "@/commands/guard-action-enter";
 import { registerScopedCommands } from "@/commands/register-scoped";
 import { paneShortcut } from "@/commands/view-navigation";
@@ -307,6 +308,15 @@ export function WorkbenchConnection({
     ? t("workbench.deviceListOutdated")
     : labels.bindingUnmatched;
   const showBinding = !serviceStatus && !!unmatchedDeviceName;
+  const compactRemoteName =
+    lan?.route &&
+    !serviceStatus &&
+    !showBinding &&
+    !showSource &&
+    selectedName &&
+    needsCompactLabel(selectedName)
+      ? selectedName
+      : undefined;
   const pickerTarget = showBinding ? target + " · " + bindingStatus : target;
   const openTooltip = !device
     ? unmatchedDeviceName
@@ -960,13 +970,14 @@ export function WorkbenchConnection({
               data-service-status={serviceStatus ? "" : undefined}
               data-show-source={showSource ? "" : undefined}
               data-unmatched={showBinding ? "" : undefined}
+              data-long-name={compactRemoteName ? "" : undefined}
               data-lan={lan?.route ? "" : undefined}
               aria-label={toolLabels?.chooseDevice ?? labels.devices}
               aria-description={
                 [
                   recovery?.label,
                   directoryWarning,
-                  recovery || showSource || showBinding
+                  recovery || showSource || showBinding || compactRemoteName
                     ? pickerTarget
                     : undefined,
                   lan?.description,
@@ -1002,12 +1013,14 @@ export function WorkbenchConnection({
                         <bdi>{showSource}</bdi>
                       </span>
                     </>
+                  ) : compactRemoteName ? (
+                    <CompactLabel name={compactRemoteName} />
                   ) : (
                     selectedName
                   ))}
               </SelectValue>
               {lan?.route && (
-                <span className="text-xs text-muted-foreground">
+                <span className="shrink-0 text-xs text-muted-foreground">
                   {lan.source}
                 </span>
               )}

@@ -127,6 +127,9 @@
 .workbench-device-select[data-lan] {
   --device-width: 10rem;
 }
+.workbench-device-select[data-long-name] {
+  --device-width: 13rem;
+}
 .workbench-device-select[data-show-source] {
   --device-width: 14rem;
 }
@@ -2803,9 +2806,11 @@
   }
 }
 
-/* 未匹配的状态和标签都要可见。为状态多留宽度时，避免把当前会话挤成图标。 */
+/* 长端口和未匹配状态需要留宽，避免把当前会话挤成图标。 */
 @container serial-workbench (480px < width <= 590px) {
-  .workbench-connection:has(.workbench-device-select[data-unmatched]) {
+  .workbench-connection:has(
+    .workbench-device-select:is([data-unmatched], [data-long-name])
+  ) {
     flex-wrap: wrap;
     height: auto;
     padding-block: var(--workbench-block-inset);
