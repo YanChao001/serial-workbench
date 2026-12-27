@@ -2,7 +2,12 @@ import { session } from "../../src/features/workbench/test-fixtures";
 import { expect, test, type Page } from "@playwright/test";
 import { expectReceiveFollowing } from "./receive-view";
 import { workbenchStreamItems } from "./workbench-stream.fixture";
-import { holdSessionClose, seedWorkbenchFixture } from "./workbench.fixture";
+import {
+  fixtureDevice,
+  publishSessionChange,
+  holdSessionClose,
+  seedWorkbenchFixture,
+} from "./workbench.fixture";
 
 const target = {
   hostId: "workbench-gui-host",
@@ -472,6 +477,58 @@ test("session offers respect an open command palette and succeed after dismissal
   await assertNoTransmissionOrClose(page);
 });
 
+test("a device change during a tab drag cancels the offer even after switching back", async ({
+  page,
+}, info) => {
+  await seedWorkbenchFixture(page, {
+    watchSessionChanges: true,
+    secondDevice: {
+      ...fixtureDevice,
+      deviceId: "peer",
+      systemName: "Other board",
+    },
+  });
+  const offers: unknown[] = [];
+  await page.exposeBinding(
+    "sessionWindowCommand",
+    (_source, command: string, args: Record<string, unknown>) => {
+      offers.push({ command, args });
+    },
+  );
+  await page.goto("./#/");
+  await page
+    .getByRole("button", { name: "Open Virtual serial", exact: true })
+    .click();
+  const draft = page.getByRole("textbox", { name: "Send draft", exact: true });
+  await draft.fill("unsent sample");
+  const tab = page.getByRole("tab", { selected: true });
+  const box = await tab.boundingBox();
+  if (!box) throw new Error("Missing tab");
+  const y = box.y + box.height / 2;
+  await page.mouse.move(box.x + box.width / 2, y);
+  await page.mouse.down();
+  try {
+    await page.mouse.move(-20, y, { steps: 4 });
+    await publishSessionChange(page, 2, { deviceId: "peer" });
+    await expect(tab).toHaveAccessibleName("Other board");
+    await publishSessionChange(page, 3);
+    await expect(tab).toHaveAccessibleName("Virtual serial");
+  } finally {
+    await page.mouse.up();
+  }
+  await page.screenshot({ path: info.outputPath("tab-drag-device.png") });
+  await expect(draft).toHaveValue("unsent sample");
+  await assertNoTransmissionOrClose(page);
+  expect(offers).toEqual([]);
+  await tab.press("Shift+F10");
+  await page
+    .getByRole("menuitem", { name: "Open in another window" })
+    .press("Enter");
+  await expect
+    .poll(() => offers)
+    .toEqual([{ command: "open_session_window", args: { target } }]);
+});
+
 for (const mode of ["menu", "stale", "left", "right"] as const) {
   const stale = mode === "stale";
   test(
@@ -479,7 +536,7 @@ for (const mode of ["menu", "stale", "left", "right"] as const) {
       ? "a replaced session rejects the offer and leaves the original draft intact"
       : mode === "menu"
         ? "the other window reveals the session from settings and keeps reading positions and drafts independent"
-        : `dragging outside the ${mode} edge offers the exact session once after cancelling the first drag`,
+        : `dragging outside the ${mode} edge offers the exact session once after cancelled drags`,
     async ({ page, context }) => {
       const other = await context.newPage();
       await seedWorkbenchFixture(page, {});
@@ -535,12 +592,19 @@ for (const mode of ["menu", "stale", "left", "right"] as const) {
         const x = box.x + box.width / 2;
         const y = box.y + box.height / 2;
         const outside = mode === "left" ? -20 : width + 20;
-        for (const end of ["escape", "blur", "release"]) {
+        for (const end of ["escape", "blur", "palette", "release"]) {
           const cancel = end !== "release";
           await page.mouse.move(x, y);
           await page.mouse.down();
           await page.mouse.move(outside, y, { steps: 5 });
-          if (end === "blur") {
+          if (end === "palette") {
+            await page.keyboard.press("Control+k");
+            await expect(
+              page
+                .getByRole("dialog", { name: "Quick actions" })
+                .getByRole("combobox"),
+            ).toBeFocused();
+          } else if (end === "blur") {
             await page.evaluate(() => window.dispatchEvent(new Event("blur")));
           } else if (cancel) {
             await expect(tab).toBeFocused();
@@ -565,6 +629,13 @@ for (const mode of ["menu", "stale", "left", "right"] as const) {
             await page.keyboard.press("Escape");
           }
           await page.mouse.up();
+          if (end === "palette") {
+            await page.screenshot({
+              path: test.info().outputPath("tab-drag-quick.png"),
+            });
+            await page.keyboard.press("Escape");
+            await expect(tab).toBeFocused();
+          }
           if (cancel) {
             await expect(tab).toHaveAttribute("aria-selected", "true");
             await expect(draft).toHaveValue("unsent sample");
