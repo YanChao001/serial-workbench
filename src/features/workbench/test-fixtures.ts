@@ -547,6 +547,7 @@ export const labels: WorkbenchLabels = {
   ansiSearchNext: "Next match",
   ansiSearchPending: "Searching the screen…",
   ansiSearchChanged: "Screen changed. Search again or freeze the view.",
+  ansiSearchTooLong: "Shorten the search to 1024 UTF-16 code units or fewer.",
   ansiSearchFailed: "Screen search failed.",
   ansiExportColors: "Export ANSI screen with colors",
   ansiExportColorsFailed: "Could not save the ANSI color snapshot.",

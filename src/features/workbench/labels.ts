@@ -486,6 +486,7 @@ export type WorkbenchLabels = {
   | "ansiSearchPending"
   | "ansiSearchChanged"
   | "ansiSearchFailed"
+  | "ansiSearchTooLong"
   | "ansiExportColors"
   | "ansiExportColorsFailed"
   | "ansiKeyboardError"

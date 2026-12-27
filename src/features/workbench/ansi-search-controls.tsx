@@ -67,6 +67,7 @@ export function AnsiSearchControls({
   const summary = useRef<HTMLElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
+  const tooLong = query.length > MAX_ANSI_SEARCH_QUERY;
   const [regex, setRegex] = useState(false);
   const [caseSensitive, setCaseSensitive] = useState(false);
   const [report, setReport] = useState<Report>();
@@ -131,6 +132,7 @@ export function AnsiSearchControls({
       !terminal ||
       !isCurrent(terminal) ||
       !query ||
+      tooLong ||
       visible?.kind === "searching"
     )
       return;
@@ -247,7 +249,7 @@ export function AnsiSearchControls({
                 void search(direction < 0);
             }}
             value={query}
-            maxLength={MAX_ANSI_SEARCH_QUERY}
+            aria-invalid={tooLong || undefined}
             onChange={(event) => {
               setQuery(event.target.value);
               discard();
@@ -281,7 +283,7 @@ export function AnsiSearchControls({
               size="sm"
               variant="outline"
               aria-disabled={visible?.kind === "searching" || undefined}
-              disabled={!terminal || !query}
+              disabled={!terminal || !query || tooLong}
             >
               {labels.ansiSearch}
             </Button>
@@ -312,9 +314,9 @@ export function AnsiSearchControls({
         <p
           id={id + "-status"}
           aria-live={live}
-          className="mt-1 min-h-5 tabular-nums"
+          className={`mt-1 min-h-5 tabular-nums ${tooLong ? "font-medium text-(color:--surface-destructive-foreground)" : ""}`}
         >
-          {status}
+          {tooLong ? labels.ansiSearchTooLong : status}
         </p>
       </div>
     </details>

@@ -89,6 +89,24 @@ it("does not replace the running search on a second submit", async () => {
   expect(submit).not.toHaveAttribute("aria-disabled");
 });
 
+it("rejects the full overlong query and ignores the previous reply", async () => {
+  const { original, query, submit, signal, finishLate } = startSearch();
+  const exact = "📟".repeat(512);
+  fireEvent.change(query, { target: { value: exact + "!" } });
+  expect(signal.aborted).toBe(true);
+  expect(submit).toBeDisabled();
+  fireEvent.keyDown(query, { key: "Enter" });
+  await finishLate();
+  expect(requestAnsiSearch).toHaveBeenCalledTimes(1);
+  expect(original.select).not.toHaveBeenCalled();
+  expect(query).toHaveAccessibleDescription(labels.ansiSearchTooLong);
+  fireEvent.change(query, { target: { value: exact } });
+  vi.mocked(requestAnsiSearch).mockResolvedValueOnce({ matches: [] });
+  fireEvent.keyDown(query, { key: "Enter" });
+  await screen.findByText(labels.noMatches);
+  expect(vi.mocked(requestAnsiSearch).mock.calls[1]![0].query).toBe(exact);
+});
+
 it("keeps the new selection when an aborted query finishes late", async () => {
   const { original, query, submit, signal, finishLate } = startSearch();
   fireEvent.change(query, { target: { value: "b" } });

@@ -37,6 +37,7 @@ import {
   sidebarWidthFields,
 } from "@/lib/client-settings";
 import { workbenchLayoutLabels } from "@/features/workbench/layout-labels";
+import { MAX_ANSI_SEARCH_QUERY } from "@/features/workbench/ansi-search";
 import type { WorkbenchLabels } from "@/features/workbench/labels";
 import { operationText } from "@/features/workbench/operation-text";
 import { captureProvenanceLabels } from "@/features/workbench/capture-provenance-labels";
@@ -899,6 +900,9 @@ export default function Overview({
       ansiSearchNext: t("workbench.ansiSearchNext"),
       ansiSearchPending: t("workbench.ansiSearchPending"),
       ansiSearchChanged: t("workbench.ansiSearchChanged"),
+      ansiSearchTooLong: t("workbench.ansiSearchTooLong", {
+        limit: MAX_ANSI_SEARCH_QUERY,
+      }),
       ansiSearchFailed: t("workbench.ansiSearchFailed"),
       ansiExportColors: t("workbench.ansiExportColors"),
       ansiExportColorsFailed: t("workbench.ansiExportColorsFailed"),

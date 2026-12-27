@@ -289,6 +289,75 @@ for (const [reason, message] of [
   });
 }
 
+for (const language of ["zh", "en"] as const) {
+  test(`complete plugin queries respect the same limit across tabs (${language})`, async ({
+    page,
+  }, info) => {
+    const zh = language === "zh";
+    const plugin = terminalMarket();
+    await page.setViewportSize({ width: zh ? 394 : 1100, height: 590 });
+    await seedWorkbenchFixture(page, {
+      language,
+      theme: zh ? "dark" : "light",
+      plugin: {
+        ...plugin,
+        initiallyInstalled: true,
+        market: { ...plugin.market, holdNextPage: true },
+      },
+    });
+    await page.goto("./#/plugins");
+    const input = page.getByRole("searchbox");
+    const limit = "a".repeat(255) + "📟";
+    const tooLong = limit + "B";
+    await input.focus();
+    await page.keyboard.insertText(tooLong);
+    await expect(input).toHaveValue(tooLong, { timeout: 1500 });
+    await expect(input).toHaveAccessibleDescription(/256/);
+    await expect(input).toHaveAttribute("aria-invalid", "true");
+    await expect(
+      page.getByText(zh ? "没有符合条件的插件。" : "No matching plugins."),
+    ).toBeHidden();
+    await page
+      .getByRole("tab", { name: zh ? "插件市场" : "Plugin market" })
+      .click();
+    const submit = page
+      .getByRole("search")
+      .getByRole("button", { name: zh ? "搜索" : "Search", exact: true });
+    const reads = () =>
+      page.evaluate(() => window.workbenchFixture.marketReads);
+    await input.press("Enter");
+    await expect(submit).toBeDisabled();
+    await expect(input).toHaveValue(tooLong);
+    expect(await reads()).toEqual([]);
+    await page.screenshot({
+      path: info.outputPath("market-query-" + language + ".png"),
+    });
+    await input.press("End");
+    await input.press("Backspace");
+    await expect(input).toHaveValue(limit);
+    await expect(submit).toBeEnabled();
+    await input.press("Enter");
+    const more = page.getByRole("button", {
+      name: zh ? "加载更多" : "Load more",
+    });
+    await expect(more).toBeVisible();
+    expect(await reads()).toEqual([{ text: limit }]);
+    await more.click();
+    await expect(more).toHaveAttribute("aria-busy", "true");
+    await input.fill(tooLong);
+    await page.evaluate(() => window.workbenchFixture.finishMarketPage!());
+    await expect(input).toHaveAccessibleDescription(/256/);
+    await expect(more).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: /Additional Terminal/ }),
+    ).toBeHidden();
+    expect(await reads()).toHaveLength(2);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.pluginIntents),
+    ).toEqual([]);
+  });
+}
+
 test("returning to a paused market page allows a manual retry without loading in the background", async ({
   page,
 }) => {
