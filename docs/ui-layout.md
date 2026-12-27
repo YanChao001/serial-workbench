@@ -406,6 +406,7 @@
 | P0     | 命令序列 → 编辑执行定义                            | [#1708](https://github.com/YanChao001/serial-workbench/pull/1708) 按住运行改变量后松手会执行。已验保留编辑焦点和新稿，重新确认才运行。[改稿复验](./acceptance/automation.md#按住启动期间改稿)                                                                                                                                                             |
 | P0     | 测试套件 → 调整用例帧                              | [#1708](https://github.com/YanChao001/serial-workbench/pull/1708) 修改收发断言后松手会运行并生成结果。已验无误提交、无新报告及按新定义运行。[改稿复验](./acceptance/automation.md#按住启动期间改稿)                                                                                                                                                       |
 | P0     | 自动应答 → 修改响应延时                            | [#1708](https://github.com/YanChao001/serial-workbench/pull/1708) 按住启用改延时会直接进入等待匹配。已验显式启用才采用 251 毫秒。[改稿复验](./acceptance/automation.md#按住启动期间改稿)                                                                                                                                                                  |
+| P0     | 发送区 → 凭据发送 → 上次发送回执                   | [#1709](https://github.com/YanChao001/serial-workbench/pull/1709) 首次写入后丢回执，返回再确认生成新请求并写入两次。已验[查询与重试分开、只读复查、录制归属](./acceptance/automation.md#系统密钥槽的录制和重绑)。                                                                                                                                         |
 
 ### 跨界面复验
 

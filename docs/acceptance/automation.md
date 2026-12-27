@@ -362,6 +362,10 @@ recorded_send_2                   recorded_send_2
 
 ### 系统密钥槽的录制和重绑
 
+[#1709](https://github.com/YanChao001/serial-workbench/pull/1709) [模拟直发](../../e2e/browser/credential-send.spec.ts)先复现写入后丢回执，返回再确认产生两次写入。修正后，420 × 530 中文深色窗口用「稍后查看」和 Esc 退出再开，错配回执不显示重试。只读时查无记录禁用重试，随后成功查回，原端口仍可见。三次查询、一次提交、一次写入。445 × 570 英文浅色窗口模拟写入前断连，录制中不可重试。结束录制后须重新查询，明确重试沿用同一请求，首次写入发生在重试后。
+
+[连接测试](../../src/providers/host.test.tsx)覆盖已接纳后等终态失败、按操作号查询、错配拒绝、撤销读取权限和重试被拒均不放行新请求。录制时延迟首次接纳，收起弹窗再放行，最终序列仍按两条普通帧夹一个凭据槽排列。仅用合成数据，系统存储和实机另验。
+
 [#1612](https://github.com/YanChao001/serial-workbench/pull/1612) [模拟凭据发送](../../e2e/browser/credential-send.spec.ts)核对分行写入超时保留分隔，禁用发送复核，提示超时上限。未接触系统密钥。
 
 先运行 `cargo test --locked -p serial-workbench-host --lib credential_store::tests -- --test-threads=1`。Windows 测试以独有名称创建并清理合成系统凭据。真实本机 IPC 核对普通连接拒绝、用户控制连接接纳与客户端原身份。隔离 Host 对端回查完整写入和部分未知范围，检查缺失、跨 Host、修订冲突、派发前撤权时无凭据写入，同键查回只用原回执。Raw 和操作数据库用字节及 Base64 检查样本正文；存在 WAL 时同样检查。当前 Windows 本机证明保留在 `.cache/recorded-command-sequence/windows-confirmed-credential-retest.log`。
