@@ -32,3 +32,4 @@ scope.onmessage = async (
   if (mode === "text") await prepareStreamSearchEncoding(options);
   scope.postMessage(searchStream(items, query, mode, options));
 };
+scope.postMessage("ready");
