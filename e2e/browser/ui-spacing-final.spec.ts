@@ -497,7 +497,7 @@ test("compact shell aligns the expanded sidebar, title menus and settings", asyn
     name: en["settings.sidebarWidth"],
     exact: true,
   });
-  await expect(widthSetting).toHaveAttribute("min", "120");
+  await expect(widthSetting).toHaveAttribute("aria-valuemin", "120");
   await page.screenshot({
     path: info.outputPath("compact-settings-wide.png"),
     animations: "disabled",
@@ -505,7 +505,7 @@ test("compact shell aligns the expanded sidebar, title menus and settings", asyn
 
   await widthSetting.focus();
   await widthSetting.press("Home");
-  await expect(widthSetting).toHaveValue("120");
+  await expect(widthSetting).toHaveAttribute("aria-valuenow", "120");
   await expect(sidebar).toHaveCSS("width", "120px");
 
   await page.setViewportSize({ width: 410, height: 460 });

@@ -1,6 +1,5 @@
 import {
   useLayoutEffect,
-  useContext,
   useCallback,
   useEffect,
   useRef,
@@ -54,7 +53,7 @@ import { WindowPresets } from "@/components/window-presets";
 import { useLatestTranslator } from "@/hooks/use-latest-translator";
 import { useI18n } from "@/providers/i18n";
 import { useCompactTitleBar } from "@/components/use-title-layout";
-import { WorkspaceSidebarContext } from "@/layouts/workspace-sidebar-context";
+import { SidebarWidthControl } from "@/components/sidebar-width-control";
 import { useSettings } from "@/providers/settings";
 import type { MessageKey } from "@/i18n/zh-CN";
 import {
@@ -70,14 +69,7 @@ import {
 import { nativeErrorText } from "@/lib/native-error";
 import { SETTINGS_ICONS } from "@/lib/settings-icons";
 import { THEME_CHOICES } from "@/lib/theme-choices";
-import {
-  FONTS,
-  FONT_SIZES,
-  MOTIONS,
-  RADII,
-  SIDEBAR_MIN_WIDTH,
-  SIDEBAR_MAX_WIDTH,
-} from "@/lib/settings-model";
+import { FONTS, FONT_SIZES, MOTIONS, RADII } from "@/lib/settings-model";
 import { cn } from "@/lib/utils";
 import { DiagnosticsContent } from "./diagnostics";
 import { focusSetting } from "@/commands/settings-search";
@@ -140,16 +132,8 @@ export default function Settings() {
     persistence,
     persistenceError,
   } = useSettings();
-  const sidebarLimit = useContext(WorkspaceSidebarContext)?.limit;
   const native = isTauri();
   const compactBrowser = useCompactTitleBar() && !native;
-  const widthHint = compactBrowser
-    ? t("settings.sidebarCompact")
-    : settings.sidebarCollapsed
-      ? t("settings.sidebarExpand")
-      : sidebarLimit !== undefined && sidebarLimit < settings.sidebarWidth
-        ? t("settings.sidebarLimited", { width: sidebarLimit })
-        : null;
   const resetHint = useRef<HTMLSpanElement>(null);
   const paired = !native && browserHostClientId() !== undefined;
   const accessBlock = sharedBlock ? t(sharedBlock) : null;
@@ -568,40 +552,7 @@ export default function Settings() {
             icon={SETTINGS_ICONS.sidebarWidth}
             label={t("settings.sidebarWidth")}
           >
-            <div className="grid w-56 min-w-0 gap-1">
-              <div className="flex items-center gap-2">
-                <input
-                  type="range"
-                  min={SIDEBAR_MIN_WIDTH}
-                  max={SIDEBAR_MAX_WIDTH}
-                  step={1}
-                  value={settings.sidebarWidth}
-                  onChange={(event) =>
-                    update({ sidebarWidth: event.target.valueAsNumber })
-                  }
-                  aria-label={t("settings.sidebarWidth")}
-                  aria-valuetext={`${settings.sidebarWidth} px`}
-                  aria-describedby={
-                    widthHint ? "sidebar-width-hint" : undefined
-                  }
-                  className="min-w-0 flex-1 accent-primary"
-                />
-                <span
-                  aria-hidden="true"
-                  className="text-sm tabular-nums whitespace-nowrap"
-                >
-                  {settings.sidebarWidth} px
-                </span>
-              </div>
-              {widthHint && (
-                <div
-                  id="sidebar-width-hint"
-                  className="text-xs text-muted-foreground"
-                >
-                  {widthHint}
-                </div>
-              )}
-            </div>
+            <SidebarWidthControl compact={compactBrowser} />
           </SettingRow>
         </div>
       </fieldset>
