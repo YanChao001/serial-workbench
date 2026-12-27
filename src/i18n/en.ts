@@ -2159,6 +2159,9 @@ export const en = {
   "workbench.replayTransmit.pick": "Choose recording",
   "workbench.replayTransmit.target": "Writable session",
   "workbench.replayTransmit.chooseTarget": "Select a writable session",
+  "workbench.replayTransmit.noTargets": "No writable sessions",
+  "workbench.replayTransmit.openStream":
+    "Open a writable byte stream, such as a serial connection.",
   "workbench.replayTransmit.rate": "Speed (bytes/s)",
   "workbench.replayTransmit.rateInvalid":
     "Enter a whole number from 1 to 16777216 bytes/s.",
