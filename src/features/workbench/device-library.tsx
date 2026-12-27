@@ -3,8 +3,10 @@ import { WorkbenchListFilter, plainNavigation } from "./workbench-list-filter";
 import { guardControlActivation } from "@/commands/guard-action-enter";
 import { useToolAction } from "./transfer-capture-actions";
 import { deviceNames } from "./device-names";
+import { GuardedActionButton } from "./guarded-action-button";
 import { useDeviceChoices } from "./use-device-choices";
 import {
+  useContext,
   useEffect,
   useId,
   useLayoutEffect,
@@ -22,7 +24,8 @@ import type {
   RebindParams,
   WorkspaceDocumentResult,
 } from "@serial-workbench/contracts";
-import { useUnsavedWork } from "@/providers/unsaved-work";
+import { useRequestLeave, useUnsavedWork } from "@/providers/unsaved-work";
+import { UnsavedWorkScopeContext } from "@/providers/unsaved-work-context";
 import { stateScopeKey } from "@/lib/host-scope";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -403,6 +406,9 @@ function LibraryContent({
     if (!visibleDevices.includes(device)) setQuery("");
     setActiveDevice(key);
   }
+  const scope = useContext(UnsavedWorkScopeContext);
+  const requestLeave = useRequestLeave();
+  const bindingPicker = useRef<HTMLButtonElement>(null);
   const [activeBinding, setActiveBinding] = useState(
     reviewBindingId ?? initialBindingId,
   );
@@ -494,6 +500,14 @@ function LibraryContent({
   const blocked = disabled || !confirmed;
   const replacement = useRef<HTMLElement>(null);
   const changeHint = useId();
+  const originalId = useId();
+  const replacementId = useId();
+  const actionScope = [
+    binding?.bindingId,
+    confirmed?.document.revision,
+    blocked,
+    busy,
+  ];
   const candidates = useDeviceChoices(rebindDevices);
   const unavailable = blocked || !onRebindDevice || !rebindDevices.length;
   if (candidates.open && (unavailable || !binding)) candidates.toggle(false);
@@ -506,8 +520,20 @@ function LibraryContent({
     );
   }
   function changeSelection(next: RebindSelection | undefined) {
+    if (next) setActiveBinding(next.bindingId);
     latestSelection.current = next;
     setChoice(next);
+  }
+  async function switchBinding(id: string) {
+    if (id === binding?.bindingId || pending.current) return;
+    if (choice) {
+      if (!scope) return;
+      const proceed = await requestLeave(scope);
+      if (!mounted.current) return;
+      bindingPicker.current?.focus({ preventScroll: true });
+      if (!proceed) return;
+    }
+    setActiveBinding(id);
   }
   async function act<T>(
     action: (signal: AbortSignal) => Promise<T>,
@@ -534,7 +560,9 @@ function LibraryContent({
       controller.signal.throwIfAborted();
       return result;
     } catch (reason) {
-      if (mounted.current && !controller.signal.aborted) {
+      // 已取消的请求可能晚于同一选择的重试失败，不得让旧错误撤销新选择。
+      controller.signal.throwIfAborted();
+      if (mounted.current) {
         setError(nativeErrorCode(reason) ?? "OPERATION_FAILED");
         setEventKey(operationFailureEventKey(reason));
         setFailureIndex((value) => value + 1);
@@ -560,9 +588,17 @@ function LibraryContent({
       matches,
     };
     try {
-      const result = await act((requestSignal) => {
+      const result = await act(async (requestSignal) => {
         expectedReceipt.current = receipt;
-        return action(confirmed, requestSignal);
+        const saved = await action(confirmed, requestSignal);
+        if (
+          stateScopeKey(saved.scope) !== stateScopeKey(confirmed.scope) ||
+          !matches(saved)
+        )
+          throw new Error(
+            labels.editedWhileSaving ?? "New changes need saving",
+          );
+        return saved;
       }, signal);
       const latest = previousRevision.current;
       if (
@@ -574,7 +610,6 @@ function LibraryContent({
         throw new DOMException("Workspace changed", "AbortError");
       setConfirmed(result);
       onAcknowledged?.(result);
-      return matches(result);
     } finally {
       if (expectedReceipt.current === receipt)
         expectedReceipt.current = undefined;
@@ -593,18 +628,17 @@ function LibraryContent({
   }
   async function rebind(signal?: AbortSignal) {
     if (
+      !mounted.current ||
       !onRebindDevice ||
       !selection ||
       selection !== latestSelection.current ||
       !matchingCandidate ||
-      !document?.bindings.some(
-        (binding) => binding.bindingId === selection.bindingId,
-      )
+      selection.bindingId !== binding?.bindingId
     )
       throw new Error(labels.chooseDevice);
     const snapshot = selection;
     try {
-      const confirmedSelection = await mutate(
+      await mutate(
         (base, requestSignal) => onRebindDevice(base, snapshot, requestSignal),
         (saved) =>
           saved.document.value.bindings.some(
@@ -614,8 +648,7 @@ function LibraryContent({
           ),
         signal,
       );
-      if (confirmedSelection && latestSelection.current === snapshot)
-        onRebound?.(snapshot);
+      if (latestSelection.current === snapshot) onRebound?.(snapshot);
     } catch (reason) {
       const code = nativeErrorCode(reason);
       if (
@@ -638,9 +671,17 @@ function LibraryContent({
   }
   useUnsavedWork({
     id: `device-library-rebind-${workspace?.scope.target.hostId}-${workspace?.scope.target.id}`,
-    label: labels.rebind,
+    label: [
+      labels.rebind,
+      names.find(({ value }) => value === choice?.bindingId)?.label ??
+        choice?.bindingId,
+      selection?.expectedDevice.systemName,
+    ]
+      .filter(Boolean)
+      .join(" · "),
     dirty: Boolean(choice),
-    save: selection ? rebind : undefined,
+    retainAfterUnmount: false,
+    save: confirmedCandidate ? rebind : undefined,
     discard: () => changeSelection(undefined),
   });
   return (
@@ -864,22 +905,32 @@ function LibraryContent({
         </TabsContent>
         <TabsContent value="favorites" className="workbench-device-saved">
           {binding && document ? (
-            <fieldset className="workbench-device-binding" disabled={blocked}>
+            <fieldset
+              className="workbench-device-binding"
+              disabled={blocked}
+              onKeyDownCapture={guardControlActivation}
+            >
               <legend className="sr-only">{labels.binding}</legend>
               <div className="workbench-toolbar">
                 {bindings.length > 1 ? (
                   <Select
                     value={binding.bindingId}
-                    onValueChange={setActiveBinding}
-                    disabled={blocked}
+                    onValueChange={(id) => run(() => switchBinding(id))}
+                    disabled={blocked || busy}
                   >
                     <SelectTrigger
+                      ref={bindingPicker}
                       className="workbench-binding-picker"
                       aria-label={labels.binding}
                     >
                       <SelectValue />
                     </SelectTrigger>
-                    <SelectContent>
+                    <SelectContent
+                      onKeyDown={(event) => {
+                        // 选项已处理 Enter。阻止同一按键继续点击刚获得焦点的“取消”。
+                        if (event.key === "Enter") event.preventDefault();
+                      }}
+                    >
                       {names.map(({ value, label }) => (
                         <SelectItem key={value} value={value}>
                           {label}
@@ -896,7 +947,13 @@ function LibraryContent({
                   </h3>
                 )}
                 <span className="workbench-toolbar-spacer" />
-                <Button
+                <GuardedActionButton
+                  scope={JSON.stringify([
+                    ...actionScope,
+                    favorite,
+                    !!onSaveFavorites,
+                  ])}
+                  focusTargetId={originalId}
                   size="sm"
                   variant="ghost"
                   aria-label={`${favorite ? labels.removeFavorite : labels.addFavorite} ${bindingName}`}
@@ -914,10 +971,14 @@ function LibraryContent({
                   }}
                 >
                   {favorite ? labels.removeFavorite : labels.addFavorite}
-                </Button>
+                </GuardedActionButton>
               </div>
               <div className="workbench-device-comparison app-scroll-region">
-                <section aria-label={labels.originalBinding}>
+                <section
+                  id={originalId}
+                  tabIndex={-1}
+                  aria-label={labels.originalBinding}
+                >
                   <h4>{labels.originalBinding}</h4>
                   <PortMatch
                     saved={binding}
@@ -931,6 +992,7 @@ function LibraryContent({
                   />
                 </section>
                 <section
+                  id={replacementId}
                   ref={replacement}
                   tabIndex={-1}
                   aria-label={labels.replacementDevice}
@@ -977,7 +1039,6 @@ function LibraryContent({
                       aria-describedby={
                         candidates.changed?.size ? changeHint : undefined
                       }
-                      onKeyDownCapture={guardControlActivation}
                       onCloseAutoFocus={(event) => {
                         const section = replacement.current;
                         // 目录失效时触发器已禁用，保留键盘位置，避免把按键交给确认按钮。
@@ -1040,14 +1101,20 @@ function LibraryContent({
                 <p className="text-xs text-muted-foreground">
                   {labels.rebindHelp}
                 </p>
-                <Button
+                <GuardedActionButton
+                  scope={JSON.stringify([
+                    ...actionScope,
+                    !!onRebindDevice,
+                    confirmedCandidate ? selection : undefined,
+                  ])}
+                  focusTargetId={replacementId}
                   size="sm"
                   aria-label={`${labels.rebind} ${bindingName}`}
                   disabled={busy || !onRebindDevice || !confirmedCandidate}
                   onClick={() => run(() => rebind())}
                 >
                   {labels.rebind}
-                </Button>
+                </GuardedActionButton>
               </div>
             </fieldset>
           ) : (

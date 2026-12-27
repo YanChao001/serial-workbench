@@ -119,8 +119,9 @@ export function favoriteSaved(): WorkspaceDocumentResult {
 export function deviceRebound(deviceId = "device-a"): WorkspaceDocumentResult {
   const result = workspace();
   result.document.revision = "8";
+  const { systemName: portName, fingerprint } = device(deviceId);
   result.document.value.bindings = result.document.value.bindings.map(
-    (binding) => ({ ...binding, deviceId }),
+    (binding) => ({ ...binding, deviceId, portName, fingerprint }),
   );
   return result;
 }

@@ -94,6 +94,10 @@ function choose(
   fireEvent.keyDown(option, { key: "Enter" });
 }
 
+function rebindButton() {
+  return screen.getByRole("button", { name: "Rebind Binding 1" });
+}
+
 function savedDevice() {
   return within(
     screen.getByRole("region", { name: deviceLabels.originalBinding }),
@@ -469,12 +473,12 @@ it("never guesses an ambiguous candidate and only submits the explicitly confirm
   const onRebindDevice = vi.fn().mockResolvedValue(deviceRebound("device-b"));
   const base = props();
   renderFavorites(<DeviceLibrary {...base} onRebindDevice={onRebindDevice} />);
-  const action = screen.getByRole("button", { name: "Rebind Binding 1" });
-  expect(action).toBeDisabled();
+
+  expect(rebindButton()).toBeDisabled();
   expect(onRebindDevice).not.toHaveBeenCalled();
   choose("device-b");
   expect(onRebindDevice).not.toHaveBeenCalled();
-  fireEvent.click(action);
+  fireEvent.click(rebindButton());
   await savedDevice().findByText("COM2");
   expect(onRebindDevice).toHaveBeenCalledWith(
     base.workspace,
@@ -533,8 +537,8 @@ it("compares USB locations and requires a fresh choice when the selected device 
   option.focus();
   fireEvent.keyDown(option, { key: "Enter" });
   expect(newDevice.getByText("usb/3/2")).toBeVisible();
-  const action = screen.getByRole("button", { name: "Rebind Binding 1" });
-  expect(action).toBeEnabled();
+
+  expect(rebindButton()).toBeEnabled();
 
   view.rerender(
     <DeviceLibrary
@@ -549,13 +553,13 @@ it("compares USB locations and requires a fresh choice when the selected device 
       onRebindDevice={onRebindDevice}
     />,
   );
-  expect(action).toBeDisabled();
+  expect(rebindButton()).toBeDisabled();
   expect(newDevice.getByRole("status")).toHaveTextContent(
     deviceLabels.rebindTargetChanged,
   );
   expect(newDevice.queryByText("usb/3/1")).toBeNull();
   choose("device-a", "COM9");
-  expect(action).toBeEnabled();
+  expect(rebindButton()).toBeEnabled();
   expect(newDevice.getByText("usb/3/1")).toBeVisible();
   expect(onRebindDevice).not.toHaveBeenCalled();
 });
@@ -577,9 +581,9 @@ it.each(["identity change", "removal", "stale catalog"])(
       </UnsavedWorkContext.Provider>
     );
     const view = renderFavorites(content(base.devices));
-    const action = screen.getByRole("button", { name: "Rebind Binding 1" });
+
     choose();
-    expect(action).toBeEnabled();
+    expect(rebindButton()).toBeEnabled();
     const oldSave = [...work.values()][0]!.save!;
     const changed = device();
     changed.fingerprint.topologyPath = "usb/2/7";
@@ -601,20 +605,20 @@ it.each(["identity change", "removal", "stale catalog"])(
       expect(onRebindDevice).not.toHaveBeenCalled();
     } else
       view.rerender(content(event === "removal" ? [other] : [changed, other]));
-    expect(action).toBeDisabled();
+    expect(rebindButton()).toBeDisabled();
     expect(screen.getByText(deviceLabels.rebindTargetChanged)).toBeVisible();
 
     view.rerender(content(base.devices));
-    expect(action).toBeDisabled();
+    expect(rebindButton()).toBeDisabled();
     expect(screen.getByText(deviceLabels.rebindTargetChanged)).toBeVisible();
     expect([...work.values()][0]?.save).toBeUndefined();
     await expect(oldSave()).rejects.toThrow(deviceLabels.chooseDevice);
     expect(onRebindDevice).not.toHaveBeenCalled();
 
     choose();
-    expect(action).toBeEnabled();
+    expect(rebindButton()).toBeEnabled();
     expect(screen.queryByText(deviceLabels.rebindTargetChanged)).toBeNull();
-    fireEvent.click(action);
+    fireEvent.click(rebindButton());
     await savedDevice().findByText("COM9");
     expect(onRebindDevice).toHaveBeenCalledOnce();
   },
@@ -629,22 +633,22 @@ it.each(["DEVICE_NOT_FOUND", "DISCOVERY_STALE", "REBIND_TARGET_CHANGED"])(
       <DeviceLibrary {...props()} onRebindDevice={onRebindDevice} />
     );
     const view = renderFavorites(content());
-    const action = screen.getByRole("button", { name: "Rebind Binding 1" });
+
     choose();
-    fireEvent.click(action);
+    fireEvent.click(rebindButton());
     await act(async () => result.reject({ code }));
     view.rerender(content());
-    expect(action).toBeDisabled();
+    expect(rebindButton()).toBeDisabled();
     const candidate = within(
       screen.getByRole("region", { name: deviceLabels.replacementDevice }),
     );
     expect(candidate.getByRole("status")).toHaveTextContent(
       deviceLabels.rebindTargetChanged,
     );
-    fireEvent.click(action);
+    fireEvent.click(rebindButton());
     expect(onRebindDevice).toHaveBeenCalledOnce();
     choose();
-    expect(action).toBeEnabled();
+    expect(rebindButton()).toBeEnabled();
     expect(candidate.queryByRole("status")).toBeNull();
   },
 );
@@ -655,12 +659,12 @@ it("preserves a newer choice when the submitted device disappears", async () => 
   renderFavorites(
     <DeviceLibrary {...props()} onRebindDevice={onRebindDevice} />,
   );
-  const action = screen.getByRole("button", { name: "Rebind Binding 1" });
+
   choose();
-  fireEvent.click(action);
+  fireEvent.click(rebindButton());
   choose("device-b");
   await act(async () => result.reject({ code: "DEVICE_NOT_FOUND" }));
-  expect(action).toBeEnabled();
+  expect(rebindButton()).toBeEnabled();
   expect(
     screen.getByLabelText("Choose a device explicitly Binding 1"),
   ).toHaveTextContent("COM2");
@@ -680,10 +684,10 @@ it("keeps a rebind choice across unrelated directory and metadata updates", asyn
       onRebindDevice={onRebindDevice}
     />,
   );
-  const action = screen.getByRole("button", { name: "Rebind Binding 1" });
-  expect(action).toBeEnabled();
+
+  expect(rebindButton()).toBeEnabled();
   expect(screen.queryByText(deviceLabels.rebindTargetChanged)).toBeNull();
-  fireEvent.click(action);
+  fireEvent.click(rebindButton());
   await savedDevice().findByText("COM9");
   expect(onRebindDevice).toHaveBeenCalledOnce();
   expect(onRebindDevice.mock.calls[0]?.[1].deviceId).toBe("device-a");
@@ -869,23 +873,21 @@ it.each(["matching", "different"] as const)(
     );
     const view = renderFavorites(content(base.workspace));
     choose();
-    const action = screen.getByRole("button", { name: "Rebind Binding 1" });
-    fireEvent.click(action);
+
+    fireEvent.click(rebindButton());
     const signal: AbortSignal = onRebindDevice.mock.calls[0]![2];
     const applied = deviceRebound();
-    applied.document.value.bindings[0]!.fingerprint = device().fingerprint;
-    applied.document.value.bindings[0]!.portName = "COM9";
     const incoming = kind === "matching" ? applied : deviceRebound("device-b");
     view.rerender(content(incoming));
     expect(signal.aborted).toBe(kind === "different");
     await act(async () => result.resolve(applied));
     if (kind === "matching") {
       expect(onAcknowledged).toHaveBeenCalledExactlyOnceWith(applied);
-      expect(action).toBeDisabled();
+      expect(rebindButton()).toBeDisabled();
       expect(savedDevice().getByText("COM9")).toBeVisible();
     } else {
       expect(onAcknowledged).not.toHaveBeenCalled();
-      expect(action).toBeEnabled();
+      expect(rebindButton()).toBeEnabled();
       expect(savedDevice().getByText("COM2")).toBeVisible();
     }
   },
@@ -977,6 +979,91 @@ it.each(["host", "workspace", "unmount"] as const)(
       ).toHaveTextContent("COM2");
       expect(savedDevice().getByText(deviceLabels.unmatched)).toBeVisible();
     }
+  },
+);
+
+it("a late rejection of a cancelled attempt cannot revoke a retried rebind", async () => {
+  const { work, value } = registry();
+  const first = pendingResult();
+  const retry = pendingResult();
+  const onRebound = vi.fn();
+  const onRebindDevice = vi
+    .fn()
+    .mockReturnValueOnce(first.promise)
+    .mockReturnValueOnce(retry.promise);
+  renderFavorites(
+    <UnsavedWorkContext.Provider value={value}>
+      <DeviceLibrary
+        {...props()}
+        onRebindDevice={onRebindDevice}
+        onRebound={onRebound}
+      />
+    </UnsavedWorkContext.Provider>,
+  );
+  choose();
+  const controller = new AbortController();
+  const current = () => [...work.values()][0]!;
+  let old!: Promise<void>;
+  act(() => {
+    old = current().save!(controller.signal);
+  });
+  act(() => controller.abort());
+  let saved!: Promise<void>;
+  act(() => {
+    saved = current().save!(new AbortController().signal);
+  });
+  const rejected = expect(old).rejects.toMatchObject({ name: "AbortError" });
+  await act(async () => {
+    first.reject({ code: "REBIND_TARGET_CHANGED" });
+    await rejected;
+  });
+  expect(current().dirty).toBe(true);
+  expect(
+    screen.getByLabelText("Choose a device explicitly Binding 1"),
+  ).toHaveTextContent("COM9");
+  await act(async () => {
+    retry.resolve(deviceRebound());
+    await saved;
+  });
+  expect(onRebound).toHaveBeenCalledOnce();
+  expect(onRebindDevice).toHaveBeenCalledTimes(2);
+  expect(current().dirty).toBe(false);
+});
+
+it.each(["device", "workspace"] as const)(
+  "keeps the target on a mismatched %s acknowledgement and refuses a detached save",
+  async (kind) => {
+    const { work, value } = registry();
+    const wrong =
+      kind === "device" ? deviceRebound("device-b") : deviceRebound();
+    if (kind === "workspace") wrong.scope.target.id = "another";
+    const onRebindDevice = vi.fn().mockResolvedValue(wrong);
+    const onRebound = vi.fn();
+    const mounted = renderFavorites(
+      <UnsavedWorkContext.Provider value={value}>
+        <DeviceLibrary
+          {...props()}
+          onRebindDevice={onRebindDevice}
+          onRebound={onRebound}
+        />
+      </UnsavedWorkContext.Provider>,
+    );
+    choose();
+    const current = () => [...work.values()][0]!;
+    expect(current().label).toContain("Binding 1");
+    expect(current().label).toContain("COM9");
+    await act(async () => {
+      await expect(
+        current().save!(new AbortController().signal),
+      ).rejects.toThrow();
+    });
+    expect(current().dirty).toBe(true);
+    expect(onRebound).not.toHaveBeenCalled();
+    const retained = current();
+    expect(retained.retainAfterUnmount).toBe(false);
+    mounted.unmount();
+    await expect(retained.save!()).rejects.toThrow();
+    expect(onRebindDevice).toHaveBeenCalledOnce();
   },
 );
 
