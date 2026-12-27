@@ -26,7 +26,7 @@
 
 ## 多字符编码（TERM-05）
 
-[#1624](https://github.com/YanChao001/serial-workbench/pull/1624) 在 [410 × 258 短窗](../../e2e/browser/ui-spacing-final.spec.ts)打开接收编码，按 End 到 UTF-16 BE，再按 Home 到首项。两次均应完整显示焦点项，Esc 返回触发按钮。小数像素布局在原内边距内预留滚动余量。另用[紧凑设置](../../e2e/browser/window-layout-settings.spec.ts)分别核对中英文桌面开关对齐、浏览器限制说明和放宽窗口后恢复侧栏。
+[#1624](https://github.com/YanChao001/serial-workbench/pull/1624) 在 [410 × 258 短窗](../../e2e/browser/ui-spacing-final.spec.ts)打开接收编码，按 End 到 UTF-16 BE，再按 Home 到首项。两次均应完整显示焦点项，Esc 返回触发按钮。[#1626](https://github.com/YanChao001/serial-workbench/pull/1626) 把滚动余量留在列表内部，保留[波特率、会话与录制菜单](../../e2e/browser/business-dropdowns.spec.ts)原有的 4 px 外层内边距。另用[紧凑设置](../../e2e/browser/window-layout-settings.spec.ts)分别核对中英文桌面开关对齐、浏览器限制说明和放宽窗口后恢复侧栏。
 
 [已知字节与切分位置](../../src/lib/text-encoding.test.ts)覆盖 UTF-8、GBK、GB18030、Big5、Shift-JIS、Latin-1、UTF-16 小端和大端。核对发送预览、编码结果、各拆分位置的解码、无效序列和当前编码无法表示的字符。[浏览器用例](../../e2e/browser/text-encoding.spec.ts)核对手动切换、对已接收内容重新解释、保存和 UTF-16 行尾。与[连续单步](./replay.md#只读回放控制)共用原始字节，切换解释方式不改写数据。
 
@@ -80,6 +80,8 @@
 鼠标须经对端协商、用户开启并聚焦。模拟点击、失焦点击和按修饰键选区不得发送。实时 OSC 8 只响应显式激活并走宿主外链入口，录制中的链接保持纯文本。
 
 ## 尺寸上报（TERM-03）
+
+[#1626](https://github.com/YanChao001/serial-workbench/pull/1626) [短窗布局调整后](https://github.com/YanChao001/serial-workbench/actions/runs/52048732194)缩小终端仍保留原来的 24 行。终端内容不再决定接收区最小高度。[Linux 预检](https://github.com/YanChao001/serial-workbench/actions/runs/52049954597)在 `65fc2d66` 验证 Vim 缩放重绘、htop、menuconfig、鼠标、固定视口和回放。联查[短窗工具栏](../../e2e/browser/panel-dock.spec.ts)无重叠。
 
 **配对 PTY。** 在 Linux 或 macOS 本机创建[受管配对](../architecture.md#虚拟串口对conn-11)，工作台打开 A，外部终端程序使用 B。在 ANSI 视图开启键盘输入，选择「调整配对 PTY 尺寸」。首次启用先探测 B；若尺寸不符，窗口稳定后按当前行列调整。界面显示的是内核读回值，不能据此判断程序是否完成重绘。关闭后不再跟随窗口，重新连接需再次启用。
 

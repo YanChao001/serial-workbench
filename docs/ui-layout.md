@@ -330,6 +330,7 @@
 | P1     | 分析与显示 → 采样、范围、定位、历史和列宽          | [#1615](https://github.com/YanChao001/serial-workbench/pull/1615) [图表和回放](./acceptance/charts.md#长录制字段图表viz-02)、[波形](./acceptance/analysis.md#离线-uart-波形包diag-08)、[终端与定位](./acceptance/display.md#ansi-历史与搜索term-15term-16)校验分行输入，覆盖采样、窗口、列宽、记录和[示例端口](./acceptance/clients.md#会话模板sess-03)。 |
 | P0     | 连接栏 → 设备选择与无线菜单                        | [#1620](https://github.com/YanChao001/serial-workbench/pull/1620) 刷新被拒绝时，用户可能把旧列表当成最新结果。已验[菜单内提示、重试、晚返回与草稿保留](./acceptance/connections.md#端口枚举与友好名conn-01)，日志只记一次。                                                                                                                               |
 | P0     | 收发区 → 超短窗口                                  | [#1624](https://github.com/YanChao001/serial-workbench/pull/1624) 410 × 258 下收发工具栏重叠 46 px。已验分区滚动、键盘往返、编码菜单、放宽后恢复停靠、保留草稿及零发送。                                                                                                                                                                                  |
+| P1     | ANSI 终端 → 缩放与全屏重绘                         | [#1626](https://github.com/YanChao001/serial-workbench/pull/1626) 缩小后曾停在 24 行。已验[受控对端与 Linux PTY](./acceptance/display.md#尺寸上报term-03)、原始流短窗、会话菜单及中英下拉列表。                                                                                                                                                           |
 
 ## 交互与反馈
 
