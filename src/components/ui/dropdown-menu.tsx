@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { cn } from "cn"
+import { preserveMovedFocus } from "../popup-focus"
 import { DropdownMenu as DropdownMenuPrimitive } from "radix-ui"
 import { CheckIcon, ChevronRightIcon } from "lucide-react"
 
@@ -35,12 +36,14 @@ function DropdownMenuContent({
   align = "start",
   sideOffset = 4,
   collisionPadding = 8,
+  onCloseAutoFocus,
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Content>) {
   return (
     <DropdownMenuPrimitive.Portal>
       <DropdownMenuPrimitive.Content
         data-slot="dropdown-menu-content"
+        onCloseAutoFocus={preserveMovedFocus(onCloseAutoFocus)}
         sideOffset={sideOffset}
         collisionPadding={collisionPadding}
         align={align}
