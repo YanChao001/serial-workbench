@@ -393,6 +393,34 @@ it.each([en, zhCN])(
   },
 );
 
+it("requires a fresh key to restore access and returns to the check when the action disappears", () => {
+  const retry = vi.fn();
+  const view = render(
+    <DiagnosticPanel
+      labels={labels}
+      items={[]}
+      openError={{ ...failure, code: "PERMISSION_DENIED" }}
+      openTarget={{ retry }}
+    />,
+  );
+  const restore = screen.getByRole("button", { name: labels.restoreAccess });
+  restore.focus();
+  for (const button of [
+    restore,
+    screen.getByRole("button", { name: labels.details }),
+  ]) {
+    for (const key of ["Enter", " "]) {
+      expect(fireEvent.keyDown(button, { key, repeat: true })).toBe(false);
+      expect(fireEvent.keyDown(button, { key, isComposing: true })).toBe(false);
+    }
+  }
+  expect(retry).not.toHaveBeenCalled();
+  fireEvent.click(restore);
+  expect(retry).toHaveBeenCalledOnce();
+  view.rerender(<DiagnosticPanel labels={labels} items={[]} />);
+  expect(screen.getByRole("combobox", { name: labels.check })).toHaveFocus();
+});
+
 it("shows stream recovery tools and reconnect only for actual failures or a disconnected session", () => {
   const hex = vi.fn(),
     metrics = vi.fn(),
@@ -912,8 +940,17 @@ it.each([
     screen.getByRole("button", open).focus();
     view.rerender(panel(nextHost, nextPort, nextSerial));
     expect(screen.queryByRole("button", open)).toBeNull();
+    const check = screen.getByRole("combobox", { name: labels.check });
+    expect(check).toHaveFocus();
+    expect(fireEvent.keyDown(check, { key: "Enter", repeat: true })).toBe(
+      false,
+    );
+    expect(screen.queryByRole("listbox")).toBeNull();
     await user.keyboard("{Enter}");
+    expect(screen.getByRole("listbox")).toBeVisible();
     expect(retry).not.toHaveBeenCalled();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(check).toHaveFocus());
     view.rerender(panel());
     await user.click(screen.getByRole("button", open));
     expect(retry).toHaveBeenCalledOnce();

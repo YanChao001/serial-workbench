@@ -2304,8 +2304,15 @@ it.each([
       expect(retryButton).toHaveFocus();
       adapter.state.devices = [first];
       view.rerender(content());
+      const check = within(dialog).getByRole("combobox", {
+        name: diagnostics.check,
+      });
+      expect(check).toHaveFocus();
       await user.keyboard("{Enter}");
+      expect(screen.getByRole("listbox")).toBeVisible();
       expect(connect).toHaveBeenCalledOnce();
+      await user.keyboard("{Escape}");
+      await waitFor(() => expect(check).toHaveFocus());
       expect(within(dialog).queryByRole("button", retry)).toBeNull();
       expect(
         within(dialog).queryByRole("button", { name: diagnostics.open }),
