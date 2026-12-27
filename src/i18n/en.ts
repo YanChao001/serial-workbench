@@ -6210,6 +6210,7 @@ export const en = {
   "workbench.guide.gapHelp":
     "Latest gaps cover this subscription. Byte totals use retained records only.",
   "workbench.guide.waitingReconnect": "Waiting to retry",
+  "workbench.reconnect.originalPort": "Original port {name}",
   "workbench.reconnect.stop": "Stop reconnecting",
   "workbench.reconnect.stopping": "Stopping reconnect",
   "workbench.reconnect.reviewDevice": "Review device binding",

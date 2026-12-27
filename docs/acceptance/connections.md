@@ -194,6 +194,8 @@ Windows x64 使用真实配对浏览器与两只同型号 CH340。两端均无�
 
 ## 自动重连（CONN-07）
 
+[#1722](https://github.com/YanChao001/serial-workbench/pull/1722) [重连快捷操作](../../e2e/browser/session-reconnect.spec.ts)让模拟 COM5 等待重连。用 Ctrl+K 搜端口或组合动作名和端口，按 Enter 只聚焦停止按钮，草稿保留，无关闭、重开或发送。让同一指纹改为 COM9，选择器显示 COM9，等待状态和快捷操作仍标明原端口 COM5。搜索 COM9 找不到停止原会话的动作。再次明确按 Enter 才关闭原会话代次一次。设备绑定复核定位到待核对的绑定，读取撤权后的恢复访问定位到当前连接的工作区菜单。
+
 [#1700](https://github.com/YanChao001/serial-workbench/pull/1700) 在中文深色壁纸窄窗和英文浅色宽窗核对目标、阶段与尝试次数。等待转为尝试时，停止按钮位置和焦点不变。分别按住鼠标或空格，在松开前让虚拟设备恢复。状态行收起，焦点退回设备选择器，新代会话零关闭、草稿不变、零写入。编辑草稿时切换阶段不抢焦点。取消复核回到原按钮，保存后回到设备选择器。
 
 用 `pnpm test:ui e2e/browser/session-reconnect.spec.ts e2e/browser/workbench-command-search.spec.ts --grep "recovery between press|reconnect phase changes|duplicate serial numbers|quick actions require reselection"` 复验。快捷操作仅更新设备描述时保留选择，换板后要求重新选择，确认只定位按钮。[恢复访问测试](../../src/features/workbench/workspace-layout.test.tsx)分别替换端口、指纹或挂起关闭。旧菜单不能重新连接或发送。

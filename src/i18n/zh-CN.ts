@@ -5624,6 +5624,7 @@ export const zhCN = {
   "workbench.guide.noGap": "当前留存流没有记录缺口。请对照设备序号和运行指标。",
   "workbench.guide.gapHelp": "最近缺口来自当前订阅，字节数只统计留存范围。",
   "workbench.guide.waitingReconnect": "等待重连",
+  "workbench.reconnect.originalPort": "原端口 {name}",
   "workbench.reconnect.stop": "停止重连",
   "workbench.reconnect.stopping": "正在停止重连",
   "workbench.reconnect.reviewDevice": "查看设备绑定",

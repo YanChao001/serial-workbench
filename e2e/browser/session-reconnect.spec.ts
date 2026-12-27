@@ -557,7 +557,9 @@ test("same-device recovery keeps prior traffic read-only and sends only explicit
   ).toBeVisible();
   const opens = () => page.evaluate(() => window.workbenchFixture.connectCalls);
   const beforeRestore = await opens();
-  await quickActions(page)("Focus: Workspace menu · Restore connection access");
+  await quickActions(page)(
+    "Focus: Workspace menu · Restore connection access COM5",
+  );
   await expect(
     page.getByRole("button", { name: "Workspace menu" }),
   ).toBeFocused();
@@ -594,7 +596,7 @@ for (const input of ["Space", "pointer"] as const) {
     const stop = await waitForRetry(page, "waiting", zh);
     if (zh) await page.setViewportSize({ width: 450, height: 560 });
     if (zh) await stop.focus();
-    else await quickActions(page)("Focus: Stop reconnecting");
+    else await quickActions(page)("Focus: Stop reconnecting COM5");
     await expect(stop).toBeFocused();
     const status = page.locator(".workbench-connection").getByRole("status");
     await expect(status).toHaveText(words["workbench.guide.waitingReconnect"]);
@@ -670,13 +672,87 @@ test("reconnect phase changes do not take focus from an edited draft", async ({
   expect(await writes(page)).toEqual([]);
 });
 
+for (const zh of [true, false]) {
+  test(`port lookup finds the reconnect focus command without executing it (${zh ? "zh" : "en"})`, async ({
+    page,
+  }, info) => {
+    const words = zh ? zhCN : en;
+    await openSerial(page, zh);
+    const stop = await waitForRetry(page, "waiting", zh);
+    await page.setViewportSize({ width: zh ? 360 : 740, height: 590 });
+    if (!zh) {
+      // 同一块板换号后选择器能识别新端口，停止按钮仍然针对原会话。
+      const moved = { ...device, deviceId: "new-id", systemName: "COM9" };
+      expect(
+        await page.evaluate(
+          (moved) => window.workbenchFixture.publishDeviceDirectory([moved]),
+          moved,
+        ),
+      ).toBe(1);
+      await expect(page.locator(".workbench-device-select")).toHaveText("COM9");
+      await expect(stop).toBeEnabled();
+      const bar = page.locator(".workbench-reconnect-status");
+      await page.screenshot({ path: info.outputPath("moved-en.png") });
+      await expect(bar).toContainText("Original port COM5");
+      await expect(bar).not.toContainText("COM9");
+    }
+    const action = words["workbench.reconnect.stop"];
+    const draft = page.getByRole("textbox", {
+      name: words["workbench.draft"],
+      exact: true,
+    });
+    await draft.fill("KEEP");
+    await page.keyboard.press("Control+k");
+    const palette = page
+      .getByRole("dialog")
+      .filter({ has: page.getByRole("combobox") });
+    const input = palette.getByRole("combobox");
+    await expect(input).toBeFocused();
+    const item = palette.getByRole("option").filter({ hasText: action });
+    if (!zh) {
+      await input.fill("COM9");
+      await expect(item).toHaveCount(0);
+    }
+    await input.fill(device.systemName);
+    await expect(item).toContainText(device.systemName);
+    await page.screenshot({
+      path: info.outputPath("lookup-" + (zh ? "zh" : "en") + ".png"),
+    });
+    await expect(item).toBeInViewport();
+    await input.fill(action + " " + device.systemName);
+    await expect(item).toHaveAttribute("aria-selected", "true");
+    await page.keyboard.press("Enter");
+    await expect(palette).toBeHidden();
+    await expect(stop).toBeFocused();
+    await expect(draft).toHaveValue("KEEP");
+    expect(await closeTargets(page)).toEqual([]);
+    expect(await writes(page)).toEqual([]);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.connectCalls),
+    ).toEqual([device.deviceId]);
+    if (!zh) {
+      await page.keyboard.press("Enter");
+      await expect
+        .poll(() => closeTargets(page))
+        .toMatchObject([{ sessionId: "session", sessionEpoch: "1" }]);
+      await page.evaluate(() => window.workbenchFixture.finishSessionClose!());
+      await expect(stop).toHaveCount(0);
+      await expect(draft).toHaveValue("KEEP");
+      expect(await writes(page)).toEqual([]);
+      expect(
+        await page.evaluate(() => window.workbenchFixture.connectCalls),
+      ).toEqual([device.deviceId]);
+    }
+  });
+}
+
 for (const phase of ["waiting", "attempting"] as const) {
   test(`stopping reconnect while ${phase} closes the original epoch once and never writes`, async ({
     page,
   }) => {
     await openSerial(page);
     const stop = await waitForRetry(page, phase);
-    await quickActions(page)("Focus: Stop reconnecting");
+    await quickActions(page)("Focus: Stop reconnecting COM5");
     await expect(stop).toBeFocused();
     expect(
       await page.evaluate(() =>
@@ -842,7 +918,9 @@ test("duplicate serial numbers keep TX disconnected until a matching binding is 
     .fill("B");
   await expect(send).toBeDisabled();
   await checkStartup(true);
-  await quickActions(page)("Focus: " + en["workbench.reconnect.reviewDevice"]);
+  await quickActions(page)(
+    "Focus: " + en["workbench.reconnect.reviewDevice"] + " COM5",
+  );
   await expect(review).toBeFocused();
   await page.keyboard.press("Enter");
   const devices = page.getByRole("dialog", { name: "Devices", exact: true });
