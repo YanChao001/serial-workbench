@@ -78,6 +78,7 @@ import {
   guardControlActivation,
   searchEnterStep,
 } from "@/commands/guard-action-enter";
+import { useQueryInput } from "./use-query-input";
 import { useByteSearchCommand } from "./use-byte-search-command";
 import { WorkbenchIconButton } from "./workbench-icon-button";
 import { WorkbenchNotice } from "./workbench-notice";
@@ -626,6 +627,19 @@ export function StreamView({
   const delayedSearch = useRef<ReturnType<typeof setTimeout> | undefined>(
     undefined,
   );
+  const autoSearch = useRef(true);
+  const pauseSearch = useCallback(() => {
+    autoSearch.current = false;
+    clearTimeout(delayedSearch.current);
+  }, []);
+  const { composing, inputProps: queryInput } = useQueryInput(
+    rawSearchOpen ? query : undefined,
+    (value) => {
+      setQuery(value);
+      setMatch(null);
+    },
+    pauseSearch,
+  );
   const found = useRef<
     | {
         key: string;
@@ -866,6 +880,7 @@ export function StreamView({
     setReviewed((current) => current ?? streamReviewBoundary(items));
   };
   const resume = useCallback(() => {
+    pauseSearch();
     scrollIntent.current = null;
     searching.current?.abort();
     found.current = undefined;
@@ -875,7 +890,7 @@ export function StreamView({
     setLocationTarget(undefined);
     setFreeze(null);
     setReviewed(null);
-  }, []);
+  }, [pauseSearch]);
   // 清空或回到最新后按钮会禁用或消失。ANSI 区只接管面板焦点，不进入终端输入。
   function resumeAndFocus() {
     resume();
@@ -1493,6 +1508,7 @@ export function StreamView({
       anchor?: { source: readonly StreamItem[]; match: StreamMatch },
     ) => {
       clearTimeout(delayedSearch.current);
+      autoSearch.current = true;
       const key = searchKey;
       const cached = found.current;
       if (
@@ -1598,6 +1614,10 @@ export function StreamView({
   );
   const latestFind = useRef(find);
   latestFind.current = find;
+  // 恢复跟随后只由用户改条件、切换编码、重开查找或手动定位重新启用。自动识别变动不抢回画面。
+  useEffect(() => {
+    autoSearch.current = true;
+  }, [queryKey, encoding, rawSearchOpen]);
   useEffect(() => {
     searching.current?.abort();
     const cached = found.current;
@@ -1609,7 +1629,7 @@ export function StreamView({
     setMatch(null);
     setSearchCount(0);
     setSearchRows(undefined);
-    if (!rawSearchOpen || !query) return;
+    if (!rawSearchOpen || !query || !autoSearch.current) return;
     delayedSearch.current = setTimeout(
       () => void latestFind.current(1, anchor),
       120,
@@ -1618,7 +1638,7 @@ export function StreamView({
       clearTimeout(delayedSearch.current);
       searching.current?.abort();
     };
-  }, [queryKey, searchKey, rawSearchOpen, query]);
+  }, [queryKey, searchKey, rawSearchOpen, query, encoding]);
   useEffect(() => () => searching.current?.abort(), []);
   const visibleRows = useMemo(
     () =>
@@ -2952,7 +2972,7 @@ export function StreamView({
           }}
           onSubmit={(event) => {
             event.preventDefault();
-            if (query && matchVisibility !== "hide") void find();
+            if (!composing && query && matchVisibility !== "hide") void find();
           }}
         >
           <Input
@@ -2963,6 +2983,7 @@ export function StreamView({
                 void announceAccessibility(labels.search).catch(() => {});
             }}
             onKeyDown={(event) => {
+              if (composing) return;
               const direction = searchEnterStep(event);
               if (direction && query && matchVisibility !== "hide")
                 void find(direction);
@@ -2971,11 +2992,7 @@ export function StreamView({
             aria-invalid={invalidQuery || undefined}
             aria-describedby={invalidQuery ? id + "-search-status" : undefined}
             placeholder={labels.search}
-            value={query}
-            onChange={(event) => {
-              setQuery(event.target.value);
-              setMatch(null);
-            }}
+            {...queryInput}
             className="workbench-search"
           />
           <fieldset className="workbench-choice">

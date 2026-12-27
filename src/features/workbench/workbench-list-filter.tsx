@@ -1,4 +1,5 @@
-import { useState, type RefObject } from "react";
+import type { RefObject } from "react";
+import { useQueryInput } from "./use-query-input";
 import { isImeKey } from "@/commands/shortcuts";
 import { Input } from "@/components/ui/input";
 import { dismissWorkbenchPopup } from "./workbench-dialog-exit";
@@ -42,9 +43,7 @@ export function WorkbenchListFilter({
   result: RefObject<HTMLButtonElement | HTMLInputElement | null>;
   disabled?: boolean;
 }) {
-  // 组字期间只更新输入框，列表继续沿用已确认的条件。
-  const [preedit, setPreedit] = useState<string>();
-  const composing = preedit !== undefined;
+  const { composing, inputProps } = useQueryInput(query, onQueryChange);
   return (
     <Input
       ref={composing || query ? keepFilterOpen : undefined}
@@ -54,17 +53,7 @@ export function WorkbenchListFilter({
       aria-label={label}
       aria-keyshortcuts={onPage ? "PageUp PageDown" : undefined}
       placeholder={placeholder}
-      value={preedit ?? query}
-      onCompositionStart={() => setPreedit(query)}
-      onCompositionEnd={(event) => {
-        if (composing) onQueryChange(event.currentTarget.value);
-        setPreedit(undefined);
-      }}
-      onBlur={() => setPreedit(undefined)}
-      onChange={(event) => {
-        if (composing) setPreedit(event.target.value);
-        else onQueryChange(event.target.value);
-      }}
+      {...inputProps}
       onKeyDown={(event) => {
         if (composing) return;
         if (
