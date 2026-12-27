@@ -171,9 +171,15 @@ function lanClientStatus(revision?: string): LanAccessResult {
   };
 }
 
-async function openLanClients(page: Page, revision?: string) {
+async function openLanClients(
+  page: Page,
+  revision?: string,
+  language: "en" | "zh" = "en",
+) {
+  const t = language === "en" ? en : zhCN;
   await seedWorkbenchFixture(page, {
-    language: "en",
+    language,
+    sharedSettings: language === "zh" ? { fontSize: "lg" } : undefined,
     existingSessionEpoch: "1",
   });
   await page.goto("./#/settings?focus=lanAccess");
@@ -181,10 +187,12 @@ async function openLanClients(page: Page, revision?: string) {
     (value) => window.workbenchFixture.setLanStatus(value),
     lanClientStatus(revision),
   );
-  await page.getByRole("button", { name: "Manage sharing" }).click();
-  const list = page.getByRole("region", { name: "Session permissions" });
+  await page.getByRole("button", { name: t["lanAccess.manage"] }).click();
+  const list = page.getByRole("region", { name: t["lanAccess.collaborators"] });
   await expect(list).not.toContainText("member-b");
-  await list.getByRole("button", { name: "Clients", exact: true }).click();
+  await list
+    .getByRole("button", { name: t["lanAccess.clients"], exact: true })
+    .click();
   return {
     list,
     selected: list.getByRole("group", { name: "member-b", exact: true }),
@@ -202,6 +210,203 @@ async function openLanClients(page: Page, revision?: string) {
       })),
   };
 }
+
+async function cacheClientPage(page: Page) {
+  await page.evaluate(() => {
+    location.hash = "#/";
+  });
+  const draft = page.getByRole("textbox", {
+    name: en["workbench.draft"],
+    exact: true,
+  });
+  await draft.fill("Keep local");
+  return draft;
+}
+async function backToClients(page: Page) {
+  await page.evaluate(() => {
+    location.hash = "#/settings?focus=lanAccess";
+  });
+  await expect(
+    page.getByRole("dialog", { name: en["lanAccess.title"], exact: true }),
+  ).toBeVisible();
+}
+
+for (const restore of [false, true]) {
+  const operation = restore ? "restore" : "takeover";
+  const first = restore ? en["lanAccess.restore"] : en["lanAccess.takeover"];
+  const second = restore
+    ? en["lanAccess.confirmRestore"]
+    : en["lanAccess.confirmTakeover"];
+  const result = restore
+    ? en["lanAccess.restoreDone"]
+    : en["lanAccess.takeoverDone"];
+  const version = restore ? "21" : undefined;
+  const next = () => lanClientStatus(restore ? undefined : "22");
+  for (const interruption of ["leave", "reopen"] as const) {
+    test(`LAN client review cancels ${operation} on ${interruption}`, async ({
+      page,
+    }) => {
+      const { selected, commands, nextResult } = await openLanClients(
+        page,
+        version,
+      );
+      const start = selected.getByRole("button", { name: first, exact: true });
+      await start.click();
+      await nextResult(next());
+      const release = await holdScopeReview(page);
+      await selected.getByRole("button", { name: second, exact: true }).click();
+      await expect
+        .poll(() => page.evaluate(() => !window.workbenchFixture.lanStatusGate))
+        .toBe(true);
+      const checking = selected.getByRole("button", {
+        name: en["lanAccess.checkingClient"],
+      });
+      await expect(checking).toHaveAttribute("aria-busy", "true");
+      await expect(checking).toBeDisabled();
+      if (interruption === "leave") {
+        await cacheClientPage(page);
+        await backToClients(page);
+        await expect(
+          page.getByRole("heading", {
+            name: en["lanAccess.title"],
+            exact: true,
+          }),
+        ).toBeFocused();
+        await page.keyboard.press("Enter");
+      } else {
+        await publishSessionChange(page, 2, { sessionEpoch: "2" });
+        await expect(selected).toHaveCount(0);
+      }
+      await release();
+      expect(await commands()).toEqual({ takeovers: [], changes: [] });
+      await expect(page.getByText(result, { exact: true })).toHaveCount(0);
+      if (interruption === "leave") await expect(start).toBeEnabled();
+      expect(
+        await page.evaluate(() => window.workbenchFixture.sentBytes),
+      ).toEqual([]);
+    });
+  }
+  test(`LAN client review expires before confirming ${operation} on a return`, async ({
+    page,
+  }) => {
+    const { selected, commands } = await openLanClients(page, version);
+    const start = selected.getByRole("button", { name: first, exact: true });
+    await start.press("Enter");
+    await expect(
+      selected.getByRole("button", { name: second, exact: true }),
+    ).toBeFocused();
+    await cacheClientPage(page);
+    await backToClients(page);
+    await expect(start).toBeVisible({ timeout: 1500 });
+    await start.press("Enter");
+    expect(await commands()).toEqual({ takeovers: [], changes: [] });
+    await expect(
+      selected.getByRole("button", { name: second, exact: true }),
+    ).toBeFocused();
+  });
+  test(`LAN client review keeps a submitted ${operation} receipt on return`, async ({
+    page,
+  }, info) => {
+    const { selected, commands, nextResult } = await openLanClients(
+      page,
+      version,
+    );
+    await selected.getByRole("button", { name: first, exact: true }).click();
+    await nextResult(next());
+    const release = await holdScopeReview(page, "lanChangeGate");
+    await selected
+      .getByRole("button", { name: second, exact: true })
+      .press("Enter");
+    await expect
+      .poll(async () => {
+        const calls = await commands();
+        return calls.takeovers.length + calls.changes.length;
+      })
+      .toBe(1);
+    const pending = selected.getByRole("button", {
+      name: en[restore ? "lanAccess.restoring" : "lanAccess.takingOver"],
+    });
+    await expect(pending).toBeFocused();
+    await expect(pending).toBeDisabled();
+    await expect(pending).toHaveAttribute("aria-busy", "true");
+    await expect(pending).toHaveCSS("opacity", "1");
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Space");
+    const draft = await cacheClientPage(page);
+    await release();
+    await expect(draft).toBeFocused();
+    await expect(draft).toHaveValue("Keep local");
+    await backToClients(page);
+    await expect(page.getByText(result, { exact: true })).toBeVisible({
+      timeout: 1800,
+    });
+    await expect(
+      selected.getByRole("button", {
+        name: restore ? en["lanAccess.takeover"] : en["lanAccess.restore"],
+        exact: true,
+      }),
+    ).toBeEnabled();
+    const receipt = page.getByRole("status").filter({ hasText: result });
+    await expect(receipt).toBeFocused();
+    await expect(receipt).toContainText("member-b");
+    await expect(receipt).toContainText(sharedPeer.hostId);
+    await expect(receipt).toContainText("Virtual serial");
+    await page.keyboard.press("Enter");
+    await page.screenshot({ path: info.outputPath(operation + "-result.png") });
+    const calls = await commands();
+    expect(calls.takeovers.length + calls.changes.length).toBe(1);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+  });
+}
+
+test("LAN client review separates the selected client in a narrow window", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 340, height: 520 });
+  const { selected, sibling, nextResult, commands } = await openLanClients(
+    page,
+    "64",
+    "zh",
+  );
+  await selected
+    .getByRole("button", { name: zhCN["lanAccess.restore"] })
+    .click();
+  await nextResult(lanClientStatus());
+  const release = await holdScopeReview(page, "lanChangeGate");
+  await selected
+    .getByRole("button", { name: zhCN["lanAccess.confirmRestore"] })
+    .press("Enter");
+  const pending = selected.getByRole("button", {
+    name: zhCN["lanAccess.restoring"],
+  });
+  await expect(pending).toBeFocused();
+  await expect(
+    sibling.getByRole("button", { name: zhCN["lanAccess.takeover"] }),
+  ).toBeDisabled();
+  await expect(
+    page
+      .locator('[aria-busy="true"]')
+      .filter({ hasText: zhCN["lanAccess.restoring"] }),
+  ).toHaveCount(1);
+  const panel = page.getByRole("dialog", { name: zhCN["lanAccess.title"] });
+  expect(
+    await panel.evaluate((e) => e.scrollWidth - e.clientWidth),
+  ).toBeLessThanOrEqual(1);
+  await expect(pending).toBeInViewport({ ratio: 1 });
+  await page.screenshot({ path: info.outputPath("restore-pending-zh.png") });
+  await release();
+  const action = selected.getByRole("button", {
+    name: zhCN["lanAccess.takeover"],
+  });
+  await expect(action).toBeFocused();
+  await expect(action).toBeInViewport({ ratio: 1 });
+  await page.screenshot({ path: info.outputPath("restore-result-zh.png") });
+  expect((await commands()).changes).toMatchObject([
+    { kind: "restoreWrite", actorId: "member-b", revision: "64" },
+  ]);
+});
 
 test("LAN client keyboard cancellation returns to the original control", async ({
   page,
@@ -979,12 +1184,15 @@ test("LAN scope hides save after reverting permissions and recording version", a
   expect(await changes()).toEqual([]);
 });
 
-async function holdScopeReview(page: Page) {
-  await page.evaluate(() => {
-    window.workbenchFixture.lanStatusGate = new Promise<void>((resolve) =>
+async function holdScopeReview(
+  page: Page,
+  gate: "lanStatusGate" | "lanChangeGate" = "lanStatusGate",
+) {
+  await page.evaluate((gate) => {
+    window.workbenchFixture[gate] = new Promise<void>((resolve) =>
       window.addEventListener("finish-check", () => resolve(), { once: true }),
     );
-  });
+  }, gate);
   return async () => {
     await page.evaluate(async () => {
       window.dispatchEvent(new Event("finish-check"));

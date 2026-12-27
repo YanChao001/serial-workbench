@@ -1501,6 +1501,11 @@ export async function seedWorkbenchFixture(
       listener: { kind: "disabled" },
       peers: [],
     };
+    async function delayLanChange() {
+      const gate = fixture.lanChangeGate;
+      delete fixture.lanChangeGate;
+      await gate;
+    }
     function applyLanControlResult() {
       if (!fixture.nextLanControlResult)
         throw { code: "HOST_BUSY", message: "Busy", retryable: true };
@@ -3031,6 +3036,7 @@ export async function seedWorkbenchFixture(
               fixture.lanTakeovers.push({ target, actorId: args.actorId });
               if (!activities?.some((item) => item.actorId === args.actorId))
                 applyLanControlResult();
+              if (fixture.lanChangeGate) await delayLanChange();
               const operationId = "takeover-" + fixture.lanTakeovers.length;
               return {
                 ...sentOperation,
@@ -3063,11 +3069,8 @@ export async function seedWorkbenchFixture(
                 await gate;
                 return snapshot;
               }
-              if (action.kind !== "status" && fixture.lanChangeGate) {
-                const gate = fixture.lanChangeGate;
-                delete fixture.lanChangeGate;
-                await gate;
-              }
+              if (action.kind !== "status" && fixture.lanChangeGate)
+                await delayLanChange();
               if (action.kind === "enable")
                 lanAccess = {
                   ...lanAccess,

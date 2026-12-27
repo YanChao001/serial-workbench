@@ -68,6 +68,8 @@ type SharedSession = {
   lease?: SessionSnapshot["lease"];
 };
 type PeerSettings = LanAccessResult["peers"][number];
+type ClientChange = { sessionKey: string; peer: LanPeer; actorId: string };
+type ClientProgress = ClientChange & { checking: boolean };
 
 function includeFixedRecording(
   recordings: Map<string, string>,
@@ -194,6 +196,7 @@ function UnpairComputer({
 }
 
 function SessionCollaborators({
+  progress,
   canTakeOver,
   onControl,
   sessions,
@@ -204,6 +207,7 @@ function SessionCollaborators({
 }: {
   sessions: SharedSession[];
   peers: LanAccessResult["peers"];
+  progress?: ClientProgress;
   canTakeOver: boolean;
   onControl: (
     settings: PeerSettings,
@@ -324,6 +328,12 @@ function SessionCollaborators({
                     {!stale && !!counts?.clients?.length && (
                       <LanClientControls
                         key={peer.fingerprint}
+                        progress={
+                          progress?.sessionKey === key &&
+                          samePeer(progress.peer, peer)
+                            ? progress
+                            : undefined
+                        }
                         clients={counts.clients}
                         version={settings.version}
                         writable={share.access === "operate"}
@@ -474,7 +484,7 @@ function LanAccessRow({
     ReadonlyMap<string, string>
   >(() => new Map());
   const [operation, setOperation] = useState<
-    "read" | "change" | "listener" | null
+    "read" | "change" | "listener" | ClientProgress | null
   >(null);
   const pending = operation !== null;
   const changingListener = operation === "listener";
@@ -487,11 +497,16 @@ function LanAccessRow({
   >();
   const [notice, setNotice] = useState<
     | "lanAccess.pairingChanged"
-    | "lanAccess.takeoverDone"
-    | "lanAccess.restoreDone"
+    | {
+        message: "lanAccess.takeoverDone" | "lanAccess.restoreDone";
+        port: string;
+        host: string;
+        actor: string;
+      }
     | "lanAccess.clientChanged"
+    | "lanAccess.notSubmitted"
   >();
-  const busy = useRef<{ reviewing: boolean } | null>(null);
+  const busy = useRef<{ reviewing: boolean; sessionKey?: string } | null>(null);
   const mounted = useRef(false);
   const [presenceStale, setPresenceStale] = useState(false);
   const readRequest = useRef<symbol | null>(null);
@@ -502,10 +517,18 @@ function LanAccessRow({
   const peerMessage = useRef<HTMLParagraphElement>(null);
   const changePeer = useRef<HTMLButtonElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
+  const clientMessage = useRef<HTMLDivElement>(null);
+  const receipt = typeof notice === "object" ? notice : undefined;
   const clientFocus = useRef<{
     control: HTMLElement;
     toggle: HTMLButtonElement;
   } | null>(null);
+  useLayoutEffect(() => {
+    // 行内回执会把列表往下推。只在焦点仍在列表内时跟随原控件。
+    const control = clientFocus.current?.control;
+    if (receipt && control && document.activeElement === control)
+      control.scrollIntoView({ block: "nearest" });
+  }, [receipt]);
   useLayoutEffect(() => {
     // 仅接回已被移除的客户端焦点，不把后续按键交给相邻客户端。
     const previous = clientFocus.current;
@@ -525,8 +548,9 @@ function LanAccessRow({
       mounted.current = false;
       // 离页时结束尚未提交的权限核对。保留选择，原查询返回时不能代替用户授权。
       if (busy.current?.reviewing) {
+        if (busy.current.sessionKey) setNotice("lanAccess.notSubmitted");
+        else setPeerFeedback("lanAccess.notSubmitted");
         busy.current = null;
-        setPeerFeedback("lanAccess.notSubmitted");
         setOperation(null);
       }
       // 初始读取尚无可编辑的配置。
@@ -556,6 +580,16 @@ function LanAccessRow({
   const staleRecordingChoice = !!draft && !draft.shares;
   // 端口重开或录制换版后，旧查询即使成功也不能再提交。
   useLayoutEffect(() => {
+    const request = busy.current;
+    if (
+      request?.reviewing &&
+      request.sessionKey &&
+      !sessions.some(({ key }) => key === request.sessionKey)
+    ) {
+      busy.current = null;
+      setOperation(null);
+      setNotice("lanAccess.notSubmitted");
+    }
     if (!choices.size && !staleRecordingChoice) return;
     const active = new Map<string, SessionChoice>();
     for (const { key } of sessions) {
@@ -634,20 +668,34 @@ function LanAccessRow({
   }
 
   async function apply(
-    work: (instance: string) => Promise<LanAccessResult>,
-    kind: "shares" | "unpair" | "listener" | "control" = "control",
+    work: (
+      instance: string,
+      current: LanAccessResult,
+    ) => Promise<LanAccessResult>,
+    kind: "shares" | "unpair" | "listener" | ClientChange,
   ) {
-    if (!generation || busy.current) return;
-    const request = { reviewing: kind === "shares" };
+    if (!generation || !access || busy.current) return;
+    const control = typeof kind === "object";
+    const request = {
+      reviewing: kind === "shares" || control,
+      sessionKey: control ? kind.sessionKey : undefined,
+    };
     busy.current = request;
     const saved = kind === "shares" || kind === "unpair";
-    setOperation(kind === "listener" ? "listener" : "change");
+    setOperation(
+      control
+        ? { ...kind, checking: true }
+        : kind === "listener"
+          ? "listener"
+          : "change",
+    );
     setError(null);
     setNotice(undefined);
     if (saved) setPeerFeedback(undefined);
     try {
+      let current = access;
       if (request.reviewing) {
-        const current = await hostLanAccess(generation, { kind: "status" });
+        current = await hostLanAccess(generation, { kind: "status" });
         if (busy.current !== request) return;
         request.reviewing = false;
         if (changedSinceSelection(current)) {
@@ -657,9 +705,9 @@ function LanAccessRow({
           return;
         }
       }
-      const next = await work(generation);
-      // 已提交的配置属于当前 Host 代次，缓存页恢复时沿用回执。在线客户端只在当前页面有效。
-      if (!mounted.current && kind === "control") return;
+      // 检查通过后才允许写入。已提交的操作按原 Host 代次接收回执。
+      if (control) setOperation({ ...kind, checking: false });
+      const next = await work(generation, current);
       setAccess(next);
       setPresenceStale(false);
       // 启停监听也会返回最新配对，不能让未提交的选择继承其他窗口的新授权。
@@ -674,8 +722,8 @@ function LanAccessRow({
         else if (pairing) setPeerFeedback("lanAccess.saved");
       }
     } catch (reason) {
-      if (busy.current !== request || (!mounted.current && kind === "control"))
-        return;
+      if (busy.current !== request) return;
+      if (control) setPresenceStale(true);
       if (nativeErrorCode(reason) === "LAN_PAIRING_CHANGED") {
         if (!mounted.current) {
           clearPeer();
@@ -725,16 +773,22 @@ function LanAccessRow({
   ) {
     const { peer, version } = selected;
     const { actorId, canOperate, restrictionRevision } = client;
+    const sessionKey = shareKey(target);
+    const session = sessions.find((item) => item.key === sessionKey);
     if (
+      !session ||
       presenceStale ||
       peerText ||
       (canOperate ? !takeover : !restrictionRevision)
     )
       return;
-    void apply(async (instance) => {
-      try {
-        const current = await hostLanAccess(instance, { kind: "status" });
-        if (!mounted.current) return current;
+    const destination = {
+      port: session.label,
+      host: peer.hostId,
+      actor: actorId,
+    };
+    void apply(
+      async (instance, current) => {
         const settings = current.peers.find((item) =>
           samePeer(item.peer, peer),
         );
@@ -757,9 +811,8 @@ function LanAccessRow({
         }
         if (canOperate && takeover) {
           await takeover(target, actorId);
-          if (!mounted.current) return current;
-          setNotice("lanAccess.takeoverDone");
-          return await hostLanAccess(instance, { kind: "status" });
+          setNotice({ ...destination, message: "lanAccess.takeoverDone" });
+          return hostLanAccess(instance, { kind: "status" });
         }
         if (!restrictionRevision) return current;
         const next = await hostLanAccess(instance, {
@@ -769,13 +822,11 @@ function LanAccessRow({
           actorId,
           revision: restrictionRevision,
         });
-        if (mounted.current) setNotice("lanAccess.restoreDone");
+        setNotice({ ...destination, message: "lanAccess.restoreDone" });
         return next;
-      } catch (reason) {
-        if (mounted.current) setPresenceStale(true);
-        throw reason;
-      }
-    });
+      },
+      { sessionKey, peer, actorId },
+    );
   }
 
   // 只读查询可以随弹窗关闭。实际配置变更仍由 apply 持有到回执返回。
@@ -862,6 +913,8 @@ function LanAccessRow({
     }, "unpair");
   }
 
+  // 切回缓存页时，焦点落到结果或标题，避免 Enter 直接触发停止监听。
+  const clientFocusTarget = receipt ? clientMessage : title;
   const listenerButton = (
     <Button
       variant={listening || changingListener ? "outline" : "default"}
@@ -897,7 +950,7 @@ function LanAccessRow({
                 ? changePeer
                 : peerText
                   ? peerInput
-                  : undefined
+                  : clientFocusTarget
           }
           className="max-h-[85dvh] grid-cols-[minmax(0,1fr)] overflow-y-auto"
           onFocusCapture={({ target }) => {
@@ -1003,12 +1056,31 @@ function LanAccessRow({
                   disabled={pending}
                 />
               </div>
+              {receipt && (
+                <div
+                  role="status"
+                  tabIndex={-1}
+                  ref={clientMessage}
+                  className="min-w-0 grid gap-1 rounded-sm wrap-anywhere focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <span className="font-medium">{t(receipt.message)}</span>
+                  <div className="text-xs text-muted-foreground">
+                    <bdi>{receipt.port}</bdi> · <bdi>{receipt.host}</bdi> ·{" "}
+                    <bdi>{receipt.actor}</bdi>
+                  </div>
+                </div>
+              )}
               {!peerText && (
                 <SessionCollaborators
                   sessions={sessions}
                   peers={access.peers}
                   stale={presenceStale}
                   canTakeOver={!!takeover}
+                  progress={
+                    operation && typeof operation === "object"
+                      ? operation
+                      : undefined
+                  }
                   onControl={controlClient}
                   disabled={pending}
                   onSelect={(selected) => selectPeer(JSON.stringify(selected))}
@@ -1255,8 +1327,13 @@ function LanAccessRow({
               </div>
             </>
           )}
-          <WorkbenchNotice noticeKey={notice ?? "lan-access"} level="info">
-            {notice ? <p role="status">{t(notice)}</p> : null}
+          <WorkbenchNotice
+            noticeKey={typeof notice === "string" ? notice : "lan-access"}
+            level="info"
+          >
+            {typeof notice === "string" ? (
+              <p role="status">{t(notice)}</p>
+            ) : null}
           </WorkbenchNotice>
           <WorkbenchNotice noticeKey="lan-access-error" level="error">
             {access && error !== null ? (

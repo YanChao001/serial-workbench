@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import type {
   LanPairingVersion,
   LanSessionClient,
@@ -10,6 +10,7 @@ import { matchingClient, samePairingVersion } from "./lan-pairing";
 
 export function LanClientControls({
   clients,
+  progress,
   version,
   disabled,
   writable,
@@ -17,6 +18,7 @@ export function LanClientControls({
   onConfirm,
 }: {
   clients: readonly LanSessionClient[];
+  progress?: { actorId: string; checking: boolean };
   version: LanPairingVersion;
   disabled: boolean;
   writable: boolean;
@@ -30,6 +32,8 @@ export function LanClientControls({
     client: LanSessionClient;
     version: LanPairingVersion;
   }>();
+  // 缓存的设置页重新显示时，必须从第一步重新确认。
+  useLayoutEffect(() => () => setConfirm(undefined), []);
   // 离线、撤权或重新配对会终止本次确认，原标识重新出现也不能续用。
   const current =
     confirm &&
@@ -62,6 +66,16 @@ export function LanClientControls({
             const actionable =
               writable && (canOperate ? canTakeOver : !!restrictionRevision);
             const confirming = client === current;
+            const working = progress?.actorId === actorId;
+            const action = canOperate
+              ? "lanAccess.takeover"
+              : "lanAccess.restore";
+            const confirmAction = canOperate
+              ? "lanAccess.confirmTakeover"
+              : "lanAccess.confirmRestore";
+            const ongoing = canOperate
+              ? "lanAccess.takingOver"
+              : "lanAccess.restoring";
             const suffix = actorId.slice(-10);
             const short =
               actorId.length > 14 &&
@@ -103,7 +117,8 @@ export function LanClientControls({
                     variant={confirming ? "default" : "outline"}
                     ref={confirming ? activeAction : undefined}
                     aria-disabled={disabled}
-                    className="aria-disabled:opacity-50"
+                    aria-busy={working}
+                    className="scroll-my-2 aria-disabled:opacity-50 aria-busy:cursor-wait aria-busy:aria-disabled:opacity-100"
                     onClick={() => {
                       if (disabled) return;
                       if (!confirming) {
@@ -114,17 +129,13 @@ export function LanClientControls({
                       onConfirm(client);
                     }}
                   >
-                    {confirming
+                    {working
                       ? t(
-                          canOperate
-                            ? "lanAccess.confirmTakeover"
-                            : "lanAccess.confirmRestore",
+                          progress.checking
+                            ? "lanAccess.checkingClient"
+                            : ongoing,
                         )
-                      : t(
-                          canOperate
-                            ? "lanAccess.takeover"
-                            : "lanAccess.restore",
-                        )}
+                      : t(confirming ? confirmAction : action)}
                   </Button>
                 )}
                 {confirming && (
