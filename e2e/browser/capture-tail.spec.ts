@@ -206,9 +206,14 @@ test.afterEach(async ({ page }, info) => {
     ),
   ).toEqual([]);
 });
-function recording(page: Page, n: number) {
+function recording(
+  page: Page,
+  n: number,
+  reference = workspace.captures[n - 1],
+) {
+  const version = reference?.revision ? ` v${reference.revision}` : "";
   return page.getByRole("tab", {
-    name: `Recording ${n} \u00b7 Read only`,
+    name: `Recording ${n} · Read only${version}`,
     exact: true,
   });
 }
@@ -318,7 +323,7 @@ test("a real crash receipt restores the verified recording without reopening the
     captureTails: { results: { [reference.id]: verifiedTail } },
   });
   await page.goto("./#/");
-  await recording(page, 1).click();
+  await recording(page, 1, reference).click();
   const receive = panel(page);
   await expect(
     receive.getByText("Recording incomplete", { exact: true }),
@@ -976,7 +981,7 @@ test("delayed Chinese crash recovery enables HEX on the recording before inspect
     },
   });
   const { release } = await holdWorkbenchChunk(page, "capture-tail-panel");
-  const tab = page.getByRole("tab", { name: "录制 1 · 只读", exact: true });
+  const tab = page.getByRole("tab", { name: "录制 1 · 只读 v3", exact: true });
   const view = page.getByRole("region", { name: "录制", exact: true });
   try {
     await page.goto("./#/");
@@ -1035,6 +1040,71 @@ test("delayed Chinese crash recovery enables HEX on the recording before inspect
   await expect(
     page.getByRole("button", { name: "发送", exact: true }),
   ).toBeDisabled();
+});
+
+test("saved recording tab identity survives closing the preceding tab", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 880, height: 600 });
+  await seedWorkbenchFixture(page, {
+    workspace,
+    sharedSettings: { fontSize: "lg" },
+    sidebarCollapsed: true,
+    theme: "dark",
+    drafts: { unconnected: "DO NOT SEND" },
+    captureTails: {
+      results: {
+        [refA.id]: tail(refA, "FIRST_RX"),
+        [refB.id]: tail(refB, "SECOND_RX"),
+      },
+    },
+  });
+  await page.goto("./#/");
+  const first = recording(page, 1);
+  const second = recording(page, 2);
+  await second.click();
+  await expect(panel(page)).toContainText("SECOND_RX");
+  await page.screenshot({ path: info.outputPath("saved-before-close.png") });
+  await second.press("ArrowLeft");
+  await expect(first).toBeFocused();
+  await expect(page.getByRole("tooltip")).toContainText(
+    "File ID recording-a · Version 3",
+  );
+  await expect(panel(page)).toContainText("FIRST_RX");
+  await first.press("Delete");
+  await expect(panel(page)).toContainText("SECOND_RX");
+  await expect(panel(page)).not.toContainText("FIRST_RX");
+  await page.screenshot({ path: info.outputPath("saved-after-close.png") });
+  await expect(second).toBeFocused({ timeout: 2000 });
+  await expect(second).toHaveAttribute("aria-selected", "true");
+  await expect(first).toHaveCount(0);
+  await expect(second).toHaveAccessibleDescription(
+    /workbench-gui-host.*recording-b.*not pinned/,
+  );
+  await second.hover();
+  await expect(page.getByRole("tooltip")).toContainText("recording-b");
+  await page.keyboard.press("Escape");
+  const expand = panel(page).getByRole("button", {
+    name: "Recording · Expand",
+  });
+  await expand.press("Enter");
+  const details = page.getByRole("dialog", { name: "Recording", exact: true });
+  await expect(details.getByText(refB.hostId, { exact: true })).toBeVisible();
+  await expect(details.getByText(refB.id, { exact: true })).toBeVisible();
+  await expect(details.getByText("Version 8", { exact: true })).toBeVisible();
+  await page.screenshot({ path: info.outputPath("saved-details.png") });
+  await page.keyboard.press("Escape");
+  await expect(expand).toBeFocused();
+  await second.press("ArrowLeft");
+  await expect(
+    page.getByRole("tab", { name: "Send draft", exact: true }),
+  ).toBeFocused();
+  await expect(
+    page.getByRole("textbox", { name: "Send draft", exact: true }),
+  ).toHaveValue("DO NOT SEND");
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
 });
 
 test("closing a recording before its panel loads only reads the remaining tab", async ({
@@ -1357,7 +1427,7 @@ test("workspace replacement and Host failure exclude late tail bodies without di
   ).toHaveValue(other.name);
   await dialog.press("Escape");
   await expect(dialog).toHaveCount(0);
-  await recording(page, 1).click();
+  await recording(page, 1, refB).click();
   await expect(panel(page)).toContainText("CURRENT_WORKSPACE_BODY");
   await expect(draft).toHaveValue("LOCAL EDIT BEFORE SWITCH");
   await draft.fill("LOCAL EDIT IN OTHER WORKSPACE");
@@ -1411,7 +1481,10 @@ test("workspace replacement and Host failure exclude late tail bodies without di
       ),
     )
     .toBeGreaterThan(before);
-  await expect(recording(page, 1)).toHaveAttribute("aria-selected", "true");
+  await expect(recording(page, 1, refB)).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
   await expect(
     page.getByRole("combobox", { name: "Choose device", exact: true }),
   ).toBeDisabled();

@@ -1,4 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { SurfaceState } from "@/components/native-page";
+import { ContractValidationError } from "@serial-workbench/contracts";
+import { Button } from "@/components/ui/button";
+import { guardActionEnter } from "@/commands/guard-action-enter";
 import type {
   CaptureTailResult,
   ObjectRef,
@@ -52,6 +56,9 @@ export function CaptureTailPanel({
   presentationLabels?: StreamPresentationLabels;
 }) {
   const { hostId, kind, id, revision } = reference;
+  const provenance = labels.captureProvenance;
+  const region = useRef<HTMLElement>(null);
+  const [attempt, retry] = useState(0);
   const stableRef = useMemo(
     () => ({
       hostId,
@@ -104,6 +111,7 @@ export function CaptureTailPanel({
     permission: TailPermission;
     value?: CaptureTailResult;
     code?: string;
+    invalidReply?: boolean;
     eventKey?: string;
   }>();
   useEffect(() => {
@@ -149,11 +157,12 @@ export function CaptureTailPanel({
         setLoaded({
           permission: authority,
           code: nativeErrorCode(reason) ?? "",
+          invalidReply: reason instanceof ContractValidationError,
           eventKey: operationFailureEventKey(reason),
         });
       });
     return () => controller.abort();
-  }, [authority, read, stableRef]);
+  }, [authority, read, stableRef, attempt]);
   // 撤权和重新授权可能在同一批次送达。只采用当前授权期间读取的结果。
   const result = loaded?.permission === authority ? loaded : undefined;
   const value = result?.value;
@@ -179,8 +188,10 @@ export function CaptureTailPanel({
         : undefined;
   const failureMessage =
     result?.code !== undefined && !statusMessage
-      ? (errors[result.code] ??
-        labels.operationText.failure(result.code || undefined))
+      ? result.invalidReply
+        ? provenance.invalidReply
+        : (errors[result.code] ??
+          labels.operationText.failure(result.code || undefined))
       : undefined;
   const incomplete =
     value?.state === "incomplete" ? labels.captureStates.incomplete : undefined;
@@ -229,6 +240,27 @@ export function CaptureTailPanel({
         >
           <PopoverTitle>{labels.captureTail}</PopoverTitle>
           <dl className="workbench-capture-values px-3 text-xs">
+            <div>
+              <dt>{provenance.storageHost}</dt>
+              <dd>
+                <bdi>{value.captureRef.hostId}</bdi>
+              </dd>
+            </div>
+            <div>
+              <dt>
+                {value.captureRef.kind === "file"
+                  ? provenance.fileId
+                  : provenance.recordingId}
+              </dt>
+              <dd>
+                <bdi>{value.captureRef.id}</bdi>
+                {value.captureRef.revision && (
+                  <span className="block">
+                    {provenance.version(value.captureRef.revision)}
+                  </span>
+                )}
+              </dd>
+            </div>
             <div>
               <dt>{labels.status}</dt>
               <dd>{labels.captureStates[value.state]}</dd>
@@ -285,8 +317,14 @@ export function CaptureTailPanel({
           : (statusMessage ??
             (value?.records.length === 0 ? labels.captureEmpty : undefined));
   return (
-    <section aria-label={labels.captureTail} className="workbench-capture-tail">
+    <section
+      ref={region}
+      tabIndex={-1}
+      aria-label={labels.captureTail}
+      className="workbench-capture-tail"
+    >
       <WorkbenchNotice
+        inline
         noticeKey={`capture-tail:${key}:${result?.code ?? ""}`}
         eventKey={result?.eventKey}
         log={
@@ -300,7 +338,7 @@ export function CaptureTailPanel({
             : undefined
         }
       >
-        {failureMessage ? <span role="alert">{failureMessage}</span> : null}
+        {failureMessage}
       </WorkbenchNotice>
       {(!value || value.mode === "redacted") && (
         <div
@@ -334,6 +372,33 @@ export function CaptureTailPanel({
             />
           )}
         </>
+      )}
+      {failureMessage && authority && (
+        <div className="workbench-capture-failure">
+          <SurfaceState
+            failed
+            action={
+              <Button
+                variant="outline"
+                size="sm"
+                onKeyDown={guardActionEnter}
+                onClick={() => {
+                  region.current?.focus({ preventScroll: true });
+                  setLoaded(undefined);
+                  retry((current) => current + 1);
+                }}
+              >
+                {labels.retry}
+              </Button>
+            }
+          >
+            {provenance.readFailed}
+            {revision && " · " + provenance.version(revision)}
+            <span className="block text-muted-foreground text-xs">
+              {failureMessage}
+            </span>
+          </SurfaceState>
+        </div>
       )}
       {contentStatus ? (
         <div className="workbench-capture-empty">

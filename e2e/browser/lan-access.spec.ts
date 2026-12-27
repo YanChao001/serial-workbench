@@ -2234,6 +2234,113 @@ test("LAN directory scrolls a long list without losing the peer and clears it on
   );
 });
 
+test("shared recording tab identity separates two revisions through a failed read", async ({
+  page,
+}, info) => {
+  const { reference } = await prepareDirectory(page, "zh");
+  await page.setViewportSize({ width: 880, height: 600 });
+  const open = async (revision: string) => {
+    const ref = { ...reference, revision };
+    await directoryResult(page, [ref]);
+    await page.evaluate((captureRef) => {
+      window.workbenchFixture.captureTailResults[captureRef.id] = {
+        captureRef,
+        sourceFingerprint: "b".repeat(64),
+        state: "complete",
+        verifiedPrefix: "0",
+        containerComplete: true,
+        sourceContinuous: true,
+        firstRecord: "0",
+        records: [],
+      };
+    }, ref);
+    const directory = await openSharedDirectory(page, "zh");
+    await directory
+      .getByRole("button", { name: zhCN["lanRecording.open"], exact: true })
+      .click();
+    await expect(directory).toHaveCount(0);
+    await expect(
+      page.getByRole("region", { name: "录制", exact: true }),
+    ).toContainText(zhCN["workbench.captureEmpty"]);
+  };
+  await open("7");
+  await open("8");
+  const first = page.getByRole("tab", {
+    name: "录制 1 · 只读 v7",
+    exact: true,
+  });
+  const second = page.getByRole("tab", {
+    name: "录制 2 · 只读 v8",
+    exact: true,
+  });
+  await expect(second).toHaveAttribute("aria-selected", "true");
+  await page.screenshot({ path: info.outputPath("shared-revisions.png") });
+  await first.click();
+  const panel = page.getByRole("region", { name: "录制", exact: true });
+  const failure = panel.getByRole("alert");
+  await expect(failure).toContainText("无法读取这条录制 · 版本 7");
+  await expect(failure).toContainText(
+    zhCN["workbench.captureProvenance.invalidReply"],
+  );
+  await expect(page.locator("[data-sonner-toast]")).toHaveCount(0);
+  await expect(panel).not.toContainText(zhCN["workbench.captureEmpty"]);
+  await expect(first).toContainText("v7");
+  await expect(second).toContainText("v8");
+  await page.setViewportSize({ width: 390, height: 520 });
+  const retry = panel.getByRole("button", { name: zhCN["common.retry"] });
+  await expect(retry).toBeInViewport({ ratio: 1 });
+  await page.screenshot({ path: info.outputPath("shared-wrong-version.png") });
+  await page.evaluate((ref) => {
+    const result = window.workbenchFixture.captureTailResults[ref.id];
+    if (!result) throw new Error("Missing recording");
+    result.captureRef = ref;
+  }, reference);
+  await retry.press("Enter");
+  await expect(panel).toContainText(zhCN["workbench.captureEmpty"]);
+  await expect(panel).toBeFocused();
+  expect(
+    await page.evaluate(
+      () =>
+        window.workbenchFixture.captureTailRequests.at(-1)?.query.params
+          .captureRef,
+    ),
+  ).toEqual(reference);
+  await page.evaluate((id) => {
+    const result = window.workbenchFixture.captureTailResults[id];
+    if (!result) throw new Error("Missing recording");
+    result.captureRef = { ...result.captureRef, revision: "8" };
+  }, reference.id);
+  await first.press("Delete");
+  await expect(
+    page.getByRole("region", { name: "录制", exact: true }),
+  ).toContainText(zhCN["workbench.captureEmpty"]);
+  await expect(second).toBeFocused({ timeout: 2000 });
+  await expect(second).toHaveAccessibleDescription(
+    new RegExp(reference.hostId + ".*" + reference.id + ".*8"),
+  );
+  await second.hover();
+  const tooltip = page.getByRole("tooltip");
+  await expect(tooltip).toContainText(reference.id);
+  await expect(tooltip).toContainText("版本 8");
+  await expect(tooltip).toBeInViewport();
+  const hint = page
+    .locator('[data-slot="tooltip-content"]')
+    .filter({ hasText: reference.id });
+  await expect(hint).toBeInViewport({ ratio: 1 });
+  await page.screenshot({ path: info.outputPath("shared-identity.png") });
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({ width: 880, height: 600 });
+  await open("8");
+  await expect(page.getByRole("tab", { name: /录制 .*只读/ })).toHaveCount(1);
+  await open("9");
+  await expect(
+    page.getByRole("tab", { name: "录制 3 · 只读 v9", exact: true }),
+  ).toHaveAttribute("aria-selected", "true");
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
 test("desktop workbench opens shared recordings and clears their bytes on revocation", async ({
   page,
 }, info) => {
