@@ -1794,9 +1794,6 @@
   white-space: nowrap;
 }
 :where([data-slot="select-content"]) {
-  /* 将原有上下内边距各留 1px 给滚动区，避免整像素滚动裁掉小数行高的首末项。 */
-  --select-scroll-inset: 1px;
-  padding-block: calc(var(--menu-padding) - var(--select-scroll-inset));
   overflow: hidden;
 }
 :where([data-slot="select-content"][data-align-trigger="false"]) {
@@ -1831,6 +1828,9 @@
 }
 :where([data-slot="select-viewport"]) {
   min-block-size: 0;
+  /* 在原有菜单留白内吸收整像素滚动误差，首末项完整可见。 */
+  --select-scroll-inset: 1px;
+  margin-block: calc(-1 * var(--select-scroll-inset));
   padding-block: var(--select-scroll-inset);
   scroll-padding-block: var(--select-scroll-inset);
 }
