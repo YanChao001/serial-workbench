@@ -1197,6 +1197,18 @@ for (const theme of ["light", "dark"] as const) {
     });
     await expect(external).toHaveAttribute("href", releaseUrl);
     await expect(external).toHaveAttribute("rel", "noopener noreferrer");
+    await external.focus();
+    await external.dispatchEvent("compositionstart");
+    await page.keyboard.press("Enter");
+    await external.dispatchEvent("compositionend");
+    await notes.focus();
+    await page.keyboard.down("Enter");
+    await external.focus();
+    await page.keyboard.down("Enter");
+    await page.keyboard.up("Enter");
+    expect(
+      await page.evaluate(() => window.updateNotesFixture.openedUrls),
+    ).toEqual([]);
     await external.click();
     await expect
       .poll(() => page.evaluate(() => window.updateNotesFixture.openedUrls))

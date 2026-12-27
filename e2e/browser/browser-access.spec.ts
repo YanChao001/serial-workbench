@@ -126,9 +126,18 @@ test("desktop settings lets a person pair and revoke browser access", async ({
   expect(wideCopy.x).toBeGreaterThan(wideCode.x + wideCode.width);
   expect(Math.abs(wideCopy.y - wideCode.y)).toBeLessThan(2);
   expect(Math.abs(wideCopy.height - wideCode.height)).toBeLessThan(2);
-  await expect(
-    dialog.getByRole("link", { name: "Open in browser" }),
-  ).toHaveAttribute("href", "http://127.0.0.1:9240");
+  const link = dialog.getByRole("link", { name: "Open in browser" });
+  const url = "http://127.0.0.1:9240";
+  await expect(link).toHaveAttribute("href", url);
+  await link.focus();
+  await page.keyboard.down("Enter");
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.workbenchFixture.openedExternalLinks),
+    )
+    .toEqual([new URL(url).href]);
   await expect(dialog.getByText("browser-hidden-fixture")).toHaveCount(0);
   await page.setViewportSize({ width: 420, height: 360 });
   const narrowCode = await code.boundingBox();
