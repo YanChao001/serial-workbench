@@ -480,7 +480,15 @@ export function TitleBar() {
                 ) ?? quickButton.current;
           }}
           onEscapeKeyDown={(event) => {
-            if (!isInitialShortcutPress(event)) event.preventDefault();
+            // 弹窗先收到 Esc。搜索框有内容时留给它清词，下一次独立按键再关闭。
+            const field = event.target;
+            if (
+              !isInitialShortcutPress(event) ||
+              (field instanceof HTMLInputElement &&
+                field.type === "search" &&
+                field.value)
+            )
+              event.preventDefault();
           }}
           closeLabel={t("common.close")}
         >
