@@ -1,6 +1,6 @@
 import { useId, useMemo, useState } from "react";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
+import { NumericDraftInput } from "./numeric-draft-input";
 import { OptionsSelect } from "@/components/options-select";
 import { useI18n } from "@/providers/i18n";
 import {
@@ -64,6 +64,11 @@ export function useThresholdFields(
       !rule?.field ||
       invalidInputs.hysteresis ||
       invalidInputs.consecutive);
+  const errors = {
+    limit: "workbench.alarm.invalidLimit",
+    hysteresis: "workbench.alarm.invalidHysteresis",
+    consecutive: "workbench.alarm.invalidSamples",
+  } as const;
   const unit = channels.find((channel) => channel.id === rule?.field)?.unit;
   const controls = rule && (
     <>
@@ -104,15 +109,17 @@ export function useThresholdFields(
           />
         </div>
         {(["limit", "hysteresis", "consecutive"] as const).map((key) => (
-          <label className="grid min-w-0 gap-1" key={key}>
-            {key === "limit"
-              ? continuous
-                ? t("monitor.limit")
-                : t(below ? "workbench.alarm.low" : "workbench.alarm.high")
-              : t(`workbench.alarm.${key}`)}
-            {key !== "consecutive" && unit ? ` (${unit})` : null}
-            <Input
-              type="number"
+          <div className="grid min-w-0 content-start gap-1" key={key}>
+            <label htmlFor={id + "-" + key}>
+              {key === "limit"
+                ? continuous
+                  ? t("monitor.limit")
+                  : t(below ? "workbench.alarm.low" : "workbench.alarm.high")
+                : t(`workbench.alarm.${key}`)}
+              {key !== "consecutive" && unit ? ` (${unit})` : null}
+            </label>
+            <NumericDraftInput
+              id={id + "-" + key}
               disabled={running}
               aria-required={key === "limit" || undefined}
               placeholder={
@@ -120,19 +127,30 @@ export function useThresholdFields(
               }
               aria-invalid={(showError && invalidInputs[key]) || undefined}
               aria-describedby={
-                showError && invalidInputs[key] ? id + "-error" : undefined
+                showError && invalidInputs[key]
+                  ? id + "-" + key + "-error"
+                  : undefined
               }
               step={key === "consecutive" ? 1 : "any"}
               min={key === "limit" ? undefined : key === "hysteresis" ? 0 : 1}
               max={key === "consecutive" ? 10000 : undefined}
               value={draft[key]}
-              onChange={(event) => {
+              onValueChange={(value) => {
                 continuous?.onEdit();
                 if (key === "limit") setLimitEdited(true);
-                setDraft({ ...draft, [key]: event.currentTarget.value });
+                setDraft({ ...draft, [key]: value });
               }}
             />
-          </label>
+            {showError && invalidInputs[key] && (
+              <p
+                id={id + "-" + key + "-error"}
+                role="alert"
+                className="text-destructive wrap-anywhere"
+              >
+                {t(errors[key])}
+              </p>
+            )}
+          </div>
         ))}
       </div>
       {(!continuous || recovery) && (
@@ -155,13 +173,14 @@ export function useThresholdFields(
           )}
         </p>
       )}
-      {showError && (
-        <p id={id + "-error"} role="alert" className="text-destructive">
-          {field && !rule.field
-            ? t("workbench.alarm.missingField", { field })
-            : t("workbench.alarm.invalid")}
-        </p>
-      )}
+      {showError &&
+        (!rule.field || !Object.values(invalidInputs).some(Boolean)) && (
+          <p id={id + "-error"} role="alert" className="text-destructive">
+            {field && !rule.field
+              ? t("workbench.alarm.missingField", { field })
+              : t("workbench.alarm.invalid")}
+          </p>
+        )}
     </>
   );
   return { rule, invalid, controls, selectDefault };

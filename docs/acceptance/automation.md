@@ -172,6 +172,8 @@ cargo test --locked -p serial-workbench-cli --test commands headless_offline_ --
 
 ### 独立连续监测（VIZ-14）
 
+[#1612](https://github.com/YanChao001/serial-workbench/pull/1612) [监测表单](../../e2e/browser/threshold-monitor.spec.ts)在确认帧边界后粘贴两行样本数，撤销确认并阻止启动。阈值支持负小数，分隔数字不能合并。逐项关联阈值、滞回和样本数错误，核对零调用和零写入。
+
 **工作台操作。** 连接具备监测动作的 Host，打开已保存图表绑定的工程视图，在「规则触发」展开「连续字段监测」。随包 0.1.12 只有上文的一次性规则，不显示此入口。自动化参考包 0.1.13 提供 `swb.reference.automation.monitor`。
 
 1. 选择字段和上下限方向，输入阈值、滞回及连续点数，核对恢复边界。按需启用可见窗口提示音或后台托盘提醒。暂停对端发送，勾选「下一字节是帧首」，点击「开始监测」。
@@ -330,6 +332,8 @@ recorded_send_2                   recorded_send_2
 
 ### 系统密钥槽的录制和重绑
 
+[#1612](https://github.com/YanChao001/serial-workbench/pull/1612) [模拟凭据发送](../../e2e/browser/credential-send.spec.ts)核对分行写入超时保留分隔，禁用发送复核，提示超时上限。未接触系统密钥。
+
 先运行 `cargo test --locked -p serial-workbench-host --lib credential_store::tests -- --test-threads=1`。Windows 测试以独有名称创建并清理合成系统凭据。真实本机 IPC 核对普通连接拒绝、用户控制连接接纳与客户端原身份。隔离 Host 对端回查完整写入和部分未知范围，检查缺失、跨 Host、修订冲突、派发前撤权时无凭据写入，同键查回只用原回执。Raw 和操作数据库用字节及 Base64 检查样本正文；存在 WAL 时同样检查。当前 Windows 本机证明保留在 `.cache/recorded-command-sequence/windows-confirmed-credential-retest.log`。
 
 `cargo test --locked -p serial-workbench-ipc --lib serial_credentials::tests -- --test-threads=1` 使用私有 profile 验证创建锁、同名同值重试和同名异值拒绝。Host 用例再从同一原生创建接口保存测试凭据，经真实 Control IPC 显式确认，并由独立测试对端核对实际写入。两部分日志为 `.cache/recorded-command-sequence/windows-named-credential.log`。
@@ -391,6 +395,8 @@ SEC-05 的候选 `90ade42b` 在 Windows x64、Linux x64、macOS arm64 和 macOS 
 运行 `pnpm test src/features/workbench/test-suite.test.ts` 核对报告可解析、显示转义、取消和不确定结果。用 `pnpm test:ui e2e/browser/test-suite.spec.ts --workers 1` 核对工作台接线、二次运行趋势和实际保存请求。桌面原生选择器与真实串口对端继续结合正式候选验收。
 
 ## 离线应答错误注入（PROTO-13）
+
+[#1612](https://github.com/YanChao001/serial-workbench/pull/1612) [离线注入](../../e2e/browser/test-suite.spec.ts)向位号粘贴分行数字，关联范围错误并隐藏导出。修正后再核对位翻转、校验、丢弃及延时结果。
 
 用 `pnpm test:ui e2e/browser/test-suite.spec.ts` 在 Virtual Echo 示例将位号改为 7，确认 `53` 变为 `D3`。同一端口从第 1 代重开为第 2 代后仍显示 `D3`，运行按钮禁用。将套件改成无效 JSON 再恢复，预览回到默认的 `52`。退出模拟后才允许主动运行。全程检查命令序列调用与发送字节均为零。[#1517](https://github.com/YanChao001/serial-workbench/pull/1517)
 

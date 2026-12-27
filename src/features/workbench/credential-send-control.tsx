@@ -14,6 +14,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { SingleTokenInput } from "./single-token-input";
 import type { LocalCredentialIntent } from "@/lib/tauri";
 import type { HostContextValue } from "@/providers/host-context";
 import { useI18n } from "@/providers/i18n";
@@ -359,7 +360,7 @@ export function CredentialSendControl({
                   <label htmlFor={`${fieldId}-timeout`}>
                     {t("credential.wait")}
                   </label>
-                  <Input
+                  <SingleTokenInput
                     id={`${fieldId}-timeout`}
                     inputMode="numeric"
                     value={writeWait}
@@ -368,8 +369,8 @@ export function CredentialSendControl({
                     aria-describedby={
                       !waitValid ? fieldId + "-wait-hint" : undefined
                     }
-                    onChange={(event) => {
-                      setWriteWait(event.currentTarget.value);
+                    onValueChange={(value) => {
+                      setWriteWait(value);
                       setFailure("");
                     }}
                   />

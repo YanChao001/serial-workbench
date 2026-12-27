@@ -1,3 +1,4 @@
+import { pasteLines } from "./automation-hex";
 import { expect, test } from "@playwright/test";
 import { validateActionSpec } from "../../packages/contracts/src/generated/validators.mjs";
 import { builtinConnectionSequenceAction } from "../../packages/plugin-sdk/examples/reference-automation/connection-sequence-model";
@@ -78,6 +79,10 @@ test("hardware flow owns RTS and cancelling a reordered sequence retains its ope
   await tool.getByRole("combobox", { name: "Step 2", exact: true }).click();
   await page.getByRole("option", { name: "Wait", exact: true }).click();
   const delay = tool.getByRole("textbox", { name: "Wait (ms)" });
+  await pasteLines(delay, "1\n2");
+  await expect(delay).toHaveValue("1 2");
+  await expect(delay).toHaveAttribute("aria-invalid", "true");
+  await expect(start).toBeDisabled();
   await delay.fill("0");
   await expect(delay).toHaveAccessibleDescription(/1 to 15000/);
   await expect(start).toBeDisabled();
@@ -260,6 +265,10 @@ test("connection parameters can preview, confirm and reopen one ordered startup 
   const before = tool.getByRole("textbox", {
     name: "Wait before opening (ms)",
   });
+  await pasteLines(before, "1\n2");
+  await expect(before).toHaveValue("1 2");
+  await expect(before).toHaveAttribute("aria-invalid", "true");
+  await expect(start).toBeDisabled();
   await before.fill("30001");
   await expect(before).toHaveAccessibleDescription(/0 to 30000/);
   await expect(start).toBeDisabled();
@@ -298,6 +307,10 @@ test("connection parameters can preview, confirm and reopen one ordered startup 
   const ready = tool.getByRole("textbox", { name: "HEX bytes" }).last();
   await ready.fill("4f 4b");
   const timeout = tool.getByRole("textbox", { name: "Timeout (ms)" });
+  await pasteLines(timeout, "1\n2");
+  await expect(timeout).toHaveValue("1 2");
+  await expect(timeout).toHaveAttribute("aria-invalid", "true");
+  await expect(start).toBeDisabled();
   await timeout.fill("15001");
   await expect(timeout).toHaveAccessibleDescription(
     /Step 2.*Timeout.*1 to 15000/,

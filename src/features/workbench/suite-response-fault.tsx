@@ -1,7 +1,7 @@
 import { useId, useMemo, useRef, useState } from "react";
 import { formatHex } from "@serial-workbench/host-client";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { NumericDraftInput } from "./numeric-draft-input";
 import {
   Select,
   SelectContent,
@@ -167,19 +167,18 @@ export function SuiteResponseFault({
     }
   }
   function input(key: "byte" | "bit" | "delay", value: string, max: number) {
+    const invalid = parameter(value, max) === undefined;
     return (
       <label className="grid min-w-0 gap-1">
         {t(`responseFault.${key}Input`, { max })}
-        <Input
-          type="number"
+        <NumericDraftInput
           min={0}
           max={max}
           step={1}
           value={value}
-          onChange={(event) =>
-            onChange({ ...settings, [key]: event.currentTarget.value })
-          }
-          aria-invalid={parameter(value, max) === undefined}
+          onValueChange={(next) => onChange({ ...settings, [key]: next })}
+          aria-invalid={invalid}
+          aria-describedby={invalid ? id + "-parameters" : undefined}
         />
       </label>
     );
@@ -302,7 +301,9 @@ export function SuiteResponseFault({
           </Button>
         </>
       ) : (
-        <p role="alert">{t("responseFault.invalid")}</p>
+        <p id={id + "-parameters"} role="alert" className="text-destructive">
+          {t("responseFault.invalid")}
+        </p>
       )}
     </fieldset>
   );

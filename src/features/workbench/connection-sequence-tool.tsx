@@ -14,6 +14,7 @@ import { isOperationActive } from "@/lib/operation-state";
 import { OptionsSelect } from "@/components/options-select";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SingleTokenInput } from "./single-token-input";
 import { nativeErrorText } from "@/lib/native-error";
 import { requestOperationCancel } from "@/lib/operation-cancel";
 import { rpcJsonObject } from "@/lib/rpc-json";
@@ -456,14 +457,14 @@ export default function ConnectionSequenceTool({
           </div>
           <label className="flex items-center gap-2">
             {t("connectionSequence.beforeOpen")}
-            <Input
+            <SingleTokenInput
               className="w-20 tabular-nums"
               {...validation("beforeOpenMs")}
               value={draft.beforeOpenMs}
               inputMode="numeric"
               disabled={busy}
-              onChange={(event) =>
-                setDraft({ ...draft, beforeOpenMs: event.target.value })
+              onValueChange={(beforeOpenMs) =>
+                setDraft({ ...draft, beforeOpenMs })
               }
             />
           </label>
@@ -601,16 +602,13 @@ export default function ConnectionSequenceTool({
                     {step.kind === "delay" && (
                       <label className="grid gap-1.5 text-sm">
                         {t("connectionSequence.delay")}
-                        <Input
+                        <SingleTokenInput
                           {...validation("milliseconds", index)}
                           value={step.milliseconds}
                           inputMode="numeric"
                           disabled={busy}
-                          onChange={(event) =>
-                            replaceStep({
-                              ...step,
-                              milliseconds: event.target.value,
-                            })
+                          onValueChange={(milliseconds) =>
+                            replaceStep({ ...step, milliseconds })
                           }
                         />
                       </label>
@@ -632,16 +630,13 @@ export default function ConnectionSequenceTool({
                     {step.kind === "ready" && (
                       <label className="grid gap-1.5 text-sm">
                         {t("connectionSequence.timeout")}
-                        <Input
+                        <SingleTokenInput
                           {...validation("timeoutMs", index)}
                           value={step.timeoutMs}
                           inputMode="numeric"
                           disabled={busy}
-                          onChange={(event) =>
-                            replaceStep({
-                              ...step,
-                              timeoutMs: event.target.value,
-                            })
+                          onValueChange={(timeoutMs) =>
+                            replaceStep({ ...step, timeoutMs })
                           }
                         />
                       </label>

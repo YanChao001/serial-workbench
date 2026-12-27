@@ -5204,6 +5204,9 @@ export const en = {
   "workbench.alarm.recoveryBoundary": "Recovery {comparison} {value}",
   "workbench.alarm.missingField":
     "Select the {field} channel again or choose another monitored field and check the threshold.",
+  "workbench.alarm.invalidLimit": "Enter a numeric threshold.",
+  "workbench.alarm.invalidHysteresis": "Enter a nonnegative value.",
+  "workbench.alarm.invalidSamples": "Enter a whole number from 1 to 10,000.",
   "workbench.alarm.invalid":
     "Select a field and enter a limit, nonnegative hysteresis and 1–10,000 consecutive samples.",
   "workbench.alarm.coalesced":

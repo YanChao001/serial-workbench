@@ -491,6 +491,8 @@ RTS 结算后焦点回到原按钮。发送定时 BREAK 后，停止可用时接
 
 ## 连接时序编排（CONN-10）
 
+[#1612](https://github.com/YanChao001/serial-workbench/pull/1612) [连接序列](../../e2e/browser/connection-sequence.spec.ts)分别向打开前等待、步骤等待和就绪超时粘贴两行数字，保留分隔，标明有误的步骤并阻止启动。更正后按原序列提交。
+
 [#1551](https://github.com/YanChao001/serial-workbench/pull/1551) 在[受控浏览器](../../e2e/browser/connection-sequence.spec.ts)复现长按 Enter 连续下移和删除后误添加 DTR 步骤。修复后，移到中间仍聚焦方向按钮，到边界转到该步骤类型，删除最后一步后停在「添加步骤」。恢复空白后直接关闭，编辑和校验期间未提交时序。
 
 420 px 中文深色核对 DSR/DTR 占用、连接后等待和就绪超时合计 24000 ms 可运行，增加 1 ms 即提示总值和上限。英文浅色核对 RTS/CTS、连接前等待、单步时限、非法和超长 HEX，错误描述关联对应控件。窄窗和宽窗均核对运行位置。显式运行后检查步骤顺序和字节，取消后保留已打开会话的回执。
