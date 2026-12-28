@@ -458,6 +458,10 @@ SEC-05 的候选 `90ade42b` 在 Windows x64、Linux x64、macOS arm64 和 macOS 
 
 ## 用户脚本运行（AUTO-01）
 
+[#1735](https://github.com/YanChao001/serial-workbench/pull/1735) [任务归属与停止](../../e2e/browser/trusted-script-tool.spec.ts)。按住 A 的停止按钮，让 A 结束并在同一会话启动 B。鼠标或空格松开后取消请求均为零，焦点在状态栏。再次确认只取消 B 一次。延迟停止授权并关闭重开工具，底栏保持「正在请求停止」，等待接纳后显示「已请求停止」，终态回执到达后才显示「已停止」。
+
+从活动打开自己的任务，先聚焦返回值或按住停止，再撤回详情。焦点回到输出标题，旧输出移除，保留任务编号及返回入口，恢复时不取消。用一条活动任务和 127 条终态记录移出原详情，历史页不能展示或停止其他任务。其他客户端的脚本只保留活动摘要和限制说明。重读输出不重新执行脚本。
+
 **重连与草稿。** 用 `pnpm test:ui e2e/browser/trusted-script-tool.spec.ts` 打开 Virtual Echo，编辑 TypeScript 并添加断点。确认期间将同一会话从第 1 代重开到第 2 代。旧确认关闭，不得提交。核对源码、语言、断点和未保存提示，取消关闭后重新确认。仅允许向第 2 代提交一次。运行与调试确认均须展示会话身份。[#1514](https://github.com/YanChao001/serial-workbench/pull/1514)
 
 AUTO-01 软件验收通过。[`e5fb052e` 四目标预检](https://github.com/YanChao001/serial-workbench/actions/runs/50062971740)在 Windows、Linux、Intel Mac 和 Apple Silicon 上验证了 JS/TS 的日志、定时器、串口读写与任务回收。各目标的签名 Host 均只写一次 `00 FF`，取消和撤权后存活 worker 均为零。Lua 与 MicroPython 传感器包分别通过坏帧拒绝和双向转换，归档摘要与各自构建一致。外部语言调试归 AUTO-03，实机及发行安装另验。

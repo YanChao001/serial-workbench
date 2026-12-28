@@ -3280,6 +3280,14 @@ export const en = {
   "scriptDebug.unavailable": "The script debug session is no longer available.",
   "scriptDebug.pauseChanged":
     "The pause changed. Use the current stack or try again.",
+  "trustedScript.history": "Script task details",
+  "trustedScript.task": "Task",
+  "trustedScript.requestingStop": "Requesting stop…",
+  "trustedScript.backToActivity": "Back to activity",
+  "trustedScript.historyMissing":
+    "Script details are unavailable. Return to Activity to check the task status.",
+  "trustedScript.detailsUnavailable": "Script details are unavailable.",
+  "trustedScript.otherClient": "View script output in the client that ran it.",
   "trustedScript.title": "Run script",
   "trustedScript.source": "Source code",
   "trustedScript.language": "Language",

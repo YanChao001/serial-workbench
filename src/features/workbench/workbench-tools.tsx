@@ -944,6 +944,7 @@ export function WorkbenchTools({
             read={host.readFile}
             cancel={host.stopScript}
             stops={host.state.scriptStops}
+            returnToActivity={context.returnToActivity}
             scriptDebug={
               ready && debuggerRegistered ? host.scriptDebug : undefined
             }

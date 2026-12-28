@@ -39,7 +39,7 @@ export function ActivityPanel({
   onFollowChange,
   onLocate,
   readInput,
-  canLocate,
+  resolveLocation,
   currentActorId,
   describeTarget,
 }: {
@@ -64,7 +64,9 @@ export function ActivityPanel({
   onFollowChange: (value: boolean) => void;
   onLocate: (operation: OperationSummary) => void;
   readInput?: OperationInputReader;
-  canLocate?: (operation: OperationSummary) => boolean;
+  resolveLocation?: (
+    operation: OperationSummary,
+  ) => { canLocate: boolean; reason?: string } | undefined;
   currentActorId?: string;
   describeTarget?: (target: OperationSummary["target"]) => string | undefined;
 }) {
@@ -232,8 +234,12 @@ export function ActivityPanel({
             </li>
           );
         })}
-        {visible.map((operation) => {
+        {visible.map((operation, index) => {
           const target = describeTarget?.(operation.target);
+          const location = resolveLocation?.(operation);
+          const reasonId = location?.reason
+            ? effectId + "-locate-" + index
+            : undefined;
           return (
             <li key={operation.operationId}>
               <div>
@@ -273,10 +279,11 @@ export function ActivityPanel({
                   size="sm"
                   variant="ghost"
                   disabled={
-                    !(canLocate
-                      ? canLocate(operation)
+                    !(resolveLocation
+                      ? location?.canLocate
                       : operation.revealTarget.sessionId)
                   }
+                  aria-describedby={reasonId}
                   aria-label={`${labels.locate} ${operation.operationId}`}
                   onClick={() => onLocate(operation)}
                 >
@@ -298,6 +305,14 @@ export function ActivityPanel({
                   )}
                 </OperationDetails>
               </div>
+              {location?.reason && (
+                <p
+                  id={reasonId}
+                  className="col-span-full text-xs text-muted-foreground wrap-anywhere"
+                >
+                  {location.reason}
+                </p>
+              )}
             </li>
           );
         })}

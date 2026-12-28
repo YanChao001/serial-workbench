@@ -4,6 +4,7 @@ import {
   useId,
   useLayoutEffect,
   useMemo,
+  type RefObject,
   useRef,
   useState,
 } from "react";
@@ -12,6 +13,8 @@ import {
   type Operation,
   type Target,
 } from "@serial-workbench/contracts";
+import { operationControlKey } from "@/lib/operation-cancel";
+import { GuardedActionButton } from "./guarded-action-button";
 import { guardControlActivation } from "@/commands/guard-action-enter";
 import { matchesSessionOperation } from "@/lib/host-target";
 import { isOperationActive } from "@/lib/operation-state";
@@ -111,15 +114,25 @@ async function readResult(
 function ScriptOutput({
   operation,
   read,
-  onRetry,
+  heading,
 }: {
   operation: Operation;
   read: HostContextValue["readFile"];
-  onRetry: () => void;
+  heading: RefObject<HTMLHeadingElement | null>;
 }) {
   const { t } = useI18n();
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<Result | null>();
+  const content = useRef<HTMLDivElement>(null);
+  // 详情撤回或重新读取时，只接回原本在输出内容里的焦点。
+  useLayoutEffect(() => {
+    const region = content.current;
+    const anchor = heading.current;
+    return () => {
+      if (region?.contains(region.ownerDocument.activeElement))
+        anchor?.focus({ preventScroll: true });
+    };
+  }, [heading, result]);
   const load = useEffectEvent(async (signal: AbortSignal) => {
     try {
       const value = await readResult(operation, read, signal);
@@ -141,14 +154,14 @@ function ScriptOutput({
     );
   if (!result)
     return (
-      <div className="flex flex-wrap items-center gap-2">
+      <div ref={content} className="flex flex-wrap items-center gap-2">
         <p role="alert">{t("trustedScript.readError")}</p>
         <Button
           type="button"
           size="sm"
           variant="outline"
           onClick={() => {
-            onRetry();
+            heading.current?.focus();
             setResult(undefined);
             setAttempt((n) => n + 1);
           }}
@@ -161,7 +174,7 @@ function ScriptOutput({
     result.failed ? "trustedScript.failure" : "trustedScript.returnValue",
   );
   return (
-    <div className="grid min-w-0 gap-1 text-xs">
+    <div ref={content} className="grid min-w-0 gap-1 text-xs">
       {result.logs.length > 0 && (
         <>
           <h4 className="font-medium">{t("scriptEditor.log")}</h4>
@@ -196,6 +209,7 @@ type ScriptToolProps = {
   actorId?: string;
   operations: Operation[];
   revealedOperationId?: string;
+  returnToActivity?: () => void;
   wait: HostContextValue["waitForOperation"];
   read: HostContextValue["readFile"];
   scriptDebug?: HostContextValue["scriptDebug"];
@@ -240,6 +254,7 @@ function ScriptSession({
   actorId,
   operations,
   revealedOperationId,
+  returnToActivity,
   wait,
   read,
   cancel,
@@ -680,10 +695,14 @@ function ScriptSession({
             }
           />
         )}
-        {operation && (
+        {(historical || operation) && (
           <section
             aria-labelledby={id + "-output"}
-            className="grid min-w-0 gap-2 border-t pt-2"
+            className={
+              historical
+                ? "grid min-w-0 gap-2"
+                : "grid min-w-0 gap-2 border-t pt-2"
+            }
           >
             <div className="flex items-baseline flex-wrap gap-x-3 gap-y-1">
               <h3
@@ -694,8 +713,20 @@ function ScriptSession({
               >
                 {t("trustedScript.output")}
               </h3>
-              <SessionIdentity target={operation.target} />
+              {operation && <SessionIdentity target={operation.target} />}
+              <p
+                id={id + "-task"}
+                className="text-xs text-muted-foreground select-text wrap-anywhere"
+              >
+                {t("trustedScript.task")} ·{" "}
+                <span>{operation?.operationId ?? revealedOperationId}</span>
+              </p>
             </div>
+            {!operation && (
+              <p role="status" className="text-sm wrap-anywhere">
+                {t("trustedScript.historyMissing")}
+              </p>
+            )}
             {stop && !stop.pending && active && (
               <p
                 role="alert"
@@ -704,17 +735,17 @@ function ScriptSession({
                 {nativeErrorText(stop.failure, t)}
               </p>
             )}
-            {operation.error && operation.state !== "cancelled" && (
+            {operation?.error && operation.state !== "cancelled" && (
               <p className="wrap-anywhere text-sm text-destructive">
                 {nativeErrorText(operation.error, t)}
               </p>
             )}
-            {resultKey && (
+            {operation && resultKey && (
               <ScriptOutput
                 key={resultKey}
                 operation={operation}
                 read={read}
-                onRetry={() => outputHeading.current?.focus()}
+                heading={outputHeading}
               />
             )}
           </section>
@@ -724,10 +755,12 @@ function ScriptSession({
         {operation && (
           <p
             ref={statusField}
+            id={id + "-status"}
             role="status"
             tabIndex={-1}
             className="me-auto min-w-0 flex-1 basis-36 text-sm wrap-anywhere"
           >
+            {stop?.pending && t("trustedScript.requestingStop") + " · "}
             {debugStatus ??
               operationText(t, (code) => code ?? "").states[operation.state]}
           </p>
@@ -742,9 +775,17 @@ function ScriptSession({
             }}
           />
         )}
+        {historical && returnToActivity && (
+          <Button variant="outline" onClick={returnToActivity}>
+            {t("trustedScript.backToActivity")}
+          </Button>
+        )}
         {active && cancel && (
-          <Button
+          <GuardedActionButton
             ref={stopButton}
+            scope={operationControlKey(operation)}
+            focusTargetId={id + (historical ? "-output" : "-status")}
+            aria-describedby={id + "-task"}
             variant="outline"
             disabled={stop?.pending || operation.state === "cancel_requested"}
             onClick={() => {
@@ -753,7 +794,7 @@ function ScriptSession({
             }}
           >
             {t("trustedScript.stop")}
-          </Button>
+          </GuardedActionButton>
         )}
         {!historical && !pause && (
           <Button
