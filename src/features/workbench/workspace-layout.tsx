@@ -121,6 +121,7 @@ import {
 import { useSessionWindow } from "./session-window";
 import { useI18n } from "@/providers/i18n";
 import { nativeErrorText } from "@/lib/native-error";
+import { WorkbenchWait } from "./workbench-wait";
 import { operationFailureEventKey, WorkbenchNotice } from "./workbench-notice";
 import { deviceSelector, PaneFocus } from "./pane-focus";
 import { guardControlActivation } from "@/commands/guard-action-enter";
@@ -645,6 +646,7 @@ export type WorkspaceLayoutProps = {
   ) => Promise<Operation | undefined>;
   onOpenReplay?: (
     signal?: AbortSignal,
+    onSubmitting?: () => void,
   ) => Promise<(Operation & { recordingName?: string }) | undefined>;
   onOpenLanReplay?: (
     reference: ObjectRef,
@@ -886,8 +888,16 @@ export function WorkspaceLayout({
   const [closingSessions, setClosingSessions] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
-  const [choosing, setChoosing] = useState(false);
-  const choosingResource = useRef(false);
+  const [filePhase, setFilePhase] = useState<
+    "pickingReplay" | "busy" | "stopped"
+  >();
+  const choosing = filePhase === "pickingReplay" || filePhase === "busy";
+  const choosingResource = useRef<{
+    controller: AbortController;
+    pickingReplay: boolean;
+  } | null>(null);
+  const replayTrigger = useRef<HTMLButtonElement | null>(null);
+  const replayWaitId = useId();
   const [error, setError] = useState<WorkbenchActionFailure>();
   const lastFailure = useRef(0);
   const failure = error
@@ -1046,6 +1056,17 @@ export function WorkspaceLayout({
     workspaceKey,
     workspaceSelection,
   ]);
+  const stopPickingReplay = useCallback((manual = false) => {
+    const choice = choosingResource.current;
+    if (!choice?.pickingReplay) return;
+    choosingResource.current = null;
+    choice.controller.abort();
+    setFilePhase(manual ? "stopped" : undefined);
+  }, []);
+  useLayoutEffect(
+    () => () => stopPickingReplay(),
+    [workspaceScope, stopPickingReplay],
+  );
   const [lastTargets, setLastTargets] = useState(
     () => new Map<string, ReopenTarget>(),
   );
@@ -2465,8 +2486,8 @@ export function WorkspaceLayout({
     action: (signal: AbortSignal) => Promise<unknown>,
     module: UserLogModule = "application",
     ownsFeedback?: () => boolean,
+    controller = new AbortController(),
   ) {
-    const controller = new AbortController();
     pending.current.add(controller);
     try {
       await action(controller.signal);
@@ -2479,13 +2500,29 @@ export function WorkspaceLayout({
     }
     return controller.signal.aborted;
   }
-  async function choose(action: (signal: AbortSignal) => Promise<void>) {
+  async function choose(
+    action: (signal: AbortSignal, submitting: () => void) => Promise<void>,
+    pickingReplay = false,
+  ) {
     if (choosingResource.current) return;
-    choosingResource.current = true;
-    setChoosing(true);
-    const aborted = await act(action);
-    choosingResource.current = false;
-    if (!aborted) setChoosing(false);
+    const choice = { controller: new AbortController(), pickingReplay };
+    choosingResource.current = choice;
+    setFilePhase(pickingReplay ? "pickingReplay" : "busy");
+    // 选择文件可以放弃，提交给 Host 之后由真实操作决定终态。
+    function submitting() {
+      if (choosingResource.current !== choice) return;
+      choice.pickingReplay = false;
+      setFilePhase("busy");
+    }
+    const aborted = await act(
+      (signal) => action(signal, submitting),
+      "application",
+      undefined,
+      choice.controller,
+    );
+    if (choosingResource.current !== choice) return;
+    choosingResource.current = null;
+    if (!aborted) setFilePhase(undefined);
   }
   function openReplay(
     opener = onOpenReplay,
@@ -2500,11 +2537,17 @@ export function WorkspaceLayout({
       });
       return;
     }
-    if (!opener) return;
+    if (!opener || choosingResource.current) return;
+    const picking = opener === onOpenReplay || opener === onOpenReplayPeer;
+    replayTrigger.current =
+      returnFocus ??
+      (dialogTrigger.current instanceof HTMLButtonElement
+        ? dialogTrigger.current
+        : null);
     const focus = ++focusRevision.current;
     setFollowing(false);
-    void choose(async (signal) => {
-      const operation = await opener(signal);
+    void choose(async (signal, submitting) => {
+      const operation = await opener(signal, submitting);
       if (operation && !signal.aborted && focus === focusRevision.current)
         setPendingReplay({
           operationId: operation.operationId,
@@ -2512,7 +2555,7 @@ export function WorkspaceLayout({
           recordingName: operation.recordingName,
           connectionKey: nativeOwnershipKey,
         });
-    });
+    }, picking);
   }
   function locate(activity: ActivityLocation) {
     const location = resolveActivity(activity);
@@ -3883,6 +3926,15 @@ export function WorkspaceLayout({
         }}
       />
     );
+  const replayPicker =
+    filePhase === "pickingReplay"
+      ? {
+          id: replayWaitId,
+          message: t("workbench.replayTransmit.picking"),
+          stopLabel: t("workbench.stopWaiting"),
+          stop: () => stopPickingReplay(true),
+        }
+      : undefined;
   const panelFallback = <p role="status">{t("common.loading")}</p>;
   const panelStyle =
     panelHeight !== undefined
@@ -4196,7 +4248,7 @@ export function WorkspaceLayout({
         }
         onReplayPeer={
           !disabled && !choosing && onOpenReplayPeer
-            ? () => openReplay(onOpenReplayPeer)
+            ? (trigger) => openReplay(onOpenReplayPeer, trigger)
             : undefined
         }
       />
@@ -4215,6 +4267,22 @@ export function WorkspaceLayout({
         />
       ) : null}
 
+      {replayPicker && dialog !== "capture" && (
+        <div className="shrink-0 border-b px-2 py-1 text-sm">
+          <WorkbenchWait
+            id={replayPicker.id}
+            trigger={replayTrigger}
+            stopLabel={replayPicker.stopLabel}
+            message={replayPicker.message}
+            onStop={replayPicker.stop}
+          />
+        </div>
+      )}
+      <WorkbenchNotice noticeKey="replay-picker-stopped">
+        {filePhase === "stopped" && (
+          <p role="status">{t("workbench.fileWaitStopped")}</p>
+        )}
+      </WorkbenchNotice>
       <WorkbenchNotice
         noticeKey={`binding:${unboundDraftMessage ?? labels.bindingUnavailable}`}
       >
@@ -5086,6 +5154,7 @@ export function WorkspaceLayout({
                   isReplay ||
                   isCapture,
                 replayDisabled: disabled || choosing,
+                replayPicker,
                 onOpenReplay: onOpenReplay ? () => openReplay() : undefined,
                 onStart:
                   onStartCapture && sessionId

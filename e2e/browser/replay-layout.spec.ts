@@ -26,8 +26,10 @@ import {
 } from "../../src/features/workbench/test-fixtures";
 import { en } from "../../src/i18n/en";
 import { zhCN } from "../../src/i18n/zh-CN";
+import { defaults } from "./json-fixtures";
 import { xyCaptureFixture } from "./xy-capture.fixture";
 import {
+  holdNextFile,
   seedWorkbenchFixture,
   type ReplayLayoutFixture,
 } from "./workbench.fixture";
@@ -2984,11 +2986,19 @@ async function seedRecordedPeer(
   page: Page,
   withBackup = false,
   language: "en" | "zh" = "en",
+  switchable = false,
 ) {
   await page.setViewportSize({ width: 420, height: 660 });
   await seedWorkbenchFixture(page, {
     language,
     theme: language === "zh" ? "dark" : "light",
+    ...(switchable && {
+      workspace: { ...defaults.workspace, name: "Bench A" },
+      captureTails: {
+        results: {},
+        workspaces: { other: { ...defaults.workspace, name: "Bench B" } },
+      },
+    }),
   });
   await page.goto("./#/");
   await expect(page.locator(".workbench")).toBeVisible();
@@ -3046,6 +3056,8 @@ async function seedRecordedPeer(
             command === "choose_file_resource" &&
             args.role === "capturePeerSource"
           ) {
+            if (window.workbenchFixture.holdFile)
+              return window.workbenchFixture.holdFile();
             return {
               reference: backup ? { ...source, id: "backup-source" } : source,
               name: backup ? "backup.swbc" : "controller.swbc",
@@ -3289,6 +3301,187 @@ async function seedRecordedPeer(
     },
   );
 }
+
+async function holdRecording(page: Page) {
+  return holdNextFile(page, {
+    reference: {
+      hostId: "workbench-gui-host",
+      kind: "file",
+      id: "expired-source",
+      revision: "1",
+    },
+    name: "expired.swbc",
+    length: "850",
+    mime: "application/octet-stream",
+  });
+}
+
+test("capture dialog can stop or dismiss a pending replay selection", async ({
+  page,
+}, info) => {
+  await seedWorkbenchFixture(page, { language: "en" });
+  await page.goto("./#/");
+  const capture = page.getByRole("button", { name: "Capture", exact: true });
+  await capture.click();
+  const dialog = page.getByRole("dialog", { name: "Capture", exact: true });
+  const open = dialog.getByRole("button", { name: "Open replay", exact: true });
+  const stop = dialog.getByRole("button", {
+    name: "Stop waiting",
+    exact: true,
+  });
+  for (const key of ["Enter", "Escape", "related"]) {
+    if (key === "related") await capture.click();
+    const held = await holdRecording(page);
+    await open.focus();
+    await open.press("Enter");
+    await held.started();
+    await expect(stop).toBeFocused();
+    await expect(stop).toHaveAccessibleDescription(
+      en["workbench.replayTransmit.picking"],
+    );
+    if (key === "Enter")
+      await page.screenshot({
+        path: info.outputPath("capture-replay-wait.png"),
+      });
+    if (key === "related") {
+      await dialog
+        .getByRole("button", { name: "Runtime status", exact: true })
+        .click();
+      await expect(dialog).toBeHidden();
+    } else {
+      await stop.press(key);
+      if (key === "Enter") await expect(open).toBeFocused();
+      else await expect(capture).toBeFocused();
+    }
+    await held.release();
+    await expect(
+      page.getByRole("button", { name: "Stop waiting", exact: true }),
+    ).toHaveCount(0);
+    expect(
+      await page.evaluate(() =>
+        window.workbenchFixture.invocations.filter(
+          ({ actionId }) =>
+            actionId === "replay.open" || actionId === "capture.start",
+        ),
+      ),
+    ).toEqual([]);
+  }
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
+async function peerCalls(page: Page) {
+  return page.evaluate(
+    () =>
+      Reflect.get(
+        Reflect.get(window, "recordedPeerFixture"),
+        "invocations",
+      ) as unknown[],
+  );
+}
+
+for (const language of ["en", "zh"] as const) {
+  test(`recorded peer can stop waiting for a file and choose again (${language})`, async ({
+    page,
+  }, info) => {
+    await seedRecordedPeer(page, false, language);
+    const t = language === "en" ? en : zhCN;
+    const held = await holdRecording(page);
+    const menu = page.getByRole("button", {
+      name: t["workbench.tools.more"],
+      exact: true,
+    });
+    await menu.click();
+    await page
+      .getByRole("menuitem", {
+        name: t["workbench.replayPeer.open"],
+        exact: true,
+      })
+      .click();
+    await held.started();
+    const stop = page.getByRole("button", {
+      name: t["workbench.stopWaiting"],
+      exact: true,
+    });
+    await expect(stop).toHaveAccessibleDescription(
+      t["workbench.replayTransmit.picking"],
+    );
+    await stop.focus();
+    await expect(stop).toBeInViewport({ ratio: 1 });
+    await page.screenshot({
+      path: info.outputPath("peer-wait-" + language + ".png"),
+    });
+    await stop.press("Enter");
+    await expect(menu).toBeFocused();
+    await expect(
+      page.getByText(t["workbench.fileWaitStopped"], { exact: true }).first(),
+    ).toBeVisible();
+    await held.release();
+    await expect(stop).toHaveCount(0);
+    await menu.press("Enter");
+    await page
+      .getByRole("menuitem", {
+        name: t["workbench.replayPeer.open"],
+        exact: true,
+      })
+      .click();
+    await expect(
+      page.getByRole("region", {
+        name: t["workbench.replayPeer.title"],
+        exact: true,
+      }),
+    ).toBeVisible();
+    expect(await peerCalls(page)).toHaveLength(1);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+  });
+}
+
+test("recorded peer ignores a late selection after switching workspace", async ({
+  page,
+}, info) => {
+  await seedRecordedPeer(page, false, "en", true);
+  await page.setViewportSize({ width: 1120, height: 660 });
+  const held = await holdRecording(page);
+  await selectReplayCommand(page, "Simulate recorded peer");
+  await held.started();
+  await page.getByRole("button", { name: "Workspace", exact: true }).click();
+  const editor = page.getByRole("dialog", { name: "Workspace", exact: true });
+  await editor
+    .getByRole("combobox", { name: "Choose workspace", exact: true })
+    .click();
+  await page.getByRole("option", { name: "Bench B", exact: true }).click();
+  const field = editor.getByRole("textbox", {
+    name: "Workspace name",
+    exact: true,
+  });
+  await expect(field).toHaveValue("Bench B");
+  await field.focus();
+  await held.release();
+  await page.screenshot({ path: info.outputPath("peer-workspace.png") });
+  await expect(field).toBeFocused();
+  expect(await peerCalls(page)).toEqual([]);
+  await editor.press("Escape");
+  await expect(editor).toBeHidden();
+  await selectReplayCommand(page, "Simulate recorded peer");
+  await expect(
+    page.getByRole("tab", {
+      name: "Recorded peer · controller.swbc",
+      exact: true,
+    }),
+  ).toHaveAttribute("aria-selected", "true");
+  expect(await peerCalls(page)).toEqual([
+    expect.objectContaining({
+      actionId: "replay.peer.open",
+      target: expect.objectContaining({ id: "recorded-source" }),
+    }),
+  ]);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
 
 async function failNextPeerRead(page: Page) {
   await page.evaluate(() =>
