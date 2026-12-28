@@ -33,12 +33,18 @@ export const StructuredFieldTable = memo(function StructuredFieldTable({
   nameLabel,
   detailsLabel,
   actions,
+  showUnit = true,
+  showQuality = true,
+  selectedId,
   rows,
 }: {
   caption: string;
   nameLabel?: string;
   detailsLabel?: string;
   actions?: boolean;
+  showUnit?: boolean;
+  showQuality?: boolean;
+  selectedId?: string;
   rows: readonly StructuredFieldRow[];
 }) {
   const { t } = useI18n();
@@ -57,18 +63,19 @@ export const StructuredFieldTable = memo(function StructuredFieldTable({
       cellClass: "whitespace-normal wrap-anywhere font-mono tabular-nums",
     },
   ];
-  if (!layout?.hideUnit)
+  if (showUnit && !layout?.hideUnit)
     columns.push({
       key: "unit",
       label: t("workbench.fieldTable.unit"),
       width: layout?.unitWidth,
     });
-  columns.push({
-    key: "quality",
-    label: t("workbench.fieldTable.quality"),
-    width: layout?.qualityWidth,
-    cellClass: "whitespace-normal",
-  });
+  if (showQuality)
+    columns.push({
+      key: "quality",
+      label: t("workbench.fieldTable.quality"),
+      width: layout?.qualityWidth,
+      cellClass: "whitespace-normal",
+    });
   if (detailsLabel !== undefined && !layout?.hideDetails)
     columns.push({
       key: "details",
@@ -115,7 +122,10 @@ export const StructuredFieldTable = memo(function StructuredFieldTable({
       </TableHeader>
       <TableBody>
         {rows.map((row) => (
-          <TableRow key={row.id}>
+          <TableRow
+            key={row.id}
+            aria-current={row.id === selectedId || undefined}
+          >
             {columns.map(({ key, cellClass, width }) => {
               const Cell = key === "name" ? TableHead : TableCell;
               return (

@@ -46,10 +46,10 @@ export default function ModbusPage({
   const deviceKey = JSON.stringify([key, context.session?.deviceId]);
   return (
     <div
-      className="app-scroll-region h-full min-w-0 space-y-3 overflow-auto p-3"
+      className="app-scroll-region h-full min-w-0 overflow-auto p-1"
       data-tool-page={page}
     >
-      <h2 className="text-base font-semibold">
+      <h2 className="sr-only">
         {t(page === "master" ? "nav.modbusMaster" : "nav.modbusSlave")}
       </h2>
       <Suspense fallback={<p role="status">{t("common.loading")}</p>}>
@@ -57,21 +57,21 @@ export default function ModbusPage({
           {page === "slave" ? (
             <Server key={deviceKey} access={slave} initiallyExpanded />
           ) : timeline && (timeline.available || timeline.followOnly) ? (
-            <div className="space-y-3" key={key}>
+            <div className="space-y-1" key={key}>
               <Registers access={timeline} initiallyExpanded />
               {!timeline.followOnly && (
                 <Timeline key={deviceKey} access={timeline} />
               )}
             </div>
           ) : !available && host.state.status === "ready" ? (
-            <p className="text-sm">
+            <p className="p-2 text-sm">
               {t("workbench.modbus.unavailable")}{" "}
               <Link to="/plugins" className="underline underline-offset-4">
                 {t("workbench.framing.openPlugins")}
               </Link>
             </p>
           ) : (
-            <p className="text-sm text-muted-foreground">
+            <p className="p-2 text-sm text-muted-foreground">
               {t("workbench.modbus.connect")}
             </p>
           )}

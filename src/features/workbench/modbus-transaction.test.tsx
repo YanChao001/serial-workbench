@@ -53,6 +53,16 @@ function access(available = true) {
 const language = { language: "en", t: createTranslator(en) } as const;
 type Timeline = ReturnType<typeof timelineModel.parseModbusTimeline>;
 
+function expectUnreadRange() {
+  expect(
+    screen.queryByRole("table", { name: en["workbench.registers.lastRead"] }),
+  ).toBeNull();
+  const table = screen.getByRole("table", {
+    name: en["workbench.registers.preview"],
+  });
+  expect(table).toHaveTextContent(en["workbench.registers.unread"]);
+  expect(table.querySelector("tbody td")).toHaveTextContent("—");
+}
 function registerPanel(source: ReturnType<typeof access>) {
   const tool = (configurationRevision: string) => (
     <I18nContext.Provider value={language}>
@@ -206,7 +216,7 @@ it("stops polling and ignores a read settling after a configuration change in th
   await act(async () => {
     complete(matched(2));
   });
-  expect(screen.queryByRole("table")).toBeNull();
+  expectUnreadRange();
   expect(screen.queryByText(/Skipped frames/)).toBeNull();
   await waitFor(() => expect(watch).toBeEnabled());
   expect(address).toHaveValue(22);
@@ -239,7 +249,7 @@ it("shows the previous sample without a false success after a failed poll, then 
     target: { value: "2" },
   });
   expect(screen.queryByRole("alert")).toBeNull();
-  expect(screen.queryByRole("table")).toBeNull();
+  expectUnreadRange();
   await act(async () => {
     fireEvent.click(screen.getByRole("button", { name: "Read once · FC03" }));
   });
@@ -264,7 +274,7 @@ it("clears previous confirmed values and ends the interval between reads", async
   );
   reconfigure();
   await waitFor(() => expect(watch).toBeEnabled());
-  expect(screen.queryByRole("table")).toBeNull();
+  expectUnreadRange();
   expect(screen.queryByText(/Skipped frames/)).toBeNull();
   expect(reader).toHaveBeenCalledOnce();
 });
@@ -955,7 +965,7 @@ it("rechecks identical operation IDs on a different source, explains lost eviden
   expect(
     await screen.findByText(en["workbench.instrument.unverified"]),
   ).toBeVisible();
-  expect(screen.queryByRole("table")).toBeNull();
+  expectUnreadRange();
   panel.rerender(tool(sessionRead(source, 8), "second"));
   expect(await screen.findByRole("meter")).toHaveAttribute(
     "aria-valuenow",

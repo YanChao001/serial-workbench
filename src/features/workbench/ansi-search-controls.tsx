@@ -1,3 +1,4 @@
+import { Search } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import type { IBufferRange, Terminal } from "@xterm/xterm";
 import { searchEnterStep } from "@/commands/guard-action-enter";
@@ -52,10 +53,12 @@ function clearJob(job?: Job) {
 }
 
 export function AnsiSearchControls({
+  compact,
   terminal,
   isCurrent,
   labels,
 }: {
+  compact?: boolean;
   terminal?: Terminal;
   isCurrent: (terminal: Terminal) => boolean;
   labels: WorkbenchLabels;
@@ -216,7 +219,16 @@ export function AnsiSearchControls({
       }}
       onKeyDown={(event) => handleAnsiPanelKey(event, discard)}
     >
-      <summary>{labels.ansiSearch}</summary>
+      <summary title={labels.ansiSearch}>
+        {compact ? (
+          <>
+            <Search aria-hidden="true" className="ansi-tool-icon" />
+            <span className="ansi-tool-label">{labels.ansiSearch}</span>
+          </>
+        ) : (
+          labels.ansiSearch
+        )}
+      </summary>
       <div className="px-3 pb-2">
         <form
           className="flex flex-wrap items-center gap-2"

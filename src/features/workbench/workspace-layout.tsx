@@ -3982,11 +3982,15 @@ export function WorkspaceLayout({
       if (!root || !tool || !modbusPage || dialog || !workspaceVisible) return;
       pendingModbus.current = undefined;
       if ((tool === "server") !== (modbusPage === "slave")) return;
-      const panel = root.querySelector<HTMLDetailsElement>(
+      const panel = root.querySelector<HTMLElement>(
         `[data-protocol-tool="${tool}"]`,
       );
-      if (panel) panel.open = true;
-      const destination = panel?.querySelector("summary") ?? root;
+      if (panel instanceof HTMLDetailsElement) panel.open = true;
+      const destination =
+        panel?.querySelector<HTMLElement>("[data-modbus-toggle],summary") ??
+        root;
+      if (destination.getAttribute("aria-expanded") === "false")
+        destination.click();
       dialogTrigger.current = destination;
       destination.focus();
     },

@@ -1,3 +1,4 @@
+import { History } from "lucide-react";
 import { useId, useState } from "react";
 import { handleAnsiPanelKey } from "./ansi-panel-key";
 import { Button } from "@/components/ui/button";
@@ -53,9 +54,20 @@ export function AnsiHistoryControls({
 
   return (
     <details className="workbench-ansi-history" onKeyDown={handleAnsiPanelKey}>
-      <summary>
-        {labels.ansiScrollback} · {labels.ansiScrollbackLimit}{" "}
-        {limit.toLocaleString()}
+      <summary
+        title={
+          labels.ansiScrollback +
+          " · " +
+          labels.ansiScrollbackLimit +
+          " " +
+          limit.toLocaleString()
+        }
+      >
+        <History aria-hidden="true" className="ansi-tool-icon" />
+        <span className="ansi-tool-label">
+          {labels.ansiScrollback} · {labels.ansiScrollbackLimit}{" "}
+          {limit.toLocaleString()}
+        </span>
         {snapshot && " · " + snapshot.cols + " × " + snapshot.rows}
         {snapshot?.lostEarlierLines && ` · ${labels.ansiScrollbackTrimmed}`}
       </summary>

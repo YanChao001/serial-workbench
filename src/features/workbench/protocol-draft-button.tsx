@@ -1,4 +1,10 @@
-import { useLayoutEffect, useRef, useState, type RefObject } from "react";
+import {
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { confirmationKeys } from "@/commands/confirmation-keys";
 import { guardControlActivation } from "@/commands/guard-action-enter";
 import { Button } from "@/components/ui/button";
@@ -25,10 +31,12 @@ export function ProtocolDraftButton({
   affected,
   onApply,
   destination,
+  icon,
   size,
 }: {
   label: string;
   size?: "sm";
+  icon?: ReactNode;
   affected: (string | false)[];
   onApply: () => void;
   destination?: RefObject<HTMLTextAreaElement | null>;
@@ -61,7 +69,10 @@ export function ProtocolDraftButton({
     <>
       <Button
         type="button"
-        size={size}
+        size={icon ? "icon-sm" : size}
+        className={icon ? "workbench-icon-button" : undefined}
+        aria-label={icon ? label : undefined}
+        title={icon ? label : undefined}
         variant="outline"
         aria-haspopup={fields ? "dialog" : undefined}
         onKeyDown={guardControlActivation}
@@ -75,7 +86,7 @@ export function ProtocolDraftButton({
           setOpen(true);
         }}
       >
-        {label}
+        {icon ?? label}
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent
