@@ -1,3 +1,5 @@
+import { useBeforeWorkbenchLeave } from "./workbench-dialog-exit";
+import type { useWorkbenchToolAccess } from "./use-workbench-tool-access";
 import { matchesSessionOperation } from "@/lib/host-target";
 import { guardControlActivation } from "@/commands/guard-action-enter";
 import {
@@ -79,6 +81,9 @@ export type SessionControlsLabels = Record<
   | "writeWaitMs"
   | "reconnectBackoffMs"
   | "applyConfiguration"
+  | "applyingConfiguration"
+  | "checkingConfiguration"
+  | "stopWaiting"
   | "cancelConfiguration"
   | "pendingConfigurationHint"
   | "configurationBaseline"
@@ -224,7 +229,7 @@ export type SessionControlsProps = {
   operations: readonly Operation[];
   disabled?: boolean;
   labels: SessionControlsLabels;
-  invoke: HostContextValue["invoke"];
+  invoke: ReturnType<typeof useWorkbenchToolAccess>["invoke"];
   waitForOperation: HostContextValue["waitForOperation"];
   watchActions: HostContextValue["watchActions"];
 };
@@ -480,12 +485,49 @@ function ControlsForm({
     (session.txGate !== "ready" &&
       !(mode === "parameters" && pendingConfiguration)) ||
     session.controlState === "unknown";
-  const invalid = !validSerialConfiguration(draft);
-  const changedFields = CONFIG_FIELDS.filter(
-    (field) => draft[field] !== submitted[field],
+  const checking = useRef<AbortController | null>(null);
+  const [configurationRequest, setConfigurationRequest] = useState<
+    "checking" | Configuration
+  >();
+  const checkingConfiguration = configurationRequest === "checking";
+  const stopCheck = useCallback(() => {
+    const controller = checking.current;
+    if (!controller) return;
+    checking.current = null;
+    controller.abort();
+    setConfigurationRequest(undefined);
+    if (pending.current === controller) {
+      pending.current = null;
+      setBusy(false);
+    }
+  }, []);
+  useBeforeWorkbenchLeave(stopCheck);
+  useLayoutEffect(
+    () => () => stopCheck(),
+    [stopCheck, draft, blocked, configurable, session.revision],
   );
-  const dirty = changedFields.length > 0;
-  const baselineId = dirty ? id + "-baseline" : undefined;
+  const invalid = !validSerialConfiguration(draft);
+  const dirty = !sameSerialConfiguration(draft, submitted);
+  function differences(values: Configuration) {
+    return CONFIG_FIELDS.filter((field) => draft[field] !== values[field])
+      .map(
+        (field) =>
+          labels[field] +
+          " " +
+          configurationValue(field, values[field], labels),
+      )
+      .join(" · ");
+  }
+  // 等回执时仍可编辑，只列出本次提交与当前输入不同的值。
+  const configurationStatus = checkingConfiguration
+    ? labels.checkingConfiguration
+    : configurationRequest
+      ? [labels.applyingConfiguration, differences(configurationRequest)]
+          .filter(Boolean)
+          .join(" · ")
+      : undefined;
+  const baselineId =
+    dirty || configurationStatus ? id + "-baseline" : undefined;
   const hostId =
     target?.kind === "session" &&
     target.id === session.sessionId &&
@@ -755,16 +797,32 @@ function ControlsForm({
     setSubmittedControl(undefined);
     setLastReceipt(undefined);
     setError(undefined);
+    // 只有授权检查可以直接撤回。提交后跟随操作回执，请求取消另走 Host。
+    function finishCheck() {
+      if (
+        checking.current !== controller ||
+        action.actionId !== "session.configure"
+      )
+        return;
+      checking.current = null;
+      setConfigurationRequest(action.params.requested);
+    }
     try {
-      const operation = await invoke(
-        {
-          ...action,
-          target: actionTarget,
-          expectedRevision: session.revision,
-          executionMode: "interactive",
-        },
-        combined,
-      );
+      const input = {
+        ...action,
+        target: actionTarget,
+        expectedRevision: session.revision,
+        executionMode: "interactive" as const,
+      };
+      const configuring = action.actionId === "session.configure";
+      if (configuring) {
+        checking.current = controller;
+        setConfigurationRequest("checking");
+      }
+      const operation = configuring
+        ? await invoke(input, combined, finishCheck)
+        : await invoke(input, combined);
+      finishCheck();
       combined.throwIfAborted();
       if (trackTerminal)
         setSubmittedControl({
@@ -910,9 +968,14 @@ function ControlsForm({
       }
       return terminal;
     } finally {
-      if (pending.current === controller) pending.current = null;
-      if (mounted.current && !controller.signal.aborted) setBusy(false);
-      setPendingLine(undefined);
+      if (checking.current === controller) checking.current = null;
+      if (pending.current === controller) {
+        if (action.actionId === "session.configure")
+          setConfigurationRequest(undefined);
+        pending.current = null;
+        if (mounted.current && !controller.signal.aborted) setBusy(false);
+        setPendingLine(undefined);
+      }
     }
   }
   async function apply(signal?: AbortSignal) {
@@ -1392,38 +1455,48 @@ function ControlsForm({
             className="workbench-tool-footer"
             onKeyDownCapture={guardControlActivation}
           >
-            {dirty && (
+            {(configurationStatus || dirty) && (
               <p
                 className="me-auto min-w-0 flex-1 basis-full @lg/workbench-tool:basis-44 text-xs wrap-anywhere max-h-[12dvh] overflow-y-auto"
                 id={baselineId}
                 role="status"
               >
-                <span className="text-muted-foreground">
-                  {labels.configurationBaseline}
-                </span>{" "}
-                {changedFields
-                  .map(
-                    (field) =>
-                      labels[field] +
-                      " " +
-                      configurationValue(field, submitted[field], labels),
-                  )
-                  .join(" · ")}
+                {configurationStatus ?? (
+                  <>
+                    <span className="text-muted-foreground">
+                      {labels.configurationBaseline}
+                    </span>{" "}
+                    {differences(submitted)}
+                  </>
+                )}
               </p>
             )}
             {cancelAction}
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={!dirty || locallyBusy}
-              aria-describedby={baselineId}
-              onClick={() => {
-                setDraft(submitted);
-                lastField.current?.focus();
-              }}
-            >
-              {labels.resetConfiguration}
-            </Button>
+            {checkingConfiguration ? (
+              <Button
+                key="stop-check"
+                ref={focusAction}
+                variant="outline"
+                size="sm"
+                aria-describedby={baselineId}
+                onClick={stopCheck}
+              >
+                {labels.stopWaiting}
+              </Button>
+            ) : (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={!dirty || locallyBusy}
+                aria-describedby={baselineId}
+                onClick={() => {
+                  setDraft(submitted);
+                  lastField.current?.focus();
+                }}
+              >
+                {labels.resetConfiguration}
+              </Button>
+            )}
             {configurable && (
               <Button
                 size="sm"
@@ -1442,7 +1515,10 @@ function ControlsForm({
                     params: { requested: draft },
                   })
                 }
-                onClick={() => run(() => apply())}
+                onClick={(event) => {
+                  returnAction.current = event.currentTarget;
+                  run(() => apply());
+                }}
               >
                 {labels.applyConfiguration}
               </Button>

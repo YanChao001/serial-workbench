@@ -65,8 +65,14 @@ export function useWorkbenchToolAccess(host: HostContextValue) {
     signal?.throwIfAborted();
     if (!check.allowed) throw { code: "PERMISSION_DENIED" };
   };
-  const invoke: HostContextValue["invoke"] = async (input, signal) => {
+  const invoke = async (
+    input: HostInvocation,
+    signal?: AbortSignal,
+    onSubmitting?: () => void,
+  ) => {
     await requireAllowed(input, signal);
+    signal?.throwIfAborted();
+    onSubmitting?.();
     return host.invoke(input, signal);
   };
 

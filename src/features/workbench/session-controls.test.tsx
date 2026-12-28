@@ -643,6 +643,7 @@ function setupConfigurationApply(
         <SessionControls
           {...props}
           session={session}
+          target={{ ...target, sessionEpoch: session.sessionEpoch }}
           operations={operations}
         />,
       );
@@ -737,6 +738,7 @@ it.each([
         params: { requested },
       },
       expect.any(AbortSignal),
+      expect.any(Function),
     );
     await control.settle();
     expect(control.onConfigurationApplied).toHaveBeenCalledExactlyOnceWith(
@@ -757,9 +759,42 @@ it.each(["1", "1500000", "18446744073709551615"])(
         params: { requested },
       }),
       expect.any(AbortSignal),
+      expect.any(Function),
     );
     await settle();
     expect(onConfigurationApplied).toHaveBeenCalledExactlyOnceWith(requested);
+  },
+);
+
+it.each(["device", "epoch"] as const)(
+  "keeps a late configuration receipt and cancel action off a replacement %s",
+  async (change) => {
+    const control = await pendingConfigurationApply();
+    const accepted = { ...control.admitted, state: "running" as const };
+    control.project([accepted]);
+    const cancel = screen.getByRole("button", {
+      name: controlLabels.cancelConfiguration,
+    });
+    expect(cancel).toBeEnabled();
+    const replacement = {
+      ...session(),
+      ...(change === "device" ? { deviceId: "other" } : { sessionEpoch: "2" }),
+    };
+    control.project([accepted], replacement);
+    expect(cancel).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: controlLabels.cancelConfiguration }),
+    ).toBeNull();
+    const baud = screen.getByLabelText("Baud rate");
+    fireEvent.change(baud, { target: { value: "38400" } });
+    baud.focus();
+    await control.settle();
+    expect(baud).toHaveFocus();
+    expect(baud).toHaveValue("38400");
+    expect(screen.queryByText(controlLabels.configurationReceipt)).toBeNull();
+    expect(control.onCancelOperation).not.toHaveBeenCalled();
+    expect(control.onConfigurationApplied).not.toHaveBeenCalled();
+    expect(control.invoke).toHaveBeenCalledOnce();
   },
 );
 
@@ -1262,6 +1297,7 @@ it.each(["succeeded", "unknown"] as const)(
         params: { requested },
       }),
       expect.any(AbortSignal),
+      expect.any(Function),
     );
     expect(props.onConfigurationApplied).not.toHaveBeenCalled();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();

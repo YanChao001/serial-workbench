@@ -1987,6 +1987,9 @@ export const en = {
   "workbench.tools.writeWaitFixed": "Fixed timeout (advanced)",
   "workbench.tools.reconnectBackoffMs": "Reconnect backoff (ms)",
   "workbench.tools.applyConfiguration": "Apply configuration",
+  "workbench.tools.applyingConfiguration": "Submitted · Awaiting result",
+  "workbench.tools.checkingConfiguration":
+    "Checking permission. No changes submitted.",
   "workbench.tools.cancelConfiguration": "Request cancellation",
   "workbench.tools.pendingConfigurationHint":
     "Sending is paused until all settings are confirmed. Review and reapply the full configuration.",

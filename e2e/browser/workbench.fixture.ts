@@ -268,6 +268,10 @@ export type WorkbenchFixture = {
   queueSample?: QueueStatus | "busy";
   purgeGate?: Promise<void>;
   releasePurge?: () => void;
+  configurationReply?: Promise<void>;
+  releaseConfigurationReply?: () => void;
+  holdConfigureCheck?: () => Promise<void>;
+  releaseConfigureCheck?: () => void;
   configureCheckDelayMs: number;
   configureAllowed: boolean;
   deniedReplayReads: string[];
@@ -583,17 +587,27 @@ export async function publishSessionChange(
   page: Page,
   revision: number,
   change: Partial<SessionSnapshot> = {},
+  inputs?: SessionInputs,
 ) {
   await expect
     .poll(() => page.evaluate(() => window.workbenchFixture.watchingSession))
     .toBe(true);
   expect(
     await page.evaluate(
-      (value) =>
-        window.workbenchFixture.publishSession(
+      ({ value, inputs }) => {
+        if (inputs) window.workbenchFixture.sessionInputSample = inputs;
+        return window.workbenchFixture.publishSession(
           JSON.parse(value) as SessionSnapshot,
-        ),
-      JSON.stringify({ ...session(), revision: String(revision), ...change }),
+        );
+      },
+      {
+        value: JSON.stringify({
+          ...session(),
+          revision: String(revision),
+          ...change,
+        }),
+        inputs,
+      },
     ),
   ).toBe(1);
 }
@@ -4257,6 +4271,36 @@ export async function seedWorkbenchFixture(
                     },
                   };
                 }
+                if (
+                  call.actionId === "session.configure" &&
+                  fixture.configurationReply
+                ) {
+                  if (
+                    currentSession.readOnly ||
+                    call.expectedRevision !== currentSession.revision ||
+                    call.target.sessionId !== currentSession.sessionId ||
+                    call.target.sessionEpoch !== currentSession.sessionEpoch
+                  )
+                    throw new Error("Unexpected configuration target");
+                  await fixture.configurationReply;
+                  const operationId = "configure-" + fixture.invocations.length;
+                  return {
+                    ok: true,
+                    result: {
+                      operation: {
+                        ...sentOperation,
+                        operationId,
+                        rootOperationId: operationId,
+                        actionId: call.actionId,
+                        requestId: call.requestId,
+                        target: call.target,
+                        executionMode: call.executionMode,
+                        state: "cancelled",
+                        result: undefined,
+                      },
+                    },
+                  };
+                }
                 if (call.actionId === "session.purge" && observationProfile) {
                   const { direction, scope } = call.params;
                   if (
@@ -6876,9 +6920,12 @@ export async function seedWorkbenchFixture(
               }
               if (query.actionId === "action.check") {
                 if (query.params.actionId === "session.configure") {
-                  await new Promise<void>((resolve) =>
-                    setTimeout(resolve, fixture.configureCheckDelayMs),
-                  );
+                  if (fixture.holdConfigureCheck)
+                    await fixture.holdConfigureCheck();
+                  else
+                    await new Promise<void>((resolve) =>
+                      setTimeout(resolve, fixture.configureCheckDelayMs),
+                    );
                   return {
                     ok: true,
                     result: {
