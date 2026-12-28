@@ -1,3 +1,4 @@
+import { Keyboard } from "lucide-react";
 import { useContext } from "react";
 import { guardActionEnter } from "@/commands/guard-action-enter";
 import { formatShortcut } from "@/commands/shortcuts";
@@ -20,9 +21,12 @@ export function AnsiKeyHelp({ label }: { label: string }) {
           type="button"
           size="sm"
           variant="outline"
+          className="ansi-key-help"
+          title={label}
           onKeyDown={guardActionEnter}
         >
-          {label}
+          <Keyboard aria-hidden="true" className="ansi-tool-icon" />
+          <span className="ansi-tool-label">{label}</span>
         </Button>
       </PopoverTrigger>
       <PopoverContent aria-label={label} className="desktop-toolbar-details">

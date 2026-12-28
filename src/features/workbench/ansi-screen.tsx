@@ -22,6 +22,8 @@ import { defaults } from "@serial-workbench/contracts";
 import { guardActionEnter } from "@/commands/guard-action-enter";
 import { isImeKey, shortcutClaimsKey } from "@/commands/shortcuts";
 import { shortcutAvailable } from "@/commands/types";
+import type { ReactNode } from "react";
+import { Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { handleAnsiPanelKey } from "./ansi-panel-key";
 import { AnsiKeyHelp } from "./ansi-key-help";
@@ -185,6 +187,7 @@ function drain(projection: Projection) {
 }
 
 export default function AnsiScreen({
+  pageTools,
   items,
   sourceItems,
   encoding,
@@ -198,6 +201,7 @@ export default function AnsiScreen({
   rawTrimmed,
   labels,
 }: {
+  pageTools?: ReactNode;
   items: readonly StreamItem[];
   sourceItems?: readonly StreamItem[];
   encoding: TextEncoding;
@@ -696,7 +700,15 @@ export default function AnsiScreen({
       className="workbench-ansi-view"
       style={terminalTypographyStyle(typography)}
     >
-      <div className="workbench-ansi-tools">
+      <div
+        className={
+          pageTools
+            ? "workbench-ansi-tools workbench-toolbar workbench-receive-toolbar"
+            : "workbench-ansi-tools"
+        }
+        data-surface={pageTools ? "transparent" : undefined}
+      >
+        {pageTools}
         <div className="workbench-ansi-controls">
           <label className="flex items-center gap-2">
             <Switch
@@ -822,9 +834,12 @@ export default function AnsiScreen({
             disabled={status !== "ready" || !history}
             aria-disabled={exporting || undefined}
             onKeyDown={guardActionEnter}
+            className={pageTools ? "workbench-icon-button" : undefined}
+            title={labels.ansiExportColors}
             onClick={() => void exportSnapshot()}
           >
-            {labels.ansiExportColors}
+            <Download aria-hidden="true" className="ansi-tool-icon" />
+            <span className="ansi-tool-label">{labels.ansiExportColors}</span>
           </Button>
           {exportError === "ansiExportColorsFailed" && (
             <span role="status" aria-live={live} className="text-destructive">
@@ -878,6 +893,7 @@ export default function AnsiScreen({
             }
           />
           <AnsiSearchControls
+            compact={!!pageTools}
             terminal={status === "ready" ? history?.terminal : undefined}
             isCurrent={(terminal) => active.current?.terminal === terminal}
             labels={labels}

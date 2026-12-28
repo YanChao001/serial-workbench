@@ -15,6 +15,7 @@ import {
 } from "react";
 import {
   ArrowDown,
+  WrapText,
   ArrowUp,
   Binary,
   CaseSensitive,
@@ -2351,29 +2352,7 @@ export function StreamView({
     </WorkbenchIconButton>
   );
   function renderReceiveToolbar() {
-    if (terminalPage)
-      return (
-        <div
-          className="workbench-toolbar workbench-receive-toolbar"
-          data-surface="transparent"
-        >
-          <h2 className="sr-only">{labels.terminal}</h2>
-
-          <span className="shrink-0 text-sm font-medium">
-            {labels.ansiScreen}
-          </span>
-          {encodingControl}
-          {freezeControl}
-          <label className="ms-auto flex min-w-0 items-center gap-2 text-sm">
-            <span className="truncate">{labels.ansiConvertLf}</span>
-            <Switch
-              aria-label={labels.ansiConvertLf}
-              checked={ansiConvertEol}
-              onCheckedChange={setAnsiConvertEol}
-            />
-          </label>
-        </div>
-      );
+    if (terminalPage) return null;
     return (
       <div
         className="workbench-toolbar workbench-receive-toolbar"
@@ -3205,6 +3184,23 @@ export function StreamView({
           >
             <AnsiScreen
               key={terminalPage ? "page" : "inline"}
+              pageTools={
+                terminalPage ? (
+                  <>
+                    <h2 className="sr-only">{labels.terminal}</h2>
+                    {encodingControl}
+                    <WorkbenchIconButton
+                      label={labels.ansiConvertLf}
+                      aria-pressed={ansiConvertEol}
+                      onKeyDown={guardControlActivation}
+                      onClick={() => setAnsiConvertEol(!ansiConvertEol)}
+                    >
+                      <WrapText aria-hidden="true" />
+                    </WorkbenchIconButton>
+                    {freezeControl}
+                  </>
+                ) : undefined
+              }
               items={displayed}
               sourceItems={mappedSource}
               encoding={receiveCodec}

@@ -1,3 +1,12 @@
+import {
+  Gauge,
+  ArrowDownToLine,
+  Square,
+  RefreshCw,
+  SlidersHorizontal,
+} from "lucide-react";
+import { ModbusPanel } from "./modbus-panel";
+import { WorkbenchIconButton } from "./workbench-icon-button";
 import { useLayoutEffect, useId, useRef, useState } from "react";
 import { ContractValidationError } from "@serial-workbench/contracts";
 import { OptionsSelect } from "@/components/options-select";
@@ -75,6 +84,8 @@ export default function ModbusRegisterTool({
 }) {
   const { t } = useI18n();
   const id = useId();
+  const [settings, setSettings] = useState(!initiallyExpanded);
+  const available = access.available || (access.followOnly && !!access.feed);
   const [draft, setDraft] = useState(initialRegisterDraft);
   const [writeAddress, setWriteAddress] = useState<string>();
   const [writeValue, setWriteValue] = useState("");
@@ -370,35 +381,21 @@ export default function ModbusRegisterTool({
     );
   }
   return (
-    <details
-      data-protocol-tool="registers"
-      open={initiallyExpanded}
-      className="rounded-md border border-border bg-card px-3 py-2"
-      onToggle={(event) => {
-        if (!event.currentTarget.open) {
-          stopWatching();
-          setReviewing(false);
-          if (followOnly) setPanel(false);
-          setFollow(false);
-        }
+    <ModbusPanel
+      tool="registers"
+      title={t("workbench.registers.title")}
+      initiallyExpanded={initiallyExpanded}
+      collapse={() => {
+        stopWatching();
+        setReviewing(false);
+        if (followOnly) setPanel(false);
+        setFollow(false);
       }}
-    >
-      <summary
-        className="cursor-pointer text-sm font-medium"
-        onClick={stopWatching}
-      >
-        {t("workbench.registers.title")}
-      </summary>
-      {!access.available && !(followOnly && access.feed) ? (
-        <p className="mt-2 text-sm">{t("workbench.registers.unavailable")}</p>
-      ) : (
-        <div className="mt-3 space-y-3 text-sm">
-          <fieldset
-            disabled={action.busy}
-            className="workbench-form-grid [--workbench-grid-field-min:9rem] [&>label]:content-end"
-          >
+      controls={
+        available && (
+          <fieldset className="modbus-primary" disabled={action.busy}>
             <label className="grid gap-1">
-              {t("workbench.modbus.transport")}
+              <span className="sr-only">{t("workbench.modbus.transport")}</span>
               <OptionsSelect
                 label={t("workbench.modbus.transport")}
                 value={draft.transport}
@@ -412,7 +409,7 @@ export default function ModbusRegisterTool({
             {numberField("unit")}
             {draft.transport === "tcp" ? (
               <label className="grid gap-1">
-                {t("workbench.modbus.routing")}
+                <span className="sr-only">{t("workbench.modbus.routing")}</span>
                 <OptionsSelect
                   label={t("workbench.modbus.routing")}
                   value={draft.routing}
@@ -425,7 +422,7 @@ export default function ModbusRegisterTool({
               </label>
             ) : null}
             <label className="grid gap-1">
-              {t("workbench.registers.table")}
+              <span className="sr-only">{t("workbench.registers.table")}</span>
               <OptionsSelect
                 label={t("workbench.registers.table")}
                 value={draft.table}
@@ -436,6 +433,89 @@ export default function ModbusRegisterTool({
                 onValueChange={(table) => change({ table })}
               />
             </label>
+            {numberField("address")}
+            {numberField("count")}
+          </fieldset>
+        )
+      }
+      actions={
+        available && (
+          <>
+            <WorkbenchIconButton
+              label={t("workbench.registers.read", {
+                code: draft.table === "holding" ? "03" : "04",
+              })}
+              disabled={
+                !access.available || !range || action.busy || watchingPeer
+              }
+              onKeyDown={guardActionEnter}
+              onClick={() => run(false)}
+            >
+              <ArrowDownToLine aria-hidden="true" />
+            </WorkbenchIconButton>
+            <WorkbenchIconButton
+              label={t(
+                mode === "stopping"
+                  ? "workbench.registers.stopPending"
+                  : monitoring
+                    ? "workbench.registers.stop"
+                    : "workbench.registers.watch",
+              )}
+              aria-pressed={monitoring}
+              disabled={
+                !monitoring &&
+                (!range ||
+                  !access.available ||
+                  range.interval === undefined ||
+                  action.busy ||
+                  watchingPeer)
+              }
+              aria-disabled={mode === "stopping" || undefined}
+              onKeyDown={guardControlActivation}
+              onClick={() => (monitoring ? stopWatching() : run(true))}
+            >
+              {monitoring ? (
+                <Square aria-hidden="true" />
+              ) : (
+                <RefreshCw aria-hidden="true" />
+              )}
+            </WorkbenchIconButton>
+            <WorkbenchIconButton
+              label={t("workbench.registers.settings")}
+              aria-expanded={settings}
+              aria-controls={id + "-settings"}
+              onClick={() => setSettings(!settings)}
+              onKeyDown={guardControlActivation}
+            >
+              <SlidersHorizontal aria-hidden="true" />
+            </WorkbenchIconButton>
+            <WorkbenchIconButton
+              role="checkbox"
+              aria-checked={panel}
+              label={t("workbench.instrument.enable")}
+              variant={panel ? "secondary" : "ghost"}
+              onKeyDown={guardControlActivation}
+              onClick={() => {
+                setPanel(!panel);
+                setFollow(false);
+              }}
+            >
+              <Gauge aria-hidden="true" />
+            </WorkbenchIconButton>
+          </>
+        )
+      }
+    >
+      {!available ? (
+        <p className="mt-2 text-sm">{t("workbench.registers.unavailable")}</p>
+      ) : (
+        <div className="modbus-registers text-sm">
+          <fieldset
+            id={id + "-settings"}
+            hidden={!settings}
+            disabled={action.busy}
+            className="workbench-form-grid [--workbench-grid-field-min:9rem] [&>label]:content-end"
+          >
             <label className="grid gap-1">
               {t("workbench.registers.base")}
               <OptionsSelect
@@ -453,8 +533,7 @@ export default function ModbusRegisterTool({
                 }
               />
             </label>
-            {numberField("address")}
-            {numberField("count")}
+
             <label className="grid gap-1">
               {t("workbench.registers.format")}
               <OptionsSelect
@@ -481,63 +560,39 @@ export default function ModbusRegisterTool({
             {numberField("timeout")}
             {numberField("interval")}
           </fieldset>
-          {range ? (
-            <p className="text-muted-foreground">
-              {t("workbench.registers.range", {
-                address: range.address,
-                count: range.quantity,
-              })}
-            </p>
-          ) : (
-            <p
-              id={id + "-read-error"}
-              role="status"
-              className="text-destructive"
-            >
-              {t("workbench.registers.invalid")}
-            </p>
-          )}
-          {range && range.interval === undefined ? (
-            <p id={id + "-interval-error"} className="text-destructive">
-              {t("workbench.registers.invalidInterval")}
-            </p>
-          ) : null}
-          <div className="flex flex-wrap gap-2">
-            <Button
-              type="button"
-              disabled={
-                !access.available || !range || action.busy || watchingPeer
-              }
-              onKeyDown={guardActionEnter}
-              onClick={() => run(false)}
-            >
-              {t("workbench.registers.read", {
-                code: draft.table === "holding" ? "03" : "04",
-              })}
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              disabled={
-                !monitoring &&
-                (!range ||
-                  !access.available ||
-                  range.interval === undefined ||
-                  action.busy ||
-                  watchingPeer)
-              }
-              aria-disabled={mode === "stopping" || undefined}
-              onKeyDown={guardControlActivation}
-              onClick={() => (monitoring ? stopWatching() : run(true))}
-            >
-              {t(
-                mode === "stopping"
-                  ? "workbench.registers.stopPending"
-                  : monitoring
-                    ? "workbench.registers.stop"
-                    : "workbench.registers.watch",
-              )}
-            </Button>
+          <div className="modbus-read-controls">
+            {!settings && (
+              <span className="text-xs text-muted-foreground">
+                {t(
+                  draft.base === "0"
+                    ? "workbench.registers.zero"
+                    : "workbench.registers.one",
+                )}{" "}
+                · {t(`workbench.registers.format.${draft.format}`)} ·{" "}
+                {draft.order} · {draft.interval} ms
+              </span>
+            )}
+            {range ? (
+              <p className="text-muted-foreground">
+                {t("workbench.registers.range", {
+                  address: range.address,
+                  count: range.quantity,
+                })}
+              </p>
+            ) : (
+              <p
+                id={id + "-read-error"}
+                role="status"
+                className="text-destructive"
+              >
+                {t("workbench.registers.invalid")}
+              </p>
+            )}
+            {range && range.interval === undefined ? (
+              <p id={id + "-interval-error"} className="text-destructive">
+                {t("workbench.registers.invalidInterval")}
+              </p>
+            ) : null}
           </div>
           {mode && (
             <p role="status" className="text-muted-foreground">
@@ -559,310 +614,332 @@ export default function ModbusRegisterTool({
               {t("workbench.instrument.followHint")}
             </p>
           )}
-          <label className="flex w-fit items-center gap-2">
-            <Checkbox
-              checked={panel}
-              onCheckedChange={(v) => {
-                setPanel(v === true);
-                setFollow(false);
-              }}
-            />
-            {t("workbench.instrument.enable")}
-          </label>
-          {panel && range && (
-            <>
-              {access.feed && (
-                <label className="flex w-fit items-center gap-2">
-                  <Checkbox
-                    disabled={followOnly || action.busy}
-                    checked={followOnly || follow}
-                    onCheckedChange={(v) => {
-                      action.clearError();
-                      setFollow(v === true);
-                      setReadback(undefined);
-                      setLast(undefined);
-                      setConfirmed(undefined);
-                    }}
-                  />
-                  {t("workbench.instrument.follow")}
-                </label>
-              )}
-              {watchingPeer && (
-                <p className="text-muted-foreground">
-                  {t(
-                    shared
-                      ? "workbench.instrument.shared"
-                      : peer
-                        ? "workbench.instrument.unverified"
-                        : "workbench.instrument.wait",
+          <div className="modbus-register-body">
+            {" "}
+            {range ? (
+              <div className="modbus-grid">
+                <StructuredFieldTable
+                  showUnit={false}
+                  selectedId={String(targetAddress)}
+                  caption={t(
+                    confirmed
+                      ? "workbench.registers.lastRead"
+                      : "workbench.registers.preview",
                   )}
-                </p>
-              )}
-              {!canWrite && (
-                <label className="grid gap-1">
-                  {t("workbench.instrument.address")}
-                  <NumericDraftInput
-                    min={range.address + range.base}
-                    max={
-                      range.address + range.base + range.quantity - range.width
-                    }
-                    step={range.width}
-                    value={targetAddress}
-                    aria-invalid={invalidAddress || undefined}
-                    aria-describedby={
-                      invalidAddress ? id + "-address-error" : undefined
-                    }
-                    onValueChange={selectAddress}
-                  />
-                </label>
-              )}
-              {index !== undefined ? (
-                <RegisterInstrument
-                  draft={draft}
-                  address={targetAddress}
-                  reading={reading}
-                  current={current}
-                  limits={limits}
-                  onLimitsChange={setLimits}
+                  nameLabel={t("workbench.registers.address")}
+                  detailsLabel={t("workbench.registers.words")}
+                  actions={canWrite}
+                  rows={Array.from({ length: range.count }, (_, index) => {
+                    const offset = index * range.width;
+                    const words = confirmed?.slice(
+                      offset,
+                      offset + range.width,
+                    );
+                    const address = String(range.address + range.base + offset);
+                    return {
+                      id: address,
+                      name: address,
+                      value: words
+                        ? valueText(decodeRegisterValue(words, draft))
+                        : "—",
+                      quality: t(
+                        !words
+                          ? "workbench.registers.unread"
+                          : current
+                            ? "workbench.fieldTable.confirmed"
+                            : "workbench.fieldTable.previous",
+                      ),
+                      details: words ? words.map(wordText).join(" ") : "—",
+                      action: canWrite ? (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          onKeyDown={guardControlActivation}
+                          aria-label={t("workbench.fieldTable.writeRegister", {
+                            address,
+                          })}
+                          disabled={action.busy}
+                          onClick={() => {
+                            selectAddress(address);
+                            writeValueInput.current?.focus();
+                          }}
+                        >
+                          {t("workbench.registers.select")}
+                        </Button>
+                      ) : undefined,
+                    };
+                  })}
                 />
-              ) : canWrite ? null : (
-                <p className="text-destructive" id={id + "-address-error"}>
-                  {t("workbench.registers.invalidAddress")}
-                </p>
-              )}
-            </>
-          )}
-          {canWrite ? (
-            <fieldset
-              disabled={action.busy}
-              ref={writeGroup}
-              tabIndex={-1}
-              className="min-w-0 space-y-2 border-t pt-2 focus-visible:outline-2 focus-visible:outline-ring"
-            >
-              <legend className="max-w-full pr-2 font-medium wrap-anywhere">
-                <ModbusWriteDestination
-                  access={access}
-                  transport={draft.transport}
-                  unit={fields.unit.value}
-                />
-              </legend>
-              <div className="grid grid-cols-2 gap-2">
-                <label className="grid gap-1">
-                  {t("workbench.registers.writeAddress")}
-                  <NumericDraftInput
-                    step={range?.width ?? 1}
-                    min={
-                      range ? range.address + range.base : fields.address.min
-                    }
-                    max={
-                      range
-                        ? range.address +
+              </div>
+            ) : null}
+            <div className="modbus-register-actions space-y-2">
+              {panel && range && (
+                <>
+                  {access.feed && (
+                    <label className="flex w-fit items-center gap-2">
+                      <Checkbox
+                        disabled={followOnly || action.busy}
+                        checked={followOnly || follow}
+                        onCheckedChange={(v) => {
+                          action.clearError();
+                          setFollow(v === true);
+                          setReadback(undefined);
+                          setLast(undefined);
+                          setConfirmed(undefined);
+                        }}
+                      />
+                      {t("workbench.instrument.follow")}
+                    </label>
+                  )}
+                  {watchingPeer && (
+                    <p className="text-muted-foreground">
+                      {t(
+                        shared
+                          ? "workbench.instrument.shared"
+                          : peer
+                            ? "workbench.instrument.unverified"
+                            : "workbench.instrument.wait",
+                      )}
+                    </p>
+                  )}
+                  {!canWrite && (
+                    <label className="grid gap-1">
+                      {t("workbench.instrument.address")}
+                      <NumericDraftInput
+                        min={range.address + range.base}
+                        max={
+                          range.address +
                           range.base +
                           range.quantity -
                           range.width
-                        : fields.address.max
-                    }
-                    value={targetAddress}
-                    aria-invalid={invalidAddress || undefined}
-                    aria-describedby={
-                      invalidAddress ? id + "-address-error" : undefined
-                    }
-                    onValueChange={selectAddress}
-                  />
-                </label>
-                <label className="grid gap-1">
-                  {t("workbench.registers.writeValue")}
-                  <SingleTokenInput
-                    ref={writeValueInput}
-                    value={writeValue}
-                    aria-invalid={invalidValue || undefined}
-                    aria-describedby={
-                      invalidValue ? id + "-value-error" : undefined
-                    }
-                    onValueChange={setWriteValue}
-                  />
-                </label>
-              </div>
-              {scale && (
-                <div className="grid gap-1">
-                  <label className="grid gap-1">
-                    {t("workbench.instrument.adjust")}
-                    <input
-                      type="range"
-                      className="w-full accent-primary"
-                      min={scale[0]}
-                      max={scale[1]}
-                      step={draft.format === "f32" ? "any" : 1}
-                      value={
-                        pending ??
-                        (reading !== undefined && Number.isFinite(reading)
-                          ? reading
-                          : scale[0])
-                      }
-                      onChange={(e) => setWriteValue(e.currentTarget.value)}
+                        }
+                        step={range.width}
+                        value={targetAddress}
+                        aria-invalid={invalidAddress || undefined}
+                        aria-describedby={
+                          invalidAddress ? id + "-address-error" : undefined
+                        }
+                        onValueChange={selectAddress}
+                      />
+                    </label>
+                  )}
+                  {index !== undefined ? (
+                    <RegisterInstrument
+                      draft={draft}
+                      address={targetAddress}
+                      reading={reading}
+                      current={current}
+                      limits={limits}
+                      onLimitsChange={setLimits}
                     />
-                  </label>
+                  ) : canWrite ? null : (
+                    <p className="text-destructive" id={id + "-address-error"}>
+                      {t("workbench.registers.invalidAddress")}
+                    </p>
+                  )}
+                </>
+              )}
+              {canWrite ? (
+                <fieldset
+                  disabled={action.busy}
+                  ref={writeGroup}
+                  tabIndex={-1}
+                  className="min-w-0 space-y-2 border-t pt-2 focus-visible:outline-2 focus-visible:outline-ring"
+                >
+                  <legend className="max-w-full pr-2 font-medium wrap-anywhere">
+                    <ModbusWriteDestination
+                      access={access}
+                      transport={draft.transport}
+                      unit={fields.unit.value}
+                    />
+                  </legend>
+                  <div className="grid grid-cols-2 gap-2">
+                    <label className="grid gap-1">
+                      {t("workbench.registers.writeAddress")}
+                      <NumericDraftInput
+                        step={range?.width ?? 1}
+                        min={
+                          range
+                            ? range.address + range.base
+                            : fields.address.min
+                        }
+                        max={
+                          range
+                            ? range.address +
+                              range.base +
+                              range.quantity -
+                              range.width
+                            : fields.address.max
+                        }
+                        value={targetAddress}
+                        aria-invalid={invalidAddress || undefined}
+                        aria-describedby={
+                          invalidAddress ? id + "-address-error" : undefined
+                        }
+                        onValueChange={selectAddress}
+                      />
+                    </label>
+                    <label className="grid gap-1">
+                      {t("workbench.registers.writeValue")}
+                      <SingleTokenInput
+                        ref={writeValueInput}
+                        value={writeValue}
+                        aria-invalid={invalidValue || undefined}
+                        aria-describedby={
+                          invalidValue ? id + "-value-error" : undefined
+                        }
+                        onValueChange={setWriteValue}
+                      />
+                    </label>
+                  </div>
+                  {scale && (
+                    <div className="grid gap-1">
+                      <label className="grid gap-1">
+                        {t("workbench.instrument.adjust")}
+                        <input
+                          type="range"
+                          className="w-full accent-primary"
+                          min={scale[0]}
+                          max={scale[1]}
+                          step={draft.format === "f32" ? "any" : 1}
+                          value={
+                            pending ??
+                            (reading !== undefined && Number.isFinite(reading)
+                              ? reading
+                              : scale[0])
+                          }
+                          onChange={(e) => setWriteValue(e.currentTarget.value)}
+                        />
+                      </label>
+                      <p
+                        className={
+                          outsideDraft
+                            ? "text-destructive"
+                            : "text-muted-foreground"
+                        }
+                      >
+                        {t(
+                          outsideDraft
+                            ? "workbench.instrument.outsideDraft"
+                            : "workbench.instrument.hint",
+                        )}
+                      </p>
+                    </div>
+                  )}
+                  {write && range ? (
+                    <p className="text-muted-foreground">
+                      {t("workbench.registers.writeWords", {
+                        address: registerWriteAddress(range, write),
+                      })}{" "}
+                      <code>{wireWords}</code>
+                    </p>
+                  ) : invalidAddress ? (
+                    <p
+                      role="status"
+                      className="text-destructive"
+                      id={id + "-address-error"}
+                    >
+                      {t("workbench.registers.invalidAddress")}
+                    </p>
+                  ) : invalidValue ? (
+                    <p
+                      role="status"
+                      id={id + "-value-error"}
+                      className="text-destructive"
+                    >
+                      {t("workbench.registers.invalidWrite")}
+                    </p>
+                  ) : null}
+                  <Button
+                    type="button"
+                    variant="outline"
+                    ref={reviewTrigger}
+                    disabled={!write}
+                    aria-haspopup="dialog"
+                    onKeyDown={guardControlActivation}
+                    onClick={() => setReviewing(true)}
+                  >
+                    {t("workbench.registers.write", { code: writeCode })}
+                  </Button>
+                  {reviewing &&
+                    write &&
+                    range &&
+                    pending !== undefined &&
+                    wireWords &&
+                    !action.busy && (
+                      <ModbusRegisterReview
+                        access={access}
+                        draft={draft}
+                        unit={range.unitId}
+                        address={registerWriteAddress(range, write)}
+                        words={wireWords}
+                        code={writeCode}
+                        input={writeValue}
+                        value={valueText(pending)}
+                        trigger={reviewReturn}
+                        cancel={() => setReviewing(false)}
+                        confirm={() => {
+                          setReviewing(false);
+                          run(false, write);
+                        }}
+                      />
+                    )}
+                </fieldset>
+              ) : null}
+              {readback && !watchingPeer && (
+                <div
+                  role="group"
+                  aria-label={t("workbench.registers.readback")}
+                  className="space-y-1 rounded-md border p-2 text-sm tabular-nums wrap-anywhere"
+                >
+                  <p>
+                    {t("workbench.instrument.submitted", readback.submitted)}
+                  </p>
+                  <p className="flex flex-wrap gap-x-3">
+                    <span>
+                      {t("workbench.registers.expectedWords")}{" "}
+                      <code>
+                        {readback.write.words.map(wordText).join(" ")}
+                      </code>
+                    </span>
+                    {readback.first && (
+                      <span>
+                        {t("workbench.registers.actualWords")}{" "}
+                        <code>
+                          {readback.first.actual.map(wordText).join(" ")}
+                        </code>
+                      </span>
+                    )}
+                  </p>
                   <p
+                    aria-live="polite"
                     className={
-                      outsideDraft
+                      readback.first?.matches === false
                         ? "text-destructive"
-                        : "text-muted-foreground"
+                        : undefined
                     }
                   >
                     {t(
-                      outsideDraft
-                        ? "workbench.instrument.outsideDraft"
-                        : "workbench.instrument.hint",
+                      !readback.first
+                        ? "workbench.registers.awaitRead"
+                        : readback.first.matches
+                          ? "workbench.registers.readMatch"
+                          : "workbench.registers.readDiff",
                     )}
                   </p>
                 </div>
               )}
-              {write && range ? (
-                <p className="text-muted-foreground">
-                  {t("workbench.registers.writeWords", {
-                    address: registerWriteAddress(range, write),
-                  })}{" "}
-                  <code>{wireWords}</code>
+              {last?.write && !readback && (
+                <p className="wrap-anywhere tabular-nums">
+                  {t("workbench.instrument.submitted", last.write)}
                 </p>
-              ) : invalidAddress ? (
-                <p
-                  role="status"
-                  className="text-destructive"
-                  id={id + "-address-error"}
-                >
-                  {t("workbench.registers.invalidAddress")}
-                </p>
-              ) : invalidValue ? (
-                <p
-                  role="status"
-                  id={id + "-value-error"}
-                  className="text-destructive"
-                >
-                  {t("workbench.registers.invalidWrite")}
-                </p>
-              ) : null}
-              <Button
-                type="button"
-                variant="outline"
-                ref={reviewTrigger}
-                disabled={!write}
-                aria-haspopup="dialog"
-                onKeyDown={guardControlActivation}
-                onClick={() => setReviewing(true)}
-              >
-                {t("workbench.registers.write", { code: writeCode })}
-              </Button>
-              {reviewing &&
-                write &&
-                range &&
-                pending !== undefined &&
-                wireWords &&
-                !action.busy && (
-                  <ModbusRegisterReview
-                    access={access}
-                    draft={draft}
-                    unit={range.unitId}
-                    address={registerWriteAddress(range, write)}
-                    words={wireWords}
-                    code={writeCode}
-                    input={writeValue}
-                    value={valueText(pending)}
-                    trigger={reviewReturn}
-                    cancel={() => setReviewing(false)}
-                    confirm={() => {
-                      setReviewing(false);
-                      run(false, write);
-                    }}
-                  />
-                )}
-            </fieldset>
-          ) : null}
-          {readback && !watchingPeer && (
-            <div
-              role="group"
-              aria-label={t("workbench.registers.readback")}
-              className="space-y-1 rounded-md border p-2 text-sm tabular-nums wrap-anywhere"
-            >
-              <p>{t("workbench.instrument.submitted", readback.submitted)}</p>
-              <p className="flex flex-wrap gap-x-3">
-                <span>
-                  {t("workbench.registers.expectedWords")}{" "}
-                  <code>{readback.write.words.map(wordText).join(" ")}</code>
-                </span>
-                {readback.first && (
-                  <span>
-                    {t("workbench.registers.actualWords")}{" "}
-                    <code>{readback.first.actual.map(wordText).join(" ")}</code>
-                  </span>
-                )}
-              </p>
-              <p
-                aria-live="polite"
-                className={
-                  readback.first?.matches === false
-                    ? "text-destructive"
-                    : undefined
-                }
-              >
-                {t(
-                  !readback.first
-                    ? "workbench.registers.awaitRead"
-                    : readback.first.matches
-                      ? "workbench.registers.readMatch"
-                      : "workbench.registers.readDiff",
-                )}
-              </p>
+              )}
+              {last?.write && outcome}
             </div>
-          )}
-          {last?.write && !readback && (
-            <p className="wrap-anywhere tabular-nums">
-              {t("workbench.instrument.submitted", last.write)}
-            </p>
-          )}
-          {last?.write && outcome}
-          {range && confirmed ? (
-            <div className="space-y-1">
-              <p>{t("workbench.registers.lastRead")}</p>
-              <StructuredFieldTable
-                caption={t("workbench.registers.lastRead")}
-                nameLabel={t("workbench.registers.address")}
-                detailsLabel={t("workbench.registers.words")}
-                actions={canWrite}
-                rows={Array.from({ length: range.count }, (_, index) => {
-                  const offset = index * range.width;
-                  const words = confirmed.slice(offset, offset + range.width);
-                  const address = String(range.address + range.base + offset);
-                  return {
-                    id: address,
-                    name: address,
-                    value: valueText(decodeRegisterValue(words, draft)),
-                    quality: t(
-                      current
-                        ? "workbench.fieldTable.confirmed"
-                        : "workbench.fieldTable.previous",
-                    ),
-                    details: words.map(wordText).join(" "),
-                    action: canWrite ? (
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        disabled={action.busy}
-                        onClick={() => {
-                          selectAddress(address);
-                          writeValueInput.current?.focus();
-                        }}
-                      >
-                        {t("workbench.fieldTable.writeRegister", { address })}
-                      </Button>
-                    ) : undefined,
-                  };
-                })}
-              />
-            </div>
-          ) : null}
+          </div>
         </div>
       )}
-    </details>
+    </ModbusPanel>
   );
 }

@@ -346,6 +346,290 @@
 .workbench [data-tool-page] .workbench-form-grid {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
 }
+.workbench [data-tool-page] [data-protocol-tool="timeline"] {
+  padding: 0.375rem 0.5rem;
+  border-radius: var(--radius-sm);
+}
+.workbench [data-tool-page] [data-protocol-tool="timeline"] > summary {
+  padding: 0.125rem 0.25rem;
+}
+.modbus-panel .workbench-toolbar {
+  gap: 0.375rem;
+  padding-inline: 0;
+}
+.modbus-panel .workbench-receive-actions {
+  flex-wrap: wrap;
+}
+.modbus-primary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+  border: none;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.modbus-panel .modbus-primary > label {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: var(--text-xs);
+  white-space: nowrap;
+  min-width: 0;
+}
+.modbus-primary > label:has([data-slot="select-trigger"]) {
+  gap: 0;
+}
+.modbus-primary [data-slot="select-trigger"] {
+  width: auto;
+  max-width: 100%;
+  font-size: var(--text-sm);
+}
+.modbus-primary input {
+  width: 5rem;
+}
+.modbus-panel[data-protocol-tool="registers"] .modbus-primary {
+  flex: 1 1 24rem;
+}
+@container workbench-tool (width < 62rem) {
+  .modbus-panel [data-modbus-toggle][aria-expanded="true"] > span {
+    display: none;
+  }
+  .modbus-panel[data-protocol-tool="registers"] .modbus-primary {
+    flex-basis: 18rem;
+  }
+  .modbus-primary input {
+    width: 4.5rem;
+  }
+}
+@container workbench-tool (width < 29rem) {
+  .modbus-panel[data-protocol-tool="registers"] .modbus-primary {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  }
+  .modbus-panel .modbus-primary > label {
+    justify-content: space-between;
+  }
+  .modbus-primary [data-slot="select-trigger"] {
+    width: 100%;
+  }
+  .modbus-grid tbody th {
+    background: var(--card);
+    position: sticky;
+    left: 0;
+  }
+  .modbus-grid :is(th, td) {
+    white-space: nowrap;
+    padding-inline: 0.375rem;
+  }
+}
+.modbus-content {
+  padding: 0.5rem;
+  border-radius: var(--radius-sm);
+  min-width: 0;
+}
+.modbus-content[hidden],
+.modbus-registers > fieldset[hidden] {
+  display: none;
+}
+.workbench[data-workspace-page="terminal"]
+  .workbench-ansi-controls
+  > label:first-child {
+  margin-inline-end: auto;
+}
+.modbus-registers,
+.modbus-server-body {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+  margin-top: 0.375rem;
+}
+.workbench [data-tool-page] .modbus-registers > .workbench-form-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  padding: 0;
+  border: none;
+  gap: 0.375rem;
+}
+.workbench [data-tool-page] .modbus-registers > .workbench-form-grid > label {
+  gap: 0.125rem;
+  font-size: var(--text-xs);
+  color: var(--muted-foreground);
+  min-width: 0;
+}
+.workbench [data-tool-page] :is(input, [data-slot="select-trigger"]) {
+  color: var(--foreground);
+  min-width: 0;
+  height: var(--workbench-control-size);
+}
+.modbus-read-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  flex-wrap: wrap;
+}
+.modbus-read-controls p {
+  margin-inline-start: auto;
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+.modbus-register-body {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.modbus-register-actions:empty {
+  display: none;
+}
+.modbus-register-actions,
+.modbus-register-actions > fieldset {
+  min-width: 0;
+}
+.modbus-grid {
+  display: grid;
+  align-content: start;
+  min-width: 0;
+  gap: 0.375rem;
+}
+.modbus-grid [data-slot="table-container"] {
+  max-height: max(10rem, 100vh - 14rem);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+.modbus-grid [data-slot="table-header"] {
+  background: var(--muted);
+  z-index: 1;
+}
+.modbus-grid :is(th, td) {
+  vertical-align: middle;
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  padding: 0.125rem 0.5rem;
+  border-inline-end: 1px solid var(--border);
+  height: 1.625rem;
+}
+.modbus-grid tbody th {
+  font-family: var(--font-mono);
+}
+.modbus-grid tbody tr:nth-child(even) {
+  background: color-mix(in srgb, var(--muted) 35%, transparent);
+}
+.modbus-grid tbody tr[aria-current="true"] {
+  background: color-mix(in srgb, var(--primary) 13%, transparent);
+  box-shadow: inset 3px 0 var(--primary);
+}
+.modbus-grid td button {
+  height: 1.375rem;
+  font-size: var(--text-xs);
+  padding-inline: 0.375rem;
+}
+@container workbench-tool (min-width: 17rem) and (width < 24rem) {
+  .workbench [data-tool-page] .modbus-registers > .workbench-form-grid > label {
+    grid-template-columns: minmax(0, 42%) minmax(0, 1fr);
+    align-items: center;
+    overflow-wrap: anywhere;
+    column-gap: 0.375rem;
+  }
+}
+@container workbench-tool (min-width: 24rem) and (max-width: 36rem) {
+  .workbench [data-tool-page] .modbus-registers > .workbench-form-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container workbench-tool (min-width: 44rem) {
+  .workbench [data-tool-page] .modbus-registers > .workbench-form-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  .modbus-server-body {
+    grid-template-columns: minmax(0, 1fr) minmax(19rem, 38%);
+    align-items: start;
+  }
+  .modbus-register-body:has(.modbus-grid):has(
+      .modbus-register-actions:not(:empty)
+    ) {
+    grid-template-columns: minmax(0, 1fr) minmax(17rem, 29%);
+  }
+  .modbus-register-actions > fieldset {
+    border-top: 0;
+    padding-top: 0;
+  }
+}
+.workbench-ansi-view .ansi-tool-icon {
+  display: none;
+}
+.workbench[data-workspace-page="terminal"] .ansi-tool-icon {
+  display: inline-block;
+  width: 1rem;
+  height: 1rem;
+  vertical-align: middle;
+}
+.workbench[data-workspace-page="terminal"] .ansi-tool-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.workbench[data-workspace-page="terminal"] .ansi-key-help {
+  width: var(--workbench-control-size);
+  height: var(--workbench-control-size);
+  padding: 0;
+}
+.workbench[data-workspace-page="terminal"]
+  :is(.workbench-ansi-search, .workbench-ansi-history)
+  > summary {
+  list-style: none;
+  cursor: pointer;
+  min-height: var(--workbench-control-size);
+  display: flex;
+  align-items: center;
+  gap: 0.125rem;
+}
+.workbench[data-workspace-page="terminal"]
+  .workbench-ansi-panels
+  > details[open]
+  > summary
+  .ansi-tool-label {
+  position: static;
+  width: auto;
+  height: auto;
+  clip-path: none;
+  white-space: normal;
+}
+.workbench[data-workspace-page="terminal"] .workbench-ansi-view {
+  padding: 0 0.25rem 0.25rem;
+}
+.workbench[data-workspace-page="terminal"] .workbench-ansi-tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.5rem;
+  padding: 0.125rem 0.125rem 0.25rem;
+}
+.workbench[data-workspace-page="terminal"] .workbench-ansi-controls {
+  display: contents;
+}
+.workbench[data-workspace-page="terminal"] .workbench-ansi-panels {
+  gap: 0.25rem;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.workbench[data-workspace-page="terminal"]
+  .workbench-ansi-panels
+  > details
+  > summary {
+  padding: 0.125rem 0.375rem;
+}
+.workbench[data-workspace-page="terminal"]
+  .workbench-ansi-tools
+  > :is(.workbench-ansi-paste, .workbench-ansi-local-echo),
+.workbench[data-workspace-page="terminal"]
+  .workbench-ansi-panels:has(details[open]) {
+  flex-basis: 100%;
+  min-width: 0;
+}
+
 .workbench-panels {
   container: workbench-panels / size;
   --workbench-stack-sides: 1;

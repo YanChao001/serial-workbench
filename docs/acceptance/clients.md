@@ -183,6 +183,8 @@ Windows 另用[固定 Node 测试](../../crates/host/src/node_actions/activation
 - 写入确认时按住空格，换到同名设备。旧确认失效，写入值、读数和仪表范围清空，焦点回到新设备的写入区。保留原读取地址，松键不会提交。重新输入并确认才写入一次。
 - 协议目录的时序条目应展开并聚焦主站时序。无设备时从站可离线模拟。连接模板核对见[会话模板](#会话模板sess-03)。
 
+[#1783](https://github.com/YanChao001/serial-workbench/pull/1783) [独立页布局](../../e2e/browser/framing-tool.spec.ts)在 1400 × 924 中文深色、900 × 680 英文浅色复验。默认终端工具栏低于 44 px。900 × 680 下可见区域由 92 列 18 行增至 94 列 21 行。键盘发送默认关闭，离开后返回需重新授权。开启历史、搜索、尺寸报告或粘贴确认时允许展开。核对 [Modbus 主站选址](./protocols.md#modbus-寄存器与监视proto-10proto-20)及[从站地址表](./protocols.md#modbus-从站模拟proto-17proto-20)。
+
 ## 布局恢复（SESS-08）
 
 [#1724](https://github.com/YanChao001/serial-workbench/pull/1724) [侧栏快捷折叠](../../e2e/browser/sidebar-dock.spec.ts)在中英文、左侧和右侧停靠下，分别从标题手柄和调宽分隔条按 Ctrl+B，焦点应到「展开侧栏」。直接按 Enter 展开，原停靠侧不变，焦点仍在开关。快速往返按 Shift+Tab 和 Tab，停靠与折叠提示不重叠，Esc 撤下当前提示。导航链接在折叠前后保留焦点。草稿中按 Ctrl+B 不折叠、不改文，整个流程没有发送或保存工作区。
