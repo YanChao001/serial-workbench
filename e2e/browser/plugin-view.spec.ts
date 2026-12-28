@@ -1,7 +1,8 @@
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { validateCall } from "../../packages/contracts/src/generated/validators.mjs";
 import { buildOfflineTerminal } from "../../scripts/test-fixtures/offline-plugin.mjs";
-import { expectGuardedEnter } from "./keyboard";
+import { expectGuardedEnter, holdEnter } from "./keyboard";
+import { pairedFrameScript } from "./plugin-frame";
 import { stopMonitor } from "./stop-monitor";
 import { build } from "esbuild";
 import { readFile } from "node:fs/promises";
@@ -19,10 +20,7 @@ const identity = "a".repeat(43);
 test("paired plugin frame requests dismissal only on a fresh unhandled Escape", async ({
   page,
 }) => {
-  const script = await readFile(
-    "crates/host/src/ipc/browser/plugin_frame.js",
-    "utf8",
-  );
+  const script = await pairedFrameScript();
   await page.route(shellOrigin + "/**", (route) => {
     const frame =
       new URL(route.request().url()).pathname === "/browser-plugin-frame";
@@ -46,7 +44,7 @@ test("paired plugin frame requests dismissal only on a fresh unhandled Escape", 
     frame.contentWindow!.postMessage(
       {
         kind: "signed-view-assets",
-        html: '<pre tabindex="0">RX</pre><input type="range">',
+        html: '<pre tabindex="0">RX</pre><input type="range"><details><summary>Samples</summary>42</details>',
         scripts: [],
         styles: [],
       },
@@ -69,7 +67,16 @@ test("paired plugin frame requests dismissal only on a fresh unhandled Escape", 
   await terminal.press("Escape");
   const escape = { kind: "viewEscape", frameId: identity };
   await expect(page.locator("output")).toHaveText(JSON.stringify([escape]));
-  await frame.getByRole("slider").press("Escape");
+  const title = frame.locator("summary");
+  await expectGuardedEnter(title);
+  await holdEnter(page, title);
+  await expect(frame.locator("details")).toHaveJSProperty("open", true);
+  await title.press("Space");
+  await expect(frame.locator("details")).toHaveJSProperty("open", false);
+  const slider = frame.getByRole("slider");
+  await slider.press("ArrowRight");
+  await expect(slider).toHaveValue("51");
+  await slider.press("Escape");
   await expect(page.locator("output")).toHaveText(
     JSON.stringify([escape, escape]),
   );

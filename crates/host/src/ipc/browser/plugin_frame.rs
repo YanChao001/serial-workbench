@@ -8,7 +8,11 @@ use base64::{Engine as _, engine::general_purpose::STANDARD};
 use sha2::{Digest, Sha256};
 
 pub(super) const PATH: &str = "/browser-plugin-frame";
-const SCRIPT: &str = include_str!("plugin_frame.js");
+const SCRIPT: &str = concat!(
+    include_str!("../../../../../resources/plugin-summary.js"),
+    "\n",
+    include_str!("plugin_frame.js")
+);
 
 pub(super) async fn serve(State(state): State<BrowserState>, headers: HeaderMap) -> Response {
     if !only_header(&headers, header::HOST).is_some_and(|value| value == state.authority.as_str()) {
