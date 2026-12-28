@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type ComponentProps } from "react";
 import { Check, ChevronDown } from "lucide-react";
+import { isImeKey, isInitialShortcutPress } from "@/commands/shortcuts";
 import { Input } from "./ui/input";
 import { Button } from "./ui/button";
 import {
@@ -61,6 +62,12 @@ export function EditableCombobox({
     restoreFocus.current = true;
     setOpen(true);
   }
+  function dismiss(event: KeyboardEvent) {
+    event.preventDefault();
+    if (composing.current || !isInitialShortcutPress(event)) return;
+    restoreFocus.current = true;
+    setOpen(false);
+  }
   function choose(index: number) {
     const next = options[index];
     if (unavailable() || next === undefined) return;
@@ -111,8 +118,7 @@ export function EditableCombobox({
             onKeyDown={(event) => {
               if (
                 composing.current ||
-                event.nativeEvent.isComposing ||
-                event.nativeEvent.keyCode === 229 ||
+                isImeKey(event.nativeEvent) ||
                 unavailable()
               )
                 return;
@@ -131,11 +137,9 @@ export function EditableCombobox({
                   );
               } else if (event.key === "Enter" && visible) {
                 event.preventDefault();
-                choose(active);
+                if (isInitialShortcutPress(event.nativeEvent)) choose(active);
               } else if (event.key === "Escape" && visible) {
-                event.preventDefault();
-                restoreFocus.current = true;
-                setOpen(false);
+                dismiss(event.nativeEvent);
               } else if (event.key === "Tab") {
                 restoreFocus.current = false;
                 setOpen(false);
@@ -185,13 +189,7 @@ export function EditableCombobox({
             event.preventDefault();
           else restoreFocus.current = false;
         }}
-        onEscapeKeyDown={(event) => {
-          event.preventDefault();
-          if (composing.current || event.isComposing || event.keyCode === 229)
-            return;
-          restoreFocus.current = true;
-          setOpen(false);
-        }}
+        onEscapeKeyDown={dismiss}
       >
         {options.map((option, index) => (
           <div
