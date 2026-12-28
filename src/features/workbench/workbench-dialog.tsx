@@ -5,7 +5,6 @@ import type {
   SessionSnapshot,
 } from "@serial-workbench/contracts";
 import type { HostContextValue, HostState } from "@/providers/host-context";
-import { isImeKey } from "@/commands/shortcuts";
 import type { WorkbenchLabels } from "./labels";
 import { CapturePanel } from "./capture-panel";
 import type { MetricsReader } from "./metrics-panel";
@@ -202,11 +201,9 @@ export function WorkbenchDialog({
           if (
             focused &&
             content.current?.contains(focused) &&
-            (event.repeat ||
-              isImeKey(event) ||
-              !focused.dispatchEvent(
-                new Event(dismissWorkbenchPopup, { cancelable: true }),
-              ))
+            !focused.dispatchEvent(
+              new Event(dismissWorkbenchPopup, { cancelable: true }),
+            )
           )
             event.preventDefault();
         }}

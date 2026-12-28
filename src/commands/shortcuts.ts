@@ -155,6 +155,14 @@ export function isInitialShortcutPress(event: KeyboardEvent) {
   return !event.repeat && !isComposingOrAltGraph(event);
 }
 
+// 浮层在捕获阶段处理 Escape。长按键不能随着焦点归还继续关闭下一层。
+export function onInitialEscape(handler?: (event: KeyboardEvent) => void) {
+  return (event: KeyboardEvent) => {
+    if (!isInitialShortcutPress(event)) event.preventDefault();
+    else handler?.(event);
+  };
+}
+
 export function shortcutFromEvent(
   event: KeyboardEvent,
   mac = isMacOS(),

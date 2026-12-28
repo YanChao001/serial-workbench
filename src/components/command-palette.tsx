@@ -7,7 +7,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { guardControlActivation } from "@/commands/guard-action-enter";
-import { isInitialShortcutPress } from "@/commands/shortcuts";
 import { useCommands } from "@/providers/commands";
 import { cn } from "@/lib/utils";
 import { useI18n } from "@/providers/i18n";
@@ -61,9 +60,6 @@ export function CommandPalette() {
         )}
         onKeyDownCapture={guardControlActivation}
         closeLabel={t("common.close")}
-        onEscapeKeyDown={(event) => {
-          if (!isInitialShortcutPress(event)) event.preventDefault();
-        }}
         onOpenAutoFocus={(event) => {
           if (context.paletteReturnFocus)
             context.paletteReturnFocus.current = null;

@@ -581,6 +581,51 @@ test("narrow Chinese market opens installed details without trusting or enabling
   ).toEqual([]);
 });
 
+test("one Escape press exits only the current plugin layer and returns to its opener", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 410, height: 640 });
+  const { dialog } = await openInstalledMarket(page, "en", {
+    version: terminalManifest.version,
+    archiveSha256,
+  });
+  const manage = dialog.getByRole("button", {
+    name: "Manage installed plugin",
+  });
+  await manage.press("Enter");
+  const details = page.getByRole("dialog", { name: "Serial Monitor" });
+  const more = details.getByRole("button", { name: "More actions" });
+  await more.click();
+  await page.getByRole("menuitem", { name: "Uninstall" }).click();
+  const confirm = page.getByRole("dialog", { name: "Uninstall" });
+  const cancel = confirm.getByRole("button", { name: "Cancel" });
+  await expect(cancel).toBeFocused();
+  await page.keyboard.down("Escape");
+  await expect(more).toBeFocused();
+  await page.keyboard.down("Escape");
+  await page.keyboard.up("Escape");
+  await page.screenshot({ path: info.outputPath("after-cancel.png") });
+  await expect(more).toBeFocused();
+  await more.dispatchEvent("keydown", { key: "Escape", isComposing: true });
+  await expect(more).toBeFocused();
+  await page.keyboard.down("Escape");
+  await expect(manage).toBeFocused();
+  await page.keyboard.down("Escape");
+  await page.keyboard.up("Escape");
+  await page.screenshot({ path: info.outputPath("after-details.png") });
+  await expect(manage).toBeFocused();
+  await manage.dispatchEvent("keydown", { key: "Escape", keyCode: 229 });
+  await expect(manage).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(
+    page.getByRole("button", { name: /Serial Terminal Market/ }),
+  ).toBeFocused();
+  expect(
+    await page.evaluate(() => window.workbenchFixture.pluginIntents),
+  ).toEqual([]);
+});
+
 test("uninstall from market details returns to search and preserves the result list", async ({
   page,
 }) => {
