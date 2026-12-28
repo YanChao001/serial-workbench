@@ -589,6 +589,25 @@ test("desktop global send keeps the registered key on conflict and follows autho
   await press(firstTarget);
   await press(await revision());
   expect(await writes()).toEqual(["QVQ="]);
+  // 调试页共用工作区，隐藏的发送框不能沿用上一页的全局热键目标。
+  for (const [route, kind] of [
+    ["/terminal", "terminal"],
+    ["/modbus/master", "master"],
+    ["/modbus/slave", "slave"],
+  ] as const) {
+    await page.evaluate((path) => {
+      window.location.hash = "#" + path;
+    }, route);
+    await expect(page.locator(".workbench")).toHaveAttribute(
+      "data-workspace-page",
+      kind,
+    );
+    await expect(draft).toBeHidden();
+    await expect.poll(enabled).toBe(false);
+    await press(firstTarget);
+    await press(await revision());
+    expect(await writes()).toEqual(["QVQ="]);
+  }
   await page.evaluate(() => {
     window.location.hash = "#/";
   });

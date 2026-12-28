@@ -284,7 +284,7 @@ for (const settings of [
 
       await page
         .locator("#app-sidebar-navigation")
-        .getByRole("link", { name: "Serial Workbench", exact: true })
+        .getByRole("link", { name: "Send & Receive", exact: true })
         .click();
       await page
         .getByRole("button", { name: "Open Virtual serial", exact: true })

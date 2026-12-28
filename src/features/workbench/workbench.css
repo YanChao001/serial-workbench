@@ -338,6 +338,14 @@
 .workbench-tab-status:only-child {
   position: static;
 }
+.workbench [data-modbus-pane] {
+  --workbench-dialog-spacing: var(--app-space-2);
+  --workbench-field-gap: 0.5rem var(--workbench-dialog-spacing);
+  container: workbench-tool / inline-size;
+}
+.workbench [data-tool-page] .workbench-form-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+}
 .workbench-panels {
   container: workbench-panels / size;
   --workbench-stack-sides: 1;

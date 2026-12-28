@@ -68,7 +68,9 @@ function valueText(value: number) {
 
 export default function ModbusRegisterTool({
   access,
+  initiallyExpanded,
 }: {
+  initiallyExpanded?: boolean;
   access: ModbusTransactionAccess;
 }) {
   const { t } = useI18n();
@@ -370,6 +372,7 @@ export default function ModbusRegisterTool({
   return (
     <details
       data-protocol-tool="registers"
+      open={initiallyExpanded}
       className="rounded-md border border-border bg-card px-3 py-2"
       onToggle={(event) => {
         if (!event.currentTarget.open) {

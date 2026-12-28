@@ -490,7 +490,16 @@ export const en = {
   "common.refresh": "Refresh",
   "common.operationFailed": "Operation failed: {error}",
   "common.open": "Open",
-  "nav.overview": "Serial Workbench",
+  "nav.overview": "Send & Receive",
+  "nav.terminal": "Terminal",
+  "nav.modbusMaster": "Modbus Master",
+  "nav.modbusSlave": "Modbus Slave",
+  "workbench.modbus.connect":
+    "Open a device or select a connected session above.",
+  "workbench.modbus.unavailable":
+    "This host does not offer this tool. Check its installation and activation in Plugins.",
+  "workbench.terminal.live":
+    "The terminal needs a live session. Select a device or switch sessions above.",
   "nav.settings": "Settings",
   "app.native": "Desktop app",
   "app.preview": "Browser preview",
@@ -806,7 +815,7 @@ export const en = {
   "title.exitFullscreen": "Exit fullscreen",
   "title.fullscreenHint":
     "Press {key} or Esc to exit fullscreen and restore the layout",
-  "workbench.title": "Serial Workbench",
+  "workbench.title": "Send & Receive",
   "workbench.devices": "Devices",
   "workbench.refresh": "Refresh",
   "workbench.open": "Open",

@@ -1,6 +1,9 @@
 import { lazy, type ComponentType, type LazyExoticComponent } from "react";
 import {
-  LayoutDashboardIcon,
+  ArrowLeftRightIcon,
+  TerminalSquareIcon,
+  NetworkIcon,
+  ServerIcon,
   PuzzleIcon,
   SettingsIcon,
   MonitorIcon,
@@ -39,6 +42,8 @@ export type AppRoute = {
   icon: LucideIcon;
   component: PageComponent;
   /** 内容区布局；默认文档流，工作台占满可用高度并在内部滚动。 */
+  /** 调试页共用本窗口的连接、草稿与任务，只切换主要操作区域。 */
+  workspacePage?: "traffic" | "terminal" | "master" | "slave";
   contentLayout?: "document" | "workspace";
   /** 串口接收等窗口任务在切页后继续运行，其他页面隐藏时暂停副作用。 */
   keepRunning?: boolean;
@@ -76,17 +81,43 @@ function lazyPage(load: () => Promise<{ default: ComponentType }>) {
   };
 }
 
+const workspaceRoute = {
+  ...lazyPage(() => import("@/pages/overview")),
+  group: "experience",
+  contentLayout: "workspace",
+  keepRunning: true,
+  exact: true,
+} as const;
+
 export const APP_ROUTES: AppRoute[] = [
   {
     path: "/",
     labelKey: "nav.overview",
-    group: "experience",
-    icon: LayoutDashboardIcon,
-    ...lazyPage(() => import("@/pages/overview")),
-    contentLayout: "workspace",
-    keepRunning: true,
+    ...workspaceRoute,
+    workspacePage: "traffic",
+    icon: ArrowLeftRightIcon,
     index: true,
-    exact: true,
+  },
+  {
+    ...workspaceRoute,
+    path: "/terminal",
+    workspacePage: "terminal",
+    labelKey: "nav.terminal",
+    icon: TerminalSquareIcon,
+  },
+  {
+    ...workspaceRoute,
+    path: "/modbus/master",
+    workspacePage: "master",
+    labelKey: "nav.modbusMaster",
+    icon: NetworkIcon,
+  },
+  {
+    ...workspaceRoute,
+    path: "/modbus/slave",
+    workspacePage: "slave",
+    labelKey: "nav.modbusSlave",
+    icon: ServerIcon,
   },
   {
     path: "/plugins",

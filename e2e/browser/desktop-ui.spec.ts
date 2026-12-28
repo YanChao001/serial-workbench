@@ -1717,7 +1717,7 @@ test("the browser fills the viewport with the desktop and keeps narrow navigatio
   await expect(navigation).toBeVisible();
   await navigation.click();
   await page
-    .getByRole("option", { name: "Serial Workbench", exact: true })
+    .getByRole("option", { name: "Send & Receive", exact: true })
     .click();
   await expect(page).toHaveURL(/#\/$/);
   expect((await page.locator(".app-chrome").boundingBox())?.height).toBe(32);
@@ -1888,9 +1888,9 @@ for (const theme of ["light", "dark"] as const) {
     await expect(settings).toHaveAttribute("aria-current", "page");
     await expect(settings).toHaveText("Settings");
     await expect(settings.locator("svg")).toHaveCount(1);
-    await expect(navigation.getByRole("link")).toHaveCount(2);
+    await expect(navigation.getByRole("link")).toHaveCount(5);
     await expect(
-      navigation.getByRole("link", { name: "Serial Workbench", exact: true }),
+      navigation.getByRole("link", { name: "Send & Receive", exact: true }),
     ).toHaveAttribute("href", "#/");
     await expect(
       navigation.getByRole("link", { name: "Plugins", exact: true }),
@@ -2027,7 +2027,7 @@ for (const theme of ["light", "dark"] as const) {
     ).toHaveCount(0);
     await expect(
       page.getByRole("heading", {
-        name: "串口工作台",
+        name: "收发调试",
         exact: true,
         level: 1,
       }),

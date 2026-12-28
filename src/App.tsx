@@ -126,13 +126,18 @@ export default function App() {
                               }
                             >
                               {APP_ROUTES.map(
-                                ({ path, component: Page, index }) => (
+                                ({
+                                  path,
+                                  component: Page,
+                                  index,
+                                  workspacePage,
+                                }) => (
                                   <Route
                                     key={path}
                                     index={index}
                                     path={index ? undefined : path}
                                     element={
-                                      index ? (
+                                      index || workspacePage ? (
                                         <TestSuiteSessionsContext.Provider
                                           value={{
                                             unresolvedSessions,

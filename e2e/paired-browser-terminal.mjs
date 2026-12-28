@@ -748,7 +748,7 @@ try {
     if (!revoked) {
       terminal.phase = "verify-session-after-close";
       await page
-        .getByRole("link", { name: /^(Serial Workbench|串口工作台)$/ })
+        .getByRole("link", { name: /^(Send & Receive|收发调试)$/ })
         .click();
       await expect(tab).toHaveAttribute("aria-selected", "true", wait);
       await expect(draft).toHaveValue(unsent, wait);

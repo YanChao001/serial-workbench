@@ -119,6 +119,7 @@ import {
   type ReopenTarget,
 } from "./connection-transport";
 import { useSessionWindow } from "./session-window";
+import { WorkspacePageContext } from "@/layouts/workspace-page-context";
 import { useI18n } from "@/providers/i18n";
 import { nativeErrorText } from "@/lib/native-error";
 import { WorkbenchWait } from "./workbench-wait";
@@ -243,6 +244,7 @@ const SendHistoryTool = lazy(async () => ({
 const CaptureTailPanel = lazy(async () => ({
   default: (await import("./capture-tail-panel")).CaptureTailPanel,
 }));
+const ModbusPage = lazy(() => import("./modbus-page"));
 const ReplayPanel = lazy(async () => ({
   default: (await import("./replay-panel")).ReplayPanel,
 }));
@@ -3935,6 +3937,25 @@ export function WorkspaceLayout({
           stop: () => stopPickingReplay(true),
         }
       : undefined;
+  const { page: workspacePage, visible: workspaceVisible } =
+    useContext(WorkspacePageContext);
+  const modbusPage =
+    workspacePage === "master" || workspacePage === "slave"
+      ? workspacePage
+      : undefined;
+  // 首次访问后保留表单和任务观察者，在同一会话内切页不会丢掉编辑或停止入口。
+  const [openedModbus, setOpenedModbus] = useState<Array<"master" | "slave">>(
+    [],
+  );
+  if (modbusPage && !openedModbus.includes(modbusPage))
+    setOpenedModbus([...openedModbus, modbusPage]);
+  const terminalPage = workspacePage === "terminal";
+  const liveTerminal = terminalPage && !isCapture && !isReplay && !isReplayPeer;
+  const pageTitle = terminalPage
+    ? t("nav.terminal")
+    : modbusPage
+      ? t(modbusPage === "master" ? "nav.modbusMaster" : "nav.modbusSlave")
+      : labels.title;
   const panelFallback = <p role="status">{t("common.loading")}</p>;
   const panelStyle =
     panelHeight !== undefined
@@ -3956,19 +3977,24 @@ export function WorkspaceLayout({
           setEditing(false);
       }}
       data-surface="panel"
-      aria-label={labels.title}
+      aria-label={pageTitle}
+      data-workspace-page={workspacePage}
     >
-      <h1 className="sr-only">{labels.title}</h1>
-      {!isCapture && !isReplay && !isReplayPeer && (
-        <PaneFocus
-          key={receiveViewKey}
-          deviceEnabled={!disabled}
-          root={workbenchRoot}
-          dock={dock}
-          collapsed={collapsed}
-          onChange={changePanels}
-        />
-      )}
+      <h1 className="sr-only">{pageTitle}</h1>
+      {!modbusPage &&
+        !terminalPage &&
+        !isCapture &&
+        !isReplay &&
+        !isReplayPeer && (
+          <PaneFocus
+            key={receiveViewKey}
+            deviceEnabled={!disabled}
+            root={workbenchRoot}
+            dock={dock}
+            collapsed={collapsed}
+            onChange={changePanels}
+          />
+        )}
       {!disabled && readCaptureStatus && dialog !== "capture" && (
         <CaptureStorageAlerts
           key={host.connection?.generation}
@@ -4323,12 +4349,55 @@ export function WorkspaceLayout({
         )}
       </WorkbenchNotice>
 
+      {openedModbus.map((page) => (
+        <div
+          key={page}
+          hidden={modbusPage !== page}
+          id={modbusPage === page ? sessionPanelId : undefined}
+          role={modbusPage === page && selectedTab ? "tabpanel" : undefined}
+          aria-labelledby={modbusPage === page ? selectedTabId : undefined}
+          className="min-h-0 flex-1"
+          data-modbus-pane={page}
+        >
+          <Suspense fallback={panelFallback}>
+            <ModbusPage
+              page={page}
+              cancel={
+                onCancelOperation
+                  ? async (op, signal) => {
+                      await onCancelOperation(op, signal);
+                    }
+                  : undefined
+              }
+              context={{
+                target: disabled || isCapture ? undefined : target,
+                session,
+                items,
+                sourceItems,
+                rawSourceKey,
+                slaveSummary,
+                isReplay: isCapture || isReplay || isReplayPeer,
+              }}
+            />
+          </Suspense>
+        </div>
+      ))}
+      {terminalPage && !liveTerminal && (
+        <p role="status" className="p-3 text-sm">
+          {t("workbench.terminal.live")}
+        </p>
+      )}
       <div
         className="workbench-panels"
-        data-send-dock={dock}
-        data-collapsed-panel={collapsed}
+        style={
+          modbusPage || (terminalPage && !liveTerminal)
+            ? { display: "none" }
+            : undefined
+        }
+        data-send-dock={liveTerminal ? "bottom" : dock}
+        data-collapsed-panel={liveTerminal ? "send" : collapsed}
       >
-        {collapsed !== "none" && (
+        {!terminalPage && collapsed !== "none" && (
           <Button
             variant="ghost"
             size="sm"
@@ -4355,9 +4424,9 @@ export function WorkspaceLayout({
         <div
           className="workbench-editor"
           data-surface="transparent"
-          id={sessionPanelId}
-          role={selectedTab ? "tabpanel" : undefined}
-          aria-labelledby={selectedTabId}
+          id={modbusPage ? undefined : sessionPanelId}
+          role={!modbusPage && selectedTab ? "tabpanel" : undefined}
+          aria-labelledby={modbusPage ? undefined : selectedTabId}
         >
           {selectedTab?.captureRef ? (
             <Suspense
@@ -4434,6 +4503,7 @@ export function WorkspaceLayout({
             </Suspense>
           ) : (
             <StreamView
+              terminalPage={liveTerminal}
               allowTerminalLinks={!isReplay && !isCapture}
               collapseRs485Echo={
                 !isReplay && !isCapture && turnaround.collapseEcho
@@ -4564,7 +4634,11 @@ export function WorkspaceLayout({
               encoding={receiveEncoding}
               sendEncoding={sendEncoding}
               keyboard={
-                historyDestination && host.connection && session
+                workspaceVisible &&
+                !modbusPage &&
+                historyDestination &&
+                host.connection &&
+                session
                   ? {
                       destination: historyDestination.port,
                       scope: JSON.stringify([
