@@ -18,6 +18,8 @@ Windows x64 实现候选 `547f31de0220d1707d32000ee52ad45e44e3c893` 通过 `carg
 
 ## 结构化日志（LOG-03）
 
+**文件选择与切页。** [#1770](https://github.com/YanChao001/serial-workbench/pull/1770) [工具窗口](../../e2e/browser/workbench-tool-layout.spec.ts)在 410、520 和 1240 像素宽度分别延迟返回回放源、恢复副本位置和 JSONL 路径。选取中再次回车不重复打开。空格停止后焦点回到选取按钮，切到高级页可继续操作。旧选择不覆盖文件、校验结果和输出路径，实际更换回放源才清除关联目标，未误提交恢复、导出或回放。[组件测试](../../src/features/workbench/capture-tools.test.tsx)核对取消离开后的重试，以及停用、重新启用 SQLite 导出后旧窗口不能带回路径。停止界面等待不会关闭系统窗口。
+
 **导出结果。** [#1540](https://github.com/YanChao001/serial-workbench/pull/1540) 用 `pnpm test:ui e2e/browser/workbench-tool-layout.spec.ts -g "capture tools"` 在 410、520 和 1240 px 先后选择两份 JSONL 目标。核对选定第二份文件时第一份的完成状态消失，两次导出均对应实际来源和目标，切换 TXT 后不沿用旧状态。用 `pnpm test src/features/workbench/capture-tools.test.tsx` 核对 TXT 方向变化与 SQLite 停用。用户主动切换格式保留各自的位置。当前插件退出时回到 JSONL，须重选文件，重新启用插件也不恢复旧目标。运行中不重复提交，其他主机的同号回执不能解锁，旧版本和近期任务列表淘汰不能让终态退回运行中。验证凭据更新后原恢复目标失效。
 
 **保存位置。** [#1535](https://github.com/YanChao001/serial-workbench/pull/1535) 在同一来源内分别记住 JSONL、CSV 的目标。重新选定来源后清空各格式的保存位置，切回旧格式仍需重选。仅选文件不发起导出、恢复或回放。运行 `pnpm test:ui e2e/browser/workbench-tool-layout.spec.ts -g "capture tools"` 复查中英文布局及底栏。
