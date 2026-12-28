@@ -295,6 +295,8 @@ IO-12 和 TERM-10 共用 Host 的 `transfer.paste`。在可写会话的接收区
 
 ## 发送历史（IO-06）
 
+[#1760](https://github.com/YanChao001/serial-workbench/pull/1760) [配对端受控复验](../../e2e/browser/lan-access.spec.ts)选择两条记录，重发第一条已接纳时撤销写权限。重新预览并恢复写权限后，重发按钮上方和辅助说明中均保留上次中断、已确认数量与操作号 `manual-tx-3`。键盘聚焦后回执与按钮同屏，写入请求保持 3 次（原始两次、重发一次）。[发送历史组件](../../src/features/workbench/send-history.test.tsx)另验清空选择、重选和下一笔未接纳均保留上次中断回执。新写入接纳后只显示新操作号。
+
 [#1706](https://github.com/YanChao001/serial-workbench/pull/1706) [共享会话](../../e2e/browser/lan-access.spec.ts)选择 `STATUS?` 和 `VER?`，按住重发时暂停写权限再恢复。松开鼠标或空格后仍只有原来两笔写入，保留两项勾选和预览，聚焦目标并提示未发送。重新按回车后才新增两笔。[停止回归](../../e2e/browser/workbench-tools-layout.spec.ts)在首笔读取完成前按住停止，刷新同一目标的会话版本再松手，解除读取等待后零写入，焦点回到预览按钮。
 
 [#1670](https://github.com/YanChao001/serial-workbench/pull/1670) [发送历史](../../src/features/workbench/send-history.test.tsx)中勾选第 1 条后展开更多记录，焦点落在第 41 条。按空格将它选作第二项，未读原始字节。按 Enter [固定、重载再恢复](../../e2e/browser/workbench-tools-layout.spec.ts)，焦点分别留在固定按钮、回到恢复记录。等待中改去搜索框，记录到达不移焦。420 像素英文[配对端](../../e2e/browser/lan-access.spec.ts)筛选只剩第二项时仍显示 `Resend #2`，时间戳整段换行。取消再勾选会清除旧预览，新预览按新顺序排列。清空选择回到可见行，全程无额外写入。640 像素中文复验列表倒序、预览与重发按勾选顺序，字节依次对应 `STATUS?` 和 `VER?`。
