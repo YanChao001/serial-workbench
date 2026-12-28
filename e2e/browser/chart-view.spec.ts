@@ -1,4 +1,5 @@
 import { expectGuardedEnter, holdEnter, repeatEnterAfterTab } from "./keyboard";
+import { summaryKeys } from "./plugin-frame";
 import { pasteLines } from "./automation-hex";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { checkDisplayScale } from "./display-scale";
@@ -306,6 +307,36 @@ for (const load of [shippedChart, unsignedChart]) {
     await page.clock.runFor(2100);
     expect(await probe.evaluate((p) => p.reads())).toBe(visible);
     await probe.dispose();
+  });
+}
+
+for (const load of [shippedChart, unsignedChart]) {
+  test(`host keeps chart disclosures separate in ${load.name}`, async ({
+    page,
+  }, info) => {
+    await page.setViewportSize({ width: 375, height: 600 });
+    const { sample, read, open, payloads } = await chartFixture(page, load, {
+      desktop: true,
+    });
+    payloads.push(read("0", "0", [sample("1", 12), sample("2", 24)]));
+    await page.addInitScript({ path: summaryKeys });
+    const view = await open();
+    const samples = view.locator("#samples");
+    const stats = view.locator("#statistics-label");
+    const panels = view.locator("details[open]");
+    await expect(view.locator("#values tr")).toHaveCount(2);
+    await repeatEnterAfterTab(page, samples, stats);
+    await expect(panels).toHaveCount(1);
+    await expect(view.locator("#values")).toBeVisible();
+    await expect(stats).toBeFocused();
+    await page.screenshot({ path: info.outputPath("chart-host-held.png") });
+    await expectGuardedEnter(stats);
+    await stats.press("Space");
+    await expect(panels).toHaveCount(2);
+    await holdEnter(page, stats);
+    await expect(panels).toHaveCount(1);
+    await samples.click();
+    await expect(panels).toHaveCount(0);
   });
 }
 

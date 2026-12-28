@@ -424,6 +424,11 @@ fn prepare_view(
     let shell_app = app.clone();
     let renderer = wry::WebViewBuilder::new()
         .with_incognito(true)
+        // 独立视图的原生折叠项在子帧内处理，不改签名包内容。
+        .with_initialization_script_for_main_only(
+            include_str!("../../resources/plugin-summary.js"),
+            false,
+        )
         .with_url(url.clone())
         .with_asynchronous_custom_protocol(protocol::SHELL.into(), move |_, request, responder| {
             shell.clone().respond_shell(request, responder)

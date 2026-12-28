@@ -255,7 +255,7 @@ Windows 四目标桌面作业和 Windows 原生预检各用真实系统对话框
 
 [#1755](https://github.com/YanChao001/serial-workbench/pull/1755) [图表候选](../../e2e/browser/chart-view.spec.ts)从暂停按钮按住回车，Tab 到样本标题，再次独立按下回车并移到统计标题。重复键不能展开下一项或收起刚打开的内容，组字确认不切换，空格仍可折叠。切换语言后保持暂停和游标可用。[终端](../../e2e/browser/plugin-view.spec.ts)从暂停移到停止再返回，继续读取并保留选区，松开后可单独停止。
 
-**随包版本待验。** 桌面图表 0.1.3 按住回车从样本移到统计会同时展开两项，配对端折叠标题重复回车会立即折回。独立 Chromium 预览中，在子帧拦截折叠标题的重复和组字确认已通过三组原型复验。开发窗口运行时改动 Rust 可能触发重启。窗口退出后将同一脚本接入桌面插件子帧和配对端，复验旧包、候选、方向键和 Esc。勿改签名归档。
+[#1763](https://github.com/YanChao001/serial-workbench/pull/1763) 随包 0.1.3 和候选均在 [375 像素窄窗](../../e2e/browser/chart-view.spec.ts)按住回车从样本移至统计。只展开样本，焦点保留在统计。组字确认不切换，独立空格、回车和点击正常。[配对子帧](../../e2e/browser/plugin-view.spec.ts)长按只切换一次，滑块方向键和未消费的 Esc 仍可用。无头 Chromium 加载与桌面相同的[按键脚本](../../resources/plugin-summary.js)，桌面和 Host 已做离线编译检查。系统 WebView 与真实输入法留待独立原生环境复验。
 
 先按终端参考包步骤运行 `pnpm build` 并构建同源 CLI 和 MCP，再执行 `pnpm plugin-sdk:fixture`。图表后台编译为单个入口，签名归档从该文件读取 `dist/main.mjs`。复用独立的 32 字节 Ed25519 测试种子和已准备的固定 Node。将签名 stdout 保存为收据，并把 `SWB_TEST_SIGNED_CHART_RECEIPT` 设为其绝对路径。`SWB_TEST_CLI_BIN` 和 `SWB_TEST_MCP_BIN` 分别指向同源 CLI 和 MCP 程序。
 

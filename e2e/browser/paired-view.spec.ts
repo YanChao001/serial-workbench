@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { mountBrowserFixture } from "./paired-browser";
-import { readFile } from "node:fs/promises";
+import { pairedFrameScript } from "./plugin-frame";
 import { getLocale } from "../../src/i18n/registry";
 
 for (const { language, event, message } of [
@@ -15,10 +15,7 @@ for (const { language, event, message } of [
   }, info) => {
     const labels = getLocale(language).messages;
     await mountBrowserFixture(page, "paired-view");
-    const frame = await readFile(
-      "crates/host/src/ipc/browser/plugin_frame.js",
-      "utf8",
-    );
+    const frame = await pairedFrameScript();
     const timeout = event === "load-timeout";
     if (timeout) await page.clock.install();
     await page.route("**/browser-plugin-frame", (route) =>
