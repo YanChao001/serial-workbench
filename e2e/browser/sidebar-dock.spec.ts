@@ -358,7 +358,84 @@ async function saveDock(page: Page, right: boolean) {
   await expectDock(page, right ? "right" : "left");
 }
 
-test("workspace sidebar docking restores its side and reverses resizing without moving settings", async ({
+test("plugin navigation keeps the workspace edge, grip, width and draft", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 1400, height: 924 });
+  await seedWorkbenchFixture(page, {
+    language: "zh",
+    theme: "dark",
+    drafts: { unconnected: "KEEP" },
+    workspace: {
+      ...defaults.workspace,
+      name: "Bench",
+      layout: { sidebarWidth: 180, panelHeight: 192 },
+    },
+  });
+  await page.goto("./#/");
+  const bar = page.locator("#app-sidebar");
+  const draft = page.getByRole("textbox", {
+    name: zhCN["workbench.draft"],
+    exact: true,
+  });
+  await expect(draft).toHaveValue("KEEP");
+  async function drag(side: "left" | "right") {
+    await bar
+      .getByRole("button", {
+        name: zhCN[
+          side === "right" ? "workbench.dockRight" : "workbench.dockLeft"
+        ],
+      })
+      .hover();
+    await page.mouse.down();
+    await page.mouse.move(side === "right" ? 1380 : 20, 190, { steps: 5 });
+    await expect(page.locator("[data-sidebar-drop]")).toHaveAttribute(
+      "data-sidebar-drop",
+      "ready",
+    );
+    await page.mouse.up();
+    await expectDock(page, side);
+  }
+  await drag("right");
+  await bar
+    .getByRole("link", { name: zhCN["nav.plugins"], exact: true })
+    .click();
+  const search = page.getByRole("searchbox", {
+    name: zhCN["plugins.searchLabel"],
+  });
+  await expect(search).toBeVisible();
+  await page.mouse.move(700, 420);
+  await page.screenshot({
+    path: info.outputPath("plugin-right-zh.png"),
+    animations: "disabled",
+  });
+  await expectDock(page, "right");
+  await expect(bar).toHaveCSS("width", "180px");
+  await search.fill("UART");
+  await drag("left");
+  await expect(search).toHaveValue("UART");
+  await bar.getByRole("separator").press("ArrowRight");
+  await expect(bar).toHaveCSS("width", "188px");
+  await page.mouse.move(700, 420);
+  await page.screenshot({
+    path: info.outputPath("plugin-left-zh.png"),
+    animations: "disabled",
+  });
+  await bar
+    .getByRole("link", { name: zhCN["nav.overview"], exact: true })
+    .click();
+  await expect(draft).toHaveValue("KEEP");
+  await expectDock(page, "left");
+  await expect(bar).toHaveCSS("width", "188px");
+  expect(
+    await page.evaluate(() => [
+      window.workbenchFixture.sentBytes,
+      window.workbenchFixture.workspaceWrites,
+    ]),
+  ).toEqual([[], []]);
+});
+
+test("settings shares the saved edge and keeps the client width independent", async ({
   page,
 }) => {
   const wide = { width: 1180, height: 760 };
@@ -411,10 +488,21 @@ test("workspace sidebar docking restores its side and reverses resizing without 
     location.hash = "#/settings";
   });
   await expect(page.locator("#settings-language")).toBeVisible();
+  await expectDock(page, "right");
+  await expect(sidebar).toHaveCSS("width", "144px");
+  await sidebar
+    .getByRole("button", { name: en["workbench.dockLeft"] })
+    .press("Space");
   await expectDock(page, "left");
-  await page.evaluate(() => {
-    location.hash = "#/";
-  });
+  await sidebar
+    .getByRole("link", { name: en["nav.overview"], exact: true })
+    .click();
+  await expect(page.getByRole("textbox", { name: "Send draft" })).toBeVisible();
+  await expectDock(page, "left");
+  await expect(sidebar).toHaveCSS("width", "216px");
+  await sidebar
+    .getByRole("button", { name: en["workbench.dockRight"] })
+    .press("Enter");
   await expectDock(page, "right");
   await saveDock(page, false);
   expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
