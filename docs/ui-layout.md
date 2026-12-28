@@ -433,6 +433,8 @@
 | P0     | 实时字段图表 → 启停与报警导出                      | [#1732](https://github.com/YanChao001/serial-workbench/pull/1732) 按住空格停止时遇到来源边界，松手曾重启采样并清空报警。启停切换或启动设置变化后必须重新按下。保留报警导出，标明通道改选对旧图的影响。[边界、改参和快照复验](./acceptance/charts.md#实时字段图表viz-02)。                                                                                 |
 | P0     | 脚本调试 → 暂停区消失与停止                        | [#1733](https://github.com/YanChao001/serial-workbench/pull/1733) 变量筛选时失去调试权限，后续按键曾误停脚本。失效时焦点转到状态，Tab 可到停止。主动继续且确认运行后保留原快捷操作。[撤权、迟到快照与恢复复验](./acceptance/automation.md#用户脚本调试auto-03)。                                                                                          |
 | P0     | 调试变量 → 长名称预览与精确监视                    | [#1734](https://github.com/YanChao001/serial-workbench/pull/1734) 96 与 97 个代码单元的同前缀变量曾被归到同一个名称下。超长名称保留首尾供筛选和查看，只有完整名称可监视。长名称按宽度独占一行。[断点与宽窄窗复验](./acceptance/automation.md#用户脚本调试auto-03)。                                                                                       |
+| P0     | 脚本任务 → 停止与切换                              | [#1735](https://github.com/YanChao001/serial-workbench/pull/1735) 同会话新任务接替时，松手曾取消新任务。按压绑定原任务，等待、已请求和已停止分开显示。[按压与迟到授权](./acceptance/automation.md#用户脚本运行auto-01)。                                                                                                                                  |
+| P1     | 活动 → 脚本任务详情                                | [#1735](https://github.com/YanChao001/serial-workbench/pull/1735) 其他客户端或缺失详情曾打开空窗。说明定位限制，保留原任务编号及返回入口，撤权后清除输出。[脚本记录与回焦复验](./acceptance/automation.md#用户脚本运行auto-01)。                                                                                                                          |
 
 ### 跨界面复验
 
