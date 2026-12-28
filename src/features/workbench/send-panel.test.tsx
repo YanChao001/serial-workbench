@@ -1991,7 +1991,7 @@ it("tracks manual RTS across a delay change without ever repeating", async () =>
 });
 
 it("reports unconfirmed direction even if all bytes reached the driver", async () => {
-  const { full, wait, props } = holdSendFixture();
+  const { full, wait, props, send } = holdSendFixture();
   if (full.result?.kind !== "tx") throw new Error("Expected TX receipt");
   wait.mockResolvedValue({
     ...full,
@@ -2024,6 +2024,30 @@ it("reports unconfirmed direction even if all bytes reached the driver", async (
   );
   expect(receipt).toHaveTextContent(labels.unknown);
   expect(receipt).toHaveTextContent(labels.accepted);
+  fireEvent.click(screen.getByRole("button", { name: labels.receipt }));
+  let refuse!: () => void;
+  send.mockReturnValueOnce(
+    new Promise((_resolve, reject) => {
+      refuse = () => reject(new Error("refused"));
+    }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: labels.send }));
+  const previous = await openReceipt();
+  expect(previous).toHaveTextContent(labels.previousReceipt);
+  expect(previous).toHaveAttribute("aria-live", "off");
+  expect(
+    screen.getByText(`${labels.previousReceipt}: ${labels.unknown}`),
+  ).toHaveAttribute("role", "status");
+  expect(previous).toHaveTextContent(labels.controlUnknown);
+  await act(async () => refuse());
+  expect(previous).toHaveTextContent(labels.controlUnknown);
+  expect(previous).toHaveTextContent(labels.accepted);
+  expect(previous).not.toHaveTextContent(labels.transferUnknownHint);
+  expect(getUserLog()).toContainEqual(
+    expect.objectContaining({ message: `${labels.send}: ${labels.failed}` }),
+  );
+  expect(send).toHaveBeenCalledTimes(2);
+  expect(wait).toHaveBeenCalledOnce();
 });
 
 it("repeats only after complete Host settlement and stops on a partial write", async () => {
@@ -2155,10 +2179,13 @@ it("keeps a late terminal receipt after a failed wait and shared history evictio
     ),
   );
   const receipt = await openReceipt();
-  expect(receipt).toHaveTextContent(labels.queued);
+  expect(receipt).toHaveTextContent(labels.unknown);
+  expect(receipt).not.toHaveTextContent(labels.queued);
+  expect(receipt).toHaveTextContent(labels.transferUnknownHint);
   const terminal = { ...full, revision: "3" };
   view.rerender(<SendPanel {...props} operations={[terminal]} />);
   expect(receipt).toHaveTextContent(labels.succeeded);
+  expect(receipt).not.toHaveTextContent(labels.transferUnknownHint);
   view.rerender(<SendPanel {...props} operations={[]} />);
   expect(receipt).toHaveTextContent(labels.succeeded);
   expect(screen.queryByText(labels.sendWaitFailed)).not.toBeInTheDocument();
@@ -2188,7 +2215,7 @@ it("stops held sends when a stale success predates admission", async () => {
     fireEvent.click(screen.getByRole("button", { name: labels.receipt }));
     expect(
       screen.getByRole("status", { name: labels.receipt }),
-    ).toHaveTextContent(labels.queued);
+    ).toHaveTextContent(labels.transferUnknownHint);
   } finally {
     cleanup();
     vi.useRealTimers();
@@ -2214,7 +2241,7 @@ it("stops repeating and keeps the admitted receipt when status cannot be read", 
     fireEvent.click(screen.getByRole("button", { name: labels.receipt }));
     expect(
       screen.getByRole("status", { name: labels.receipt }),
-    ).toHaveTextContent(labels.queued);
+    ).toHaveTextContent(labels.transferUnknownHint);
   } finally {
     cleanup();
     vi.useRealTimers();

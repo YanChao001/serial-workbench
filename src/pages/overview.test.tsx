@@ -66,8 +66,12 @@ beforeEach(() => {
 const i18n = { language: "en" as const, t: createTranslator(en) };
 const chinese = { language: "zh" as const, t: createTranslator(zhCN) };
 async function clickEnabledButton(name: string) {
-  const button = await screen.findByRole("button", { name });
-  await waitFor(() => expect(button).toBeEnabled());
+  // 连接动作变为可用时会撤掉旧按钮，以取消之前的按压。
+  const button = await waitFor(() => {
+    const current = screen.getByRole("button", { name });
+    expect(current).toBeEnabled();
+    return current;
+  });
   fireEvent.click(button);
 }
 async function connectVirtualSerial() {
@@ -2097,11 +2101,7 @@ describe("Serial Workbench 首页", () => {
     ).toBe("230400");
     view.unmount();
     render(content());
-    const open = await screen.findByRole("button", {
-      name: "Open Virtual serial",
-    });
-    await waitFor(() => expect(open).toBeEnabled());
-    fireEvent.click(open);
+    await clickEnabledButton("Open Virtual serial");
     await waitFor(() =>
       expect(host.trustedConnect).toHaveBeenCalledWith(
         "device",

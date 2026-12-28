@@ -702,6 +702,7 @@ export default function Overview({
       holdingSend: t("workbench.holdingSend"),
       sendPressInterrupted: t("workbench.sendPressInterrupted"),
       sendWaitFailed: t("workbench.sendWaitFailed"),
+      transferUnknownHint: t("workbench.transferUnknownHint"),
       receipt: t("workbench.receipt"),
       previousReceipt: t("workbench.previousReceipt"),
       noReceipt: t("workbench.noReceipt"),

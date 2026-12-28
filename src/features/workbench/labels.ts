@@ -277,6 +277,7 @@ export type WorkbenchLabels = {
   | "holdingSend"
   | "sendPressInterrupted"
   | "sendWaitFailed"
+  | "transferUnknownHint"
   | "receipt"
   | "previousReceipt"
   | "noReceipt"

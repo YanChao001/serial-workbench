@@ -426,21 +426,25 @@ export function SendPanel({
     (!waitForSend && !!receipt && isOperationActive(receipt.state));
   const txReceipt =
     receipt?.result?.kind === "tx" ? receipt.result.value : undefined;
-  const receiptStatus =
+  // 上一笔未拿到终态时，不能把最后读到的排队状态当作当前进度。
+  const confirmationLost =
     receipt &&
-    workbenchStatus(
-      receipt.state === "succeeded" &&
-        txReceipt &&
-        txReceipt.outcome !== "accepted"
-        ? txReceipt.outcome
-        : receipt.state,
-      labels,
-    );
+    isOperationActive(receipt.state) &&
+    (currentSend.waitFailed || previousReceipt);
+  const receiptStatus = confirmationLost
+    ? labels.unknown
+    : receipt &&
+      workbenchStatus(
+        receipt.state === "succeeded" &&
+          txReceipt &&
+          txReceipt.outcome !== "accepted"
+          ? txReceipt.outcome
+          : receipt.state,
+        labels,
+      );
   const error = currentSend.error;
-  const errorCode =
-    error !== undefined
-      ? currentSend.errorCode
-      : (receipt?.error?.code ?? txReceipt?.backendError?.code);
+  const receiptCode = receipt?.error?.code ?? txReceipt?.backendError?.code;
+  const errorCode = error !== undefined ? currentSend.errorCode : receiptCode;
   const outcome =
     txReceipt?.outcome ??
     (receipt?.state === "failed"
@@ -449,22 +453,25 @@ export function SendPanel({
         ? "unknown"
         : undefined);
   const controlUnknown =
-    receipt?.state === "unknown" && errorCode === "CONTROL_UNKNOWN";
+    receipt?.state === "unknown" && receiptCode === "CONTROL_UNKNOWN";
   const partialOrUnknown = outcome === "partial" || outcome === "unknown";
-  const receiptReason =
-    error === undefined && errorCode
-      ? formatError?.({ code: errorCode })
-      : undefined;
+  const receiptReason = receiptCode
+    ? formatError?.({ code: receiptCode })
+    : undefined;
+  const controlWarning = controlUnknown
+    ? (receiptReason ?? labels.controlUnknown)
+    : undefined;
+  const showResendHint =
+    !controlUnknown && (confirmationLost || outcome === "unknown");
   const receiptFault =
     !busy &&
     receipt &&
     !isOperationActive(receipt.state) &&
     outcome &&
     (controlUnknown || partialOrUnknown || outcome === "rejected")
-      ? controlUnknown
-        ? (receiptReason ?? labels.controlUnknown)
-        : ((txReceipt && partialOrUnknown ? undefined : receiptReason) ??
-          `${labels.send}: ${workbenchStatus(outcome, labels)}`)
+      ? (controlWarning ??
+        (txReceipt && partialOrUnknown ? undefined : receiptReason) ??
+        `${labels.send}: ${workbenchStatus(outcome, labels)}`)
       : undefined;
   const noticeMessage = error ?? receiptFault;
   const noticeEventKey = error
@@ -754,7 +761,7 @@ export function SendPanel({
         : undefined;
       if (!isCurrent()) return;
       if (scopeSignal?.aborted || version !== admissionVersion.current) {
-        tracker.update({ receipt: tracker.snapshot().receipt });
+        tracker.stopWaiting();
         return;
       }
       const source =
@@ -1185,7 +1192,7 @@ export function SendPanel({
                 side="top"
                 align="end"
               >
-                <div role="status" aria-label={labels.receipt}>
+                <div role="status" aria-live="off" aria-label={labels.receipt}>
                   <p className="workbench-receipt-heading">
                     <strong>
                       {previousReceipt
@@ -1200,7 +1207,8 @@ export function SendPanel({
                     </strong>
                     <span>{receiptStatus}</span>
                   </p>
-                  {controlUnknown && <p role="alert">{receiptFault}</p>}
+                  {controlWarning && <p role="alert">{controlWarning}</p>}
+                  {showResendHint && <p>{labels.transferUnknownHint}</p>}
                   {(receipt.state === "cancelled" || controlUnknown) &&
                     txReceipt && (
                       <p>{workbenchStatus(txReceipt.outcome, labels)}</p>
@@ -1288,7 +1296,8 @@ export function SendPanel({
       receiptId,
       receiptStatus,
       controlUnknown,
-      receiptFault,
+      controlWarning,
+      showResendHint,
       txReceipt,
       labels,
       onOpenTransfer,
@@ -1349,7 +1358,7 @@ export function SendPanel({
         {hold.holding
           ? labels.holdingSend
           : receiptStatus
-            ? `${labels.receipt}: ${receiptStatus}`
+            ? `${previousReceipt ? labels.previousReceipt : labels.receipt}: ${receiptStatus}`
             : ""}
       </span>
       {draftCaption && (
@@ -1598,9 +1607,9 @@ export function SendPanel({
                 module: "serial",
                 level:
                   error === undefined && partialOrUnknown ? "warning" : "error",
-                message: receiptReason ?? noticeMessage,
+                message: error ?? receiptReason ?? noticeMessage,
                 code: errorCode,
-                context: deviceName,
+                context: error === undefined ? receiptDevice : deviceName,
               }
             : undefined
         }
