@@ -368,6 +368,7 @@ export type StreamViewProps = {
   onEncodingChange?: (encoding: TextEncoding | null) => void;
   mode?: TerminalMode;
   onReceiveModeChange?: (mode: TerminalMode) => void;
+  terminalPage?: boolean;
   ansiSelected?: boolean;
   onAnsiSelectedChange?: (selected: boolean) => void;
   terminalSettings?: TerminalSettings;
@@ -432,6 +433,7 @@ export function StreamView({
   initialMode = "text",
   mode: controlledMode,
   onReceiveModeChange,
+  terminalPage = false,
   ansiSelected: controlledAnsiSelected,
   onAnsiSelectedChange,
   encoding: controlledEncoding,
@@ -497,8 +499,11 @@ export function StreamView({
   const receiveRules = mappedReceive?.rules;
   const [unmappedRules, setUnmappedRules] = useState<CharacterRemapRules>();
   const showMapped =
-    receiveRules !== undefined && receiveRules !== unmappedRules && !error;
-  const showAnsi = ansiSelected && !showMapped;
+    !terminalPage &&
+    receiveRules !== undefined &&
+    receiveRules !== unmappedRules &&
+    !error;
+  const showAnsi = terminalPage || (ansiSelected && !showMapped);
   const showSplit = split && !showMapped && !showAnsi;
   const commands = useContext(CommandsContext);
   // 只有当前工作台的主接收区响应定位键。历史及回放视图也会挂载 StreamView。
@@ -625,7 +630,8 @@ export function StreamView({
   }>();
   const [match, setMatch] = useState<StreamMatch | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
-  const rawSearchOpen = searchOpen && !showMapped && !readDenied;
+  const rawSearchOpen =
+    !terminalPage && searchOpen && !showMapped && !readDenied;
   const [textCaseSensitive, setCaseSensitive] = useState(false);
   const [textWholeWord, setWholeWord] = useState(false);
   const [textRegex, setRegex] = useState(false);
@@ -670,7 +676,7 @@ export function StreamView({
   const content = useRef<HTMLDivElement>(null);
   // 只保留阅读位置或 ANSI 显示偏好。键盘发送、粘贴正文和冻结快照随视图销毁。
   const rememberReading = useEffectEvent(() => {
-    if (!reading) return;
+    if (!reading || terminalPage) return;
     const { positions, scope } = reading;
     positions.delete(scope);
     if (readDenied || showMapped) return;
@@ -2300,15 +2306,75 @@ export function StreamView({
     highlightText,
     trackLongText,
   ]);
-  return (
-    <section
-      aria-label={labels.terminal}
-      className="workbench-stream"
-      ref={receivePanel}
-      data-panel-id="terminal"
-      aria-keyshortcuts={showAnsi ? receiveShortcut : undefined}
-      tabIndex={showAnsi ? -1 : undefined}
+  const encodingControl = (
+    <TextEncodingSelect
+      value={encoding}
+      label={labels.receiveEncoding}
+      automatic={labels.encodingAuto}
+      automaticValue={
+        detectionFailed
+          ? labels.encodingFallback
+          : !detection || detection.reason === "pending"
+            ? labels.encodingPending
+            : `${labels.encodingAutoShort} · ${ENCODING_NAMES[receiveCodec]}`
+      }
+      hint={encoding === null ? labels.encodingGuessHelp : undefined}
+      evidence={{
+        failed: detectionFailed,
+        detection,
+        labels,
+        sample: encodingMenuOpen ? encodingSample : "",
+      }}
+      onOpenChange={setEncodingMenuOpen}
+      onChange={(value) => {
+        setEncoding(value);
+        onEncodingChange?.(value);
+      }}
+    />
+  );
+  const freezeControl = (
+    <WorkbenchIconButton
+      label={frozen ? labels.resume : labels.freeze}
+      aria-pressed={Boolean(frozen)}
+      disabled={readDenied}
+      onKeyDown={guardControlActivation}
+      onClick={() => {
+        if (frozen) return resume();
+        searching.current?.abort();
+        found.current = undefined;
+        setFreeze({ display: items, source: rawItems });
+        setReviewed(null);
+        setMatch(null);
+      }}
     >
+      {frozen ? <Play aria-hidden="true" /> : <Pause aria-hidden="true" />}
+    </WorkbenchIconButton>
+  );
+  function renderReceiveToolbar() {
+    if (terminalPage)
+      return (
+        <div
+          className="workbench-toolbar workbench-receive-toolbar"
+          data-surface="transparent"
+        >
+          <h2 className="sr-only">{labels.terminal}</h2>
+
+          <span className="shrink-0 text-sm font-medium">
+            {labels.ansiScreen}
+          </span>
+          {encodingControl}
+          {freezeControl}
+          <label className="ms-auto flex min-w-0 items-center gap-2 text-sm">
+            <span className="truncate">{labels.ansiConvertLf}</span>
+            <Switch
+              aria-label={labels.ansiConvertLf}
+              checked={ansiConvertEol}
+              onCheckedChange={setAnsiConvertEol}
+            />
+          </label>
+        </div>
+      );
+    return (
       <div
         className="workbench-toolbar workbench-receive-toolbar"
         data-surface="transparent"
@@ -2349,30 +2415,7 @@ export function StreamView({
             </ToggleGroupItem>
           )}
         </ToggleGroup>
-        <TextEncodingSelect
-          value={encoding}
-          label={labels.receiveEncoding}
-          automatic={labels.encodingAuto}
-          automaticValue={
-            detectionFailed
-              ? labels.encodingFallback
-              : !detection || detection.reason === "pending"
-                ? labels.encodingPending
-                : `${labels.encodingAutoShort} · ${ENCODING_NAMES[receiveCodec]}`
-          }
-          hint={encoding === null ? labels.encodingGuessHelp : undefined}
-          evidence={{
-            failed: detectionFailed,
-            detection,
-            labels,
-            sample: encodingMenuOpen ? encodingSample : "",
-          }}
-          onOpenChange={setEncodingMenuOpen}
-          onChange={(value) => {
-            setEncoding(value);
-            onEncodingChange?.(value);
-          }}
-        />
+        {encodingControl}{" "}
         <div className="workbench-receive-actions">
           {toolbarStatus}
           {panelHandle}
@@ -2418,26 +2461,7 @@ export function StreamView({
           >
             <Search aria-hidden="true" />
           </WorkbenchIconButton>
-          <WorkbenchIconButton
-            label={frozen ? labels.resume : labels.freeze}
-            aria-pressed={Boolean(frozen)}
-            disabled={readDenied}
-            onKeyDown={guardControlActivation}
-            onClick={() => {
-              if (frozen) return resume();
-              searching.current?.abort();
-              found.current = undefined;
-              setFreeze({ display: items, source: rawItems });
-              setReviewed(null);
-              setMatch(null);
-            }}
-          >
-            {frozen ? (
-              <Play aria-hidden="true" />
-            ) : (
-              <Pause aria-hidden="true" />
-            )}
-          </WorkbenchIconButton>
+          {freezeControl}
           {onOpenCapture && (
             <WorkbenchIconButton
               label={labels.capture}
@@ -2958,6 +2982,18 @@ export function StreamView({
           )}
         </div>
       </div>
+    );
+  }
+  return (
+    <section
+      aria-label={labels.terminal}
+      className="workbench-stream"
+      ref={receivePanel}
+      data-panel-id="terminal"
+      aria-keyshortcuts={showAnsi ? receiveShortcut : undefined}
+      tabIndex={showAnsi ? -1 : undefined}
+    >
+      {renderReceiveToolbar()}
       {detectionFailed && !encodingMenuOpen && (
         <WorkbenchNotice noticeKey="receive-encoding-detection" level="error">
           <span role="alert">{labels.encodingLoadFailed}</span>
@@ -3168,6 +3204,7 @@ export function StreamView({
             }
           >
             <AnsiScreen
+              key={terminalPage ? "page" : "inline"}
               items={displayed}
               sourceItems={mappedSource}
               encoding={receiveCodec}

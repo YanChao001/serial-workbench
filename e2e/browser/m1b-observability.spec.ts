@@ -217,7 +217,7 @@ test("terminal typography exposes four searchable controls and keyboard edits re
   await scan(page, "#settings-terminalTypography", info);
   await page
     .locator("#app-sidebar-navigation")
-    .getByRole("link", { name: "Serial Workbench", exact: true })
+    .getByRole("link", { name: "Send & Receive", exact: true })
     .click();
   const draft = page.getByRole("textbox", { name: "Send draft", exact: true });
   await expect(draft).toHaveCSS("font-family", "monospace");

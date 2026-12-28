@@ -33,7 +33,7 @@ test("expanded sidebar shows both default English names and preserves keyboard a
     exact: true,
   });
   const workbench = sidebar.getByRole("link", {
-    name: "Serial Workbench",
+    name: "Send & Receive",
     exact: true,
   });
   await expect(heading).toBeVisible();
@@ -85,11 +85,10 @@ test("expanded sidebar shows both default English names and preserves keyboard a
   const separator = sidebar.getByRole("separator");
   await separator.press("Home");
   await expect(sidebar).toHaveCSS("width", "120px");
-  await separator.press("Shift+Tab");
-  await page.keyboard.press("Shift+Tab");
-  await page.keyboard.press("Shift+Tab");
+  for (let i = 0; i < (await sidebar.getByRole("link").count()); i++)
+    await page.keyboard.press("Shift+Tab");
   await expect(workbench).toBeFocused();
-  await expect(page.getByRole("tooltip")).toHaveText("Serial Workbench");
+  await expect(page.getByRole("tooltip")).toHaveText("Send & Receive");
   await sidebar.screenshot({ path: info.outputPath("sidebar-narrow.png") });
   await separator.press("Enter");
   await expect(sidebar).toHaveCSS("width", "144px");
@@ -118,7 +117,7 @@ test("subpixel clipping opens a full label by hover and keyboard, while a comple
   });
   await page.goto("./#/");
   const bar = page.locator("#app-sidebar");
-  const link = bar.getByRole("link", { name: "Serial Workbench", exact: true });
+  const link = bar.getByRole("link", { name: "Send & Receive", exact: true });
   const tooltip = page.getByRole("tooltip");
   await expect(bar).toHaveCSS("width", "142px");
   // 按实际字体固定小数裁切场景，避免跨平台字体差异使测试失去覆盖。
@@ -128,13 +127,13 @@ test("subpixel clipping opens a full label by hover and keyboard, while a comple
     label.style.width = text - 0.0625 + "px";
   });
   await link.hover();
-  await expect(tooltip).toHaveText("Serial Workbench");
+  await expect(tooltip).toHaveText("Send & Receive");
   await page.mouse.move(450, 300);
   await expect(tooltip).toHaveCount(0);
   const toggle = bar.getByRole("button", { name: "Collapse sidebar" });
   await toggle.press("Tab");
   await expect(link).toBeFocused();
-  await expect(tooltip).toHaveText("Serial Workbench");
+  await expect(tooltip).toHaveText("Send & Receive");
   await page.screenshot({ path: info.outputPath("sidebar-tooltip.png") });
   await link.press("Escape");
   await expect(tooltip).toHaveCount(0);
@@ -161,7 +160,7 @@ test("Chinese narrow dock preserves keyboard hints, the draft and icon position"
   });
   await page.goto("./#/");
   const bar = page.locator("#app-sidebar");
-  const link = bar.getByRole("link", { name: "串口工作台", exact: true });
+  const link = bar.getByRole("link", { name: "收发调试", exact: true });
   const draft = page.getByRole("textbox", { name: "发送草稿", exact: true });
   const toggle = bar.getByRole("button", { name: "折叠侧栏" });
   const tooltip = page.getByRole("tooltip");
@@ -188,7 +187,7 @@ test("Chinese narrow dock preserves keyboard hints, the draft and icon position"
   await page.keyboard.press("Tab");
   await expect(link).toBeFocused();
   await expect(link).toHaveAttribute("aria-current", "page");
-  await expect(tooltip).toHaveText("串口工作台");
+  await expect(tooltip).toHaveText("收发调试");
   expect(await x()).toBe(expanded);
   await page.screenshot({ path: info.outputPath("sidebar-zh.png") });
   await page.keyboard.press("Shift+Tab");

@@ -1148,6 +1148,159 @@ async function openModbusTool(
   return { view, dialog };
 }
 
+for (const language of ["zh", "en"] as const) {
+  test(`dedicated workspace pages keep one live session and its draft (${language})`, async ({
+    page,
+  }, info) => {
+    const t = language === "zh" ? zhCN : en;
+    const manifest: unknown = JSON.parse(
+      readFileSync(
+        new URL(
+          "../../packages/plugin-sdk/examples/reference-modbus/manifest.json",
+          import.meta.url,
+        ),
+        "utf8",
+      ),
+    );
+    if (!validateNodePackageManifest(manifest))
+      throw new Error("Invalid Modbus fixture");
+    const action = manifest.contributes.actions.find(
+      (item) => item.actionId === "swb.reference.modbus.transaction",
+    );
+    if (!action) throw new Error("Missing master");
+    await page.setViewportSize({
+      width: language === "zh" ? 1400 : 900,
+      height: language === "zh" ? 924 : 680,
+    });
+    await seedWorkbenchFixture(page, {
+      language,
+      theme: language === "zh" ? "dark" : "light",
+      framing: {
+        action,
+        page: fixtureResult("nav-read", { functionCode: 3, values: [42] }),
+      },
+    });
+    await page.goto("./#/");
+    const bar = page.locator("#app-sidebar");
+    const go = async (
+      key:
+        | "nav.terminal"
+        | "nav.modbusMaster"
+        | "nav.modbusSlave"
+        | "nav.overview"
+        | "nav.plugins",
+    ) => {
+      const link = bar.getByRole("link", { name: t[key], exact: true });
+      await link.click();
+      await expect(link).toHaveAttribute("aria-current", "page");
+    };
+    await page
+      .getByRole("button", {
+        name: t["workbench.open"] + " Virtual serial",
+        exact: true,
+      })
+      .click();
+    await expect
+      .poll(() =>
+        page.evaluate(() => window.workbenchFixture.rawSubscriptions.length),
+      )
+      .toBe(1);
+    const draft = page.getByRole("textbox", {
+      name: t["workbench.draft"],
+      exact: true,
+    });
+    await draft.fill("KEEP 42");
+    const node = await draft.elementHandle();
+    const photo = async (name: string) =>
+      page.screenshot({
+        animations: "disabled",
+        path: info.outputPath(name + "-" + language + ".png"),
+      });
+    await page
+      .getByRole("button", { name: t["workbench.freeze"], exact: true })
+      .click();
+    await go("nav.terminal");
+    const screen = page.getByRole("region", {
+      name: t["workbench.ansiScreen"],
+      exact: true,
+    });
+    await expect(screen).toBeVisible();
+    await expect(draft).toBeHidden();
+    await expect(page.locator(".workbench")).toHaveCount(1);
+    const keys = screen.getByRole("switch", {
+      name: t["workbench.ansiKeyboard"],
+    });
+    await expect(keys).toBeDisabled();
+    await page
+      .getByRole("button", { name: t["workbench.resume"], exact: true })
+      .click();
+    await expect(keys).toBeEnabled();
+    await photo("terminal-page");
+    await keys.click();
+    await expect(keys).toBeChecked();
+    await go("nav.plugins");
+    await expect(screen).toBeHidden();
+    await go("nav.terminal");
+    await expect(keys).not.toBeChecked();
+    await go("nav.modbusMaster");
+    const address = page.getByRole("spinbutton", {
+      name: t["workbench.registers.address"],
+      exact: true,
+    });
+    await expect(address).toBeVisible();
+    await expect(screen).toBeHidden();
+    await expect(draft).toBeHidden();
+    await address.fill("42");
+    await photo("master-page");
+    await go("nav.plugins");
+    await expect(
+      page.getByRole("searchbox", { name: t["plugins.searchLabel"] }),
+    ).toBeVisible();
+    await go("nav.modbusMaster");
+    await expect(address).toHaveValue("42");
+    await go("nav.modbusSlave");
+    await expect(
+      page.locator('[data-protocol-tool="server"]'),
+    ).toHaveJSProperty("open", true);
+    await expect(address).toBeHidden();
+    await expect(draft).toBeHidden();
+    await photo("slave-page");
+    const model = page.getByRole("textbox", {
+      name: t["workbench.modbusServer.model"],
+      exact: true,
+    });
+    await model.fill('{"unitId":5}');
+    await go("nav.modbusMaster");
+    await expect(address).toHaveValue("42");
+    await page.setViewportSize({ width: 420, height: 640 });
+    const panel = page.locator('[data-tool-page="master"]');
+    await expect
+      .poll(() => panel.evaluate((el) => el.scrollWidth - el.clientWidth))
+      .toBeLessThanOrEqual(1);
+    await photo("narrow-master");
+    await page.setViewportSize({
+      width: language === "zh" ? 1400 : 900,
+      height: language === "zh" ? 924 : 680,
+    });
+    await go("nav.modbusSlave");
+    await expect(model).toHaveValue('{"unitId":5}');
+    await go("nav.overview");
+    await expect(draft).toHaveValue("KEEP 42");
+    expect(await draft.evaluate((el, previous) => el === previous, node)).toBe(
+      true,
+    );
+    expect(
+      await page.evaluate(() => [
+        window.workbenchFixture.sentBytes,
+        window.workbenchFixture.workspaceWrites,
+        window.workbenchFixture.rawSubscriptions.length,
+      ]),
+    ).toEqual([[], [], 1]);
+    expect(await modbusCalls(page, "transaction")).toHaveLength(0);
+    await photo("traffic-page");
+  });
+}
+
 test("register watch keeps its PDU address through incomplete settings and settles a stopped read", async ({
   page,
 }, info) => {
@@ -6689,4 +6842,45 @@ test("bus load marks earlier windows as uncovered after moving to the next frame
   await replaceRawReader(page);
   await expect(next).toHaveCount(0);
   await expect(dialog.getByText(/^Requested events /)).toHaveCount(0);
+});
+
+test("direct tool routes and browser history keep one workspace without opening a device", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 420, height: 640 });
+  await seedWorkbenchFixture(page, { language: "en", theme: "light" });
+  await page.goto("./#/terminal");
+  const terminal = page.getByRole("region", {
+    name: en["workbench.ansiScreen"],
+    exact: true,
+  });
+  await expect(terminal).toBeVisible();
+  await expect(page.locator("main h1")).toHaveText(en["nav.terminal"]);
+  await page.screenshot({
+    path: info.outputPath("narrow-terminal.png"),
+    animations: "disabled",
+  });
+  await page.goto("./#/modbus/master");
+  await expect(
+    page.getByText(en["workbench.modbus.unavailable"]),
+  ).toBeVisible();
+  await expect(
+    page.locator('[data-tool-page="master"] a[href="#/plugins"]'),
+  ).toBeVisible();
+  await page.goto("./#/modbus/slave");
+  await expect(page.locator('[data-protocol-tool="server"]')).toBeVisible();
+  await page.goBack();
+  await expect(page.locator('[data-tool-page="master"]')).toBeVisible();
+  await page.goBack();
+  await expect(terminal).toBeVisible();
+  await page.reload();
+  await expect(terminal).toBeVisible();
+  await expect(page.locator(".workbench")).toHaveCount(1);
+  expect(
+    await page.evaluate(() => [
+      window.workbenchFixture.sentBytes,
+      window.workbenchFixture.workspaceWrites,
+      window.workbenchFixture.rawSubscriptions,
+    ]),
+  ).toEqual([[], [], []]);
 });

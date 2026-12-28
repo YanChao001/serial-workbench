@@ -23,14 +23,18 @@ describe("路由配置与匹配", () => {
     expect(matchRoute("/desktop-tools").path).toBe("/");
     expect(matchRoute("/unknown").path).toBe("/");
   });
-  it("仅工作台声明满高布局，设置子页沿用文档布局默认值", () => {
+  it("调试页共享工作区和满高布局，设置子页沿用文档布局默认值", () => {
     expect(matchRoute("/")).toMatchObject({ contentLayout: "workspace" });
     expect(
       APP_ROUTES.filter(
         (route) =>
           "contentLayout" in route && route.contentLayout === "workspace",
       ).map(({ path }) => path),
-    ).toEqual(["/"]);
+    ).toEqual(["/", "/terminal", "/modbus/master", "/modbus/slave"]);
+    for (const route of APP_ROUTES.filter((r) => r.workspacePage)) {
+      expect(route.component).toBe(matchRoute("/").component);
+      expect(route.keepRunning).toBe(true);
+    }
     expect(matchRoute("/settings/appearance")).not.toHaveProperty(
       "contentLayout",
     );
@@ -38,12 +42,25 @@ describe("路由配置与匹配", () => {
   it("展示工作台、插件和设置，诊断和恢复保留为设置内入口", () => {
     expect(
       APP_ROUTES.filter((route) => !route.hidden).map((route) => route.path),
-    ).toEqual(["/", "/plugins", "/settings"]);
+    ).toEqual([
+      "/",
+      "/terminal",
+      "/modbus/master",
+      "/modbus/slave",
+      "/plugins",
+      "/settings",
+    ]);
     expect(
       APP_ROUTES.filter(
         (route) => !route.hidden && route.navigationPlacement !== "footer",
       ).map((route) => route.path),
-    ).toEqual(["/", "/plugins"]);
+    ).toEqual([
+      "/",
+      "/terminal",
+      "/modbus/master",
+      "/modbus/slave",
+      "/plugins",
+    ]);
     expect(
       APP_ROUTES.filter(
         (route) => !route.hidden && route.navigationPlacement === "footer",

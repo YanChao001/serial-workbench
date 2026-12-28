@@ -61,7 +61,13 @@ pub fn drain_activations(app: &tauri::AppHandle) {
 pub fn allowed_route(route: &str) -> bool {
     matches!(
         route,
-        "/" | "/settings" | "/diagnostics" | "/recovery" | "/plugins"
+        "/" | "/terminal"
+            | "/modbus/master"
+            | "/modbus/slave"
+            | "/settings"
+            | "/diagnostics"
+            | "/recovery"
+            | "/plugins"
     )
 }
 
@@ -283,10 +289,12 @@ mod tests {
     #[test]
     fn activation_accepts_only_current_local_routes_and_never_opens_file_arguments() {
         let scheme = &INTEGRATION.deep_link_scheme;
-        assert_eq!(
-            activation_route(vec![format!("{scheme}://open?route=/settings")]),
-            Some("/settings".into())
-        );
+        for route in ["/settings", "/terminal", "/modbus/master", "/modbus/slave"] {
+            assert_eq!(
+                activation_route([format!("{scheme}://open?route={route}")]),
+                Some(route.to_owned())
+            );
+        }
         for argument in [
             "selected.swbench",
             "file:///tmp/selected.swbench",
@@ -303,6 +311,9 @@ mod tests {
             "/components",
             "/updates",
             "/unknown-window/example/open",
+            "/modbus",
+            "/modbus/master/write",
+            "/terminal?send=1",
         ] {
             assert!(!allowed_route(route));
             assert!(deep_link_route(&format!("{scheme}://open?route={route}")).is_none());

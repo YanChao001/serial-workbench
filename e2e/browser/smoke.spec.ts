@@ -85,7 +85,7 @@ test("the empty workspace and HashRouter load below the product subpath", async 
   await page.goto("./#/");
   await expect(page.getByTestId("serial-workbench-shell")).toBeAttached();
   await expect(page.locator("main")).toBeVisible();
-  await expect(page.locator("main h1")).toHaveText("Serial Workbench");
+  await expect(page.locator("main h1")).toHaveText("Send & Receive");
   const draft = page.getByRole("textbox", { name: "Send draft", exact: true });
   await expect(draft).toBeEditable();
   await draft.fill("offline draft");
@@ -95,7 +95,13 @@ test("the empty workspace and HashRouter load below the product subpath", async 
   ).toBeDisabled();
   await expect(page.getByRole("tab")).toHaveCount(0);
   const sidebar = page.locator("#app-sidebar-navigation");
-  await expect(sidebar.getByRole("link")).toHaveCount(2);
+  await expect(sidebar.getByRole("link")).toHaveText([
+    "Send & Receive",
+    "Terminal",
+    "Modbus Master",
+    "Modbus Slave",
+    "Plugins",
+  ]);
   await expect(
     page.locator(".app-sidebar-tools").getByRole("link", {
       name: "Settings",

@@ -91,11 +91,18 @@ describe("workspace navigation", () => {
     view.rerender();
     await act(async () => {});
     expect(native.saveWorkspaceRoute).not.toHaveBeenCalled();
-    router.pathname = "/settings";
-    view.rerender();
-    await waitFor(() =>
-      expect(native.saveWorkspaceRoute).toHaveBeenCalledWith("/settings"),
-    );
+    for (const path of [
+      "/settings",
+      "/terminal",
+      "/modbus/master",
+      "/modbus/slave",
+    ]) {
+      router.pathname = path;
+      view.rerender();
+      await waitFor(() =>
+        expect(native.saveWorkspaceRoute).toHaveBeenCalledWith(path),
+      );
+    }
   });
   it("rejects removed demo destinations and does not restore them from an activation", async () => {
     vi.mocked(native.getWorkspace).mockResolvedValue({

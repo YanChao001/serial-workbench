@@ -990,9 +990,7 @@ async function run() {
   await expect(html).toHaveAttribute("lang", "en");
   const connectedRevision = await setLanguageFromCli("zh");
   await expect(html).toHaveAttribute("lang", "zh-CN");
-  await page
-    .getByRole("link", { name: /^(Serial Workbench|串口工作台)$/ })
-    .click();
+  await page.getByRole("link", { name: /^(Send & Receive|收发调试)$/ }).click();
   stage = "transport-disconnect";
   const settingsSocket = () =>
     [...observedSockets].find(
@@ -1071,7 +1069,7 @@ async function run() {
     await first(sessionQuery, original, {}, firstRead);
     await other(sessionQuery, original);
     const workbench = page.getByRole("link", {
-      name: "Serial Workbench",
+      name: "Send & Receive",
       exact: true,
     });
     const settings = page.getByRole("link", { name: "Settings", exact: true });
@@ -1254,7 +1252,7 @@ async function run() {
     stage = "remaining-window-session";
     await expect(page).toHaveURL(settingsRoute);
     await page
-      .getByRole("link", { name: "Serial Workbench", exact: true })
+      .getByRole("link", { name: "Send & Receive", exact: true })
       .click();
     await expect(otherSession).toBeEnabled();
     await expect(page.getByRole("textbox", { name: "Send draft" })).toHaveValue(

@@ -83,16 +83,10 @@ import { CalendarScheduleTool } from "./calendar-schedule-tool";
 import { calendarActionIds } from "./calendar-tool-model";
 import { CalendarTaskMemoryContext } from "./calendar-task-memory";
 import { builtinRepeatSendAction, repeatSendAction } from "./repeat-send-model";
+import { protocolAccess } from "./modbus-access";
 import { ProtocolFieldsTool } from "./protocol-fields-tool";
-import {
-  frameCodecsFor,
-  protocolLearningActionFor,
-  supportsModbusSlave,
-} from "./framing-action";
-import {
-  modbusStartEventSeq,
-  modbusTimelineAction,
-} from "./modbus-timeline-model";
+import { frameCodecsFor, protocolLearningActionFor } from "./framing-action";
+import { modbusStartEventSeq } from "./modbus-timeline-model";
 import { workbenchToolLabels } from "./tool-labels";
 import { WorkbenchNotice } from "./workbench-notice";
 
@@ -309,39 +303,14 @@ export function WorkbenchTools({
     },
     [connection],
   );
-  const hasModbusSlave = supportsModbusSlave(catalog);
-  function protocolSessionAccess(allowReadOnly = false) {
-    const target = context.target;
-    if (
-      !ready ||
-      !target?.sessionId ||
-      !target.sessionEpoch ||
-      context.isReplay ||
-      context.session?.state !== "open" ||
-      (!allowReadOnly && context.session.readOnly)
-    )
-      return undefined;
-    return {
-      target,
-      configurationRevision: context.session.configurationRevision,
-      startEventSeq: modbusStartEventSeq(context.items, target),
-      invoke,
-      waitForOperation: host.waitForOperation,
-      readFile: host.readFile,
-    };
-  }
-  function slaveAccess(session: ReturnType<typeof protocolSessionAccess>) {
-    if (!session || context.session?.readOnly) return;
-    return {
-      ...session,
-      sourceName: sourceName ?? context.session?.deviceId,
-      invoke: host.invoke,
-      requireAllowed,
-      available: hasModbusSlave,
-      onReport: context.slaveSummary?.publish,
-      cancel: onCancelOperation,
-    };
-  }
+  const { protocolSessionAccess, slaveAccess, timelineAccess, hasModbusSlave } =
+    protocolAccess(
+      host,
+      context,
+      { invoke, requireAllowed },
+      sourceName,
+      onCancelOperation,
+    );
   if (tool === "characterRemap" && context.characterRemap) {
     return <CharacterRemapTool {...context.characterRemap} />;
   }
@@ -1399,32 +1368,7 @@ export function WorkbenchTools({
       attachmentKey,
     ]);
     const sessionAccess = protocolSessionAccess(true);
-    const followOnly = context.session?.readOnly === true;
-    const modbusTimeline = sessionAccess && {
-      deviceId: context.session?.deviceId,
-      sourceName: sourceName ?? context.session?.deviceId,
-      followOnly,
-      feed: connection
-        ? {
-            sourceKey: context.sourceItems ? context.rawSourceKey : undefined,
-            items: context.sourceItems ?? context.items,
-            operations: host.state.operations,
-            instanceEpoch: connection.attachment.instanceEpoch,
-          }
-        : undefined,
-      ...sessionAccess,
-      invoke: host.invoke,
-      requireAllowed,
-      available:
-        !followOnly &&
-        catalog.some(
-          (spec) =>
-            spec.actionId === modbusTimelineAction &&
-            spec.targetKinds.includes("session") &&
-            isRecord(spec.inputSchema.properties) &&
-            "includeTrace" in spec.inputSchema.properties,
-        ),
-    };
+    const modbusTimeline = timelineAccess(sessionAccess);
     const modbusSlave = slaveAccess(sessionAccess);
     const learningAction = protocolLearningActionFor(catalog);
     const learningAccess =

@@ -45,7 +45,7 @@ test("changing the UI language preserves independent GBK receive and UTF-8 send 
   await page.locator("#settings-language").getByRole("combobox").click();
   await page.locator('[role="option"][lang="zh-CN"]').click();
   await expect(page.locator("html")).toHaveAttribute("lang", "zh-CN");
-  await page.getByRole("link", { name: "串口工作台", exact: true }).click();
+  await page.getByRole("link", { name: "收发调试", exact: true }).click();
   await expect(
     page.getByRole("combobox", {
       name: zhCN["workbench.receiveEncoding"],
