@@ -1,4 +1,11 @@
-import { useEffect, useId, useMemo, useState } from "react";
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type {
   OperationSummary,
   ReplayTransmitPreview,
@@ -36,6 +43,8 @@ import { deviceLabelsById } from "./device-names";
 import { GuardedActionButton } from "./guarded-action-button";
 import { formatSerialLine } from "./serial-configuration";
 import { operationText } from "./operation-text";
+import { WorkbenchWait } from "./workbench-wait";
+import { useToolPreparation } from "./use-transfer-selection";
 import { WorkbenchFileField } from "./workbench-file-field";
 import { useToolAction } from "./transfer-capture-actions";
 import { canWriteSession } from "./session-write";
@@ -240,7 +249,25 @@ export default function ReplayTransmitTool({
       ? detail
       : undefined;
   const current = operation ?? summary;
-  const busy = action.busy || isOperationActive(current?.state);
+  const transmitting = isOperationActive(current?.state);
+  const busy = action.busy || transmitting;
+  const preparation = useToolPreparation<"choose" | "preview">(
+    action,
+    transmitting || !!revealedOperationId,
+    key,
+  );
+  const choosing = preparation.kind === "choose";
+  const targetButton = useRef<HTMLButtonElement>(null);
+  // 浏览器可能直到下次绘制才从禁用的预览按钮移焦。保留用户已移往其他控件的焦点。
+  const trigger = preparation.trigger;
+  useLayoutEffect(() => {
+    const button = targetButton.current;
+    if (!button || busy || selected || preparation.kind !== "preview") return;
+    const doc = button.ownerDocument;
+    if (doc.activeElement === trigger.current || doc.activeElement === doc.body)
+      button.focus();
+  }, [busy, selected, preparation.kind, trigger]);
+
   const visible =
     availability?.scope === plannedParams && availability?.canRead === true;
   const canSend = !!(
@@ -292,9 +319,12 @@ export default function ReplayTransmitTool({
           label={t("workbench.replayTransmit.source")}
           actionLabel={t("workbench.replayTransmit.pick")}
           filename={resource?.name}
-          disabled={busy}
-          onChoose={() =>
-            void action.run(async (signal) => {
+          disabled={busy && !(choosing && preparation.waiting)}
+          ariaDisabled={busy}
+          onChoose={(event) => {
+            preparation.trigger.current = event.currentTarget;
+            preparation.select("choose", async (signal) => {
+              setPressInterrupted(false);
               setPreview(undefined);
               const next = await host.pickFile("capturePeerSource", signal);
               signal.throwIfAborted();
@@ -302,8 +332,8 @@ export default function ReplayTransmitTool({
                 setResource(next);
                 setSourceFieldsDraft(emptySource);
               }
-            })
-          }
+            });
+          }}
         />
         <div className="workbench-form-row">
           <label htmlFor={id + "-target"}>
@@ -316,12 +346,14 @@ export default function ReplayTransmitTool({
             onValueChange={(value) => {
               if (!candidates.some((item) => sessionKey(item) === value))
                 return;
+              preparation.clear();
               setSelectedKey(value);
               setPreview(undefined);
             }}
             disabled={busy}
           >
             <SelectTrigger
+              ref={targetButton}
               id={id + "-target"}
               aria-disabled={noTargets || undefined}
               aria-describedby={targetHint ? id + "-target-hint" : undefined}
@@ -502,7 +534,7 @@ export default function ReplayTransmitTool({
             !key || !target || !selection || !host.previewReplayTransmit
           }
           aria-disabled={busy || undefined}
-          onClick={() => {
+          onClick={(event) => {
             if (
               busy ||
               !key ||
@@ -514,7 +546,8 @@ export default function ReplayTransmitTool({
             const run = host.previewReplayTransmit;
             setPressInterrupted(false);
             setPreview(undefined);
-            void action.run(async (signal) => {
+            preparation.trigger.current = event.currentTarget;
+            preparation.select("preview", async (signal) => {
               const value = await run(target, selection, signal);
               signal.throwIfAborted();
               if (value.targetRevision !== selected?.revision)
@@ -565,6 +598,28 @@ export default function ReplayTransmitTool({
           {t("workbench.replayTransmit.send")}
         </GuardedActionButton>
       </div>
+      {preparation.waiting ? (
+        <WorkbenchWait
+          id={id + "-wait"}
+          trigger={preparation.trigger}
+          stopLabel={t("workbench.stopWaiting")}
+          message={
+            choosing
+              ? t("workbench.replayTransmit.picking")
+              : t("workbench.replayTransmit.preparing")
+          }
+          onStop={preparation.stop}
+        />
+      ) : (
+        preparation.kind &&
+        (choosing || selected) && (
+          <p className="text-sm text-muted-foreground" role="status">
+            {choosing
+              ? t("workbench.fileWaitStopped")
+              : t("workbench.replayTransmit.previewStopped")}
+          </p>
+        )
+      )}
       {receipt}
       {action.error && (
         <p role="alert" className="text-sm text-destructive">

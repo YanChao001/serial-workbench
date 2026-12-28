@@ -2235,6 +2235,10 @@ export const en = {
   "workbench.replayTransmit.bytesSummary": "TX · {bytes} bytes at {rate} B/s",
   "workbench.replayTransmit.span":
     "Record {record} · source bytes [{from}, {to})",
+  "workbench.replayTransmit.picking": "Waiting for a recording…",
+  "workbench.replayTransmit.preparing": "Generating preview. No bytes sent.",
+  "workbench.replayTransmit.previewStopped":
+    "Stopped waiting. Generate a new preview before transmitting.",
   "workbench.replayTransmit.preview": "Generate preview",
   "workbench.replayTransmit.send": "Confirm and transmit",
   "workbench.replayTransmit.stop": "Stop transmission",
