@@ -141,6 +141,8 @@ gdbus call --session --dest org.freedesktop.portal.Desktop \
 
 ## 大块粘贴与粘贴保护
 
+[#1777](https://github.com/YanChao001/serial-workbench/pull/1777) [双标签切换](../../e2e/browser/ansi-screen.spec.ts)用两个同名端口，分别设置不同的 LF 回列选项。在第二个会话展开旧正文，聚焦发送并按住空格。用鼠标或 Shift+F8 切到第一个会话，松开空格，再用鼠标或 F8 返回。两次切换均核对焦点落在活动标签上，键盘发送关闭，无旧预览、粘贴请求或按键发送。重新启用并确认 `NEW`，仅第二个会话收到一次粘贴请求，内容为 `4E 45 57`。主动改回 HEX 或会话换代后不再恢复原 ANSI 视图。
+
 [#1659](https://github.com/YanChao001/serial-workbench/pull/1659) [中英终端](../../e2e/browser/ansi-interactions.spec.ts)展开正文后从操作目录移除 `transfer.paste`，保留 `session.tx`。预览消失，焦点从正文控件回到键盘发送开关，原位提示可粘贴到发送区。Windows 上回到终端按 Ctrl+V、Shift+Insert、`x`，只发送 `78`。恢复能力后须重新粘贴，正文保持隐藏。同会话[已提交的粘贴](../../src/features/workbench/use-ansi-paste.test.ts)仍可请求取消，按回执分别显示已写与未知字节数。
 
 [#1649](https://github.com/YanChao001/serial-workbench/pull/1649) 在[终端确认区](../../e2e/browser/ansi-screen.spec.ts)核对同名设备标识和含括号的字节总数。已有待确认粘贴时，只改变设备标识，原会话号与代次不变。确认区应关闭，键盘发送应关闭，切回原设备也不能恢复。核对没有新增粘贴或手动发送。
