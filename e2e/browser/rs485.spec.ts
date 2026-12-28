@@ -2,10 +2,12 @@
 import { pasteLines } from "./automation-hex";
 import { expect, test, type Page } from "@playwright/test";
 import { auditAccessibility } from "./accessibility";
+import { en } from "../../src/i18n/en";
 import { zhCN } from "../../src/i18n/zh-CN";
 import { session } from "../../src/features/workbench/test-fixtures";
 import { releaseAfterGateChange } from "./schedule-activation";
 import {
+  fixtureDevice,
   seedWorkbenchFixture,
   publishSessionChange,
 } from "./workbench.fixture";
@@ -15,7 +17,7 @@ async function openSender(
   page: Page,
   mode?: "rts" | "drain" | "rtsCts" | "driver" | "rs422" | "history",
   language: "en" | "zh" = "en",
-  { watchSessionChanges = false } = {},
+  { watchSessionChanges = false, twin = false } = {},
 ) {
   await page.setViewportSize({ width: 420, height: 640 });
   const { capabilities, configuration } = session();
@@ -23,6 +25,7 @@ async function openSender(
   await seedWorkbenchFixture(page, {
     language,
     sidebarCollapsed: true,
+    secondDevice: twin ? { ...fixtureDevice, deviceId: "peer" } : undefined,
     watchSessionChanges,
     sendHistory: mode === "history",
     manualSendReceipts: mode === "history" || watchSessionChanges,
@@ -51,7 +54,9 @@ async function openSender(
   await page.goto("./#/");
   await page
     .getByRole("button", {
-      name: language === "zh" ? "打开 Virtual serial" : "Open Virtual serial",
+      name:
+        (language === "zh" ? "打开 Virtual serial" : "Open Virtual serial") +
+        (twin ? " · device" : ""),
       exact: true,
     })
     .click();
@@ -151,6 +156,126 @@ test("RS-485 keeps a rejected delay visible and returns to the invalid field", a
   await expect(send).toBeDisabled();
   expect(await writes()).toEqual([]);
 });
+
+for (const change of ["tabs", "device"] as const) {
+  test(`RS-485 keeps turnaround out of the next destination (${change})`, async ({
+    page,
+  }, info) => {
+    const switchTabs = change === "tabs";
+    const t = switchTabs ? en : zhCN;
+    const { draft, send, trigger, writes, sent } = await openSender(
+      page,
+      undefined,
+      switchTabs ? "en" : "zh",
+      { watchSessionChanges: !switchTabs, twin: true },
+    );
+    const original = page.getByRole("tab", {
+      name: "Virtual serial · device",
+      exact: true,
+    });
+    const other = page.getByRole("tab", {
+      name: "Virtual serial · peer",
+      exact: true,
+    });
+    if (switchTabs) {
+      await page.setViewportSize({ width: 1050, height: 720 });
+      await page
+        .getByRole("combobox", {
+          name: t["workbench.tools.chooseDevice"],
+          exact: true,
+        })
+        .click();
+      await page.getByRole("option").filter({ hasText: "peer" }).click();
+      await page
+        .getByRole("button", {
+          name: "Open Virtual serial · peer",
+          exact: true,
+        })
+        .click();
+      await expect(other).toHaveAttribute("aria-selected", "true");
+      await draft.fill("B");
+      await original.click();
+      await expect(draft).toHaveValue("A");
+    }
+    const dialog = page.getByRole("dialog", { name: "RS-485", exact: true });
+    const enable = dialog.getByRole("checkbox", { name: t["rs485.enable"] });
+    const high = dialog.getByRole("checkbox", { name: t["rs485.high"] });
+    const echo = dialog.getByRole("checkbox", { name: t["rs485.echo"] });
+    const before = dialog.getByRole("textbox", { name: t["rs485.before"] });
+    const after = dialog.getByRole("textbox", { name: t["rs485.after"] });
+    await trigger.click();
+    await enable.check();
+    await high.uncheck();
+    await echo.check();
+    await before.fill("7");
+    await after.fill("19");
+    await page.screenshot({
+      path: info.outputPath("rs485-active-" + change + ".png"),
+    });
+    await page.keyboard.press("Escape");
+    await expect(trigger).toHaveAttribute("aria-pressed", "true");
+    await send.focus();
+    await page.keyboard.down("Space");
+    try {
+      if (switchTabs) {
+        await page.keyboard.press("F8");
+        await expect(other).toHaveAttribute("aria-selected", "true");
+        await expect(draft).toHaveValue("B");
+        await expect(trigger).toHaveAttribute("aria-pressed", "false");
+        await page.keyboard.press("Shift+F8");
+        await expect(original).toHaveAttribute("aria-selected", "true");
+      } else {
+        await publishSessionChange(page, 2, { deviceId: "peer" });
+        await expect(other).toHaveAttribute("aria-selected", "true");
+      }
+    } finally {
+      await page.keyboard.up("Space");
+    }
+    expect(await writes()).toEqual([]);
+    expect(await sent()).toEqual([]);
+    await expect(draft).toHaveValue("A");
+    await trigger.click();
+    await page.screenshot({
+      path: info.outputPath("rs485-reset-" + change + ".png"),
+    });
+    await expect(enable).not.toBeChecked();
+    await enable.check();
+    await expect(high).toBeChecked();
+    await expect(echo).not.toBeChecked();
+    await expect(before).toHaveValue("0");
+    await expect(after).toHaveValue("0");
+    await enable.uncheck();
+    await page.keyboard.press("Escape");
+    if (switchTabs) await other.click();
+    await expect(other).toHaveAttribute("aria-selected", "true");
+    await expect(trigger).toHaveAttribute("aria-pressed", "false");
+    await expect(draft).toHaveValue(switchTabs ? "B" : "A");
+    await send.press("Enter");
+    await expect.poll(sent).toEqual([switchTabs ? "Qg==" : "QQ=="]);
+    const calls = await page.evaluate(() =>
+      window.workbenchFixture.invocations.filter(
+        (c) => c.actionId === "session.tx",
+      ),
+    );
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.target).toMatchObject({
+      sessionId: switchTabs ? "second-session" : "session",
+      sessionEpoch: "1",
+    });
+    expect(calls[0]?.params).not.toHaveProperty("rs485");
+    if (!switchTabs) {
+      await expect(send).toBeEnabled();
+      await trigger.click();
+      await enable.check();
+      await after.fill("9");
+      await publishSessionChange(page, 4, { deviceId: "device" });
+      await expect(original).toHaveAttribute("aria-selected", "true");
+      await expect(dialog).toHaveCount(0);
+      await expect(trigger).toHaveAttribute("aria-pressed", "false");
+      expect(await writes()).toHaveLength(1);
+    }
+  });
+}
 
 for (const input of ["pointer", "Space"] as const) {
   test(`RS-485 single press expires when the write gate closes and reopens (${input})`, async ({
