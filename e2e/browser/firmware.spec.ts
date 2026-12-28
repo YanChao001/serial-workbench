@@ -1,8 +1,12 @@
 import { expect, test } from "@playwright/test";
-import { rejectSplitAddress } from "./firmware-receipt.fixture";
+import {
+  firmwareMetadata,
+  rejectSplitAddress,
+} from "./firmware-receipt.fixture";
 import { releaseAfterEdit } from "./schedule-activation";
 import type {
   Operation,
+  RpcRequest,
   SerialToolRecipeSummary,
   Target,
   ToolHandoffParams,
@@ -156,6 +160,15 @@ for (const scenario of [
         mime: "application/octet-stream",
         length: wholeFlash ? "4" : "4500",
       };
+      const replacement = {
+        ...file,
+        reference: { ...file.reference, id: "replacement-firmware" },
+      };
+      const replacedMetadata = {
+        ...firmwareMetadata(replacement),
+        fingerprint:
+          "231dcf513f29aa61e75a6b008440137f9cac21d1982c93136d3604e0452144cd",
+      };
       await page.setViewportSize(
         chinese ? { width: 420, height: 690 } : { width: 1160, height: 760 },
       );
@@ -180,6 +193,7 @@ for (const scenario of [
             }
           : undefined,
         transferSource: file,
+        fileMetadata: firmwareMetadata(file),
         extraActions: fileProtocols.contributes.actions,
       });
       await page.goto("./#/");
@@ -187,6 +201,8 @@ for (const scenario of [
         ({
           recipes,
           scenario,
+          replacement,
+          replacedMetadata,
           initialJson,
           chinese,
           fileRejection,
@@ -205,6 +221,7 @@ for (const scenario of [
           const fixture = {
             calls,
             starts: 0,
+            replaceImage: false,
             cancels: 0,
             missing: false,
             cancelAttempts: 0,
@@ -216,6 +233,20 @@ for (const scenario of [
           let firmware: ToolHandoffParams | undefined;
           let picks = 0;
           api.invoke = async (command, args = {}) => {
+            if (fixture.replaceImage) {
+              if (command === "choose_file_resource") return replacement;
+              const request = args.request as RpcRequest | undefined;
+              if (
+                command === "host_request" &&
+                request?.method === "action.query" &&
+                request.params.actionId === "file.metadata" &&
+                request.params.target.id === replacement.reference.id
+              )
+                return {
+                  ok: true,
+                  result: { kind: "file_metadata", value: replacedMetadata },
+                };
+            }
             if (command === "choose_file_resource") picks++;
             if (
               (scenario === "switch-recipe" ||
@@ -423,6 +454,8 @@ for (const scenario of [
             bossacSelection,
           ],
           scenario,
+          replacement,
+          replacedMetadata,
           initialJson: JSON.stringify(operation(operationId)),
           chinese,
           fileRejection,
@@ -768,6 +801,12 @@ for (const scenario of [
       );
       await expect(confirm).toContainText(file.name);
       await expect(
+        confirm.getByText(firmwareMetadata(file).fingerprint, { exact: true }),
+      ).toBeHidden();
+      await expect(confirm.locator("details code")).toHaveText(
+        firmwareMetadata(file).fingerprint,
+      );
+      await expect(
         confirm.getByText(label("擦除范围", "Erase range"), { exact: true }),
       ).toBeVisible();
       await expect(
@@ -797,7 +836,45 @@ for (const scenario of [
           () => Reflect.get(window, "firmwareFixture").starts,
         ),
       ).toBe(0);
+      const replaceImage = scenario === "wide" || chinese;
+      if (replaceImage) {
+        await page.evaluate(() => {
+          Reflect.get(window, "firmwareFixture").replaceImage = true;
+        });
+        await choose.click();
+        await expect(choose).toBeEnabled();
+        await expect(filename).toHaveValue(file.name);
+        await expect(confirm).toHaveCount(0);
+      }
       await review.click();
+      if (replaceImage) {
+        await expect(
+          confirm.getByText(replacedMetadata.fingerprint, { exact: true }),
+        ).toBeHidden();
+        await expect(confirm).not.toContainText(
+          firmwareMetadata(file).fingerprint,
+        );
+        await expect(
+          confirm.getByRole("button", {
+            name: label("取消", "Cancel"),
+            exact: true,
+          }),
+        ).toBeFocused();
+        expect(
+          await page.evaluate(
+            () => Reflect.get(window, "firmwareFixture").starts,
+          ),
+        ).toBe(0);
+        await confirm
+          .getByText(label("核对文件", "Check file"), { exact: true })
+          .press("Enter");
+        await expect(
+          confirm.getByText(replacedMetadata.fingerprint, { exact: true }),
+        ).toBeVisible();
+        await page.screenshot({
+          path: info.outputPath("firmware-replacement.png"),
+        });
+      }
       await confirm
         .getByRole("button", { name: label("开始烧录", "Start flash") })
         .click();
@@ -851,7 +928,7 @@ for (const scenario of [
           archiveSha256: refreshing ? "c".repeat(64) : selected.archiveSha256,
           recipe: {
             recipeId: selected.recipeId,
-            sourceRef: file.reference,
+            sourceRef: replaceImage ? replacement.reference : file.reference,
             offset: wholeFlash ? 0 : chinese ? 256 : 65536,
             confirmedEraseStart: wholeFlash ? 0 : chinese ? 256 : 65536,
             confirmedEraseEnd: wholeFlash ? 524288 : chinese ? 4864 : 73728,

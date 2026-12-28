@@ -1,5 +1,19 @@
 import { expect, test, type Locator } from "@playwright/test";
 import { pasteLines } from "./automation-hex";
+import type { FileMetadata } from "@serial-workbench/contracts";
+
+export function firmwareMetadata(file: {
+  reference: FileMetadata["fileRef"];
+  length: string;
+}): FileMetadata {
+  return {
+    fileRef: file.reference,
+    purpose: "read_file",
+    length: file.length,
+    fingerprint:
+      "159c7abbdec46c032123a0adab7c5efbb7ef64202072a70b02e12b49c55c82e9",
+  };
+}
 
 export async function rejectSplitAddress(
   address: Locator,

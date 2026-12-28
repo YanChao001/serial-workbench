@@ -2818,6 +2818,10 @@ export const en = {
   "workbench.fileWaitStopped":
     "Stopped waiting. This selection will be ignored. Close any open file dialog before choosing again.",
   "workbench.firmware.filePicking": "Choosing firmware…",
+  "workbench.firmware.checkFile": "Check file",
+  "workbench.firmware.imageDigest": "Image SHA-256",
+  "workbench.firmware.fileChanged":
+    "Firmware details changed. Select the file again.",
   "workbench.firmware.fileHostMismatch":
     "The file is from another host. Choose firmware on the target host.",
   "workbench.firmware.filePermission":

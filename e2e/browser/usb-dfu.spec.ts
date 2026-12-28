@@ -10,6 +10,7 @@ import manifest from "../../packages/plugin-sdk/examples/reference-dfu-util/mani
 import { operation } from "../../src/features/workbench/test-fixtures";
 import { en } from "../../src/i18n/en";
 import {
+  firmwareMetadata,
   rejectSplitAddress,
   checkReadbackReceipt,
 } from "./firmware-receipt.fixture";
@@ -227,6 +228,7 @@ for (const terminal of [
         theme: narrow ? "dark" : "light",
         sidebarCollapsed: true,
         transferSource: file,
+        fileMetadata: firmwareMetadata(file),
       });
       await page.goto("./#/");
       await page.evaluate(
@@ -539,6 +541,12 @@ for (const terminal of [
       await expect(panel.getByText(range, { exact: true })).toBeVisible();
       await review.click();
       const confirm = page.getByRole("dialog", { name: reviewName });
+      await expect(
+        confirm.getByText(firmwareMetadata(file).fingerprint, { exact: true }),
+      ).toBeHidden();
+      await expect(confirm.locator("details code")).toHaveText(
+        firmwareMetadata(file).fingerprint,
+      );
       await expect(
         confirm.getByRole("button", {
           name: label("取消", "Cancel"),
