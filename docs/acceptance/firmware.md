@@ -70,6 +70,8 @@ node e2e/firmware-symbols-desktop.mjs
 
 ## 烧录二次确认（XFER-07）
 
+[#1764](https://github.com/YanChao001/serial-workbench/pull/1764) [串口配方](../../e2e/browser/firmware.spec.ts)在按住核对按钮时把写入偏移从 `0x1000` 改为 `0x2000`，松手不进入确认框。与 [USB DFU](../../e2e/browser/usb-dfu.spec.ts)、[OpenOCD](../../e2e/browser/openocd.spec.ts) 共用[多行地址复验](../../e2e/browser/firmware-receipt.fixture.ts)。直接插入可能产生空格，粘贴和拖放则清空错误输入。三条路径均禁用核对并关联错误说明。保留文件，输入有效地址后按新范围重新核对。换配方丢弃旧文件选择，刷新 USB 或探针后旧扫描、读芯片结果不能恢复确认。均使用受控页面。
+
 [#1506](https://github.com/YanChao001/serial-workbench/pull/1506) 串口、USB DFU、OpenOCD 共用确认窗口。目标与影响放在标题下，工具、固件、文件大小和擦除范围分行。地址区间左闭右开，擦除字节按终点减起点显示。核对 BOSSA 模拟样例的 4 字节固件和 524288 字节擦除范围，避免把固件大小当作擦除量。串口额外显示会话和代次，USB 和调试探针保留路径、芯片及重号提示。
 
 运行 `pnpm test src/features/workbench/firmware-review.test.tsx` 和 `pnpm test:ui e2e/browser/firmware.spec.ts e2e/browser/usb-dfu.spec.ts e2e/browser/openocd.spec.ts`。默认聚焦取消，Esc 退回发起按钮。按键重复和组字不能直接提交，范围改变后旧确认失效，恢复原值也要重新打开。受控回归核对取消零启动及显式提交参数。原生桌面脚本的文件名和字节数核对随平台专项复跑。
