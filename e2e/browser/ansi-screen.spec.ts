@@ -1,5 +1,7 @@
 /// <reference lib="dom" />
 import { expect, test } from "@playwright/test";
+import { en } from "../../src/i18n/en";
+import { zhCN } from "../../src/i18n/zh-CN";
 import { session } from "../../src/features/workbench/test-fixtures";
 import {
   fixtureDevice,
@@ -261,6 +263,174 @@ test("ANSI keyboard sends focused keys while shortcuts and device queries stay l
   await page.keyboard.press("X");
   expect(await sent()).toEqual(afterReturn);
 });
+
+for (const language of ["en", "zh"] as const) {
+  test(`ANSI paste cannot follow a held confirmation across twin session tabs (${language})`, async ({
+    page,
+    context,
+  }, info) => {
+    const zh = language === "zh";
+    const t = zh ? zhCN : en;
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await seedWorkbenchFixture(page, {
+      language,
+      theme: zh ? "dark" : "light",
+      sidebarCollapsed: true,
+      watchSessionChanges: true,
+      secondDevice: { ...fixtureDevice, deviceId: "peer" },
+    });
+    await page.goto("./#/");
+    const port = (id: string) => "Virtual serial · " + id;
+    const tab = (id: string) =>
+      page.getByRole("tab", { name: port(id), exact: true });
+    const screen = page.getByRole("region", {
+      name: t["workbench.ansiScreen"],
+      exact: true,
+    });
+    const input = screen.locator(".xterm-helper-textarea");
+    const keyboard = screen.getByRole("switch", {
+      name: t["workbench.ansiKeyboard"],
+    });
+    const group = screen.getByRole("group", { name: t["workbench.ansiPaste"] });
+    const send = group.getByRole("button", {
+      name: t["workbench.ansiPaste"],
+      exact: true,
+    });
+    const calls = () =>
+      page.evaluate(() =>
+        window.workbenchFixture.invocations.filter(
+          (c) => c.actionId === "session.tx" || c.actionId === "transfer.paste",
+        ),
+      );
+    async function open(id: string) {
+      await page
+        .getByRole("button", {
+          name: t["workbench.open"] + " " + port(id),
+          exact: true,
+        })
+        .click();
+      await expect(tab(id)).toHaveAttribute("aria-selected", "true");
+      await page
+        .getByRole("button", {
+          name: t["workbench.tools.displayOptions"],
+          exact: true,
+        })
+        .click();
+      await page
+        .getByRole("button", { name: t["workbench.ansiScreen"], exact: true })
+        .click();
+      await page.keyboard.press("Escape");
+      await expect(input).toBeAttached();
+    }
+    async function paste(id: string, text: string) {
+      await expect(keyboard).not.toBeChecked();
+      await keyboard.click();
+      await expect(input).toBeFocused();
+      await page.evaluate(
+        (value) => navigator.clipboard.writeText(value),
+        text,
+      );
+      await input.press("ControlOrMeta+v");
+      await expect(group).toBeFocused();
+      await expect(group.getByRole("status")).toContainText(port(id));
+      await expect(group.locator("pre")).toHaveCount(0);
+    }
+    await open("device");
+    await page
+      .getByRole("combobox", {
+        name: t["workbench.tools.chooseDevice"],
+        exact: true,
+      })
+      .click();
+    await page.getByRole("option").filter({ hasText: "peer" }).click();
+    await open("peer");
+    const options = page.getByRole("button", {
+      name: t["workbench.tools.displayOptions"],
+      exact: true,
+    });
+    const lf = page.getByRole("switch", { name: t["workbench.ansiConvertLf"] });
+    await options.click();
+    await lf.click();
+    await expect(lf).not.toBeChecked();
+    await page.keyboard.press("Escape");
+    await page.setViewportSize(
+      zh ? { width: 460, height: 720 } : { width: 1150, height: 720 },
+    );
+    await paste("peer", "OLD\n");
+    await group
+      .getByRole("button", { name: t["workbench.ansiPasteReveal"] })
+      .click();
+    await expect(group.locator("pre")).toContainText("OLD");
+    await send.focus();
+    await page.screenshot({
+      path: info.outputPath("ansi-before-switch-" + language + ".png"),
+    });
+    await page.keyboard.down("Space");
+    try {
+      if (zh) await tab("device").click();
+      else await page.keyboard.press("Shift+F8");
+      await expect(tab("device")).toHaveAttribute("aria-selected", "true");
+      await expect(tab("device")).toBeFocused();
+      await expect(group).toHaveCount(0);
+      await expect(keyboard).not.toBeChecked();
+    } finally {
+      await page.keyboard.up("Space");
+    }
+    await options.click();
+    await expect(lf).toBeChecked();
+    await page.keyboard.press("Escape");
+    if (zh) await tab("peer").click();
+    else await page.keyboard.press("F8");
+    await expect(tab("peer")).toHaveAttribute("aria-selected", "true");
+    await expect(keyboard).not.toBeChecked();
+    await expect(group).toHaveCount(0);
+    await expect(tab("peer")).toBeFocused();
+    await expect(screen).not.toContainText("OLD");
+    expect(await calls()).toEqual([]);
+    await page.screenshot({
+      path: info.outputPath("ansi-return-" + language + ".png"),
+    });
+    await options.click();
+    await expect(lf).not.toBeChecked();
+    await page.keyboard.press("Escape");
+    await paste("peer", "NEW");
+    await send.press("Enter");
+    await expect.poll(calls).toEqual([
+      expect.objectContaining({
+        actionId: "transfer.paste",
+        target: expect.objectContaining({
+          sessionId: "second-session",
+          sessionEpoch: "1",
+        }),
+        params: expect.objectContaining({ bytesBase64: "TkVX" }),
+      }),
+    ]);
+    await expect(group).toHaveCount(0);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+    const receive = page.getByRole("region", {
+      name: t["workbench.terminal"],
+      exact: true,
+    });
+    await receive.getByText(t["workbench.hex"], { exact: true }).click();
+    await expect(screen).toHaveCount(0);
+    await tab("device").click();
+    await expect(keyboard).not.toBeChecked();
+    await tab("peer").click();
+    await expect(tab("peer")).toHaveAttribute("aria-selected", "true");
+    await expect(screen).toHaveCount(0);
+    await expect(
+      receive.getByText(t["workbench.hex"], { exact: true }),
+    ).toHaveAttribute("data-state", "on");
+    await tab("device").click();
+    await expect(keyboard).not.toBeChecked();
+    await publishSessionChange(page, 2, { sessionEpoch: "2" });
+    await expect(screen).toHaveCount(0);
+    await expect(tab("device")).toHaveAttribute("aria-selected", "true");
+    expect(await calls()).toHaveLength(1);
+  });
+}
 
 test("ANSI clipboard waits for confirmation and submits one paced paste", async ({
   page,
