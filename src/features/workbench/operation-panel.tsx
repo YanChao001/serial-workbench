@@ -1,5 +1,19 @@
-import { useCallback, useId, useRef, useState, type Ref } from "react";
+import {
+  useCallback,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type Ref,
+} from "react";
 import { formatSampleTime } from "./metric-format";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { WorkbenchListFilter } from "./workbench-list-filter";
 import { operationDeviceLabel } from "./device-names";
 import { operationControlKey } from "@/lib/operation-cancel";
@@ -69,6 +83,8 @@ export function OperationPanel({
   const deviceLabel = operationDeviceLabel(devices, sessions);
   const text = labels.operationText;
   const [query, setQuery] = useState("");
+  const [status, setStatus] = useState("all");
+  const panel = useRef<HTMLElement>(null);
   const search = query.trim().toLowerCase();
   const first = useRef<HTMLButtonElement>(null);
   const [anchor, setAnchor] = useState<{ key: string; index: number }>();
@@ -81,19 +97,26 @@ export function OperationPanel({
         deviceLabel(operation.target),
       );
       const time = formatSampleTime(operation.acceptedAt);
+      const active = isOperationActive(operation.state);
+      const matchesStatus =
+        status === "all" ||
+        status === operation.state ||
+        (status === "active" && active) ||
+        (status === "finished" && !active);
       return {
         operation,
         name,
         targetName,
         time,
         key: operationControlKey(operation),
-        active: isOperationActive(operation.state),
+        active,
         accepted: Date.parse(operation.acceptedAt),
         visible:
-          !search ||
-          [name, targetName, time].some((value) =>
-            value.toLowerCase().includes(search),
-          ),
+          matchesStatus &&
+          (!search ||
+            [name, targetName, time].some((value) =>
+              value.toLowerCase().includes(search),
+            )),
       };
     })
     .sort(taskOrder);
@@ -105,11 +128,29 @@ export function OperationPanel({
     }
   }
   const shown = tasks.filter((task) => task.visible);
-  const filterable = tasks.length > 1 || !!query;
+  const filterable = tasks.length > 1 || !!query || status !== "all";
+  // 终态可能使当前行退出筛选，列表裁剪也会撤下整行。不要把按键交给下一项的取消按钮。
+  useLayoutEffect(() => {
+    if (!anchor || shown.some((task) => task.key === anchor.key)) return;
+    setAnchor(undefined);
+    const root = panel.current;
+    if (!root) return;
+    const { activeElement, body } = root.ownerDocument;
+    if (
+      activeElement === body ||
+      (root.contains(activeElement) && activeElement?.closest("[hidden]"))
+    ) {
+      (
+        root.querySelector<HTMLInputElement>('input[type="search"]') ?? root
+      ).focus({ preventScroll: true });
+    }
+  }, [anchor, shown]);
   return (
     <section
       aria-label={labels.tasks}
       data-panel-id="tasks"
+      ref={panel}
+      tabIndex={-1}
       className={
         filterable
           ? "workbench-operations workbench-tasks-filterable"
@@ -118,23 +159,43 @@ export function OperationPanel({
     >
       <h2 className="sr-only">{labels.tasks}</h2>
       {filterable && (
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="grid min-w-0 grid-cols-[minmax(5rem,1fr)_minmax(0,max-content)_auto] items-center gap-2">
           <WorkbenchListFilter
-            className="min-w-0 flex-[1_1_11rem]"
+            className="min-w-0"
+            placeholder={text.searchTasks}
             label={text.filterTasks}
             query={query}
             onQueryChange={setQuery}
             result={first}
           />
+          <Select value={status} onValueChange={setStatus}>
+            <SelectTrigger
+              aria-label={text.detailFields.status}
+              className="max-w-full"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">{text.allStates}</SelectItem>
+              <SelectItem value="active">{text.activeTasks}</SelectItem>
+              <SelectItem value="finished">{text.finishedTasks}</SelectItem>
+              {Object.entries(text.states).map(([value, label]) => (
+                <SelectItem key={value} value={value}>
+                  {label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
           <span
             role="status"
             className="text-xs tabular-nums text-muted-foreground"
           >
-            {text.taskCount(
-              shown.length,
-              tasks.length,
-              shown.filter((task) => task.active).length,
-            )}
+            {search || status !== "all"
+              ? `${shown.length} / ${tasks.length}`
+              : text.taskCount(
+                  tasks.length,
+                  tasks.filter((task) => task.active).length,
+                )}
           </span>
         </div>
       )}
@@ -206,7 +267,7 @@ function TaskRow({
       aria-labelledby={id + "-name"}
       aria-describedby={id}
     >
-      <div className="workbench-operation-heading">
+      <div className="workbench-operation-heading workbench-task-heading">
         <span id={id + "-name"} className="font-medium">
           {name}
         </span>
@@ -222,67 +283,74 @@ function TaskRow({
         >
           {text.states[operation.state]}
         </span>
-        <OperationDetails
+        {visible && (
+          <OperationDetails
+            operation={operation}
+            label={text.details}
+            triggerRef={detailsRef}
+            describedBy={id + "-name " + id}
+            text={text}
+          >
+            <p className="text-xs wrap-anywhere">
+              {name} · {targetName}
+            </p>
+          </OperationDetails>
+        )}
+      </div>
+      <div className="workbench-task-meta flex min-w-0 items-center justify-between gap-2">
+        <div
+          id={id}
+          className="workbench-task-identity flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground wrap-anywhere"
+        >
+          <span className="flex flex-wrap items-center gap-x-2 tabular-nums">
+            <time
+              className="tabular-nums"
+              dateTime={operation.acceptedAt}
+              title={operation.acceptedAt}
+            >
+              <span className="sr-only">{text.detailFields.accepted} </span>
+              {time}
+            </time>
+            {!isTransfer(operation.actionId) && operation.progress && (
+              <span className="tabular-nums text-foreground">
+                {operationProgress(operation.progress, text)}
+              </span>
+            )}
+          </span>
+          <span className="workbench-task-target">{targetName}</span>
+        </div>
+        {watchActions && onCancelOperation && active && (
+          <OperationActions
+            cancelRef={cancelRef}
+            describedBy={id}
+            inTaskList
+            operation={operation}
+            disabled={disabled}
+            watchActions={watchActions}
+            labels={{
+              operation: name,
+              cancel: labels.cancel,
+              cancelRequested: labels.cancelRequested,
+            }}
+            formatError={text.failure}
+            onCancel={(_id, signal) => {
+              row.current?.focus({ preventScroll: true });
+              return onCancelOperation(operation, signal);
+            }}
+          />
+        )}
+      </div>
+      {isTransfer(operation.actionId) && visible && (
+        <TransferProgress
           operation={operation}
-          label={text.details}
-          triggerRef={detailsRef}
-          describedBy={id + "-name " + id}
-          text={text}
-        >
-          <p className="text-xs wrap-anywhere">
-            {name} · {targetName}
-          </p>
-        </OperationDetails>
-      </div>
-      <div
-        id={id}
-        className="flex flex-wrap gap-x-2 gap-y-1 text-xs text-muted-foreground wrap-anywhere"
-      >
-        <time
-          className="tabular-nums"
-          dateTime={operation.acceptedAt}
-          title={operation.acceptedAt}
-        >
-          <span className="sr-only">{text.detailFields.accepted} </span>
-          {time}
-        </time>
-        <span>{targetName}</span>
-      </div>
-      {isTransfer(operation.actionId)
-        ? visible && (
-            <TransferProgress
-              operation={operation}
-              labels={text.transfer}
-              readProgress={readTransferProgress}
-            />
-          )
-        : operation.progress && (
-            <p>{operationProgress(operation.progress, text)}</p>
-          )}
+          labels={text.transfer}
+          readProgress={readTransferProgress}
+        />
+      )}
       {operation.error && (
         <p className="text-xs text-destructive wrap-anywhere">
           {text.failure(operation.error.code)}
         </p>
-      )}
-      {watchActions && onCancelOperation && active && (
-        <OperationActions
-          cancelRef={cancelRef}
-          describedBy={id}
-          inTaskList
-          operation={operation}
-          disabled={disabled}
-          watchActions={watchActions}
-          labels={{
-            operation: name,
-            cancel: labels.cancel,
-            cancelRequested: labels.cancelRequested,
-          }}
-          formatError={text.failure}
-          onCancel={(_id, signal) => {
-            row.current?.focus({ preventScroll: true });
-            return onCancelOperation(operation, signal);
-          }}
-        />
       )}
       {operation.result?.kind === "file_transfer" && readFileReceipts && (
         <TransferReceipts

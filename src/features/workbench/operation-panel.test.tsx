@@ -157,6 +157,30 @@ it("uses the committed search during composition and preserves a pending cancel 
   expect(cancel).toHaveBeenCalledWith(a, expect.any(AbortSignal));
 });
 
+it("returns to a neutral control if the focused operation is evicted, without cancelling its neighbor", () => {
+  const cancel = vi.fn();
+  const panel = (ids: string[]) => (
+    <OperationPanel
+      labels={labels}
+      operations={ids.map((id) => inspection(id))}
+      watchActions={allowControlActions}
+      onCancelOperation={cancel}
+    />
+  );
+  const view = render(panel(["alpha", "beta", "gamma"]));
+  const focusCancel = (description: RegExp) =>
+    act(() =>
+      screen.getByRole("button", { name: labels.cancel, description }).focus(),
+    );
+  focusCancel(/alpha/);
+  view.rerender(panel(["beta", "gamma"]));
+  expect(screen.getByRole("searchbox")).toHaveFocus();
+  focusCancel(/gamma/);
+  view.rerender(panel(["beta"]));
+  expect(screen.getByRole("region", { name: labels.tasks })).toHaveFocus();
+  expect(cancel).not.toHaveBeenCalled();
+});
+
 it("returns focus to the correct task if another client stops it while cancel has focus", () => {
   const cancel = vi.fn();
   const panel = (state: Operation["state"]) => (

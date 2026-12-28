@@ -2214,9 +2214,9 @@ for (const { width, height, language, theme, t } of [
     if (!taskName || !state || !evidence)
       throw new Error("Missing task geometry");
     expect(evidence.x).toBeGreaterThan(taskName.x + taskName.width);
-    if (width < 500)
-      expect(state.y).toBeGreaterThanOrEqual(taskName.y + taskName.height);
-    else expect(Math.abs(state.y - taskName.y)).toBeLessThan(2);
+    expect(Math.abs(state.y - taskName.y)).toBeLessThan(2);
+    expect(state.x).toBeGreaterThanOrEqual(taskName.x + taskName.width);
+    expect(evidence.x).toBeGreaterThanOrEqual(state.x + state.width);
     await details.focus();
     await page.keyboard.press("Enter");
     const receipt = page.getByRole("dialog", {

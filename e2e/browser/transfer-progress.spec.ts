@@ -522,6 +522,10 @@ for (const zh of [true, false]) {
     await expect(rows.nth(0)).toContainText("sample-3-bin");
     await expect(rows.nth(1)).toContainText("sample-2-bin");
     await expect(rows.nth(2)).toContainText("sample-13-bin");
+    const toolbar = filter.locator("xpath=..");
+    const box = await toolbar.boundingBox();
+    expect(box?.height).toBeLessThanOrEqual(36);
+    await expect(rows.nth(4)).toBeInViewport({ ratio: 0.9 });
     await tasks.screenshot({ path: info.outputPath("tasks.png") });
     const current = rows.filter({ hasText: "sample-3-bin" });
     const trigger = current.getByRole("button").first();
@@ -739,6 +743,103 @@ for (const zh of [false, true]) {
 }
 
 for (const zh of [false, true]) {
+  test(`task status filters keep cancellation on its own row (${zh ? "zh" : "en"})`, async ({
+    page,
+  }, info) => {
+    const tasks = await startTransferTask(page, zh);
+    await page.setViewportSize({ width: zh ? 360 : 960, height: 620 });
+    await publishTasks(page, [
+      verification(1, "succeeded"),
+      verification(2, "running"),
+      verification(3, "running"),
+    ]);
+    const rows = tasks.getByRole("listitem");
+    const search = tasks.getByRole("searchbox");
+    const status = tasks.getByRole("combobox", {
+      name: zh ? "状态" : "Status",
+      exact: true,
+    });
+    const choose = async (name: string) => {
+      await status.click();
+      await page.getByRole("option", { name, exact: true }).click();
+      await expect(status).toHaveText(name);
+    };
+    const active = zh ? "进行中" : "Active";
+    const calls = () =>
+      page.evaluate(() =>
+        window.workbenchFixture.invocations
+          .filter((c) => c.actionId === "operation.cancel")
+          .map((c) => c.target.id),
+      );
+    await choose(active);
+    await expect(rows).toHaveCount(3);
+    await search.fill("sample-");
+    await expect(rows).toHaveCount(2);
+    const peer = rows.filter({ hasText: "sample-2-bin" });
+    await peer
+      .getByRole("button", { name: zh ? "查看详情" : "View details" })
+      .click();
+    const detail = page.getByRole("dialog", {
+      name: zh ? "查看详情" : "View details",
+      exact: true,
+    });
+    await expect(detail).toContainText("sample-2-bin");
+    await publishTasks(page, [verification(2, "succeeded", 2)]);
+    await expect(detail).toBeHidden();
+    await expect(search).toBeFocused();
+    await expect(rows).toHaveCount(1);
+    const cancel = rows.getByRole("button", {
+      name: zh ? "取消" : "Cancel",
+      exact: true,
+    });
+    await expect(cancel).toBeEnabled();
+    await cancel.focus();
+    await page.keyboard.down("Space");
+    await publishTasks(page, [verification(3, "succeeded", 2)]);
+    await expect(rows).toHaveCount(0);
+    await page.keyboard.up("Space");
+    await expect(search).toBeFocused();
+    await expect(search).toHaveValue("sample-");
+    await tasks.screenshot({ path: info.outputPath("filtered-empty.png") });
+    expect(await calls()).toEqual([]);
+    await search.press("Escape");
+    await expect(rows).toHaveCount(1);
+    await publishTasks(page, [verification(4, "running")]);
+    await expect(rows).toHaveCount(2);
+    const next = rows
+      .filter({ hasText: "sample-4-bin" })
+      .getByRole("button", { name: zh ? "取消" : "Cancel", exact: true });
+    await expect(next).toBeEnabled();
+    await next.focus();
+    await page.keyboard.down("Space");
+    await publishTasks(page, [verification(4, "succeeded", 2)]);
+    await expect(rows).toHaveCount(1);
+    await page.keyboard.up("Space");
+    await expect(search).toBeFocused();
+    expect(await calls()).toEqual([]);
+    await expect(cancel).toHaveAccessibleDescription(/Virtual serial/);
+    await cancel.press("Enter");
+    await expect(rows).toContainText([zh ? "已请求停止" : "Stop requested"]);
+    await expect(cancel).toHaveCount(0);
+    await expect(rows).toBeFocused();
+    await tasks.screenshot({ path: info.outputPath("active-wait.png") });
+    await page.evaluate(() =>
+      window.workbenchFixture.setTransferProgress("4", "1", "cancelled", "7"),
+    );
+    await expect(rows).toHaveCount(0);
+    await expect(search).toBeFocused();
+    await choose(zh ? "已结束" : "Finished");
+    await expect(rows).toHaveCount(5);
+    await choose(zh ? "已停止" : "Stopped");
+    await expect(rows).toHaveCount(1);
+    await expect(rows).toContainText([zh ? "发送文件" : "Send file"]);
+    await tasks.screenshot({ path: info.outputPath("filtered-result.png") });
+    expect(await calls()).toEqual(["fixture-file-transfer"]);
+    expect(
+      await tasks.evaluate((node) => node.scrollWidth - node.clientWidth),
+    ).toBeLessThanOrEqual(1);
+  });
+
   test(`task cancellation requires a fresh press and follows settlement in ${zh ? "Chinese" : "English"}`, async ({
     page,
   }, info) => {
