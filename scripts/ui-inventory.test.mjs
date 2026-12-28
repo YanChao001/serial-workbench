@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { inspectUi, reviewEntries } from "./ui-inventory.mjs";
+import { readFileSync } from "node:fs";
+import { auditReviewQueue, inspectUi, reviewEntries } from "./ui-inventory.mjs";
 
 test("finds the original HTML controls, announcements and focusable output without running scripts", () => {
   const sites = inspectUi(
@@ -237,6 +238,90 @@ test("counts documented operations separately from source sites and flags missin
       { priority: "P2", name: "导出", linked: false },
     ],
   );
+});
+
+const reviewFixture = [
+  "## 界面位置",
+  "| 区域 | 入口 |",
+  "| --- | --- |",
+  "| 工具／回放 | 菜单 |",
+  "| 设置／输入 | 搜索 |",
+  "| 范围边界／范围外 | 不纳入 |",
+  "## 界面审查进度",
+  "| P0 | 生成预览 | [#1](https://github.com/example/demo/pull/1) |",
+  "| P1 | 检查输入 | 待补证据 |",
+  "## 分区复查队列",
+  "| 分区 | 优先级 | 对照操作 | 检查条件 | 状态 |",
+  "| --- | --- | --- | --- | --- |",
+  "| 工具／回放 | P0 | 生成预览 | 首次打开 | 已验 |",
+  "| 工具／回放 | P0 | 生成预览 | 多窗口 | 待环境 |",
+  "| 设置／输入 | P1 | 检查输入 | 窄窗 | 待修 |",
+  "| 工具／回放 | P0 | 生成预览 | 切换标签 | 待审 |",
+  "| 工具／回放 | P0 | 新增／选择文件 | 取消 | 待复验 |",
+].join("\r\n");
+
+test("keeps independent conditions separate, prioritizes risks and skips external checks", () => {
+  const { issues, ready, tasks } = auditReviewQueue(
+    reviewFixture + "\n## 其他\n| 忽略 |",
+  );
+  assert.deepEqual(issues, []);
+  assert.equal(tasks.length, 5);
+  assert.deepEqual(
+    ready.map((task) => task.scenario),
+    ["取消", "切换标签", "窄窗"],
+  );
+  assert.equal(reviewEntries(reviewFixture).length, 2);
+});
+test("finds a duplicate even across priorities, formatting and areas", () => {
+  const result = auditReviewQueue(
+    reviewFixture + "\n| 设置／输入 | P2 | 生成 预览 | 切换 标签 | 待修 |",
+  );
+  assert.match(result.issues.join("\n"), /重复场景/);
+});
+test("catches unassigned areas, stale names, invalid states and unsupported claims", () => {
+  const rows =
+    reviewFixture
+      .replace("工具／回放 | 菜单", "工具／录制 | 菜单")
+      .replace("检查输入 | 窄窗 | 待修", "检查输入 | 窄窗 | 已验")
+      .replace("生成预览 | 切换标签", "旧操作 | 切换标签")
+      .replace("多窗口 | 待环境", "多窗口 | 不详") +
+    "\n| 工具／回放 | P0 | 新增／重试 | 点击 | 已验 |";
+  const { issues } = auditReviewQueue(rows);
+  for (const expected of [
+    "分区未安排复查",
+    "未知分区",
+    "找不到对照操作",
+    "无效的复查行",
+    "已验项缺少证据",
+  ])
+    assert.ok(
+      issues.some((item) => item.includes(expected)),
+      expected,
+    );
+  assert.equal(
+    issues.filter((item) => item.includes("已验项缺少证据")).length,
+    2,
+  );
+});
+test("rejects duplicate operation names and missing queue sections", () => {
+  const duplicate = reviewFixture.replace(
+    "## 分区复查队列",
+    "| P2 | 生成 预览 | 另一项说明 |\n## 分区复查队列",
+  );
+  assert.ok(
+    auditReviewQueue(duplicate).issues.some((issue) =>
+      issue.includes("历史操作重名"),
+    ),
+  );
+  const missing = auditReviewQueue(reviewFixture.split("## 分区复查队列")[0]);
+  assert.ok(missing.issues.includes("缺少复查场景"));
+});
+test("checks the live review queue against the same document's areas and evidence", () => {
+  const source = readFileSync(
+    new URL("../docs/ui-layout.md", import.meta.url),
+    "utf8",
+  );
+  assert.deepEqual(auditReviewQueue(source).issues, []);
 });
 
 test("tracks interaction containers, event listener registrations and spread candidates separately", () => {
