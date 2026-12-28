@@ -34,7 +34,88 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it("uses the selected session and a fresh cursor for directory and binary reads", async () => {
+it.each(["cancelled", "failed", "interrupted", "unknown", "late"] as const)(
+  "releases the form when the Host reports %s",
+  async (state) => {
+    const t = createTranslator(en);
+    const permissions = observeControlActions();
+    const accepted = {
+      ...operation("list-request"),
+      target,
+      actionId: deviceFilesList,
+      state: "queued" as const,
+    };
+    const invoke = vi.fn(async () => accepted);
+    const waitForOperation = vi.fn(
+      async (
+        _op: ReturnType<typeof operation>,
+        _signal?: AbortSignal,
+        until?: string,
+      ) => {
+        if (state === "late") throw new Error("Disconnected");
+        if (until !== "terminal") throw new Error("Non-success terminal state");
+        return { ...accepted, revision: "2", state };
+      },
+    );
+    const readFile = vi.fn();
+    const text = operationText(t, (error) => error ?? "Failed");
+    const tool = (operations: ReturnType<typeof operation>[]) => (
+      <DeviceFilesTool
+        t={t}
+        deviceName="Virtual"
+        operations={operations}
+        target={target}
+        disabled={false}
+        operationText={text}
+        readCursor={async () => "7"}
+        host={{
+          invoke,
+          pickFile: vi.fn(),
+          watchActions: permissions.watchActions,
+          waitForOperation,
+          readFile,
+        }}
+      />
+    );
+    const view = render(tool([]));
+    act(() => permissions.publish(permissions.subscriptions[0]!, () => true));
+    const user = userEvent.setup();
+    const confirm = screen.getByRole("checkbox", { name: /blank MicroPython/ });
+    await user.click(confirm);
+    await user.click(screen.getByRole("button", { name: "List directory" }));
+    if (state === "late") {
+      const refresh = await screen.findByRole("button", { name: "Refresh" });
+      const cancelled = {
+        ...accepted,
+        state: "cancelled" as const,
+        revision: "2",
+      };
+      view.rerender(
+        tool([
+          { ...cancelled, revision: "0" },
+          { ...cancelled, operationId: "other" },
+          { ...cancelled, actionId: deviceFilesRead },
+        ]),
+      );
+      expect(confirm).toBeDisabled();
+      expect(refresh).toBeEnabled();
+      view.rerender(tool([cancelled]));
+      expect(refresh).not.toBeInTheDocument();
+    }
+    await waitFor(() => expect(confirm).toBeEnabled());
+    expect(confirm).not.toBeChecked();
+    expect(
+      screen.getByText(
+        new RegExp(text.states[state === "late" ? "cancelled" : state]),
+      ),
+    ).toBeVisible();
+    expect(screen.queryByText(/Queued/)).toBeNull();
+    expect(invoke).toHaveBeenCalledOnce();
+    expect(readFile).not.toHaveBeenCalled();
+  },
+);
+
+it.each(["ready", "revoked"])("reads files with %s access", async (access) => {
   const t = createTranslator(en);
   const permissions = observeControlActions();
   const idFor = (actionId: string) =>
@@ -55,7 +136,12 @@ it("uses the selected session and a fresh cursor for directory and binary reads"
     .fn()
     .mockResolvedValueOnce("22")
     .mockResolvedValueOnce("43");
+  let finish!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
   const fileRead = vi.fn(async ({ fileRef }: FileReadParams) => {
+    if (fileRef.id === "read-result" && access === "revoked") await pending;
     const content = Buffer.from(
       JSON.stringify(
         fileRef.id === "dir-result"
@@ -154,7 +240,14 @@ it("uses the selected session and a fresh cursor for directory and binary reads"
   await user.clear(length);
   await user.type(length, "4");
   await user.click(screen.getByRole("button", { name: "Read file" }));
+  if (access === "revoked") {
+    await waitFor(() => expect(fileRead).toHaveBeenCalledTimes(2));
+    act(() => permissions.publish(permissions.subscriptions[0]!, () => false));
+    act(() => permissions.publish(permissions.subscriptions[0]!, () => true));
+    finish();
+  }
   expect(await screen.findByText("00 04 FF 0A")).toBeVisible();
+  expect(confirm).toHaveAttribute("aria-checked", String(access === "ready"));
   expect(invoke).toHaveBeenNthCalledWith(
     2,
     {
