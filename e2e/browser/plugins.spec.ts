@@ -563,6 +563,35 @@ test("narrow Chinese market opens installed details without trusting or enabling
     name: "管理已安装插件",
     exact: true,
   });
+  const version = dialog.getByRole("combobox", {
+    name: t("plugins.market.version"),
+  });
+  await version.press("Tab");
+  await expect(manage).toBeFocused();
+  await expect(manage).toHaveAccessibleDescription(
+    t("plugins.market.installedArchive"),
+  );
+  await expect(
+    dialog.getByRole("button", {
+      name: t("plugins.market.installVersion", {
+        version: terminalManifest.version,
+      }),
+    }),
+  ).toHaveCount(0);
+  await expect(
+    dialog.getByText(
+      t("plugins.market.installedVersion", {
+        version: terminalManifest.version,
+      }),
+    ),
+  ).toHaveCount(0);
+  await expect(manage).toBeInViewport({ ratio: 1 });
+  const bottom = (element: typeof version) =>
+    element.evaluate((el) => el.getBoundingClientRect().bottom);
+  expect(
+    Math.abs((await bottom(version)) - (await bottom(manage))),
+  ).toBeLessThanOrEqual(1);
+  await page.screenshot({ path: info.outputPath("market-manage-zh.png") });
   await manage.press("Enter");
   const details = page.getByRole("dialog", { name: "Serial Monitor" });
   await expect(
@@ -670,15 +699,24 @@ test("market distinguishes an installed archive from a blocked downgrade", async
     version: "0.1.3",
     archiveSha256,
   });
+  const frame = await dialog.boundingBox();
   const installed = dialog.getByText(t("plugins.market.installedArchive"));
   await expect(installed).toBeVisible();
-  await expect(install("0.1.3")).toBeDisabled();
+  await expect(install("0.1.3")).toHaveCount(0);
+  const manage = dialog.getByRole("button", {
+    name: "Manage installed plugin",
+  });
+  await expect(manage).toHaveAccessibleDescription(
+    t("plugins.market.installedArchive"),
+  );
   await select("0.1.2");
+  await expect(manage).toHaveCount(0);
   await expect(installed).toHaveCount(0);
   await expect(install("0.1.2")).toBeDisabled();
   await expect(install("0.1.2")).toHaveAccessibleDescription(
     t("plugins.market.upgradeRequired"),
   );
+  await expect.poll(() => dialog.boundingBox()).toEqual(frame);
   await expect(
     dialog.getByText(t("plugins.market.archiveMismatch")),
   ).toHaveCount(0);

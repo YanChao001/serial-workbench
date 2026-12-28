@@ -160,7 +160,7 @@ export function PluginMarket({
         }}
       >
         {page && selected ? (
-          <DialogContent className="app-scroll-dialog max-h-[28rem] sm:max-h-96 sm:max-w-xl">
+          <DialogContent className="app-scroll-dialog max-h-96 sm:max-w-xl">
             <PluginDetailsHeader name={selected.name} packageId={selected.id} />
             <div className="app-scroll-dialog-body @container/market scroll-py-1 space-y-3 px-0.5">
               <p className="text-sm wrap-anywhere">{selected.description}</p>
@@ -275,8 +275,8 @@ function MarketPackageDetails({
       ) : null}
       {release ? (
         <>
-          <div className="grid items-end gap-2 @min-[32rem]/market:grid-cols-[minmax(0,12rem)_minmax(0,1fr)_auto]">
-            <div className="grid min-w-0 gap-1.5">
+          <div className="flex flex-wrap items-end gap-2">
+            <div className="grid min-w-0 flex-[1_1_8rem] gap-1.5 @min-[32rem]/market:max-w-48">
               <Label htmlFor={id + "-version"}>
                 {t("plugins.market.version")}
               </Label>
@@ -293,50 +293,50 @@ function MarketPackageDetails({
                 </SelectContent>
               </Select>
             </div>
-            {installed?.version ? (
-              <p className="text-sm text-muted-foreground">
+            {installedRelease ? (
+              <Button
+                key="manage"
+                aria-describedby={id + "-install-reason"}
+                disabled={blocked}
+                onClick={() => manageInstalled(installedRelease)}
+              >
+                {t("plugins.market.manageInstalled")}
+              </Button>
+            ) : (
+              <Button
+                key={release.archiveSha256}
+                aria-describedby={
+                  reason || upgrade ? id + "-install-reason" : undefined
+                }
+                disabled={blocked || !approved || reason !== undefined}
+                onClick={() => install(release)}
+              >
+                {t(
+                  upgrade
+                    ? "plugins.market.upgradeVersion"
+                    : "plugins.market.installVersion",
+                  { version: release.version },
+                )}
+              </Button>
+            )}
+          </div>
+          <div
+            role="status"
+            className="space-y-1 text-sm wrap-anywhere empty:hidden"
+          >
+            {installed?.version && !installedRelease && (
+              <p className="text-muted-foreground">
                 {t("plugins.market.installedVersion", {
                   version: installed.version,
                 })}
               </p>
-            ) : (
-              <span />
             )}
-            <Button
-              className="justify-self-start"
-              aria-describedby={
-                reason || upgrade ? id + "-install-reason" : undefined
-              }
-              disabled={blocked || !approved || reason !== undefined}
-              onClick={() => install(release)}
-            >
-              {t(
-                upgrade
-                  ? "plugins.market.upgradeVersion"
-                  : "plugins.market.installVersion",
-                {
-                  version: release.version,
-                },
-              )}
-            </Button>
+            {(upgrade || reason) && (
+              <p id={id + "-install-reason"}>
+                {upgrade ? t("plugins.market.upgradeTrust") : reason}
+              </p>
+            )}
           </div>
-          <p
-            id={id + "-install-reason"}
-            role="status"
-            className="text-sm wrap-anywhere empty:hidden"
-          >
-            {upgrade ? t("plugins.market.upgradeTrust") : reason}
-          </p>
-          {installedRelease && (
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={blocked}
-              onClick={() => manageInstalled(installedRelease)}
-            >
-              {t("plugins.market.manageInstalled")}
-            </Button>
-          )}
           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
             <span className="wrap-anywhere">
               {t("plugins.market.publisher", { source: release.source.source })}
