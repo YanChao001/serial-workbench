@@ -42,6 +42,8 @@ cargo test --locked -p serial-workbench-host --test capture_api_host physical_se
 
 ## 录制交互模拟（LOG-09）
 
+**选取录制的归属（LOG-08、LOG-09）。** [#1775](https://github.com/YanChao001/serial-workbench/pull/1775) [浏览器复验](../../e2e/browser/replay-layout.spec.ts)从快捷操作发起模拟，在工作区 B 编辑名称时交回 A 的文件，焦点留在名称框，后台没有打开旧对端。重新选取只提交新文件一次。420 像素中英文窗口从工作区菜单停止等待，焦点回到菜单。录制弹窗内原位停止、按 Esc 关闭或转到运行状态后，迟到的选择均不打开回放、不启动录制。普通串口零写入。[组件复验](../../src/features/workbench/workspace-layout.test.tsx)核对旧选择不能解除新等待，提交后切换工作区不会撤销操作。停止等待只忽略本次结果，系统文件窗口可能仍需手动关闭，原生窗口回焦另验。
+
 **跨标签输入。** [#1773](https://github.com/YanChao001/serial-workbench/pull/1773) [双对端复验](../../e2e/browser/replay-layout.spec.ts)分别从快捷操作和工作区菜单打开录制。切换后保留各自未提交的 HEX，包括半个字节，已接收的输入不会回填。响应不全时切走再返回仍须重读，恢复后显示第 8 条的 `DE AD`，保留下一轮的 `04`。再次读取失败不复用旧接收提示。420 像素中文深色窗口核对重试焦点，普通串口零写入。[视图测试](../../src/features/workbench/view-send.test.ts)核对工作区、会话换代和卸载时清除临时内容，响应正文不缓存。
 
 [#1719](https://github.com/YanChao001/serial-workbench/pull/1719) [独立录制对端回归](../../e2e/browser/replay-layout.spec.ts)在 A 的关闭按钮按住鼠标，用 F8 切到 B 后原位松手。两份录制都保留，焦点在 B 标签。重新聚焦关闭按钮并按 Enter，只关闭 B 当前代次一次，焦点回到 B 标签。切回 A 仍可操作，全程没有串口发送。
