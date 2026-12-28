@@ -6396,6 +6396,10 @@ export const en = {
   "commandLibrary.noGroups": "No groups yet",
   "commandLibrary.addCommand": "New command",
   "commandLibrary.noCommands": "This group has no commands",
+  "commandLibrary.firstCommand":
+    "This group has no commands. Create one or move one from another group.",
+  "commandLibrary.emptyDestination":
+    "This group has no commands. Select “Place at end of group” to move the command here.",
   "commandLibrary.previous": "Previous page",
   "commandLibrary.next": "Next page",
   "commandLibrary.backToList": "Back to list",

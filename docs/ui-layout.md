@@ -442,6 +442,7 @@
 | P0     | 设备文件 → 逐字确认删除                            | [#1738](https://github.com/YanChao001/serial-workbench/pull/1738) 按住删除后改错再改回曾提交。旧按压失效，文件名与回执保留连续空格，路径不符时给出核对提示。[中英文窄宽窗复验](./acceptance/transfer.md#工作台删除设备文件xfer-06)。                                                                                                                      |
 | P0     | 命令库 → 按住移动切换目标分组                      | [#1739](https://github.com/YanChao001/serial-workbench/pull/1739) 按住「放到组末尾」后切组曾立即移动。按压绑定命令和目标，操作说明关联来源与当前分组。[移动复验](./acceptance/io.md#命令库变量与行尾io-05io-07)。                                                                                                                                         |
 | P0     | 命令库 → 保存、取消与删除确认                      | [#1739](https://github.com/YanChao001/serial-workbench/pull/1739) 按住保存再改名曾写入新内容。改稿使旧按压失效，焦点留在编辑框，离开删除确认仍可按原顺序返回。[编辑复验](./acceptance/io.md#命令库变量与行尾io-05io-07)。                                                                                                                                 |
+| P1     | 命令库 → 新建和编辑分组、空分组                    | [#1740](https://github.com/YanChao001/serial-workbench/pull/1740) 单字段编辑曾占整张双栏窗口。按内容定高，显示原组名。空组区分正常浏览和移动落点。[长名称、窄窗与键盘返回](./acceptance/io.md#命令库变量与行尾io-05io-07)。                                                                                                                               |
 
 ### 跨界面复验
 
