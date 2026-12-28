@@ -1,5 +1,5 @@
 import { useId, useRef, useState } from "react";
-import { Button } from "@/components/ui/button";
+import { GuardedActionButton } from "./guarded-action-button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
@@ -10,7 +10,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
+import { SingleLineDraftInput } from "@/components/single-line-draft-input";
 import type { Translate } from "@/i18n/translate";
 
 export function DeviceFileDeleteDialog({
@@ -33,12 +33,19 @@ export function DeviceFileDeleteDialog({
   const field = useId();
   const input = useRef<HTMLInputElement>(null);
   const [confirmedPath, setConfirmedPath] = useState("");
+  const [rejected, setRejected] = useState(false);
   const [ready, setReady] = useState(false);
-  if (!available && (confirmedPath || ready)) {
+  if (!available && (confirmedPath || ready || rejected)) {
+    setRejected(false);
     setConfirmedPath("");
     setReady(false);
   }
   const canDelete = available && confirmedPath === path && ready;
+  const pathError = rejected
+    ? t("workbench.deviceFiles.rejectedPath")
+    : ready && confirmedPath && confirmedPath !== path
+      ? t("workbench.deviceFiles.pathMismatch")
+      : undefined;
 
   return (
     <Dialog
@@ -59,18 +66,40 @@ export function DeviceFileDeleteDialog({
               t("workbench.deviceFiles.deleteDevice", { device: deviceName })}
           </DialogDescription>
         </DialogHeader>
-        <code className="min-w-0 select-text wrap-anywhere">{path}</code>
+        <code className="min-w-0 select-text wrap-anywhere whitespace-break-spaces">
+          {path}
+        </code>
         <div className="grid min-w-0 gap-1">
           <label htmlFor={field}>{t("workbench.deviceFiles.deletePath")}</label>
-          <Input
+          <SingleLineDraftInput
+            type="text"
+            className="font-mono"
+            aria-invalid={!!pathError || undefined}
+            aria-describedby={pathError ? field + "-error" : undefined}
             id={field}
             ref={input}
             autoComplete="off"
             spellCheck={false}
             disabled={!available}
             value={confirmedPath}
-            onChange={(event) => setConfirmedPath(event.currentTarget.value)}
+            onValueChange={(value) => {
+              setConfirmedPath(value);
+              setRejected(false);
+            }}
+            onRejected={() => {
+              setRejected(true);
+              setReady(false);
+            }}
           />
+          {pathError && (
+            <p
+              id={field + "-error"}
+              role="status"
+              className="text-destructive text-sm"
+            >
+              {pathError}
+            </p>
+          )}
         </div>
         <label
           htmlFor={field + "-ready"}
@@ -78,7 +107,7 @@ export function DeviceFileDeleteDialog({
         >
           <Checkbox
             id={field + "-ready"}
-            disabled={!available}
+            disabled={!available || rejected}
             checked={ready}
             onCheckedChange={(value) => setReady(value === true)}
           />
@@ -89,14 +118,14 @@ export function DeviceFileDeleteDialog({
         )}
         <DialogFooter>
           <DialogCancel>{t("workbench.cancel")}</DialogCancel>
-          <Button
-            type="button"
+          <GuardedActionButton
+            scope={String(canDelete)}
             variant="destructive"
             disabled={!canDelete}
             onClick={() => onDelete(confirmedPath)}
           >
             {t("workbench.deviceFiles.deleteConfirm")}
-          </Button>
+          </GuardedActionButton>
         </DialogFooter>
       </DialogContent>
     </Dialog>

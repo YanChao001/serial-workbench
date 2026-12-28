@@ -12,7 +12,8 @@ import { isOperationActive } from "@/lib/operation-state";
 import { Button } from "@/components/ui/button";
 import { WorkbenchFileField } from "./workbench-file-field";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
+import { SingleLineDraftInput } from "@/components/single-line-draft-input";
+import { GuardedActionButton } from "./guarded-action-button";
 import { SingleTokenInput } from "./single-token-input";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { bytesToBase64 } from "@/lib/base64";
@@ -90,6 +91,7 @@ export function DeviceFilesTool(
   const canCreate = createSource !== undefined;
   const mode =
     selectionMode === "create" && !canCreate ? "directory" : selectionMode;
+  const [rejectedPath, setRejectedPath] = useState(false);
   const [path, setPath] = useState(mode === "directory" ? "/" : "");
   const [offset, setOffset] = useState("0");
   const [length, setLength] = useState("256");
@@ -235,6 +237,7 @@ export function DeviceFilesTool(
 
   function editPath(value: string, nextMode = mode) {
     if (mode === "create") setConfirmed(false);
+    setRejectedPath(false);
     setPath(value);
     setMode(nextMode);
     setOffset("0");
@@ -399,6 +402,10 @@ export function DeviceFilesTool(
         ? { ...request, offset: current.offset + current.bytes.length }
         : undefined;
 
+  // 只按会话、请求和权限区分，普通接收更新不能打断同一次操作。
+  const ready = confirmed && canUse && !busy;
+  const pressScope = (selection: DeviceFilesRequest | undefined) =>
+    JSON.stringify([target, selection, ready]);
   const showOperation =
     operation &&
     (active || (!report && operation.state !== "succeeded" && !work.error));
@@ -427,7 +434,9 @@ export function DeviceFilesTool(
         <p role="alert">
           {deletionOperation && (
             <>
-              <code>{current.path}</code>{" "}
+              <code className="whitespace-break-spaces">
+                {current.path}
+              </code>{" "}
             </>
           )}
           {operationText.failure(current.errorCode)}{" "}
@@ -456,6 +465,7 @@ export function DeviceFilesTool(
       )}
       {current?.kind === "delete" && (
         <p
+          className="whitespace-break-spaces"
           role={
             current.status === "deleted" || current.status === "missing"
               ? "status"
@@ -537,16 +547,26 @@ export function DeviceFilesTool(
           {t("workbench.deviceFiles.path")}
         </label>
         <div className="flex min-w-0 gap-2">
-          <Input
+          <SingleLineDraftInput
+            type="text"
             id={`${field}-path`}
             ref={pathField}
             className="min-w-0 flex-1"
             value={path}
             disabled={busy}
-            aria-invalid={path.length > 0 && !validPath}
+            aria-invalid={rejectedPath || (path.length > 0 && !validPath)}
+            aria-describedby={
+              rejectedPath || (path && !validPath)
+                ? field + "-path-error"
+                : undefined
+            }
             autoComplete="off"
             spellCheck={false}
-            onChange={(event) => editPath(event.currentTarget.value)}
+            onValueChange={editPath}
+            onRejected={() => {
+              setRejectedPath(true);
+              setConfirmed(false);
+            }}
           />
           <Button
             type="button"
@@ -641,8 +661,18 @@ export function DeviceFilesTool(
           )}
         </div>
       )}
-      {path && !validPath && (
-        <p role="status">{t("workbench.deviceFiles.invalidPath")}</p>
+      {(rejectedPath || (path && !validPath)) && (
+        <p
+          id={field + "-path-error"}
+          role="status"
+          className="text-destructive"
+        >
+          {t(
+            rejectedPath
+              ? "workbench.deviceFiles.rejectedPath"
+              : "workbench.deviceFiles.invalidPath",
+          )}
+        </p>
       )}
       {mode === "read" && rangeIssue && (
         <p id={rangeHint} role="status" className="text-destructive">
@@ -656,7 +686,7 @@ export function DeviceFilesTool(
         <Checkbox
           id={`${field}-ready`}
           checked={confirmed && canUse}
-          disabled={busy || !canUse}
+          disabled={busy || !canUse || rejectedPath}
           onCheckedChange={(value) => {
             setInterrupted(false);
             setConfirmed(value === true);
@@ -677,7 +707,7 @@ export function DeviceFilesTool(
                   key={`${entry.name}:${index}`}
                 >
                   {entry.kind === "other" ? (
-                    <span className="min-w-0 flex-1 break-all">
+                    <span className="min-w-0 flex-1 break-all whitespace-break-spaces">
                       {entry.name}
                     </span>
                   ) : (
@@ -685,7 +715,7 @@ export function DeviceFilesTool(
                       type="button"
                       size="sm"
                       variant="ghost"
-                      className="!h-auto min-h-[var(--workbench-control-size)] min-w-0 flex-1 !justify-start break-all whitespace-normal !px-2 !py-1 text-left"
+                      className="!h-auto min-h-[var(--workbench-control-size)] min-w-0 flex-1 !justify-start break-all !whitespace-break-spaces !px-2 !py-1 text-left"
                       onClick={() =>
                         choosePath(
                           entryPath,
@@ -742,10 +772,10 @@ export function DeviceFilesTool(
       <div className="workbench-tool-footer">
         {pinFeedback && feedback}
         {next && (
-          <Button
-            type="button"
+          <GuardedActionButton
+            scope={pressScope(next)}
             variant="outline"
-            disabled={busy || !confirmed}
+            disabled={!ready}
             onClick={() => {
               if (next.kind === "read") setOffset(String(next.offset));
               start(next);
@@ -756,15 +786,15 @@ export function DeviceFilesTool(
                 ? "workbench.deviceFiles.nextPage"
                 : "workbench.deviceFiles.nextRange",
             )}
-          </Button>
+          </GuardedActionButton>
         )}
-        <Button
-          type="button"
+        <GuardedActionButton
+          scope={pressScope(request)}
           onClick={() => start(request)}
-          disabled={!request || !confirmed || !canUse || busy}
+          disabled={!request || !ready}
         >
           {label}
-        </Button>
+        </GuardedActionButton>
         {operation &&
           active &&
           operation.actionId !== deviceFilesCreate &&
@@ -786,6 +816,7 @@ export function DeviceFilesTool(
       </div>
       {pendingDeletion && (
         <DeviceFileDeleteDialog
+          key={JSON.stringify([target, pendingDeletion])}
           path={pendingDeletion}
           deviceName={props.deviceName || "MicroPython"}
           destination={props.destination}

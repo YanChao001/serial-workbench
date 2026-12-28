@@ -1,4 +1,5 @@
 /// <reference lib="dom" />
+import { releaseAfterChange, releaseAfterEdit } from "./schedule-activation";
 import { pasteLines } from "./automation-hex";
 import { createHash, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -6,6 +7,50 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { validateNodePackageManifest } from "../../packages/contracts/src/generated/validators.mjs";
 import { operation } from "../../src/features/workbench/test-fixtures";
 import { seedWorkbenchFixture } from "./workbench.fixture";
+
+async function rejectSplitPath(
+  page: Page,
+  input: Locator,
+  consent: Locator,
+  submit: Locator,
+  path: string,
+) {
+  const split = path.slice(0, -2) + "\r\n" + path.slice(-2);
+  await expect(submit).toBeEnabled();
+  await input.selectText();
+  await page.keyboard.insertText(split);
+  await expect(submit).toBeDisabled({ timeout: 1800 });
+  await expect(input).toHaveValue("");
+  await expect(input).toHaveAccessibleDescription(/single line|单行/);
+  await expect(consent).not.toBeChecked();
+  await input.fill(path);
+  await consent.press("Space");
+  await pasteLines(input, split);
+  await expect(input).toHaveValue("");
+  await expect(consent).not.toBeChecked();
+  await input.fill(path);
+  await consent.press("Space");
+  expect(
+    await input.evaluate((field, text) => {
+      const dataTransfer = new DataTransfer();
+      dataTransfer.setData("text/plain", text);
+      const event = new DragEvent("drop", {
+        dataTransfer,
+        bubbles: true,
+        cancelable: true,
+      });
+      field.dispatchEvent(event);
+      return event.defaultPrevented;
+    }, split),
+  ).toBe(true);
+  await expect(submit).toBeDisabled();
+  await expect(input).toHaveValue("");
+  await expect(consent).not.toBeChecked();
+  await input.fill(path);
+  await expect(submit).toBeDisabled();
+  await consent.press("Space");
+  await expect(submit).toBeEnabled();
+}
 
 async function holdAcrossFocus(page: Page, input: Locator, button: Locator) {
   await input.focus();
@@ -343,11 +388,12 @@ test("device files list is an explicit, scoped action in the wide workbench", as
         .map(({ params }) => params),
     );
   expect(await invocations()).toEqual([]);
-  await holdAcrossFocus(
-    page,
-    tool.getByRole("textbox", { name: "Device path" }),
-    start,
-  );
+  const pathField = tool.getByRole("textbox", { name: "Device path" });
+  await rejectSplitPath(page, pathField, consent, start, "/flash");
+  await releaseAfterEdit(page, start, pathField, "/other");
+  await expect(pathField).toBeFocused();
+  await pathField.fill("/flash");
+  await holdAcrossFocus(page, pathField, start);
   expect(await invocations()).toEqual([]);
   await start.click();
   await expect(
@@ -419,11 +465,16 @@ for (const language of ["en", "zh"] as const) {
           .map(({ params }) => params),
       );
     expect(await invocations()).toEqual([]);
-    await holdAcrossFocus(
-      page,
-      tool.getByRole("textbox", { name: chinese ? "设备路径" : "Device path" }),
-      submit,
-    );
+    const pathField = tool.getByRole("textbox", {
+      name: chinese ? "设备路径" : "Device path",
+    });
+    await rejectSplitPath(page, pathField, consent, submit, creationPath);
+    await expect(
+      tool.getByRole("textbox", {
+        name: chinese ? "本地源文件" : "Local source file",
+      }),
+    ).toHaveValue(/\.bin$/u);
+    await holdAcrossFocus(page, pathField, submit);
     expect(await invocations()).toEqual([]);
     await submit.press("Enter");
     const feedback = tool.getByText(
@@ -500,6 +551,9 @@ test("device binary read and range controls fit a narrow Chinese workbench", asy
   });
   await offset.fill("19");
   await expect(start).toBeEnabled();
+  await releaseAfterEdit(page, start, offset, "20");
+  await expect(offset).toBeFocused();
+  await offset.fill("19");
   await holdAcrossFocus(
     page,
     tool.getByRole("textbox", { name: "读取字节数" }),
@@ -569,7 +623,7 @@ for (const language of ["en", "zh"] as const) {
     );
     const fileName = chinese
       ? "连续采样数据_capture_previous_session_before_calibration_2026_12_25_001_backup_before_restarting_firmware.bin"
-      : "wave.bin";
+      : "wave  data.bin";
     const path = `/flash/${fileName}`;
     const { dialog, tool, destination } = await openDeviceFiles(
       page,
@@ -642,6 +696,10 @@ for (const language of ["en", "zh"] as const) {
     await input.fill("/flash/different.bin");
     await readiness.press("Space");
     await expect(submit).toBeDisabled();
+    await expect(input).toHaveAccessibleDescription(
+      chinese ? /空格和大小写/ : /spaces and capitalization/,
+    );
+    await confirm.screenshot({ path: testInfo.outputPath("mismatch.png") });
     await input.press("Escape");
     await expect(confirm).toHaveCount(0);
     await expect(row).toBeFocused();
@@ -660,6 +718,24 @@ for (const language of ["en", "zh"] as const) {
         (element) => element.scrollWidth <= element.clientWidth,
       ),
     ).toBe(true);
+    if (!chinese) {
+      await releaseAfterChange(page, submit, "pointer", async () => {
+        await input.fill(path.replace("  ", " "));
+        await expect(submit).toBeDisabled();
+        await expect(input).toHaveAccessibleDescription(
+          /spaces and capitalization/,
+        );
+        await input.fill(path);
+      });
+      await expect(confirm).toBeVisible();
+      expect(await invocations()).toEqual([]);
+      await expect(confirm.locator("code")).toHaveCSS(
+        "white-space",
+        /pre-wrap|break-spaces/,
+      );
+    }
+    await expect(input).not.toHaveAttribute("aria-invalid", "true");
+    await rejectSplitPath(page, input, readiness, submit, path);
     await confirm.screenshot({
       path: testInfo.outputPath(`device-delete-confirm-${language}.png`),
     });
@@ -675,6 +751,10 @@ for (const language of ["en", "zh"] as const) {
       { exact: true },
     );
     await expect(feedback).toBeVisible();
+    if (!chinese) {
+      await expect(feedback).toHaveCSS("white-space", /pre-wrap|break-spaces/);
+      expect(await feedback.textContent()).toContain(path);
+    }
     await expect(
       tool.getByRole("checkbox", {
         name: chinese ? /空白的 MicroPython/u : /blank MicroPython/u,
