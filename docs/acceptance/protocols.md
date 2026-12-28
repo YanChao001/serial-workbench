@@ -342,7 +342,7 @@ FC01/02 的独立响应保留装有位值和填充的 `bitBytes`，FC03/04 响�
 
 PROTO-17 已通过软件验收。主站按下节事务用例核对，三种封装和八个功能码由[独立回环对端](../../scripts/modbus-peer.test.mjs)覆盖。运行 `pnpm test:ui e2e/browser/framing-tool.spec.ts --grep "live .*slave"` 核对三种封装的从站入口、回执、模型更新与停止。ASCII 样例 `:010600010102F5` 含末尾 CRLF 共 17 字节，原始范围为 [10, 27)。物理串口与发行另验。
 
-在工作台「协议分帧」中展开「Modbus 从站模拟」。设备模型 JSON 包含 `unitId` 和 `tables`。可在 `coils`、`discreteInputs`、`holdingRegisters`、`inputRegisters` 中分别配置若干 `{"start":0,"values":[...]}` 块。线圈和离散输入使用布尔值，寄存器使用 0 至 65535 的整数。每表最多 16 块、2000 个地址，`start` 为协议零基地址。相邻块可连读，跨空洞的请求返回异常 2。设备模型可加 `faults`，以 `{"functionCode":6,"behavior":"exception","exceptionCode":6}` 模拟异常，或用 `behavior:"silent"` 模拟静默。
+从侧栏进入「Modbus 从站」，核对「Modbus 从站模拟」。设备模型 JSON 包含 `unitId` 和 `tables`。可在 `coils`、`discreteInputs`、`holdingRegisters`、`inputRegisters` 中分别配置若干 `{"start":0,"values":[...]}` 块。线圈和离散输入使用布尔值，寄存器使用 0 至 65535 的整数。每表最多 16 块、2000 个地址，`start` 为协议零基地址。相邻块可连读，跨空洞的请求返回异常 2。设备模型可加 `faults`，以 `{"functionCode":6,"behavior":"exception","exceptionCode":6}` 模拟异常，或用 `behavior:"silent"` 模拟静默。
 
 选择 TCP 并载入示例，执行 FC06 后将事务号改为 2 并用 FC03 读回地址 1。预期响应为 `00 02 00 00 00 05 01 03 02 01 02`。用 FC03 读未映射地址核对异常，随后恢复初始模型并再次读回初值。RTU 与 ASCII 的单元 0 只接受写入并保持静默。测试时还应核对目标单元错误、CRC/LRC 损坏以及一次跨空洞写入对模型的影响。
 
@@ -396,7 +396,7 @@ TCP 单元 0 的 FC15 按直连模式核对事务 ID 65535，预览 1968 个线�
 
 向受控对端发 FC03，先返回不同事务 ID 的完整帧，再将本次响应拆成两块。报告应跳过第一帧，返回配对的字节区间、同一源时钟的 TX 完成及末段 RX 时间和各自精度。让设备异常超出主超时但仍在迟到窗口内时，结果仍为超时，异常与原始帧保存在 `lateResponse`，随后不再发送。让对端丢弃事务 ID 65535 的首发，并在收到事务 ID 0 的重发后连续返回两条响应。结果包含两个发送操作，跳过首发的迟到帧，并将第二条响应定位到本次精确字节范围。实际用例为 `native_automation_modbus_matches_owned_tx_and_reports_a_late_exception`，使用隔离 Host 和受控虚拟对端。另用 `node --test scripts/modbus-transaction.test.mjs` 验证 RTU、ASCII 的尝试归属、重试上限、半帧与租约预算。RTU 目前按支持的功能长度与 CRC 配帧，线路静默精度和真实设备继续专项验收。 [串行规范](https://www.modbus.org/file/secure/modbusoverserial.pdf) · [TCP 实现指南](https://www.modbus.org/file/secure/messagingimplementationguide.pdf)
 
-从工作台「协议分帧」展开「Modbus 主站时序」。已打开且可写的会话会核对目录中首方主站动作是否支持 `includeTrace`。在插件页停用该包后，工作台隐藏发送表单。选择封装，填入完整请求 HEX，设置超时、迟到窗口和读取重试次数后显式发送。关闭面板停止本地等待，由 Host 继续结算动作。单次操作持有独占事务租约。
+从「Modbus 主站」展开「Modbus 主站时序」，或通过协议目录直达。已打开且可写的会话会核对目录中首方主站动作是否支持 `includeTrace`。在插件页停用该包后，工作台隐藏发送表单。选择封装，填入完整请求 HEX，设置超时、迟到窗口和读取重试次数后显式发送。关闭面板停止本地等待，由 Host 继续结算动作。单次操作持有独占事务租约。
 
 本面板使用动作返回的 TX 事件和配对 RX 首尾事件绘制共同时间轴。核对各次发送的起点和应答时限，拆帧应分别显示首末接收偏移、分块跨度、源时钟、精度以及原始字节范围。相同请求、等待窗口与时钟精度下，首发成功至少两次时显示最近八次有效样本的最小值、最大值和极差。TCP 配对仍核对事务 ID，统计时允许仅该编号变化。切换单元或地址后从新样本开始。清空耗时样本保留当前报告和请求草稿，不发送请求。该值来自 Host 观测。设备定时、串行线路采样、其他协议时序和正式安装包继续专项验收。
 
@@ -418,7 +418,7 @@ PROTO-10 已通过软件验收。工作台用例覆盖地址基准、字序、�
 
 默认使用工作台的[从站示例](../../resources/examples/workbench/modbus-server.json)。选单元 1、零基地址 0、三个保持寄存器和 U16，读到 `1234 0000 5678`。在地址 1 写入十进制 258，主动回读应显示 `0102`。再从地址 3 读取检查异常 2。连接内保留写入，断开重连恢复初值。要复现其他地址表和故障规则，可在端口后追加工作台从站定义 JSON 路径，文件最大 64 KiB。TCP 按网关模式核对单元号。按 Ctrl+C 停止对端。
 
-在可写会话打开「协议分帧」中的「Modbus 寄存器与监视」。选择 RTU、ASCII 或 TCP，设置单元标识、地址基准、变量数和响应时限。保持寄存器读取使用 FC03，输入寄存器使用 FC04。核对零基地址 100 与一基地址 101 生成相同 PDU 地址。16 位格式每变量使用一字，32 位和浮点格式每变量使用两字。检查 AB、BA 及 ABCD、BADC、CDAB、DCBA 对照样本，核对表中原始寄存器字和变量值。 [Modbus 应用协议](https://www.modbus.org/file/secure/modbusprotocolspecification.pdf)
+在可写会话打开「Modbus 主站」中的「Modbus 寄存器与监视」。选择 RTU、ASCII 或 TCP，设置单元标识、地址基准、变量数和响应时限。保持寄存器读取使用 FC03，输入寄存器使用 FC04。核对零基地址 100 与一基地址 101 生成相同 PDU 地址。16 位格式每变量使用一字，32 位和浮点格式每变量使用两字。检查 AB、BA 及 ABCD、BADC、CDAB、DCBA 对照样本，核对表中原始寄存器字和变量值。 [Modbus 应用协议](https://www.modbus.org/file/secure/modbusprotocolspecification.pdf)
 
 主站寄存器面板显示本次尝试的非零跳过帧数。先收到无关回复再匹配时，核对有效读数与跳过数同时出现。超时无响应时仍显示已跳过的帧数。下一次结果为零或切换配置后清除旧计数。无关事务、无效帧和部分残帧都可能被跳过，不计作会话缺口或校验失败总数。
 

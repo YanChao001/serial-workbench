@@ -107,13 +107,13 @@ export function CommandsProvider({ children }: { children: ReactNode }) {
   }, []);
   const paletteReturnFocus = useRef<HTMLElement | null>(null);
   const revealActivityPage = useCallback(
-    (pageId: string) => {
+    (pageId: string, history: "push" | "replace" = "replace") => {
       const path = pageId === "workbench" ? "/" : `/${pageId}`;
       if (
         path !== pathname &&
         APP_ROUTES.some((route) => route.path === path && !route.hidden)
       )
-        navigate(path, { replace: true });
+        navigate(path, { replace: history === "replace" });
     },
     [navigate, pathname],
   );

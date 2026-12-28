@@ -693,7 +693,12 @@ test("an available Modbus slave action permits opening with the template without
   );
   await expect(dialog.getByText("19200 / 8E1")).toBeVisible();
   await expect(open).toBeEnabled();
-  const start = dialog.getByRole("button", { name: "Start slave" });
+  const start = page.getByRole("button", { name: "Start slave" });
+  const slavePage = dialog.getByRole("button", {
+    name: en["nav.modbusSlave"],
+    exact: true,
+  });
+  await expect(slavePage).toHaveCount(0);
   await expect(start).toHaveCount(0);
   await dialog.getByRole("button", { name: "Open with template" }).click();
   await expect
@@ -709,8 +714,8 @@ test("an available Modbus slave action permits opening with the template without
         flowControl: "none",
       },
     });
-  await expect(start).toBeVisible();
-  await expect(start).toBeDisabled();
+  await expect(slavePage).toBeEnabled();
+  await expect(start).toHaveCount(0);
   await selectTemplate(page, "AT module");
   await expect(
     dialog.getByText(
@@ -749,7 +754,12 @@ test("an available Modbus slave action permits opening with the template without
     .screenshot({ path: info.outputPath("session-lines-narrow.png") });
 
   await selectTemplate(page, "Modbus slave");
-  await dialog.getByRole("button", { name: "Use server example" }).click();
+  await expect(open).toBeDisabled();
+  await slavePage.press("Enter");
+  await expect(dialog).toBeHidden();
+  await expect(page).toHaveURL(/#\/modbus\/slave$/);
+  await expect(start).toBeDisabled();
+  await page.getByRole("button", { name: "Use server example" }).click();
   await expect(start).toBeEnabled();
   await start.click();
   const review = page.getByRole("dialog", {
@@ -767,9 +777,9 @@ test("an available Modbus slave action permits opening with the template without
   });
   await page.keyboard.press("Escape");
   await expect(start).toBeFocused();
-  await expect(
-    dialog.getByRole("button", { name: "Open with template" }),
-  ).toBeDisabled();
+  expect(
+    await page.evaluate(() => window.workbenchFixture.connectRequests),
+  ).toHaveLength(1);
   expect(
     await page.evaluate(
       (id) =>

@@ -1140,12 +1140,15 @@ async function openModbusTool(
   const dialog = page.getByRole("dialog", {
     name: t["workbench.tools.framing"],
   });
-  const heading = dialog.getByText(t[`workbench.${tool}.title`], {
-    exact: true,
-  });
-  await heading.click();
-  const view = heading.locator("..");
-  return { view, dialog };
+  await dialog
+    .getByRole("button", { name: t["nav.modbusMaster"], exact: true })
+    .click();
+  await expect(dialog).toBeHidden();
+  const panel = page.locator('[data-tool-page="master"]');
+  const view = panel.locator(`[data-protocol-tool="${tool}"]`);
+  if (tool === "timeline") await view.locator("summary").click();
+  await expect(view).toHaveJSProperty("open", true);
+  return { view, panel };
 }
 
 for (const language of ["zh", "en"] as const) {
@@ -1252,6 +1255,34 @@ for (const language of ["zh", "en"] as const) {
     await expect(draft).toBeHidden();
     await address.fill("42");
     await photo("master-page");
+    await go("nav.overview");
+    await page.getByRole("button", { name: t["workbench.tools.more"] }).click();
+    await page
+      .getByRole("menuitem", { name: t["workbench.tools.framing"] })
+      .click();
+    const framing = page.getByRole("dialog", {
+      name: t["workbench.tools.framing"],
+    });
+    const shortcut = framing.getByRole("button", {
+      name: t["nav.modbusMaster"],
+      exact: true,
+    });
+    await expect(
+      framing.locator(
+        '[data-protocol-tool="registers"],[data-protocol-tool="timeline"],[data-protocol-tool="server"]',
+      ),
+    ).toHaveCount(0);
+    await shortcut.focus();
+    await photo("framing-master");
+    await shortcut.press("Enter");
+    await expect(framing).toBeHidden();
+    await expect(
+      page.locator('[data-protocol-tool="registers"] > summary'),
+    ).toBeFocused();
+    await expect(address).toHaveValue("42");
+    await photo("shared-master");
+    await page.goBack();
+    await expect(draft).toHaveValue("KEEP 42");
     await go("nav.plugins");
     await expect(
       page.getByRole("searchbox", { name: t["plugins.searchLabel"] }),
@@ -1282,7 +1313,17 @@ for (const language of ["zh", "en"] as const) {
       width: language === "zh" ? 1400 : 900,
       height: language === "zh" ? 924 : 680,
     });
-    await go("nav.modbusSlave");
+    await go("nav.overview");
+    await page.getByRole("button", { name: t["workbench.tools.more"] }).click();
+    await page
+      .getByRole("menuitem", { name: t["workbench.tools.framing"] })
+      .click();
+    await framing
+      .getByRole("button", { name: t["nav.modbusSlave"], exact: true })
+      .press("Space");
+    await expect(
+      page.locator('[data-protocol-tool="server"] > summary'),
+    ).toBeFocused();
     await expect(model).toHaveValue('{"unitId":5}');
     await go("nav.overview");
     await expect(draft).toHaveValue("KEEP 42");
@@ -1308,7 +1349,7 @@ test("register watch keeps its PDU address through incomplete settings and settl
     functionCode: 3,
     values: [42],
   });
-  const { view, dialog } = await openModbusTool(page, result);
+  const { view, panel } = await openModbusTool(page, result);
   await page.setViewportSize({ width: 420, height: 535 });
   const address = view.getByRole("spinbutton", {
     name: en["workbench.registers.address"],
@@ -1350,8 +1391,24 @@ test("register watch keeps its PDU address through incomplete settings and settl
         .evaluate((el) => el.scrollWidth - el.clientWidth),
     )
     .toBeLessThanOrEqual(1);
-  expect((await table.boundingBox())?.y).toBe((await base.boundingBox())?.y);
-  await dialog.screenshot({ path: info.outputPath("rebased-register.png") });
+  const narrowTable = await table.boundingBox();
+  const narrowBase = await base.boundingBox();
+  if (!narrowTable || !narrowBase) throw new Error("Missing register controls");
+  expect(narrowBase.x).toBe(narrowTable.x);
+  expect(narrowBase.y).toBeGreaterThanOrEqual(
+    narrowTable.y + narrowTable.height,
+  );
+  await page.setViewportSize({ width: 650, height: 535 });
+  await expect
+    .poll(async () => {
+      const left = await table.boundingBox();
+      const right = await base.boundingBox();
+      return (
+        left && right && left.y === right.y && left.x + left.width <= right.x
+      );
+    })
+    .toBe(true);
+  await panel.screenshot({ path: info.outputPath("rebased-register.png") });
   const watch = view.getByRole("button", {
     name: en["workbench.registers.watch"],
   });
@@ -1371,6 +1428,24 @@ test("register watch keeps its PDU address through incomplete settings and settl
       Buffer.from(String(request.params.requestBase64), "base64"),
     ).packet.pdu,
   ).toEqual({ functionCode: 3, address: 102, quantity: 1 });
+  await page.setViewportSize({ width: 900, height: 680 });
+  await page
+    .locator("#app-sidebar")
+    .getByRole("link", { name: en["nav.overview"], exact: true })
+    .click();
+  await page.getByRole("button", { name: en["workbench.tools.more"] }).click();
+  await page
+    .getByRole("menuitem", { name: en["workbench.tools.framing"] })
+    .click();
+  await page
+    .getByRole("dialog", { name: en["workbench.tools.framing"] })
+    .getByRole("button", { name: en["nav.modbusMaster"], exact: true })
+    .click();
+  await expect(stop).toBeEnabled();
+  await expect(address).toHaveValue("103");
+  expect(await calls()).toHaveLength(1);
+  await page.screenshot({ path: info.outputPath("return-running.png") });
+  await page.setViewportSize({ width: 420, height: 535 });
   await stop.press("Enter");
   const stopping = view.getByRole("button", {
     name: en["workbench.registers.stopPending"],
@@ -1382,7 +1457,7 @@ test("register watch keeps its PDU address through incomplete settings and settl
   const waiting = view.getByText(en["workbench.registers.stopping"]);
   await waiting.evaluate((el) => el.scrollIntoView({ block: "center" }));
   await expect(waiting).toBeInViewport({ ratio: 1 });
-  await dialog.screenshot({ path: info.outputPath("waiting-register.png") });
+  await panel.screenshot({ path: info.outputPath("waiting-register.png") });
   await page.evaluate((file) => {
     const fixture = window.workbenchFixture;
     const held = fixture.lastFramingOperation();
@@ -1408,9 +1483,9 @@ test("register watch keeps its PDU address through incomplete settings and settl
   await expect(watch).toBeFocused();
   await expect(waiting).toHaveCount(0);
   await expect
-    .poll(() => dialog.evaluate((el) => el.scrollWidth - el.clientWidth))
+    .poll(() => panel.evaluate((el) => el.scrollWidth - el.clientWidth))
     .toBeLessThanOrEqual(1);
-  await dialog.screenshot({ path: info.outputPath("stopped-register.png") });
+  await panel.screenshot({ path: info.outputPath("stopped-register.png") });
   await auditAccessibility(page, info, "stopped-register");
   expect(await calls()).toHaveLength(1);
 });
@@ -1802,7 +1877,7 @@ function modbusCalls(page: Page, action: "transaction" | "slave.serve") {
 test("Modbus read retries respect the total window and explain an early stop", async ({
   page,
 }, info) => {
-  const { view, dialog } = await openModbusTool(
+  const { view, panel } = await openModbusTool(
     page,
     fixtureResult("timing-test", undefined, { retryStopped: "partial_frame" }),
     false,
@@ -1850,7 +1925,7 @@ test("Modbus read retries respect the total window and explain an early stop", a
   await expect(late).toBeFocused();
   expect(await modbusCalls(page, "transaction")).toHaveLength(0);
   await send.scrollIntoViewIfNeeded();
-  await dialog.screenshot({ path: info.outputPath("timing-limit.png") });
+  await panel.screenshot({ path: info.outputPath("timing-limit.png") });
   await auditAccessibility(page, info, "master-retry");
   await timeout.fill("1666");
   await expect(late).toHaveValue("3000");
@@ -1866,7 +1941,7 @@ test("Modbus read retries respect the total window and explain an early stop", a
   await expect(summary).toContainText("已重发 0 次，上限 2 次");
   expect(await modbusCalls(page, "transaction")).toHaveLength(1);
   await report.scrollIntoViewIfNeeded();
-  await dialog.screenshot({ path: info.outputPath("timing-stopped.png") });
+  await panel.screenshot({ path: info.outputPath("timing-stopped.png") });
   await retry.click();
   await page.getByRole("option", { name: "1", exact: true }).click();
   await timeout.fill("5000");
@@ -1879,7 +1954,7 @@ test("Modbus read retries respect the total window and explain an early stop", a
 test("Modbus registers watch confirmed values and write the selected register words", async ({
   page,
 }, info) => {
-  const { view, dialog } = await openModbusTool(
+  const { view, panel } = await openModbusTool(
     page,
     fixtureResult(
       "register-read",
@@ -2047,7 +2122,7 @@ test("Modbus registers watch confirmed values and write the selected register wo
   await view
     .getByRole("region", { name: "Register reading" })
     .evaluate((el) => el.scrollIntoView({ block: "center" }));
-  await dialog.screenshot({ path: info.outputPath("register-instrument.png") });
+  await panel.screenshot({ path: info.outputPath("register-instrument.png") });
   expect((await transactions()).length).toBe(settledCount);
   await expect(
     view.getByText("PDU address 102 · wire words (HEX)", { exact: false }),
@@ -2405,14 +2480,13 @@ async function verifyLiveSlave(
   await page
     .getByRole("menuitem", { name: labels["workbench.tools.framing"] })
     .click();
-  const dialog = page.getByRole("dialog", {
-    name: labels["workbench.tools.framing"],
-  });
-  const heading = dialog.getByText(labels["workbench.modbusServer.title"], {
-    exact: true,
-  });
-  await heading.click();
-  const slave = heading.locator("..");
+  await page
+    .getByRole("dialog", { name: labels["workbench.tools.framing"] })
+    .getByRole("button", { name: labels["nav.modbusSlave"], exact: true })
+    .click();
+  const slavePage = page.locator('[data-tool-page="slave"]');
+  const slave = slavePage.locator('[data-protocol-tool="server"]');
+  await expect(slave.locator(":scope > summary")).toBeFocused();
   const live = slave.getByRole("region", {
     name: labels["workbench.modbusServer.live.title"],
   });
@@ -2454,7 +2528,7 @@ async function verifyLiveSlave(
     await delay.fill("0");
   }
   await live.scrollIntoViewIfNeeded();
-  await dialog.screenshot({
+  await slavePage.screenshot({
     path: info.outputPath("slave-" + transport + ".png"),
   });
   await repeatEnterAfterTab(page, delay, start);
@@ -2576,11 +2650,12 @@ async function verifyLiveSlave(
   await expect(slave.locator("pre")).toContainText("258");
   if (transport === "rtu") {
     // 取消下一轮不能覆盖上一轮已核验的 CRC 丢弃记录。
-    await page.keyboard.press("Escape");
+    await page.setViewportSize({ width: 900, height: 680 });
     await page
-      .getByRole("button", { name: labels["lifecycle.discard"], exact: true })
+      .locator("#app-sidebar")
+      .getByRole("link", { name: labels["nav.overview"], exact: true })
       .click();
-    await expect(dialog).toBeHidden();
+    await expect(slavePage).toBeHidden();
     const guide = await openLossDiagnostics(page);
     const taskLabel = guide.getByText(labels["workbench.guide.slaveTask"], {
       exact: true,
@@ -2792,7 +2867,7 @@ test("Modbus master reviews a serial broadcast before one confirmed transaction"
     nextOffset: String(body.length),
     fingerprint: createHash("sha256").update(body).digest("hex"),
   };
-  const { view, dialog } = await openModbusTool(
+  const { view, panel } = await openModbusTool(
     page,
     result,
     false,
@@ -2864,7 +2939,7 @@ test("Modbus master reviews a serial broadcast before one confirmed transaction"
   await expect(report).not.toContainText(zhCN["workbench.timeline.timeouts"]);
   await expect(report).toContainText(hex);
   await report.evaluate((el) => el.scrollIntoView({ block: "center" }));
-  await dialog.screenshot({ path: info.outputPath("master-result.png") });
+  await panel.screenshot({ path: info.outputPath("master-result.png") });
   await request.fill("00");
   await expect(report).toContainText(zhCN["workbench.timeline.prior"]);
   await expect(report).toContainText(hex);
@@ -2953,7 +3028,7 @@ test("Modbus master replaces a cancelled broadcast with a single-station write",
 test("Modbus master keeps TCP unit zero local to the selected route and shows every coil", async ({
   page,
 }, info) => {
-  const { view, dialog } = await openModbusTool(
+  const { view, panel } = await openModbusTool(
     page,
     fixtureResult("tcp-master-write"),
     false,
@@ -2986,7 +3061,7 @@ test("Modbus master keeps TCP unit zero local to the selected route and shows ev
   await view
     .getByRole("combobox", { name: en["workbench.modbus.transport"] })
     .evaluate((el) => el.scrollIntoView({ block: "center" }));
-  await dialog.screenshot({ path: info.outputPath("master-tcp.png") });
+  await panel.screenshot({ path: info.outputPath("master-tcp.png") });
   await view
     .getByRole("spinbutton", { name: en["workbench.timeline.timeout"] })
     .press("Enter");
@@ -3150,11 +3225,24 @@ test("the Modbus master timeline uses the selected Host session and shows split 
   await expect(
     dialog.getByText(en["workbench.trace.title"], { exact: true }),
   ).toBeVisible();
-  const title = dialog.getByText(en["workbench.timeline.title"], {
-    exact: true,
-  });
-  await title.click();
-  const timeline = title.locator("..");
+  await dialog
+    .getByText(en["workbench.catalog.title"], { exact: true })
+    .click();
+  await dialog
+    .getByRole("combobox", { name: en["workbench.catalog.need"] })
+    .click();
+  await page
+    .getByRole("option", {
+      name: en["workbench.catalog.need.master"],
+      exact: true,
+    })
+    .click();
+  await dialog
+    .getByRole("button", { name: en["workbench.catalog.open"] })
+    .click();
+  const timeline = page.locator('[data-protocol-tool="timeline"]');
+  await expect(timeline.locator(":scope > summary")).toBeFocused();
+  await expect(timeline).toHaveJSProperty("open", true);
   await timeline
     .getByRole("combobox", { name: en["workbench.modbus.transport"] })
     .click();
@@ -3304,13 +3392,31 @@ test("the framing tool follows the selected session and points to the catalog", 
   await expect(
     dialog.getByRole("link", { name: en["workbench.framing.openPlugins"] }),
   ).toHaveAttribute("href", "#/plugins");
-  const title = dialog.getByText(en["workbench.timeline.title"], {
+  await dialog.getByText(en["workbench.modbus.title"], { exact: true }).click();
+  const frame = dialog.getByRole("textbox", {
+    name: en["workbench.modbus.frame"],
     exact: true,
   });
-  await title.click();
-  const timeline = title.locator("..");
+  await frame.fill("01 03");
+  const master = dialog.getByRole("button", {
+    name: en["nav.modbusMaster"],
+    exact: true,
+  });
+  await master.click();
+  const discard = page.getByRole("button", {
+    name: en["lifecycle.discard"],
+    exact: true,
+  });
+  await expect(discard).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(discard).toBeHidden();
+  await expect(frame).toHaveValue("01 03");
+  await expect(page).toHaveURL(/#\/$/);
+  await master.click();
+  await discard.click();
+  const timeline = page.locator('[data-tool-page="master"]');
   await expect(
-    timeline.getByText(en["workbench.timeline.unavailable"]),
+    timeline.getByText(en["workbench.modbus.unavailable"]),
   ).toBeVisible();
   await expect(
     timeline.getByRole("button", { name: en["workbench.timeline.send"] }),
@@ -4773,27 +4879,26 @@ test("Modbus simulator retains a successful write across requests and resets to 
   await page
     .getByRole("menuitem", { name: en["workbench.tools.framing"] })
     .click();
-  const dialog = page.getByRole("dialog", {
-    name: en["workbench.tools.framing"],
-  });
-  await dialog
-    .getByText(en["workbench.modbusServer.title"], { exact: true })
+  await page
+    .getByRole("dialog", { name: en["workbench.tools.framing"] })
+    .getByRole("button", { name: en["nav.modbusSlave"], exact: true })
     .click();
-  await dialog
+  const slavePage = page.locator('[data-tool-page="slave"]');
+  await slavePage
     .getByRole("combobox", { name: en["workbench.modbus.transport"] })
     .click();
   await page.getByRole("option", { name: "TCP", exact: true }).click();
-  await dialog
+  await slavePage
     .getByRole("button", { name: en["workbench.modbusServer.example"] })
     .click();
-  const request = dialog.getByRole("textbox", {
+  const request = slavePage.getByRole("textbox", {
     name: en["workbench.modbus.requestFrame"],
   });
-  const response = dialog.getByLabel(en["workbench.modbus.responseFrame"]);
-  const simulate = dialog.getByRole("button", {
+  const response = slavePage.getByLabel(en["workbench.modbus.responseFrame"]);
+  const simulate = slavePage.getByRole("button", {
     name: en["workbench.modbusServer.run"],
   });
-  const model = dialog.getByRole("textbox", {
+  const model = slavePage.getByRole("textbox", {
     name: en["workbench.modbusServer.model"],
   });
   await rejectOverlongModbusInput(model, simulate, 65536);
@@ -4811,10 +4916,10 @@ test("Modbus simulator retains a successful write across requests and resets to 
   await request.fill(originalRequest);
   await simulate.click();
   await expect(response).toHaveText("00 01 00 00 00 06 01 06 00 01 01 02");
-  await dialog
+  await slavePage
     .getByText(en["workbench.modbusServer.current"], { exact: true })
     .click();
-  await expect(dialog.locator("pre")).toContainText("258");
+  await expect(slavePage.locator("pre")).toContainText("258");
 
   const read = "00 02 00 00 00 06 01 03 00 01 00 01";
   await request.fill(read);
@@ -4824,10 +4929,10 @@ test("Modbus simulator retains a successful write across requests and resets to 
   await simulate.click();
   await expect(response).toHaveText("00 03 00 00 00 03 01 83 02");
   await expect(
-    dialog.getByText("The simulated server returned exception 2."),
+    slavePage.getByText("The simulated server returned exception 2."),
   ).toBeVisible();
 
-  const sample = dialog.getByRole("button", {
+  const sample = slavePage.getByRole("button", {
     name: en["workbench.modbusServer.example"],
   });
   const review = page.getByRole("dialog", {
@@ -4839,21 +4944,23 @@ test("Modbus simulator retains a successful write across requests and resets to 
   await review.getByRole("button", { name: en["common.cancel"] }).click();
   await expect(sample).toBeFocused();
   await expect(request).toHaveValue("00 03 00 00 00 06 01 03 00 05 00 01");
-  await expect(dialog.locator("pre")).toContainText("258");
-  const reset = dialog.getByRole("button", {
+  await expect(slavePage.locator("pre")).toContainText("258");
+  const reset = slavePage.getByRole("button", {
     name: en["workbench.modbusServer.reset"],
   });
   await reset.click();
   await page.keyboard.press("Escape");
   await expect(reset).toBeFocused();
-  await expect(dialog.locator("pre")).toContainText("258");
+  await expect(slavePage.locator("pre")).toContainText("258");
   await reset.click();
   await page
     .getByRole("dialog", { name: en["workbench.modbusServer.reset"] })
     .getByRole("button", { name: en["workbench.tools.confirmReplacement"] })
     .click();
   await expect(
-    dialog.getByRole("textbox", { name: en["workbench.modbusServer.model"] }),
+    slavePage.getByRole("textbox", {
+      name: en["workbench.modbusServer.model"],
+    }),
   ).toBeFocused();
   expect(await modbusCalls(page, "slave.serve")).toHaveLength(0);
   await request.fill(read);

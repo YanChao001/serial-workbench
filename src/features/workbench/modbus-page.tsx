@@ -16,10 +16,12 @@ const Server = lazy(() => import("./modbus-server-tool"));
 export default function ModbusPage({
   page,
   context,
+  onReady,
   cancel,
 }: {
   page: "master" | "slave";
   context: ProtocolContext;
+  onReady?: (root: HTMLDivElement | null) => void;
   cancel: Parameters<typeof protocolAccess>[4];
 }) {
   const host = useHost();
@@ -38,9 +40,10 @@ export default function ModbusPage({
     page === "master" ? access.hasMaster : access.hasModbusSlave;
   const key = JSON.stringify([
     sessionToolKey(tools.attachmentKey, context.target),
-    context.session?.deviceId,
     context.session?.readOnly,
   ]);
+  // 寄存器工具按设备清除写入草稿和旧读数，保留读取设置与确认框的焦点落点。
+  const deviceKey = JSON.stringify([key, context.session?.deviceId]);
   return (
     <div
       className="app-scroll-region h-full min-w-0 space-y-3 overflow-auto p-3"
@@ -50,25 +53,29 @@ export default function ModbusPage({
         {t(page === "master" ? "nav.modbusMaster" : "nav.modbusSlave")}
       </h2>
       <Suspense fallback={<p role="status">{t("common.loading")}</p>}>
-        {page === "slave" ? (
-          <Server key={key} access={slave} initiallyExpanded />
-        ) : timeline && (timeline.available || timeline.followOnly) ? (
-          <div className="space-y-3" key={key}>
-            <Registers access={timeline} initiallyExpanded />
-            {!timeline.followOnly && <Timeline access={timeline} />}
-          </div>
-        ) : !available && host.state.status === "ready" ? (
-          <p className="text-sm">
-            {t("workbench.modbus.unavailable")}{" "}
-            <Link to="/plugins" className="underline underline-offset-4">
-              {t("workbench.framing.openPlugins")}
-            </Link>
-          </p>
-        ) : (
-          <p className="text-sm text-muted-foreground">
-            {t("workbench.modbus.connect")}
-          </p>
-        )}
+        <div tabIndex={-1} ref={onReady}>
+          {page === "slave" ? (
+            <Server key={deviceKey} access={slave} initiallyExpanded />
+          ) : timeline && (timeline.available || timeline.followOnly) ? (
+            <div className="space-y-3" key={key}>
+              <Registers access={timeline} initiallyExpanded />
+              {!timeline.followOnly && (
+                <Timeline key={deviceKey} access={timeline} />
+              )}
+            </div>
+          ) : !available && host.state.status === "ready" ? (
+            <p className="text-sm">
+              {t("workbench.modbus.unavailable")}{" "}
+              <Link to="/plugins" className="underline underline-offset-4">
+                {t("workbench.framing.openPlugins")}
+              </Link>
+            </p>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              {t("workbench.modbus.connect")}
+            </p>
+          )}
+        </div>
       </Suspense>
     </div>
   );

@@ -303,7 +303,7 @@ export function WorkbenchTools({
     },
     [connection],
   );
-  const { protocolSessionAccess, slaveAccess, timelineAccess, hasModbusSlave } =
+  const { protocolSessionAccess, timelineAccess, hasModbusSlave } =
     protocolAccess(
       host,
       context,
@@ -370,7 +370,6 @@ export function WorkbenchTools({
     );
   }
   if (tool === "sessionTemplates" && context.templateConnection) {
-    const sessionAccess = protocolSessionAccess();
     return (
       <Suspense fallback={<p role="status">{t("common.loading")}</p>}>
         <SessionTemplateTool
@@ -385,7 +384,7 @@ export function WorkbenchTools({
               : undefined
           }
           modbusAvailable={hasModbusSlave}
-          modbusAccess={slaveAccess(sessionAccess)}
+          onOpenModbus={context.onOpenModbus}
           beforeReplace={context.beforeReplace}
         />
       </Suspense>
@@ -1355,6 +1354,7 @@ export function WorkbenchTools({
         <div className="space-y-3">
           <p>{t("workbench.framing.selectSession")}</p>
           <ProtocolFieldsTool
+            onOpenModbus={context.onOpenModbus}
             frames={[]}
             workspaceChart={context.workspaceChart}
             fileAccess={definitionFileAccess}
@@ -1369,7 +1369,6 @@ export function WorkbenchTools({
     ]);
     const sessionAccess = protocolSessionAccess(true);
     const modbusTimeline = timelineAccess(sessionAccess);
-    const modbusSlave = slaveAccess(sessionAccess);
     const learningAction = protocolLearningActionFor(catalog);
     const learningAccess =
       learningAction && connection?.hostTarget.hostId === target.hostId
@@ -1404,7 +1403,10 @@ export function WorkbenchTools({
         workspaceChart={context.workspaceChart}
         definitionFileAccess={definitionFileAccess}
         modbusTimeline={modbusTimeline}
-        modbusSlave={modbusSlave}
+        slaveAvailable={
+          !!sessionAccess && !context.session?.readOnly && hasModbusSlave
+        }
+        onOpenModbus={context.onOpenModbus}
         learningAccess={learningAccess}
         sourceSelection={context.chartSelection}
         onRevealSource={context.onRevealChartSource}

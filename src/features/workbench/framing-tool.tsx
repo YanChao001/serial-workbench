@@ -56,7 +56,7 @@ import { useToolAction } from "./transfer-capture-actions";
 import type { OperationInputReader } from "./operation-input";
 import type { ProtocolDefinitionFileAccess } from "./protocol-definition-file";
 import type { ModbusTransactionAccess } from "./modbus-transaction";
-import type { ModbusSlaveAccess } from "./modbus-server-tool";
+import type { OpenModbus } from "./modbus-navigation";
 import { ProtocolFieldsTool } from "./protocol-fields-tool";
 import { fixedFramingRules } from "./live-fixed-framing";
 import type { FramingInspection } from "./framing-anomalies-model";
@@ -99,7 +99,8 @@ export function FramingTool({
   readOperationInput,
   definitionFileAccess,
   modbusTimeline,
-  modbusSlave,
+  slaveAvailable,
+  onOpenModbus,
   learningAccess,
   sourceSelection,
   onRevealSource,
@@ -121,7 +122,8 @@ export function FramingTool({
   readOperationInput?: OperationInputReader;
   definitionFileAccess?: ProtocolDefinitionFileAccess;
   modbusTimeline?: ModbusTransactionAccess;
-  modbusSlave?: ModbusSlaveAccess;
+  slaveAvailable?: boolean;
+  onOpenModbus?: OpenModbus;
   learningAccess?: ProtocolLearningAccess;
   sourceSelection?: ChartSourceSelection;
   onRevealSource?: ChartSourceReveal;
@@ -782,7 +784,8 @@ export function FramingTool({
         workspaceChart={workspaceChart}
         fileAccess={definitionFileAccess}
         modbusTimeline={modbusTimeline}
-        modbusSlave={modbusSlave}
+        slaveAvailable={slaveAvailable}
+        onOpenModbus={onOpenModbus}
         sourceSelection={sourceSelection}
         onRevealSource={onRevealSource}
       />

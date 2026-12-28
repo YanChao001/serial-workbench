@@ -5099,7 +5099,7 @@ export const en = {
   "workbench.catalog.preview": "Sample input",
   "workbench.catalog.open": "Open tool",
   "workbench.catalog.hint":
-    "Choose the matching format in the tool. Opening preserves drafts and sends nothing.",
+    "Choose the format in the tool. Opening sends nothing. Confirm before leaving unsaved changes.",
   "workbench.catalog.empty": "No matching templates. Try fewer filters.",
   "workbench.catalog.matches": "Templates ({count})",
   "workbench.catalog.role.all": "All roles",

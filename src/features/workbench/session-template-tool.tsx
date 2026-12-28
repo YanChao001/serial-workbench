@@ -20,10 +20,9 @@ import { useI18n } from "@/providers/i18n";
 import { CONFIG_FIELDS, formatSerialLine } from "./serial-configuration";
 import { SampleProject, type ExampleTcp } from "./sample-project";
 import { sessionTemplates } from "./session-templates";
-import type { ModbusSlaveAccess } from "./modbus-server-tool";
+import { ModbusShortcut, type OpenModbus } from "./modbus-navigation";
 
 const AtTool = lazy(() => import("./at-tool"));
-const ModbusServerTool = lazy(() => import("./modbus-server-tool"));
 
 export type SessionTemplateConnection = {
   device?: DeviceDescriptor;
@@ -42,7 +41,7 @@ export default function SessionTemplateTool({
   session,
   error,
   modbusAvailable,
-  modbusAccess,
+  onOpenModbus,
   beforeReplace,
 }: {
   connection: SessionTemplateConnection;
@@ -50,7 +49,7 @@ export default function SessionTemplateTool({
   session?: SessionSnapshot;
   error?: string;
   modbusAvailable: boolean;
-  modbusAccess?: ModbusSlaveAccess;
+  onOpenModbus?: OpenModbus;
   beforeReplace: () => Promise<boolean>;
 }) {
   const { t } = useI18n();
@@ -257,18 +256,13 @@ export default function SessionTemplateTool({
           beforeReplace={beforeReplace}
         />
       )}
-      {(selected === "at" || selected === "modbus") && (
+      {selected === "at" && (
         <Suspense fallback={<p role="status">{t("common.loading")}</p>}>
-          {selected === "at" ? (
-            <AtTool initiallyExpanded />
-          ) : (
-            <ModbusServerTool
-              key={JSON.stringify([session?.sessionId, session?.sessionEpoch])}
-              initiallyExpanded
-              access={matches ? modbusAccess : undefined}
-            />
-          )}
+          <AtTool initiallyExpanded />
         </Suspense>
+      )}
+      {selected === "modbus" && matches && !missing && onOpenModbus && (
+        <ModbusShortcut tool="server" onOpen={onOpenModbus} />
       )}
     </section>
   );

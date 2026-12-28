@@ -4614,7 +4614,7 @@ export const zhCN = {
   "workbench.catalog.preview": "输入示例",
   "workbench.catalog.open": "打开工具",
   "workbench.catalog.hint":
-    "请在工具中选择对应格式。打开时保留原稿，不发送数据。",
+    "请在工具中选择对应格式。打开工具不会发送数据，离开前如有未保存的更改会提示确认。",
   "workbench.catalog.empty": "没有匹配的模板，请减少筛选条件。",
   "workbench.catalog.matches": "模板（{count}）",
   "workbench.catalog.role.all": "全部角色",

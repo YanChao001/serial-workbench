@@ -5,7 +5,7 @@ import type { FramingFrame } from "./framing-model";
 import type { LiveFieldInput } from "./live-field-table";
 import type { FramingInspection } from "./framing-anomalies-model";
 import type { ModbusTransactionAccess } from "./modbus-transaction";
-import type { ModbusSlaveAccess } from "./modbus-server-tool";
+import { ModbusShortcut, type OpenModbus } from "./modbus-navigation";
 import type { OperationInputReader } from "./operation-input";
 import type { ProtocolDefinitionFileAccess } from "./protocol-definition-file";
 import type {
@@ -17,10 +17,7 @@ const ProtocolFieldPreview = lazy(() => import("./protocol-field-preview"));
 const FrameTemplateTool = lazy(() => import("./frame-template-tool"));
 const CrcRecognitionTool = lazy(() => import("./crc-recognition-tool"));
 const ModbusFrameTool = lazy(() => import("./modbus-frame-tool"));
-const ModbusServerTool = lazy(() => import("./modbus-server-tool"));
 const ModbusTraceTool = lazy(() => import("./modbus-trace-tool"));
-const ModbusTimelineTool = lazy(() => import("./modbus-timeline-tool"));
-const ModbusRegisterTool = lazy(() => import("./modbus-register-tool"));
 const EscapedFrameTool = lazy(() => import("./escaped-frame-tool"));
 const ProtocolCatalog = lazy(() => import("./protocol-catalog"));
 const ChannelFrameTool = lazy(() => import("./channel-frame-tool"));
@@ -66,7 +63,8 @@ export function ProtocolFieldsTool({
   readOperationInput,
   fileAccess,
   modbusTimeline,
-  modbusSlave,
+  slaveAvailable,
+  onOpenModbus,
   sourceSelection,
   onRevealSource,
 }: {
@@ -78,7 +76,8 @@ export function ProtocolFieldsTool({
   readOperationInput?: OperationInputReader;
   fileAccess?: ProtocolDefinitionFileAccess;
   modbusTimeline?: ModbusTransactionAccess;
-  modbusSlave?: ModbusSlaveAccess;
+  slaveAvailable?: boolean;
+  onOpenModbus?: OpenModbus;
   sourceSelection?: ChartSourceSelection;
   onRevealSource?: ChartSourceReveal;
 }) {
@@ -99,12 +98,13 @@ export function ProtocolFieldsTool({
         {catalogOpen && (
           <Suspense fallback={<p role="status">{t("common.loading")}</p>}>
             <ProtocolCatalog
+              onOpenModbus={onOpenModbus}
               access={{
                 session: !!modbusTimeline,
                 readOnly: !!modbusTimeline?.followOnly,
                 raw: !!modbusTimeline?.feed?.sourceKey,
                 master: !!modbusTimeline?.available,
-                slave: !!modbusSlave?.available,
+                slave: !!slaveAvailable,
               }}
             />
           </Suspense>
@@ -148,16 +148,10 @@ export function ProtocolFieldsTool({
           )}
         </details>
       )}
-      {modbusTimeline && !modbusTimeline.followOnly ? (
-        <ModbusTimelineTool access={modbusTimeline} />
-      ) : null}
-      {modbusTimeline ? (
-        <ModbusRegisterTool
-          key={modbusTimeline.followOnly ? "follow" : "control"}
-          access={modbusTimeline}
-        />
-      ) : null}
-      <ModbusServerTool access={modbusSlave} />
+      <div className="flex flex-wrap gap-2">
+        <ModbusShortcut tool="registers" onOpen={onOpenModbus} />
+        <ModbusShortcut tool="server" onOpen={onOpenModbus} />
+      </div>
       <details
         data-protocol-tool="escape"
         className="border-t pt-3"
