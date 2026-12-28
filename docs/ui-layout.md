@@ -465,6 +465,7 @@
 | P1     | 接收区 → 回看历史 → 复制为文本                     | [#1758](https://github.com/YanChao001/serial-workbench/pull/1758) 将复制结果短暂显示在接收记录区，统计行保留回看按钮。核对窄窗、焦点、权限撤回和不追加写入，见[接收区右键操作](./acceptance/display.md#接收区右键操作ux-08)。                                                                                                                             |
 | P0     | 命令库 → 保存、导出 → 新建、移动与替换草稿         | [#1759](https://github.com/YanChao001/serial-workbench/pull/1759) 新编辑和选落点时清除上一笔成功提示，取消不恢复旧提示。按住替换或使用空值时改动对应输入，松手不覆盖草稿或清空新值。核对[命令库回执与焦点](./acceptance/io.md#命令库变量与行尾io-05io-07)。                                                                                               |
 | P0     | 发送历史 → 批次中断 → 重新预览与重发               | [#1760](https://github.com/YanChao001/serial-workbench/pull/1760) 清空选择、重新预览和新提交未接纳时保留中断回执。重发按钮关联上次操作号，恢复写权限不自动续发。见[发送历史](./acceptance/io.md#发送历史io-06)。                                                                                                                                          |
+| P0     | 设备文件 → 终态与回执                              | [#1761](https://github.com/YanChao001/serial-workbench/pull/1761) 取消等终态曾持续锁住表单，删除结果查询失败只剩排队或服务忙。现按原任务核对路径与回执，刷新不重发，撤权恢复后重新确认。[中断与恢复复验](./acceptance/transfer.md#设备文件工作台xfer-06)。                                                                                                |
 
 ### 跨界面复验
 

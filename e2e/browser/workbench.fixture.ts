@@ -206,6 +206,7 @@ export type WorkbenchFixture = {
   captureSources?: SelectedFileResource[];
   exportJsonlDestination?: SelectedFileResource;
   failLanStatusRead?: boolean;
+  failDeviceFileRead?: "operation" | "report";
   setLanCaptureStorage: (
     storage: CaptureStatusResult["summary"]["storage"],
   ) => void;
@@ -4557,6 +4558,17 @@ export async function seedWorkbenchFixture(
                     atEnd: true,
                   };
                   deviceFileResults.set(operationId, { operation, file });
+                  if (fixture.failDeviceFileRead === "operation")
+                    return {
+                      ok: true,
+                      result: {
+                        operation: {
+                          ...operation,
+                          state: "queued",
+                          result: undefined,
+                        },
+                      },
+                    };
                   return { ok: true, result: { operation } };
                 }
               }
@@ -5725,16 +5737,31 @@ export async function seedWorkbenchFixture(
                 query.actionId === "file.read"
                   ? deviceFileResults.get(query.target.id)
                   : undefined;
-              if (deviceFileResult)
-                return {
-                  ok: true,
-                  result: { kind: "file_read", value: deviceFileResult.file },
-                };
               const deviceFileOperation =
                 query.actionId === "operation.get" &&
                 typeof query.params.operationId === "string"
                   ? deviceFileResults.get(query.params.operationId)?.operation
                   : undefined;
+              if (
+                (deviceFileResult && fixture.failDeviceFileRead === "report") ||
+                (deviceFileOperation &&
+                  fixture.failDeviceFileRead === "operation")
+              ) {
+                delete fixture.failDeviceFileRead;
+                return {
+                  ok: false,
+                  error: {
+                    code: "HOST_BUSY",
+                    message: "Device file receipt interrupted",
+                    retryable: true,
+                  },
+                };
+              }
+              if (deviceFileResult)
+                return {
+                  ok: true,
+                  result: { kind: "file_read", value: deviceFileResult.file },
+                };
               if (deviceFileOperation)
                 return {
                   ok: true,

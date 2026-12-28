@@ -364,6 +364,58 @@ test("transfer tabs scroll without changing the active task or its draft", async
   ).toEqual([]);
 });
 
+for (const failure of ["operation", "report"] as const) {
+  test(`checking an unread deletion ${failure} retrieves only the original result`, async ({
+    page,
+  }, info) => {
+    await page.setViewportSize({ width: 420, height: 670 });
+    const { dialog, tool } = await openDeviceFiles(page, "en");
+    await tool.getByRole("textbox", { name: "Device path" }).fill("/flash");
+    await tool.getByRole("checkbox", { name: /blank MicroPython/ }).click();
+    await tool.getByRole("button", { name: "List directory" }).click();
+    await tool.getByRole("button", { name: "Delete wave.bin" }).click();
+    const popup = page.getByRole("dialog", { name: "Delete device file" });
+    await popup
+      .getByRole("textbox", { name: "Re-enter the device path" })
+      .fill("/flash/wave.bin");
+    await popup.getByRole("checkbox").click();
+    await page.evaluate((which) => {
+      window.workbenchFixture.failDeviceFileRead = which;
+    }, failure);
+    await popup
+      .getByRole("button", { name: "Delete file", exact: true })
+      .press("Enter");
+    const check = tool.getByRole("button", { name: "Refresh", exact: true });
+    await expect(check).toBeEnabled({ timeout: 3500 });
+    await expect(tool).toContainText("fixture-device-file-2");
+    await expect(tool).toContainText("/flash/wave.bin");
+    await expect(tool).not.toContainText(/Queued|Deleted /);
+    await check.focus();
+    await expect(check).toBeInViewport({ ratio: 1 });
+    await dialog.screenshot({
+      path: info.outputPath(`delete-${failure}-unread.png`),
+    });
+    await check.press("Enter");
+    await expect(
+      tool.getByText("Deleted /flash/wave.bin and verified its absence."),
+    ).toBeVisible();
+    await expect(check).toHaveCount(0);
+    await expect(
+      tool.getByRole("textbox", { name: "Device path" }),
+    ).toBeFocused();
+    await expect(
+      tool.getByRole("checkbox", { name: /blank MicroPython/ }),
+    ).not.toBeChecked();
+    expect(
+      await page.evaluate(() =>
+        window.workbenchFixture.invocations
+          .map((x) => x.actionId)
+          .filter((x) => x.startsWith("swb.reference.device-files.")),
+      ),
+    ).toEqual([list, remove]);
+  });
+}
+
 test("device files list is an explicit, scoped action in the wide workbench", async ({
   page,
 }, testInfo) => {

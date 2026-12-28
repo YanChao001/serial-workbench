@@ -7,7 +7,10 @@ import {
 } from "@serial-workbench/contracts";
 import { formatHex } from "@serial-workbench/host-client";
 import { guardControlActivation } from "@/commands/guard-action-enter";
-import { matchesSessionOperation } from "@/lib/host-target";
+import {
+  matchesOperationUpdate,
+  matchesSessionOperation,
+} from "@/lib/host-target";
 import { isOperationActive } from "@/lib/operation-state";
 import { Button } from "@/components/ui/button";
 import { WorkbenchFileField } from "./workbench-file-field";
@@ -56,6 +59,13 @@ type CreateSourceAccess =
   | { kind: "browser" }
   | { kind: "native"; readMetadata: HostContextValue["fileMetadata"] };
 
+type DeviceFileReceipt = {
+  operation: Operation;
+  selection: DeviceFilesRequest;
+  report?: DeviceFilesReport;
+  issue?: { code?: string };
+};
+
 export function DeviceFilesTool(
   props: FileProtocolProps & {
     deviceName: string;
@@ -98,20 +108,46 @@ export function DeviceFilesTool(
   const [source, setSource] = useState<File | SelectedFileResource>();
   const [pendingDeletion, setPendingDeletion] = useState<string>();
   const [confirmed, setConfirmed] = useState(false);
-  const [lastOperation, setLastOperation] = useState<Operation>();
-  const [report, setReport] = useState<DeviceFilesReport>();
+  const [receipt, setReceipt] = useState<DeviceFileReceipt>();
+  const lastOperation = receipt?.operation;
+  const report = receipt?.report;
+  const panel = useRef<HTMLDivElement>(null);
+  const pathAfterCheck = useRef(false);
+  const continueRead = useRef(false);
+  // 查询失败后，晚到的同一任务终态仍能解除占用。Host 成功还需读取设备报告。
+  if (
+    receipt?.issue &&
+    lastOperation &&
+    isOperationActive(lastOperation.state)
+  ) {
+    const terminal = props.operations.find(
+      (value) =>
+        !isOperationActive(value.state) &&
+        matchesOperationUpdate(value, lastOperation),
+    );
+    if (terminal)
+      setReceipt({
+        ...receipt,
+        operation: terminal,
+        issue: terminal.state === "succeeded" ? receipt.issue : undefined,
+      });
+  }
   const work = useToolAction((cause) =>
     operationText.failure(nativeErrorCode(cause)),
   );
   const activeOperation = props.operations
     .filter(
       (entry) =>
+        entry.operationId !== lastOperation?.operationId &&
         matchesSessionOperation(entry, target) &&
         isDeviceFileAction(entry.actionId) &&
         isOperationActive(entry.state),
     )
     .at(-1);
-  const operation = activeOperation ?? lastOperation;
+  const operation =
+    lastOperation && isOperationActive(lastOperation.state)
+      ? lastOperation
+      : (activeOperation ?? lastOperation);
   const active = operation && isOperationActive(operation.state);
   const busy = work.busy || active;
   const checks = useMemo<HostActionCheckInput[]>(() => {
@@ -176,6 +212,7 @@ export function DeviceFilesTool(
   const [interrupted, setInterrupted] = useState(false);
   const preparing = useRef<DeviceFilesRequest | undefined>(undefined);
   useLayoutEffect(() => {
+    if (!canUse || mode !== selectionMode) continueRead.current = false;
     if (
       !canUse ||
       mode !== selectionMode ||
@@ -228,11 +265,18 @@ export function DeviceFilesTool(
     ? canDelete && mode === "directory"
     : canUse && selectionMode === mode;
   const current = reportVisible ? report : undefined;
+  const unread = reportVisible && receipt?.issue ? receipt : undefined;
+  useLayoutEffect(() => {
+    if (!pathAfterCheck.current || work.busy) return;
+    pathAfterCheck.current = false;
+    if (document.activeElement === panel.current && !busy && !unread)
+      pathField.current?.focus();
+  }, [work.busy, busy, unread]);
 
   function selectSource(file: File | SelectedFileResource) {
     setSource(file);
     setConfirmed(false);
-    setReport(undefined);
+    setReceipt(undefined);
   }
 
   function editPath(value: string, nextMode = mode) {
@@ -241,7 +285,7 @@ export function DeviceFilesTool(
     setPath(value);
     setMode(nextMode);
     setOffset("0");
-    setReport(undefined);
+    setReceipt(undefined);
   }
 
   function choosePath(value: string, nextMode: DeviceFilesMode) {
@@ -302,8 +346,7 @@ export function DeviceFilesTool(
     if (selection.kind === "create" && !source) return;
     setConfirmed(false);
     setInterrupted(false);
-    setReport(undefined);
-    setLastOperation(undefined);
+    setReceipt(undefined);
     void work.run(async (signal) => {
       preparing.current = selection;
       const { kind, ...range } = selection;
@@ -320,6 +363,7 @@ export function DeviceFilesTool(
       signal.throwIfAborted();
       if (preparing.current !== selection) return setInterrupted(true);
       preparing.current = undefined;
+      continueRead.current = kind === "directory" || kind === "read";
       const accepted = await host.invoke(
         {
           actionId,
@@ -338,27 +382,47 @@ export function DeviceFilesTool(
         throw new ContractValidationError(
           "Device file operation identity changed",
         );
-      setLastOperation(accepted);
-      const settled = await host.waitForOperation(accepted, signal);
-      signal.throwIfAborted();
-      if (
-        !matchesSessionOperation(settled, target) ||
-        settled.operationId !== accepted.operationId ||
-        settled.actionId !== actionId
-      )
-        throw new ContractValidationError(
-          "Device file operation identity changed",
+      setReceipt({ operation: accepted, selection });
+      await readReceipt(accepted, selection, signal);
+    });
+  }
+
+  // 重查只跟踪同一笔接纳和同一份报告，绝不重新发起设备命令。
+  async function readReceipt(
+    accepted: Operation,
+    selection: DeviceFilesRequest,
+    signal: AbortSignal,
+  ) {
+    let operation = accepted;
+    try {
+      if (isOperationActive(accepted.state)) {
+        const settled = await host.waitForOperation(
+          accepted,
+          signal,
+          "terminal",
         );
-      setLastOperation(settled);
-      if (settled.state !== "succeeded") return;
+        signal.throwIfAborted();
+        if (
+          !matchesOperationUpdate(settled, accepted) ||
+          isOperationActive(settled.state)
+        )
+          throw new ContractValidationError(
+            "Device file operation identity changed",
+          );
+        operation = settled;
+        if (!receipt?.issue && operation.state === "succeeded")
+          setReceipt({ operation, selection });
+      }
+      if (operation.state !== "succeeded")
+        return setReceipt({ operation, selection });
       const reference =
-        settled.result?.kind === "reference"
-          ? settled.result.value.resultRef
+        operation.result?.kind === "reference"
+          ? operation.result.value.resultRef
           : undefined;
       if (
         reference?.kind !== "plugin_result" ||
-        reference.id !== settled.operationId ||
-        reference.hostId !== target.hostId
+        reference.id !== operation.operationId ||
+        reference.hostId !== operation.executionHostId
       )
         throw new ContractValidationError(
           "Device file result identity changed",
@@ -369,10 +433,18 @@ export function DeviceFilesTool(
       );
       const result = parseDeviceFilesReport(body, selection);
       signal.throwIfAborted();
-      setReport(result);
-      if (kind === "directory" || kind === "read")
+      setReceipt({ operation, selection, report: result });
+      if (continueRead.current)
         setConfirmed(result.kind !== "failed" || result.consoleRestored);
-    });
+    } catch (reason) {
+      if (signal.aborted) return;
+      continueRead.current = false;
+      setReceipt({
+        operation,
+        selection,
+        issue: { code: nativeErrorCode(reason) },
+      });
+    }
   }
 
   function deleteConfirmed(confirmedPath: string) {
@@ -406,12 +478,16 @@ export function DeviceFilesTool(
   const ready = confirmed && canUse && !busy;
   const pressScope = (selection: DeviceFilesRequest | undefined) =>
     JSON.stringify([target, selection, ready]);
+  const checking = work.busy && lastOperation?.state === "succeeded" && !report;
   const showOperation =
     operation &&
+    (operation !== lastOperation || !receipt?.issue) &&
     (active || (!report && operation.state !== "succeeded" && !work.error));
   const pinFeedback =
     mode === "create" || (mode === "directory" && deletionOperation);
-  const feedback = (interrupted ||
+  const feedback = (checking ||
+    unread ||
+    interrupted ||
     work.error ||
     showOperation ||
     current?.kind === "failed" ||
@@ -422,6 +498,50 @@ export function DeviceFilesTool(
         <p role="status">{t("workbench.deviceFiles.command.not_sent")}</p>
       )}
       {work.error && <p role="alert">{work.error}</p>}
+      {checking && !unread && (
+        <p role="status">
+          {t("workbench.receipt")} · {t("common.loading")}
+        </p>
+      )}
+      {unread && (
+        <div className="grid gap-1">
+          <p role="alert" id={field + "-receipt"}>
+            {t("workbench.unknown")} ·{" "}
+            <code className="whitespace-break-spaces">
+              {unread.selection.path}
+            </code>
+            <span className="block">
+              {work.busy
+                ? t("common.loading")
+                : operationText.failure(unread.issue?.code)}
+            </span>
+          </p>
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <span
+              className="min-w-0 flex-1 font-mono text-xs"
+              id={field + "-operation"}
+            >
+              {t("workbench.receipt")} · {unread.operation.operationId}
+            </span>
+            <GuardedActionButton
+              scope={unread.operation.operationId}
+              size="sm"
+              variant="outline"
+              aria-describedby={field + "-receipt " + field + "-operation"}
+              disabled={work.busy || !canUse}
+              onClick={() => {
+                panel.current?.focus({ preventScroll: true });
+                pathAfterCheck.current = true;
+                void work.run((signal) =>
+                  readReceipt(unread.operation, unread.selection, signal),
+                );
+              }}
+            >
+              {t("common.refresh")}
+            </GuardedActionButton>
+          </div>
+        </div>
+      )}
       {showOperation && (
         <p role="status">
           {operationName(operation.actionId, operationText)} ·{" "}
@@ -482,6 +602,7 @@ export function DeviceFilesTool(
 
   return (
     <div
+      ref={panel}
       className="workbench-file-protocol grid min-w-0 gap-2"
       tabIndex={-1}
       onKeyDownCapture={guardControlActivation}
@@ -505,7 +626,7 @@ export function DeviceFilesTool(
               (canCreate && value === "create")
             ) {
               setMode(value);
-              setReport(undefined);
+              setReceipt(undefined);
               if (value === "create") setConfirmed(false);
             }
           }}
@@ -601,7 +722,7 @@ export function DeviceFilesTool(
               disabled={busy}
               onValueChange={(value) => {
                 setOffset(value);
-                setReport(undefined);
+                setReceipt(undefined);
               }}
             />
           </div>
@@ -620,7 +741,7 @@ export function DeviceFilesTool(
               disabled={busy}
               onValueChange={(value) => {
                 setLength(value);
-                setReport(undefined);
+                setReceipt(undefined);
               }}
             />
           </div>
