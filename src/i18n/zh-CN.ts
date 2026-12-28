@@ -2468,6 +2468,9 @@ export const zhCN = {
   "workbench.firmware.dfuTarget": "USB 目标",
   "workbench.firmware.dfuSelect": "选择设备",
   "workbench.firmware.dfuScan": "扫描 USB",
+  "workbench.firmware.stopWaiting": "停止等待",
+  "workbench.firmware.probeWaitStopped":
+    "已停止等待。工具可能仍在运行，请重新扫描并核对目标。",
   "workbench.firmware.dfuScanning": "正在扫描 USB…",
   "workbench.firmware.dfuGuide": "将设备切换到 DFU 模式，再扫描 USB。",
   "workbench.firmware.dfuNoTarget":

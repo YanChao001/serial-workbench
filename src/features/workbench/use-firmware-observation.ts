@@ -3,6 +3,7 @@ import { nativeErrorCode } from "@/lib/native-error";
 
 type Observation<T> =
   | { kind: "waiting" }
+  | { kind: "stopped" }
   | { kind: "failed"; code: string }
   | { kind: "ready"; value: T };
 
@@ -55,5 +56,10 @@ export function useFirmwareObservation<T extends { installRevision: string }>(
     }
   }
 
-  return { result, observe, reset };
+  // 只丢弃本次查询的晚结果。工具的退出和资源释放由 Host 负责。
+  function stopWaiting() {
+    request.current += 1;
+    setResult({ kind: "stopped" });
+  }
+  return { result, observe, reset, stopWaiting };
 }

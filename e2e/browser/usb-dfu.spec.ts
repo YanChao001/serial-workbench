@@ -282,7 +282,7 @@ for (const terminal of [
               checkHost(args);
               fixture.scans++;
               const request = fixture.scans;
-              if (request === 1 && narrow)
+              if (request === 1 && (narrow || terminal === "unknown"))
                 await new Promise<void>((resolve) => {
                   fixture.releaseScan = resolve;
                 });
@@ -434,6 +434,28 @@ for (const terminal of [
         await page
           .getByRole("option", { name: "Second DFU fixture 0.11" })
           .click();
+      } else if (terminal === "unknown") {
+        const stop = panel.getByRole("button", {
+          name: "Stop waiting",
+          exact: true,
+        });
+        await expect(stop).toHaveAccessibleDescription(/Scanning USB/, {
+          timeout: 2000,
+        });
+        await expect(scan).toBeFocused();
+        await page.keyboard.press("Tab");
+        await expect(stop).toBeFocused();
+        await page.keyboard.press("Enter");
+        await expect(scan).toBeFocused();
+        await expect(scan).toBeEnabled();
+        await expect(target).toBeDisabled();
+        await expect(panel.getByText(/Stopped waiting/)).toBeVisible();
+        await panel.screenshot({
+          path: info.outputPath("dfu-wait-stopped.png"),
+        });
+        expect(
+          await page.evaluate(() => Reflect.get(window, "usbDfuFixture").scans),
+        ).toBe(1);
       } else {
         await expect(
           panel.getByText(/Some DFU devices could not be opened/),
@@ -448,7 +470,7 @@ for (const terminal of [
       expect(
         await page.evaluate(() => Reflect.get(window, "usbDfuFixture").scans),
       ).toBe(2);
-      if (narrow)
+      if (narrow || terminal === "unknown")
         await page.evaluate(() =>
           Reflect.get(window, "usbDfuFixture").releaseScan(),
         );
