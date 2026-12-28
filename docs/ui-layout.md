@@ -458,6 +458,7 @@
 | P1     | 工作区菜单 → 工具分区、回放与关闭视图              | [#1749](https://github.com/YanChao001/serial-workbench/pull/1749) 高窗只显示 286 像素，三项工具缺图标。长菜单按可用高度展开，区分定时、日历、回放与真实发送入口。短窗内滚，复验[首尾定位和会话页签回焦](./acceptance/desktop.md#可访问性矩阵ux-14)。                                                                                                      |
 | P0     | 工作区菜单、快速操作、接收区复制、设备选择         | [#1750](https://github.com/YanChao001/serial-workbench/pull/1750) 滚轮或缩放曾把关闭操作交给另一项，设备更新后轻移鼠标可能错选新端口。按压跨行失效，保留从按钮拖选。[双视图、复制和命令](./acceptance/desktop.md#可访问性矩阵ux-14) · [设备替换](./acceptance/connections.md#无硬件配置与设备回归)。                                                      |
 | P1     | 插件 → 独立视图停止                                | [#1752](https://github.com/YanChao001/serial-workbench/pull/1752) 主动停止再重载曾出现空窗，中断原因也只能靠错误码区分。现分行显示原因、重开步骤和可选取的代码。已验深浅色、中英、窄窗键盘阅读、未知码及[图表重开](./acceptance/extensions.md#终端参考包验收)。原生窗口另验。                                                                             |
+| P1     | 配对端 → 插件视图加载与重开                        | [#1753](https://github.com/YanChao001/serial-workbench/pull/1753) 页面重载和加载超时都曾提示检查连接后重试，窗口里却无重试按钮。现分别提示从插件详情重开或先检查运行状态。已验[加载与中断](./acceptance/extensions.md#终端参考包验收)、语言控件焦点、关闭及返回入口。                                                                                     |
 
 ### 跨界面复验
 

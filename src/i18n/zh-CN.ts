@@ -406,6 +406,10 @@ export const zhCN = {
   "plugins.chartPrecision":
     "样本表最多显示 5 位小数，微伏级读数可能显示为 0 V。",
   "plugins.viewLoading": "正在加载插件视图…",
+  "plugins.viewPageChanged":
+    "插件页面已变更。请关闭视图，再从插件详情重新打开。",
+  "plugins.viewTimeout":
+    "插件页面加载超时。请关闭视图，检查插件运行状态后重新打开。",
   "plugins.viewInterrupted": "插件数据读取中断，请检查连接后重试。",
   "plugins.viewDisconnected": "工作台已断开。请关闭视图后重新连接。",
   "plugins.viewDenied": "没有读取此视图的权限，请核对插件授权。",
