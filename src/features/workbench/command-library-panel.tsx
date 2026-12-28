@@ -18,7 +18,11 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog";
-import { guardActionEnter } from "@/commands/guard-action-enter";
+import { GuardedActionButton } from "./guarded-action-button";
+import {
+  guardActionEnter,
+  guardControlActivation,
+} from "@/commands/guard-action-enter";
 import {
   matchesShortcut,
   REDO_EDIT_ALTERNATE,
@@ -117,6 +121,8 @@ type EditorDraft = { editor: Editor; endingInput?: string };
 type TypingEdit = { field: Element; inputType: string; at: number };
 type EditDirection = "undo" | "redo";
 type EditorHistory = {
+  // 同一撤销步骤可以合并多次输入，按压需要区分每一次改稿。
+  editVersion: number;
   conflict?: boolean;
   baseline: EditorDraft;
   steps: readonly EditorDraft[];
@@ -692,6 +698,13 @@ export default function CommandLibraryPanel({
       : errors?.name === "invalid" && (dirty || !editor?.isNew)
         ? t("commandLibrary.invalidName")
         : undefined;
+  const editScope = JSON.stringify([
+    history?.editVersion,
+    busy,
+    conflict,
+    writable,
+  ]);
+  const moveScope = JSON.stringify([revision, picked?.id, group?.id, busy]);
   const [deletePending, setDeletePending] = useState(false);
   function beginEdit(next: Editor) {
     endDrag();
@@ -700,7 +713,7 @@ export default function CommandLibraryPanel({
     const baseline = { editor: next };
     setProblem(undefined);
     setDeletePending(false);
-    setHistory({ baseline, steps: [baseline], position: 0 });
+    setHistory({ baseline, steps: [baseline], position: 0, editVersion: 0 });
   }
 
   function changeEditor(next: EditorDraft, typing?: TypingEdit) {
@@ -720,6 +733,7 @@ export default function CommandLibraryPanel({
       return {
         ...current,
         steps,
+        editVersion: current.editVersion + 1,
         position: steps.length - 1,
         typing,
         announcement: undefined,
@@ -746,6 +760,7 @@ export default function CommandLibraryPanel({
       return {
         ...current,
         position,
+        editVersion: current.editVersion + 1,
         typing: undefined,
         announcement: direction,
       };
@@ -794,17 +809,18 @@ export default function CommandLibraryPanel({
       aria-busy={busy}
       onKeyDownCapture={(event) => {
         // 选词和长按不能保存命令、替换草稿或确认删除。正文仍可连续换行。
-        if (
-          event.target instanceof HTMLButtonElement ||
-          event.target instanceof HTMLInputElement
-        )
-          guardActionEnter(event);
+        if (event.target instanceof HTMLInputElement) guardActionEnter(event);
+        else guardControlActivation(event);
       }}
     >
       <div className="flex min-w-0 flex-wrap items-center gap-2 empty:hidden">
         {moveSource && (
           <div className="flex w-full min-w-0 items-center gap-2 rounded-md bg-primary/10 px-2 py-1 text-sm">
-            <span role="status" className="min-w-0 flex-1 wrap-anywhere">
+            <span
+              id={id + "-moving"}
+              role="status"
+              className="min-w-0 flex-1 wrap-anywhere"
+            >
               {t("commandLibrary.moving", {
                 group: moveSource.group.name,
                 name: moveSource.command.name,
@@ -1020,8 +1036,9 @@ export default function CommandLibraryPanel({
                 {group?.name ?? t("commandLibrary.commands")}
               </h3>
               {moveSource && writable && (
-                <Button
-                  type="button"
+                <GuardedActionButton
+                  scope={moveScope}
+                  aria-describedby={id + "-moving " + id + "-commands"}
                   size="sm"
                   variant="outline"
                   data-library-focus="end"
@@ -1029,7 +1046,7 @@ export default function CommandLibraryPanel({
                   onClick={() => group && move(moveSource.command, group)}
                 >
                   {t("commandLibrary.placeLast")}
-                </Button>
+                </GuardedActionButton>
               )}
               {writable && group && !moveSource && (
                 <Button
@@ -1111,8 +1128,9 @@ export default function CommandLibraryPanel({
                     )}
                     {writable &&
                       (picked && picked.id !== command.id ? (
-                        <Button
-                          type="button"
+                        <GuardedActionButton
+                          scope={moveScope}
+                          aria-describedby={id + "-moving " + id + "-commands"}
                           size="sm"
                           variant="outline"
                           data-library-focus={`move:${command.id}`}
@@ -1124,7 +1142,7 @@ export default function CommandLibraryPanel({
                           }
                         >
                           {t("commandLibrary.placeBefore")}
-                        </Button>
+                        </GuardedActionButton>
                       ) : (
                         <WorkbenchIconButton
                           data-library-focus={`move:${command.id}`}
@@ -1296,9 +1314,9 @@ export default function CommandLibraryPanel({
             )}
             <div className="workbench-command-actions flex flex-wrap items-center gap-2">
               {!conflict && (
-                <Button
+                <GuardedActionButton
+                  scope={editScope}
                   size="sm"
-                  type="button"
                   variant="outline"
                   disabled={busy}
                   data-library-focus={writable ? undefined : "editor"}
@@ -1308,12 +1326,12 @@ export default function CommandLibraryPanel({
                   }}
                 >
                   {t(dirty ? "common.cancel" : "commandLibrary.backToList")}
-                </Button>
+                </GuardedActionButton>
               )}
               {writable && !editor.isNew && (
-                <Button
+                <GuardedActionButton
+                  scope={editScope}
                   size="sm"
-                  type="button"
                   variant={deletePending ? "destructive" : "ghost"}
                   onBlur={() => setDeletePending(false)}
                   disabled={busy || conflict}
@@ -1342,12 +1360,17 @@ export default function CommandLibraryPanel({
                       ? "commandLibrary.confirmDelete"
                       : "common.delete",
                   )}
-                </Button>
+                </GuardedActionButton>
               )}
               {writable && (
-                <Button size="sm" type="submit" disabled={busy || !readyToSave}>
+                <GuardedActionButton
+                  scope={editScope}
+                  size="sm"
+                  type="submit"
+                  disabled={busy || !readyToSave}
+                >
                   {t("common.save")}
-                </Button>
+                </GuardedActionButton>
               )}
             </div>
           </div>

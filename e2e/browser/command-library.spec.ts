@@ -1,4 +1,5 @@
 /// <reference lib="dom" />
+import { releaseAfterChange, releaseAfterEdit } from "./schedule-activation";
 import { holdEnter } from "./keyboard";
 import { pasteLines } from "./automation-hex";
 import { holdWorkbenchChunk } from "./hold-workbench-chunk";
@@ -848,6 +849,86 @@ test("a command move receipt leaves focus on the dialog close button when the us
   ).toBeVisible();
   await expect(close).toBeFocused();
 });
+
+test("a held place at end action cannot follow the selected destination", async ({
+  page,
+}, info) => {
+  const { entry, dialog } = await mockLibrary(page);
+  const button = (name: string) =>
+    dialog.getByRole("button", { name, exact: true });
+  await entry.click();
+  await button("Modem").click();
+  await button("Move Command 0").click();
+  const end = button("Place at end of group");
+  await releaseAfterChange(page, end, "pointer", async () => {
+    await button("Controller").press("Enter");
+    await expect(button("Controller")).toHaveAttribute("aria-pressed", "true");
+    await expect(end).toBeFocused();
+  });
+  await expect(end).toHaveAccessibleDescription(
+    /Move Command 0 from Modem.*Controller/,
+  );
+  await dialog.screenshot({ path: info.outputPath("held-destination.png") });
+  expect(
+    await page.evaluate(() => window.commandLibraryFixture.lastMove),
+  ).toBeUndefined();
+  expect(
+    await page.evaluate(() => window.commandLibraryFixture.acceptedWrites),
+  ).toBe(0);
+  await end.press("Enter");
+  await letSaveFinish(page, 1);
+  expect(
+    await page.evaluate(() => window.commandLibraryFixture.lastMove),
+  ).toMatchObject({ id: "c0", groupId: "g2" });
+  expect(
+    await page.evaluate(() => window.commandLibraryFixture.acceptedWrites),
+  ).toBe(1);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
+for (const kind of ["group", "command"] as const) {
+  test(`a held library save cannot write an edited ${kind}`, async ({
+    page,
+  }, info) => {
+    const { entry, dialog } = await mockLibrary(page);
+    const button = (name: string) =>
+      dialog.getByRole("button", { name, exact: true });
+    await entry.click();
+    await button("Modem").click();
+    await button(kind === "group" ? "Edit group" : "Command 3").click();
+    const name = dialog.getByRole("textbox", { name: "Name", exact: true });
+    await name.fill("Step one");
+    const save = button("Save");
+    await releaseAfterEdit(page, save, name, "Step two");
+    await expect(name).toBeFocused();
+    await releaseAfterEdit(page, button("Cancel"), name, "Step three");
+    await expect(name).toBeFocused();
+    await button("Delete").press("Enter");
+    await expect(button("Confirm deletion")).toBeFocused();
+    const deletion = dialog.getByRole("button", {
+      name: /^(Delete|Confirm deletion)$/,
+    });
+    await releaseAfterEdit(page, deletion, name, "Step four");
+    await expect(button("Delete")).toBeVisible();
+    await dialog.screenshot({ path: info.outputPath("held-save.png") });
+    expect(
+      await page.evaluate(() => window.commandLibraryFixture.acceptedWrites),
+    ).toBe(0);
+    await expect(name).toBeFocused();
+    await expect(name).toHaveValue("Step four");
+    await save.press("Enter");
+    await letSaveFinish(page, 1);
+    await expect(button("Step four")).toBeVisible();
+    expect(
+      await page.evaluate(() => window.commandLibraryFixture.acceptedWrites),
+    ).toBe(1);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+  });
+}
 
 test("the last command of a non-final page can still move to the group end", async ({
   page,
