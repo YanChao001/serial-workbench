@@ -460,6 +460,7 @@
 | P1     | 插件 → 独立视图停止                                | [#1752](https://github.com/YanChao001/serial-workbench/pull/1752) 主动停止再重载曾出现空窗，中断原因也只能靠错误码区分。现分行显示原因、重开步骤和可选取的代码。已验深浅色、中英、窄窗键盘阅读、未知码及[图表重开](./acceptance/extensions.md#终端参考包验收)。原生窗口另验。                                                                             |
 | P1     | 配对端 → 插件视图加载与重开                        | [#1753](https://github.com/YanChao001/serial-workbench/pull/1753) 页面重载和加载超时都曾提示检查连接后重试，窗口里却无重试按钮。现分别提示从插件详情重开或先检查运行状态。已验[加载与中断](./acceptance/extensions.md#终端参考包验收)、语言控件焦点、关闭及返回入口。                                                                                     |
 | P1     | 插件 → 独立视图首次加载和超时                      | [#1754](https://github.com/YanChao001/serial-workbench/pull/1754) 会话未核对就显示图表及等待样本，容易误判设备状态。现逐步显示打开和核对会话，收到快照再开放控件。已验[会话迟到、提前停止、确认超时与焦点](./acceptance/extensions.md#终端参考包验收)。原生窗口另验。                                                                                     |
+| P1     | 插件 → 按住回车切换图表折叠项和终端按钮            | [#1755](https://github.com/YanChao001/serial-workbench/pull/1755) 暂停后移焦会意外展开样本和统计，已修[图表候选](./acceptance/extensions.md#图表参考包后台采样)。终端移到停止按钮保持读取。桌面随包 0.1.3 与配对端原生折叠项仍需宿主保护。                                                                                                                |
 
 ### 跨界面复验
 
