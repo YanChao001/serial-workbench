@@ -71,6 +71,8 @@ cargo test --locked -p serial-workbench-cli --test commands headless_offline_ --
 
 ## 命令序列（IO-10）
 
+[#1788](https://github.com/YanChao001/serial-workbench/pull/1788) [序列](../../e2e/browser/command-sequence.spec.ts)、[规则](../../e2e/browser/rule-trigger.spec.ts)和[套件定义](../../e2e/browser/test-suite.spec.ts)共用 JSON 高亮。受控浏览器检查浅色和深色下的键名、字符串、数字及布尔值。420 和 1024 像素宽度下，含中文、转义引号、表情和末尾换行的长文本与着色层等宽，滚动高度和位置相同。另验撤销、保留选区、不完整字符串、大量符号、模拟组字事件及强制颜色模式。编辑期间没有启动任务或发送字节。原生输入法待独立桌面复验。
+
 [#1704](https://github.com/YanChao001/serial-workbench/pull/1704) [命令序列](../../e2e/browser/command-sequence.spec.ts)与[测试套件](#测试套件与报告auto-06)共用[按压步骤](../../e2e/browser/schedule-activation.ts)。按住运行按钮，让虚拟会话进入参数待确认再恢复。松开鼠标或空格均未提交、未写入，焦点移到目标说明，原稿保留。重新按回车只提交一次，核对会话、代次与原定义。另验文件读取晚到和只读时[仅取原上传回执](../../src/features/workbench/command-sequence-tool.test.tsx)。
 
 [#1707](https://github.com/YanChao001/serial-workbench/pull/1707) [模拟凭据与文件序列](../../e2e/browser/credential-send.spec.ts)中，确认前按 Esc 保留输入，目标变化时旧确认禁用并回焦「返回」。模拟首次接纳后断连，关闭整个工具并重新打开。430 × 620 深浅色窗口保留查询入口，编辑框为空，未自动提交或查询。填写下一轮名称后查询，错配回执不提供重试，展开原序列仍显示首帧、凭据槽、文件范围和尾帧。
