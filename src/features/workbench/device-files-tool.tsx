@@ -1,4 +1,11 @@
-import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Trash2 } from "lucide-react";
 import {
   ContractValidationError,
@@ -13,6 +20,7 @@ import {
 } from "@/lib/host-target";
 import { isOperationActive } from "@/lib/operation-state";
 import { Button } from "@/components/ui/button";
+import { useBeforeWorkbenchLeave } from "./workbench-dialog-exit";
 import { WorkbenchFileField } from "./workbench-file-field";
 import { Checkbox } from "@/components/ui/checkbox";
 import { SingleLineDraftInput } from "@/components/single-line-draft-input";
@@ -112,7 +120,7 @@ export function DeviceFilesTool(
   const lastOperation = receipt?.operation;
   const report = receipt?.report;
   const panel = useRef<HTMLDivElement>(null);
-  const pathAfterCheck = useRef(false);
+  const restorePath = useRef(false);
   const continueRead = useRef(false);
   // 查询失败后，晚到的同一任务终态仍能解除占用。Host 成功还需读取设备报告。
   if (
@@ -208,9 +216,34 @@ export function DeviceFilesTool(
   const canDelete = allowed(
     checks.find((check) => check.actionId === deviceFilesDelete),
   );
-  // 读取源文件或 RX 游标期间撤权，即使随即恢复也不能提交旧请求。
-  const [interrupted, setInterrupted] = useState(false);
-  const preparing = useRef<DeviceFilesRequest | undefined>(undefined);
+  // 只撤回提交前的本地等待。进入 invoke 后，继续跟踪原任务。
+  const { cancelWait } = work;
+  const [phase, setPhase] = useState<
+    "source" | DeviceFilesRequest | "interrupted"
+  >();
+  const preparing = useRef<{
+    signal: AbortSignal;
+    kind: DeviceFilesRequest["kind"] | "pick";
+  } | null>(null);
+  const stopPreparation = useCallback(() => {
+    const pending = preparing.current;
+    if (!pending) return;
+    preparing.current = null;
+    cancelWait(pending.signal);
+    if (pending.kind !== "pick") setPhase("interrupted");
+  }, [cancelWait]);
+  useBeforeWorkbenchLeave(stopPreparation);
+  useLayoutEffect(
+    () => stopPreparation,
+    [
+      stopPreparation,
+      revision,
+      target?.hostId,
+      target?.sessionId,
+      target?.sessionEpoch,
+      createSource?.kind,
+    ],
+  );
   useLayoutEffect(() => {
     if (!canUse || mode !== selectionMode) continueRead.current = false;
     if (
@@ -219,8 +252,8 @@ export function DeviceFilesTool(
       active ||
       (preparing.current?.kind === "delete" && !canDelete)
     )
-      preparing.current = undefined;
-  }, [canUse, canDelete, active, mode, selectionMode]);
+      stopPreparation();
+  }, [canUse, canDelete, active, mode, selectionMode, stopPreparation]);
   if (confirmed && (!canUse || active || selectionMode !== mode))
     setConfirmed(false);
   const position = devicePosition(offset);
@@ -267,8 +300,8 @@ export function DeviceFilesTool(
   const current = reportVisible ? report : undefined;
   const unread = reportVisible && receipt?.issue ? receipt : undefined;
   useLayoutEffect(() => {
-    if (!pathAfterCheck.current || work.busy) return;
-    pathAfterCheck.current = false;
+    if (!restorePath.current || work.busy) return;
+    restorePath.current = false;
     if (document.activeElement === panel.current && !busy && !unread)
       pathField.current?.focus();
   }, [work.busy, busy, unread]);
@@ -300,9 +333,14 @@ export function DeviceFilesTool(
       return;
     }
     void work.run(async (signal) => {
-      const file = await host.pickFile("source", signal);
-      signal.throwIfAborted();
-      if (file) selectSource(file);
+      preparing.current = { signal, kind: "pick" };
+      try {
+        const file = await host.pickFile("source", signal);
+        signal.throwIfAborted();
+        if (file) selectSource(file);
+      } finally {
+        if (preparing.current?.signal === signal) preparing.current = null;
+      }
     });
   }
 
@@ -345,24 +383,33 @@ export function DeviceFilesTool(
       return;
     if (selection.kind === "create" && !source) return;
     setConfirmed(false);
-    setInterrupted(false);
     setReceipt(undefined);
     void work.run(async (signal) => {
-      preparing.current = selection;
       const { kind, ...range } = selection;
       const actionId = deviceFileActions[kind];
-      const params =
-        selection.kind === "create" && source
-          ? {
-              path: selection.path,
-              bytesBase64: await readSource(source, selection.length, signal),
-            }
-          : range;
-      if (preparing.current !== selection) return setInterrupted(true);
-      const startEventSeq = await readCursor(signal);
-      signal.throwIfAborted();
-      if (preparing.current !== selection) return setInterrupted(true);
-      preparing.current = undefined;
+      preparing.current = { signal, kind };
+      let startEventSeq: string;
+      let params: typeof range | { path: string; bytesBase64: string };
+      try {
+        if (selection.kind === "create" && source) {
+          setPhase("source");
+          const bytesBase64 = await readSource(
+            source,
+            selection.length,
+            signal,
+          );
+          signal.throwIfAborted();
+          params = { path: selection.path, bytesBase64 };
+        } else params = range;
+        setPhase(selection);
+        startEventSeq = await readCursor(signal);
+        signal.throwIfAborted();
+      } finally {
+        if (preparing.current?.signal === signal) {
+          preparing.current = null;
+          setPhase(undefined);
+        }
+      }
       continueRead.current = kind === "directory" || kind === "read";
       const accepted = await host.invoke(
         {
@@ -483,18 +530,52 @@ export function DeviceFilesTool(
     operation &&
     (operation !== lastOperation || !receipt?.issue) &&
     (active || (!report && operation.state !== "succeeded" && !work.error));
+  const preparingDelete = typeof phase === "object" && phase.kind === "delete";
   const pinFeedback =
-    mode === "create" || (mode === "directory" && deletionOperation);
+    mode === "create" ||
+    preparingDelete ||
+    (mode === "directory" && deletionOperation);
   const feedback = (checking ||
     unread ||
-    interrupted ||
+    phase ||
     work.error ||
     showOperation ||
     current?.kind === "failed" ||
     current?.kind === "create" ||
     current?.kind === "delete") && (
     <div className="grid min-w-0 basis-full gap-1 wrap-anywhere">
-      {interrupted && (
+      {phase && phase !== "interrupted" && (
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-1">
+          <p role="status" className="min-w-0" id={field + "-preparing"}>
+            {preparingDelete && (
+              <span className="block whitespace-break-spaces">
+                {t("workbench.deviceFiles.deleteEntry", { name: phase.path })}
+              </span>
+            )}
+            {phase === "source" ? (
+              <>
+                {t("workbench.deviceFiles.source")} · {t("common.loading")}
+              </>
+            ) : (
+              t("workbench.fileProtocol.preparing")
+            )}
+          </p>
+          <GuardedActionButton
+            scope={phase === "source" ? phase : pressScope(phase)}
+            size="sm"
+            variant="outline"
+            aria-describedby={field + "-preparing"}
+            onClick={() => {
+              panel.current?.focus({ preventScroll: true });
+              restorePath.current = true;
+              stopPreparation();
+            }}
+          >
+            {t("common.cancel")}
+          </GuardedActionButton>
+        </div>
+      )}
+      {phase === "interrupted" && (
         <p role="status">{t("workbench.deviceFiles.command.not_sent")}</p>
       )}
       {work.error && <p role="alert">{work.error}</p>}
@@ -531,7 +612,7 @@ export function DeviceFilesTool(
               disabled={work.busy || !canUse}
               onClick={() => {
                 panel.current?.focus({ preventScroll: true });
-                pathAfterCheck.current = true;
+                restorePath.current = true;
                 void work.run((signal) =>
                   readReceipt(unread.operation, unread.selection, signal),
                 );
@@ -749,7 +830,7 @@ export function DeviceFilesTool(
       )}
       {mode === "create" && (
         <div className="grid min-w-0 gap-1">
-          {createSource?.kind === "browser" && (
+          {createSource?.kind === "browser" && canUse && !busy && (
             <input
               type="file"
               hidden
@@ -809,7 +890,7 @@ export function DeviceFilesTool(
           checked={confirmed && canUse}
           disabled={busy || !canUse || rejectedPath}
           onCheckedChange={(value) => {
-            setInterrupted(false);
+            setPhase(undefined);
             setConfirmed(value === true);
           }}
         />
