@@ -574,6 +574,21 @@ export async function publishSessionChange(
   ).toBe(1);
 }
 
+export async function delayClipboardWrite(page: Page) {
+  const gate = await page.evaluateHandle(() => {
+    let finish!: (fail: boolean) => void;
+    window.workbenchFixture.clipboardGate = new Promise<void>(
+      (resolve, reject) => {
+        finish = (fail) =>
+          fail ? reject({ code: "CLIPBOARD_WRITE_FAILED" }) : resolve();
+      },
+    );
+    return { finish };
+  });
+  return (fail = false) =>
+    gate.evaluate((pending, failed) => pending.finish(failed), fail);
+}
+
 export async function seedWorkbenchFixture(
   page: Page,
   {

@@ -112,6 +112,8 @@ Windows x64 使用测试目录、临时身份和回环验证以下三类拒绝�
 
 ### 宿主市场目录与归档（FUT-07）
 
+[#1747](https://github.com/YanChao001/serial-workbench/pull/1747) [核对发布者](../../e2e/browser/plugins.spec.ts)。360 × 460 中英文窗口单击只选中 64 位指纹，SHA-256 说明和来源另列，无横滚。打开时按住 Enter 不写入，主动复制只写指纹，等待时重复按下不重交。受控剪贴板拒写后就地提示，焦点保留，可重试。Esc 回到核对按钮，重开不显示旧回执，不触发插件操作。复验[帮助链接](../../e2e/browser/help-command-targets.spec.ts)及[配对码](../../e2e/browser/browser-access.spec.ts)。
+
 [#1745](https://github.com/YanChao001/serial-workbench/pull/1745) [版本与操作](../../e2e/browser/plugins.spec.ts)。选中本机已安装的同一归档时，版本旁直接显示「管理已安装插件」，只说明一次已安装状态。410 像素中文窄窗下两控件底边对齐，Tab 从版本进入管理按钮。英文窗口切换到旧版，外框位置和大小保持稳定，管理入口消失，禁止降级并说明原因。同版不同归档仍显示摘要差异，卸载后可重新安装。另验短窗长描述、版本切换、安装等待和取消。
 
 [#1744](https://github.com/YanChao001/serial-workbench/pull/1744) [市场详情的三层返回](../../e2e/browser/plugins.spec.ts)。410×640 英文窗口从市场打开已安装详情，再进入卸载确认。初始聚焦取消，按住 Esc 只退到「更多操作」，再次按住只退到「管理已安装插件」，第三次按下回到原市场卡片。组字 Esc 和 229 尾键保持当前层，未请求卸载、授权或启用。另验中文窄窗、入口失效和列表恢复。[共享弹窗](../../src/components/dialog.test.tsx)分别检查模态和非模态编辑，重复和组字 Esc 保留草稿及焦点，独立按键正常返回。

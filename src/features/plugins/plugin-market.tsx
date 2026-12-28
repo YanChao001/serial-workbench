@@ -20,6 +20,7 @@ import type {
   NodePackageSourceKey,
 } from "@serial-workbench/contracts";
 import { HostRequestError } from "@serial-workbench/host-client";
+import { CopyTextAction } from "@/components/copy-text-action";
 import { SurfaceState } from "@/components/native-page";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -358,11 +359,20 @@ function MarketPackageDetails({
                     key: release.source.keyId,
                   })}
                 </p>
-                <p className="select-all">
-                  {t("plugins.market.fingerprint", {
-                    digest: release.source.publicKeySha256,
-                  })}
+                <p className="text-muted-foreground">
+                  {t("plugins.keyFingerprint")}
+                  <code
+                    dir="ltr"
+                    className="mt-1 block select-all break-all text-foreground"
+                  >
+                    {release.source.publicKeySha256}
+                  </code>
                 </p>
+                <CopyTextAction
+                  key={release.source.publicKeySha256}
+                  text={release.source.publicKeySha256}
+                  label={t("plugins.market.copyFingerprint")}
+                />
               </PopoverContent>
             </Popover>
           </div>

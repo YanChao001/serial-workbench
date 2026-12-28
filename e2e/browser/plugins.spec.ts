@@ -30,6 +30,7 @@ import { spectrum } from "../../packages/plugin-sdk/examples/reference-statistic
 import { getLocale } from "../../src/i18n/registry";
 import { createTranslator } from "../../src/i18n/translate";
 import {
+  delayClipboardWrite,
   publishSessionChange,
   seedWorkbenchFixture,
 } from "./workbench.fixture";
@@ -505,6 +506,77 @@ async function openInstalledMarket(
       exact: true,
     });
   return { t, dialog, select, install };
+}
+
+for (const language of ["zh", "en"] as const) {
+  test(`publisher fingerprint selects only its digits (${language})`, async ({
+    page,
+  }, info) => {
+    await page.setViewportSize({ width: 360, height: 460 });
+    const { t, dialog } = await openInstalledMarket(page, language, {
+      version: terminalManifest.version,
+      archiveSha256,
+    });
+    const label = t("plugins.market.verifyPublisher");
+    const trigger = dialog.getByRole("button", { name: label, exact: true });
+    await trigger.focus();
+    await page.keyboard.down("Enter");
+    const popup = page.getByRole("dialog", { name: label, exact: true });
+    const copy = popup.getByRole("button", {
+      name: t("plugins.market.copyFingerprint"),
+    });
+    const status = popup.getByRole("status");
+    const writes = () =>
+      page.evaluate(() => window.workbenchFixture.copiedLanInfo);
+    await expect(copy).toBeFocused();
+    await page.keyboard.down("Enter");
+    await page.keyboard.up("Enter");
+    await expect(popup).toContainText(t("plugins.keyFingerprint"));
+    const digest = popup.getByText(publicKeySha256, { exact: true });
+    await expect(digest).toBeVisible();
+    await digest.click();
+    await page.screenshot({
+      path: info.outputPath("publisher-selected-" + language + ".png"),
+    });
+    expect(await page.evaluate(() => window.getSelection()?.toString())).toBe(
+      publicKeySha256,
+    );
+    expect(await writes()).toEqual([]);
+    const fail = await delayClipboardWrite(page);
+    await copy.press("Enter");
+    await expect(copy).toHaveAttribute("aria-busy", "true");
+    await page.keyboard.press("Enter");
+    await expect.poll(writes).toEqual([publicKeySha256]);
+    await fail(true);
+    await expect(status).toHaveText(t("workbench.copyFailed"));
+    await expect(copy).toBeFocused();
+    await page.screenshot({
+      path: info.outputPath("publisher-error-" + language + ".png"),
+    });
+    await copy.click();
+    await expect(status).toHaveText(t("common.copied"));
+    expect(await writes()).toEqual([publicKeySha256, publicKeySha256]);
+    const finish = await delayClipboardWrite(page);
+    await copy.press("Enter");
+    await expect(copy).toHaveAttribute("aria-busy", "true");
+    await page.keyboard.press("Escape");
+    await expect(trigger).toBeFocused();
+    await expect(popup).toBeHidden();
+    await trigger.press("Enter");
+    await expect(copy).toBeFocused();
+    await finish();
+    await expect(status).toBeEmpty();
+    await expect(copy).toBeEnabled();
+    await expect(popup).toBeInViewport({ ratio: 1 });
+    expect(await popup.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(
+      0,
+    );
+    await page.keyboard.press("Escape");
+    await expect(trigger).toBeFocused();
+    expect(
+      await page.evaluate(() => window.workbenchFixture.pluginIntents),
+    ).toEqual([]);
+  });
 }
 
 test("narrow market compares conflicting archives only for the same installed version", async ({
