@@ -470,6 +470,7 @@
 | P1     | 独立插件与配对端 → 原生折叠项                      | [#1763](https://github.com/YanChao001/serial-workbench/pull/1763) 随包图表长按回车会连开两项，配对端会立即折回。子帧共用保护，保留首次按键和点击，已核对[焦点、组字、方向键与 Esc](./acceptance/extensions.md#图表参考包后台采样)。                                                                                                                       |
 | P0     | 固件 → 地址输入与确认范围                          | [#1764](https://github.com/YanChao001/serial-workbench/pull/1764) 按住确认再改偏移，原先松手会打开新范围的核对框。范围改变即撤销原按压，多行地址不给出可执行范围。已验[串口、USB DFU 与 OpenOCD](./acceptance/firmware.md#烧录二次确认xfer-07)。                                                                                                          |
 | P1     | 固件 → 停止等待扫描与芯片读取                      | [#1765](https://github.com/YanChao001/serial-workbench/pull/1765) 扫描过程中原先只能等结果或离开当前工具。现在可停止等待，重扫后不受旧应答影响。焦点在停止按钮时，即使查询自行结束也回到扫描入口。[USB 与探针复验](./acceptance/firmware.md#工作台烧录配方发现与确认auto-18xfer-07)。                                                                     |
+| P1     | 固件 → 选取文件与重试                              | [#1766](https://github.com/YanChao001/serial-workbench/pull/1766) 切换 USB 设备后曾被旧选择锁住。可停止等待并保留原文件，换设备则清除选取。旧文件与错误不再影响新请求。[换目标与交错返回](./acceptance/firmware.md#工作台烧录配方发现与确认auto-18xfer-07)。                                                                                              |
 
 ### 跨界面复验
 
