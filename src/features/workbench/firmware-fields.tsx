@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useId,
   useRef,
@@ -29,6 +30,8 @@ import {
 import type { Translate } from "@/i18n/translate";
 import { nativeErrorCode } from "@/lib/native-error";
 import { chooseFileResource, type SelectedFileResource } from "@/lib/tauri";
+import { FirmwareWait } from "./firmware-wait";
+import { useBeforeWorkbenchLeave } from "./workbench-dialog-exit";
 import { WorkbenchFileField } from "./workbench-file-field";
 import {
   duplicateToolLabels,
@@ -268,10 +271,16 @@ export function readFlashAddress(value: string) {
 }
 
 export function useFirmwareFile(generation: string, hostId: string) {
-  const picker = useRef<"open" | "discard" | undefined>(undefined);
+  const picker = useRef<symbol | undefined>(undefined);
   const [file, setFile] = useState<SelectedFileResource>();
   const [pickError, setPickError] = useState<string>();
-  const [picking, setPicking] = useState(false);
+  const [phase, setPhase] = useState<"waiting" | "stopped">();
+  const stopWaiting = useCallback(() => {
+    if (!picker.current) return;
+    picker.current = undefined;
+    setPhase("stopped");
+  }, []);
+  useBeforeWorkbenchLeave(stopWaiting);
 
   useEffect(
     () => () => {
@@ -281,34 +290,46 @@ export function useFirmwareFile(generation: string, hostId: string) {
   );
 
   function reset() {
-    // A native picker can outlive its target. Keep it exclusive until it settles.
-    if (picker.current) picker.current = "discard";
+    if (picker.current) stopWaiting();
+    else setPhase(undefined);
     setFile(undefined);
     setPickError(undefined);
   }
 
   async function pick() {
     if (picker.current) return;
-    picker.current = "open";
-    setPicking(true);
+    // 原生窗口和后续文件登记都可能晚于下一次选取。只由本次请求回填和解锁。
+    const owner = Symbol();
+    picker.current = owner;
+    setPhase("waiting");
     setPickError(undefined);
     try {
       const selected = await chooseFileResource("source", generation);
-      if (picker.current !== "open" || !selected) return;
+      if (picker.current !== owner || !selected) return;
       if (selected.reference.hostId !== hostId) throw { code: "HOST_MISMATCH" };
       setFile(selected);
     } catch (error: unknown) {
       const code = nativeErrorCode(error);
-      if (picker.current !== "open" || code === "USER_CANCELLED") return;
+      if (picker.current !== owner || code === "USER_CANCELLED") return;
       setFile(undefined);
       setPickError(code ?? "INTERNAL");
     } finally {
-      if (picker.current) setPicking(false);
-      picker.current = undefined;
+      if (picker.current === owner) {
+        picker.current = undefined;
+        setPhase(undefined);
+      }
     }
   }
 
-  return { file, picking, pickError, pick, reset };
+  return {
+    file,
+    picking: phase === "waiting",
+    stopped: phase === "stopped",
+    stopWaiting,
+    pickError,
+    pick,
+    reset,
+  };
 }
 
 function fileSelectionError(t: Translate, code: string) {
@@ -328,19 +349,42 @@ export function FirmwareFilePicker({
   t,
   file,
   picking,
+  stopped,
+  stopWaiting,
   pickError,
   pick,
 }: ReturnType<typeof useFirmwareFile> & { t: Translate }) {
+  const choose = useRef<HTMLButtonElement>(null);
+  const statusId = useId();
   return (
     <div className="workbench-form-fields">
       <WorkbenchFileField
         label={t("workbench.firmware.fileLabel")}
         actionLabel={t("workbench.firmware.file")}
         filename={file?.name}
+        buttonRef={choose}
         ariaDisabled={picking}
         onChoose={() => void pick()}
       />
-      {picking && <p role="status">{t("workbench.firmware.filePicking")}</p>}
+      {picking && (
+        <FirmwareWait
+          t={t}
+          id={statusId}
+          trigger={choose}
+          message={t("workbench.firmware.filePicking")}
+          onStop={stopWaiting}
+        />
+      )}
+      {stopped && (
+        <p
+          className="col-span-full min-w-0 wrap-anywhere whitespace-break-spaces"
+          role="status"
+        >
+          {file
+            ? t("workbench.firmware.fileKept", { name: file.name })
+            : t("workbench.firmware.fileWaitStopped")}
+        </p>
+      )}
       {pickError && (
         <p role="alert" className="wrap-anywhere">
           {fileSelectionError(t, pickError)} <code>{pickError}</code>

@@ -508,6 +508,8 @@ for (const terminal of [
         await expect(choose).toBeDisabled();
         await target.click();
         await peer.click();
+        await expect(choose).toBeEnabled({ timeout: 2000 });
+        await expectFreshTarget();
         await page.evaluate(() =>
           Reflect.get(window, "usbDfuFixture").releasePick(),
         );

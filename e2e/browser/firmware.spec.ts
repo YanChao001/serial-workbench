@@ -128,7 +128,9 @@ for (const scenario of [
       const label = (zh: string, en: string) => (chinese ? zh : en);
       const operationId = `firmware-receipt-${scenario}`;
       // The button becomes busy before the effect reaches the controlled Host.
-      async function finishPending(name: "finishRefresh" | "finishPick") {
+      async function finishPending(
+        name: "finishRefresh" | "finishPick" | "finishRetry",
+      ) {
         await page.waitForFunction(
           (key) =>
             typeof Reflect.get(window, "firmwareFixture")[key] === "function",
@@ -235,8 +237,13 @@ for (const scenario of [
                 await new Promise<void>((resolve) => {
                   Reflect.set(fixture, "finishPick", resolve);
                 });
+                if (scenario === "wide") throw { code: "HOST_MISMATCH" };
                 return null;
               }
+              if (scenario === "wide" && picks === 3)
+                await new Promise<void>((resolve) => {
+                  Reflect.set(fixture, "finishRetry", resolve);
+                });
               if (picks === 5)
                 return {
                   reference: {
@@ -510,12 +517,41 @@ for (const scenario of [
         );
         await expect(waiting).toBeVisible();
         await page.keyboard.press("Enter");
-        await finishPending("finishPick");
+        const stop = panel.getByRole("button", {
+          name: label("停止等待", "Stop waiting"),
+          exact: true,
+        });
+        await expect(stop).toHaveAccessibleDescription(
+          label("正在选择固件…", "Choosing firmware…"),
+          { timeout: 2500 },
+        );
+        await panel.screenshot({ path: info.outputPath("choose-pending.png") });
+        if (chinese) {
+          await stop.focus();
+          await finishPending("finishPick");
+        } else {
+          await stop.press("Space");
+          await expect(panel.getByText(/Stopped waiting/)).toContainText(
+            file.name,
+          );
+          await panel.screenshot({
+            path: info.outputPath("choose-stopped.png"),
+          });
+        }
         await expect(waiting).toHaveCount(0);
         await expect(filename).toHaveValue(file.name);
         await expect(review).toBeEnabled();
         await expect(choose).toBeFocused();
         await choose.press("Enter");
+        if (!chinese) {
+          await expect(waiting).toBeVisible();
+          await finishPending("finishPick");
+          await expect(filename).toHaveValue(file.name);
+          await expect(choose).toBeDisabled();
+          await expect(review).toBeDisabled();
+          await expect(panel.getByRole("alert")).toHaveCount(0);
+          await finishPending("finishRetry");
+        }
         const alert = panel.getByRole("alert");
         await expect(alert).toContainText(
           label("PERMISSION_DENIED", "ACCESS_DENIED"),
