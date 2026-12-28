@@ -1,10 +1,12 @@
-import { useMemo, useState } from "react";
+import { useMemo, type RefObject, useState } from "react";
 import { guardControlActivation } from "@/commands/guard-action-enter";
 import { OptionsSelect } from "@/components/options-select";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
+  DialogTrigger,
   DialogContent,
+  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -17,7 +19,7 @@ import {
 } from "../../../packages/plugin-sdk/examples/reference-protocol-fields/modbus-server";
 import { NumericDraftInput } from "./numeric-draft-input";
 import { wordText } from "./modbus-register-model";
-import { StructuredFieldTable } from "./structured-field-table";
+import { ModbusValues } from "./modbus-values";
 
 type Model = ReturnType<typeof parseModbusServerModel>;
 const tables = [
@@ -43,15 +45,17 @@ function initialModel(text: string) {
 function NewServerRange({
   disabled,
   onDefinition,
+  replace,
 }: {
   disabled: boolean;
+  replace?: { area: Area; unit: number; start: number; count: number };
   onDefinition: (value: string) => void;
 }) {
   const { t } = useI18n();
-  const [area, setArea] = useState<Area>("holdingRegisters");
-  const [unit, setUnit] = useState("1");
-  const [start, setStart] = useState("0");
-  const [count, setCount] = useState("16");
+  const [area, setArea] = useState<Area>(replace?.area ?? "holdingRegisters");
+  const [unit, setUnit] = useState(String(replace?.unit ?? 1));
+  const [start, setStart] = useState(String(replace?.start ?? 0));
+  const [count, setCount] = useState(String(replace?.count ?? 16));
   const fields = [
     { key: "unit", value: unit, set: setUnit, min: 0, max: 255 },
     { key: "address", value: start, set: setStart, min: 0, max: 65535 },
@@ -71,10 +75,11 @@ function NewServerRange({
   const ready = fields.every(valid);
   return (
     <div className="modbus-grid">
-      <fieldset disabled={disabled} className="min-w-0 space-y-2">
-        <legend className="text-sm font-medium">
-          {t("workbench.modbusServer.map")}
-        </legend>
+      <fieldset
+        disabled={disabled}
+        className="grid min-w-0 gap-2 [&>label]:grid [&>label]:gap-1"
+      >
+        <legend className="sr-only">{t("workbench.modbusServer.map")}</legend>
         <OptionsSelect<Area>
           value={area}
           label={t("workbench.registers.table")}
@@ -84,54 +89,56 @@ function NewServerRange({
             label: t(`workbench.modbusServer.area.${value}`),
           }))}
         />
-        <div className="grid gap-2 [grid-template-columns:repeat(auto-fit,minmax(min(100%,7rem),1fr))]">
-          {fields.map((field) => (
-            <label key={field.key} className="grid content-end gap-1 text-xs">
-              {t(`workbench.registers.${field.key}`)}
-              <NumericDraftInput
-                min={field.min}
-                max={field.max}
-                value={field.value}
-                step={1}
-                onValueChange={field.set}
-                aria-invalid={!valid(field) || undefined}
-              />
-            </label>
-          ))}
-        </div>
-        {ready ? (
-          <p className="text-xs tabular-nums text-muted-foreground">
-            PDU {Number(start)} – {Number(start) + Number(count) - 1}
-          </p>
-        ) : (
+        {fields.map((field) => (
+          <label key={field.key}>
+            {t(`workbench.registers.${field.key}`)}
+            <NumericDraftInput
+              min={field.min}
+              max={field.max}
+              value={field.value}
+              step={1}
+              onValueChange={field.set}
+              aria-invalid={!valid(field) || undefined}
+            />
+          </label>
+        ))}
+        {!ready && (
           <p role="status" className="text-xs text-destructive">
             {t("workbench.modbusServer.invalidRange")}
           </p>
         )}
-        <Button
-          type="button"
-          size="sm"
-          disabled={!ready}
-          onKeyDown={guardControlActivation}
-          onClick={() => {
-            if (!ready || disabled) return;
-            const values = Array<number | boolean>(Number(count)).fill(
-              area === "coils" || area === "discreteInputs" ? false : 0,
-            );
-            onDefinition(
-              JSON.stringify(
-                {
-                  unitId: Number(unit),
-                  tables: { [area]: [{ start: Number(start), values }] },
-                },
-                null,
-                2,
-              ),
-            );
-          }}
-        >
-          {t("workbench.modbusServer.create")}
-        </Button>
+        <DialogFooter>
+          <DialogCancel>{t("common.cancel")}</DialogCancel>
+          <Button
+            type="button"
+            size="sm"
+            variant={replace ? "destructive" : "default"}
+            disabled={!ready}
+            onKeyDown={guardControlActivation}
+            onClick={() => {
+              if (!ready || disabled) return;
+              const values = Array<number | boolean>(Number(count)).fill(
+                area === "coils" || area === "discreteInputs" ? false : 0,
+              );
+              onDefinition(
+                JSON.stringify(
+                  {
+                    unitId: Number(unit),
+                    tables: { [area]: [{ start: Number(start), values }] },
+                  },
+                  null,
+                  2,
+                ),
+              );
+            }}
+          >
+            {t(
+              replace
+                ? "workbench.modbusServer.replace"
+                : "workbench.modbusServer.create",
+            )}
+          </Button>
+        </DialogFooter>
       </fieldset>
     </div>
   );
@@ -142,10 +149,12 @@ export function ModbusServerTable({
   current,
   disabled,
   onDefinition,
+  rebuild,
 }: {
   definition: string;
   current?: Model;
   disabled: boolean;
+  rebuild: RefObject<HTMLButtonElement | null>;
   onDefinition: (value: string) => void;
 }) {
   const { t } = useI18n();
@@ -155,6 +164,9 @@ export function ModbusServerTable({
   );
   const [area, setArea] = useState<Area>("holdingRegisters");
   const [page, setPage] = useState(0);
+  const [replacement, setReplacement] = useState<Model>();
+  if (replacement && (replacement !== parsed || disabled))
+    setReplacement(undefined);
   const [edit, setEdit] = useState<{
     source: Model;
     area: Area;
@@ -181,7 +193,43 @@ export function ModbusServerTable({
     [parsed, table],
   );
   if (!definition.trim() && !current)
-    return <NewServerRange disabled={disabled} onDefinition={onDefinition} />;
+    return (
+      <div className="modbus-grid">
+        <Dialog>
+          <DialogTrigger asChild>
+            <Button
+              className="justify-self-start"
+              size="sm"
+              disabled={disabled}
+              onKeyDown={guardControlActivation}
+            >
+              {t("workbench.modbusServer.create")}
+            </Button>
+          </DialogTrigger>
+          <DialogContent
+            returnFocusRef={rebuild}
+            onKeyDownCapture={guardControlActivation}
+          >
+            <DialogHeader>
+              <DialogTitle>{t("workbench.modbusServer.create")}</DialogTitle>
+            </DialogHeader>
+            <NewServerRange disabled={disabled} onDefinition={onDefinition} />
+          </DialogContent>
+        </Dialog>
+        <span className="text-xs text-muted-foreground">
+          {t("workbench.registers.preview")} ·{" "}
+          {t("workbench.modbusServer.area.holdingRegisters")}
+        </span>
+        <ModbusValues
+          caption={t("workbench.registers.preview")}
+          readings={Array.from({ length: 16 }, (_, i) => ({
+            address: String(i),
+            value: "—",
+            hex: "—",
+          }))}
+        />
+      </div>
+    );
   if (!parsed || !table)
     return (
       <p className="text-xs text-muted-foreground">
@@ -202,8 +250,42 @@ export function ModbusServerTable({
   );
   return (
     <div className="modbus-grid">
-      <div className="flex flex-wrap items-center gap-2">
-        <strong className="text-sm">
+      {replacement && replacement === parsed && !disabled && (
+        <Dialog
+          open
+          onOpenChange={(open) => {
+            if (!open) setReplacement(undefined);
+          }}
+        >
+          <DialogContent
+            returnFocusRef={rebuild}
+            onKeyDownCapture={guardControlActivation}
+          >
+            <DialogHeader>
+              <DialogTitle>{t("workbench.modbusServer.rebuild")}</DialogTitle>
+              <DialogDescription>
+                {t("workbench.modbusServer.replaceHint")}
+              </DialogDescription>
+            </DialogHeader>
+            <NewServerRange
+              disabled={disabled}
+              replace={{
+                area: table,
+                unit: parsed.unitId,
+                start: cells[0]!.address,
+                count: cells.length,
+              }}
+              onDefinition={(next) => {
+                setPage(0);
+                setReplacement(undefined);
+                onDefinition(next);
+              }}
+            />
+          </DialogContent>
+        </Dialog>
+      )}
+      <div className="modbus-range flex flex-wrap items-center gap-2">
+        <strong className="text-xs">
           {title} · {t("workbench.registers.unit")} {parsed.unitId}
         </strong>
         <OptionsSelect
@@ -218,6 +300,17 @@ export function ModbusServerTable({
             label: t(`workbench.modbusServer.area.${value}`),
           }))}
         />
+        <Button
+          ref={rebuild}
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={disabled}
+          onKeyDown={guardControlActivation}
+          onClick={() => setReplacement(parsed)}
+        >
+          {t("workbench.modbusServer.rebuild")}
+        </Button>
         {pages > 1 && (
           <OptionsSelect
             label={t("workbench.registers.address")}
@@ -236,44 +329,29 @@ export function ModbusServerTable({
           />
         )}
       </div>
-      <StructuredFieldTable
+      <ModbusValues
         caption={t("workbench.modbusServer.map")}
-        showUnit={false}
-        showQuality={false}
-        nameLabel={t("workbench.registers.address")}
-        detailsLabel={bit ? undefined : "HEX"}
-        actions={!current}
-        rows={cells
+        disabled={disabled}
+        readings={cells
           .slice(first, first + pageSize)
           .map(({ address, value }) => ({
-            id: String(address),
-            name: String(address),
+            address: String(address),
             value: String(Number(value)),
-            details: bit ? String(Number(value)) : wordText(Number(value)),
-            quality: title,
-            action: !current ? (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                disabled={disabled}
-                onKeyDown={guardControlActivation}
-                aria-label={t("workbench.modbusServer.edit", {
-                  address: String(address),
-                })}
-                onClick={() =>
-                  setEdit({
-                    source: parsed,
-                    area: table,
-                    address,
-                    value: String(Number(value)),
-                  })
-                }
-              >
-                {t("workbench.modbusServer.editCell")}
-              </Button>
-            ) : undefined,
+            hex: bit ? undefined : wordText(Number(value)),
+            editLabel: current
+              ? undefined
+              : t("workbench.modbusServer.edit", { address: String(address) }),
           }))}
+        onEdit={(key) => {
+          const cell = cells.find((c) => String(c.address) === key);
+          if (!cell || current || disabled) return;
+          setEdit({
+            source: parsed,
+            area: table,
+            address: cell.address,
+            value: String(Number(cell.value)),
+          });
+        }}
       />
       {edit && !current && edit.source === parsed && (
         <Dialog

@@ -93,6 +93,7 @@ function setup() {
   const start = screen.getByRole("button", {
     name: en["workbench.modbusServer.live.start"],
   });
+  fireEvent.click(screen.getByLabelText(en["workbench.modbusServer.advanced"]));
   const model = screen.getByLabelText(en["workbench.modbusServer.model"]);
   const submit = async () =>
     act(async () => {
@@ -131,14 +132,22 @@ it.each([0, 248, 255])(
     expect(model).toHaveAccessibleDescription(
       en["workbench.modbusServer.serialUnit"],
     );
-    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(
+      screen.queryByRole("dialog", {
+        name: en["workbench.modbusServer.live.review"],
+      }),
+    ).toBeNull();
     expect(source.requireAllowed).not.toHaveBeenCalled();
   },
 );
 it.each(["access", "epoch", "configuration", "device", "duration", "model"])(
   "drops the slave review on %s change",
   (cause) => {
-    const { source, start, model, refresh } = setup();
+    const { source, start, refresh } = setup();
+    const options = screen.getByLabelText(en["workbench.modbusServer.options"]);
+    const advanced = screen.getByRole("button", {
+      name: en["workbench.modbusServer.advanced"],
+    });
     fireEvent.click(start);
     const confirm = screen.getByRole("button", {
       name: en["workbench.modbusServer.live.confirm"],
@@ -148,13 +157,25 @@ it.each(["access", "epoch", "configuration", "device", "duration", "model"])(
       refresh({ target: { ...source.target, sessionEpoch: "2" } });
     if (cause === "configuration") refresh({ configurationRevision: "2" });
     if (cause === "device") refresh({ sourceName: "bench 2" });
-    if (cause === "duration")
+    if (cause === "duration") {
+      fireEvent.click(options);
       fireEvent.change(
         screen.getByLabelText(en["workbench.modbusServer.live.duration"]),
         { target: { value: "300" } },
       );
-    if (cause === "model") fireEvent.change(model, { target: { value: "{}" } });
-    expect(screen.queryByRole("dialog")).toBeNull();
+    }
+    if (cause === "model") {
+      fireEvent.click(advanced);
+      fireEvent.change(
+        screen.getByLabelText(en["workbench.modbusServer.model"]),
+        { target: { value: "{}" } },
+      );
+    }
+    expect(
+      screen.queryByRole("dialog", {
+        name: en["workbench.modbusServer.live.review"],
+      }),
+    ).toBeNull();
     fireEvent.click(confirm);
     expect(source.requireAllowed).not.toHaveBeenCalled();
     expect(source.invoke).not.toHaveBeenCalled();
@@ -174,6 +195,9 @@ it("interrupts the preflight before a leave decision without restarting on cance
 it("cancels a reset if Escape reaches its trigger during focus transfer", () => {
   const { source } = setup();
   fireEvent.click(
+    screen.getByRole("button", { name: en["workbench.modbusServer.local"] }),
+  );
+  fireEvent.click(
     screen.getByRole("button", { name: en["workbench.modbusServer.run"] }),
   );
   const reset = screen.getByRole("button", {
@@ -183,7 +207,9 @@ it("cancels a reset if Escape reaches its trigger during focus transfer", () => 
   const escape = new Event(dismissWorkbenchPopup, { cancelable: true });
   fireEvent(reset, escape);
   expect(escape.defaultPrevented).toBe(true);
-  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(
+    screen.queryByRole("dialog", { name: en["workbench.modbusServer.reset"] }),
+  ).toBeNull();
   expect(reset).toBeEnabled();
   expect(source.invoke).not.toHaveBeenCalled();
 });

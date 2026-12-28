@@ -342,6 +342,8 @@ FC01/02 的独立响应保留装有位值和填充的 `bitBytes`，FC03/04 响�
 
 PROTO-17 已通过软件验收。主站按下节事务用例核对，三种封装和八个功能码由[独立回环对端](../../scripts/modbus-peer.test.mjs)覆盖。运行 `pnpm test:ui e2e/browser/framing-tool.spec.ts --grep "live .*slave"` 核对三种封装的从站入口、回执、模型更新与停止。ASCII 样例 `:010600010102F5` 含末尾 CRLF 共 17 字节，原始范围为 [10, 27)。物理串口与发行另验。
 
+[#1785](https://github.com/YanChao001/serial-workbench/pull/1785) 直接在表内设置初始值，JSON 和请求报文默认隐藏。取消重新建表后保留 4660 并归还焦点，确认后换为 33 个线圈，翻页编辑末尾地址。全程没有启动在线从站。
+
 [#1783](https://github.com/YanChao001/serial-workbench/pull/1783) [无头回归](../../e2e/browser/framing-tool.spec.ts)在本地新建 16 个保持寄存器，检查起址 65535 时拒绝越界创建。将地址 3 的值设为 4660，核对 HEX 1234。65536 不可保存。载入从 41 开始的 33 个线圈，在第二页修改地址 73。只接受 0 和 1。编辑初始模型不会启动从站，运行后对照当前值。无效 JSON 不保留旧地址表。
 
 从侧栏进入「Modbus 从站」，核对「Modbus 从站模拟」。设备模型 JSON 包含 `unitId` 和 `tables`。可在 `coils`、`discreteInputs`、`holdingRegisters`、`inputRegisters` 中分别配置若干 `{"start":0,"values":[...]}` 块。线圈和离散输入使用布尔值，寄存器使用 0 至 65535 的整数。每表最多 16 块、2000 个地址，`start` 为协议零基地址。相邻块可连读，跨空洞的请求返回异常 2。设备模型可加 `faults`，以 `{"functionCode":6,"behavior":"exception","exceptionCode":6}` 模拟异常，或用 `behavior:"silent"` 模拟静默。
@@ -419,6 +421,8 @@ PROTO-10 已通过软件验收。工作台用例覆盖地址基准、字序、�
 **无硬件联调。** 在源码根目录运行 `pnpm simulate:modbus rtu 7411`，在 Host 所在机器用 TCP 客户端连接输出的回环地址。参数可换成 `ascii` 或 `tcp`，工作台选择相同的 Modbus 封装。端口 0 让系统分配空闲端口。每次只接受一个本机客户端。RTU 和 ASCII 在此通过字节流传输，不测物理线路时序。
 
 默认使用工作台的[从站示例](../../resources/examples/workbench/modbus-server.json)。选单元 1、零基地址 0、三个保持寄存器和 U16，读到 `1234 0000 5678`。在地址 1 写入十进制 258，主动回读应显示 `0102`。再从地址 3 读取检查异常 2。连接内保留写入，断开重连恢复初值。要复现其他地址表和故障规则，可在端口后追加工作台从站定义 JSON 路径，文件最大 64 KiB。TCP 按网关模式核对单元号。按 Ctrl+C 停止对端。
+
+[#1785](https://github.com/YanChao001/serial-workbench/pull/1785) [中英文主从站回归](../../e2e/browser/framing-tool.spec.ts)先检查未连接与初始页面。读取设置和写入浮层不挤动表格，Esc 归还焦点。主站手动设为 64 个寄存器，读取后分四组。上下键跨组，Home 和 End 到首尾，仍只有一次读取。写入浮层默认关闭，选值打开，切换地址清理旧写值。持续监视时核对上次值与当前值。未更改初始请求数量。
 
 [#1783](https://github.com/YanChao001/serial-workbench/pull/1783) [主站地址表](../../e2e/browser/framing-tool.spec.ts)覆盖地址 42 起的 16 行。1400 px 中文窗口的常用参数排成一行，900 px 英文窗口排成两行。读取前数值和 HEX 均为横线，状态为未读取。选地址 45 只移动待写地址和焦点。按住回车从变量数移到读取、监视时不发请求。换设备后旧值清除，换算和写入按新目标重新确认。
 

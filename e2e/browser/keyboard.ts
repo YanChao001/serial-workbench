@@ -80,10 +80,15 @@ export async function repeatEnterAfterTab(
   page: Page,
   source: Locator,
   button: Locator,
+  popupTrigger?: Locator,
 ) {
   await source.focus();
   await page.keyboard.down("Enter");
   try {
+    if (popupTrigger) {
+      await page.keyboard.press("Escape");
+      await expect(popupTrigger).toBeFocused();
+    }
     for (let i = 0; i < 12; i++) {
       await page.keyboard.press("Tab");
       if (await button.evaluate((el) => el === document.activeElement)) break;

@@ -39,7 +39,7 @@ export function ProtocolDraftButton({
   icon?: ReactNode;
   affected: (string | false)[];
   onApply: () => void;
-  destination?: RefObject<HTMLTextAreaElement | null>;
+  destination?: RefObject<HTMLElement | null>;
 }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);

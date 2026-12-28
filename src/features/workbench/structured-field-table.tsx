@@ -14,7 +14,7 @@ import { FieldColumnsContext } from "./field-columns";
 export type StructuredFieldRow = {
   id: string;
   name: string;
-  value: string;
+  value: ReactNode;
   unit?: string;
   quality: string;
   details?: string;
