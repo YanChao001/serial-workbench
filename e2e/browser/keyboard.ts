@@ -41,6 +41,30 @@ export async function holdCompositionEnter(page: Page, field: Locator) {
   await expect(field).toBeFocused();
 }
 
+// 核对控件是否拦截浏览器自动重复和组字确认，真实按键另验展开、停止等结果。
+export async function expectGuardedEnter(control: Locator) {
+  for (const options of [
+    { repeat: true },
+    { isComposing: true },
+    { keyCode: 229 },
+  ]) {
+    expect(
+      await control.evaluate(
+        (el, props) =>
+          el.dispatchEvent(
+            new KeyboardEvent("keydown", {
+              key: "Enter",
+              cancelable: true,
+              bubbles: true,
+              ...props,
+            }),
+          ),
+        options,
+      ),
+    ).toBe(false);
+  }
+}
+
 export async function holdEnter(page: Page, target: Locator) {
   await target.focus();
   try {

@@ -1,6 +1,7 @@
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { validateCall } from "../../packages/contracts/src/generated/validators.mjs";
 import { buildOfflineTerminal } from "../../scripts/test-fixtures/offline-plugin.mjs";
+import { expectGuardedEnter } from "./keyboard";
 import { stopMonitor } from "./stop-monitor";
 import { build } from "esbuild";
 import { readFile } from "node:fs/promises";
@@ -499,6 +500,11 @@ async function checkMonitor(
     if (scheme === "dark") {
       await hold.focus();
       await page.keyboard.down("Enter");
+      await page.keyboard.press("Tab");
+      await expect(view.locator("#stop")).toBeFocused();
+      await page.keyboard.down("Enter");
+      await page.keyboard.press("Shift+Tab");
+      await expect(view.locator("#hold")).toBeFocused();
     } else await hold.press("Space");
     await expect(view.getByRole("status")).toHaveText("已暂停显示，仍在读取");
     const before = await output.textContent();
@@ -587,28 +593,8 @@ async function checkMonitor(
     await page.screenshot({ path: info.outputPath("terminal-paused-360.png") });
     await page.setViewportSize({ width: 1000, height: 600 });
     await expect(latest).toBeFocused();
-    for (const control of [latest, stopButton]) {
-      for (const options of [
-        { repeat: true },
-        { isComposing: true },
-        { keyCode: 229 },
-      ]) {
-        expect(
-          await control.evaluate(
-            (el, props) =>
-              el.dispatchEvent(
-                new KeyboardEvent("keydown", {
-                  key: "Enter",
-                  cancelable: true,
-                  bubbles: true,
-                  ...props,
-                }),
-              ),
-            options,
-          ),
-        ).toBe(false);
-      }
-    }
+    await expectGuardedEnter(latest);
+    await expectGuardedEnter(stopButton);
     if (scheme === "dark") {
       const check = await stopMonitor(view, "en");
       await check();
