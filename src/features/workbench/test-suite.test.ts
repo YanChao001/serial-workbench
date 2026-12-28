@@ -204,6 +204,42 @@ it("cancels only the admitted operation and labels cancellation from its observe
   ).toBe("1");
 });
 
+it("ignores a stop error delivered after the case settled", async () => {
+  const observed = deferred<{ status: "passed" }>();
+  const reply = deferred<void>();
+  const failure = vi.fn();
+  const observe = vi.fn(() => observed.promise);
+  const invoke = vi.fn(async () => ({ operationId: "first" }));
+  const run = runTestSuite(
+    plan(),
+    {
+      prepare: async () => "1",
+      invoke,
+      observe,
+      cancel: async () => {
+        await reply.promise;
+        throw new Error("late");
+      },
+    },
+    AbortSignal.timeout(5000),
+    vi.fn(),
+    failure,
+  );
+  await vi.waitFor(() => expect(observe).toHaveBeenCalledOnce());
+  const pending = run.stop();
+  observed.resolve({ status: "passed" });
+  const report = await run.finished;
+  reply.resolve();
+  await pending;
+  expect(failure).not.toHaveBeenCalled();
+  expect(invoke).toHaveBeenCalledOnce();
+  expect(report.cases.map((item) => item.status)).toEqual([
+    "passed",
+    "skipped",
+    "skipped",
+  ]);
+});
+
 it("stops future cases when an accepted result is unverified or still has an unresolved reply", async () => {
   for (const observe of [
     vi.fn().mockRejectedValue(new Error("Connection dropped")),

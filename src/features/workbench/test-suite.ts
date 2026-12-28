@@ -18,7 +18,7 @@ type SuiteCase = {
   skip: boolean;
   source?: TestInputRow;
 };
-type Suite = { name: string; cases: SuiteCase[] };
+export type Suite = { name: string; cases: SuiteCase[] };
 type CaseOutcome = {
   status: "passed" | "failed" | "cancelled" | "unverified";
   reason?: string;
@@ -219,9 +219,10 @@ export function runTestSuite<Operation extends AcceptedCase>(
 
   function cancelActive() {
     if (!active || cancellation) return cancellation;
-    cancellation = access.cancel(active, signal).catch((error: unknown) => {
+    const target = active;
+    cancellation = access.cancel(target, signal).catch((error: unknown) => {
       cancellation = undefined;
-      if (!signal.aborted) onCancellationError(error);
+      if (!signal.aborted && active === target) onCancellationError(error);
     });
     return cancellation;
   }
