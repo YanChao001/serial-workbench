@@ -437,6 +437,7 @@
 | P1     | 活动 → 脚本任务详情                                | [#1735](https://github.com/YanChao001/serial-workbench/pull/1735) 其他客户端或缺失详情曾打开空窗。说明定位限制，保留原任务编号及返回入口，撤权后清除输出。[脚本记录与回焦复验](./acceptance/automation.md#用户脚本运行auto-01)。                                                                                                                          |
 | P0     | 发送式回放 → 停止发送                              | [#1736](https://github.com/YanChao001/serial-workbench/pull/1736) 按住停止后新任务接替，曾向新任务发出取消。停止只作用于所示任务，标明实际会话与代次，历史定位不再同时要求选择发送目标。[回放复验](./acceptance/replay.md#发送式回放保护log-14)。                                                                                                         |
 | P0     | 连接时序 → 停止与历史定位                          | [#1736](https://github.com/YanChao001/serial-workbench/pull/1736) 新时序曾接收旧按压。按任务隔离停止和错误，其他客户端只显示回执。定位后先展示设备、任务和来源，可返回活动。[连接时序复验](./acceptance/connections.md#连接时序编排conn-10)。                                                                                                             |
+| P0     | 串口网络桥 → 启停切换与按住授权                    | [#1737](https://github.com/YanChao001/serial-workbench/pull/1737) 外部停止后松手曾重新启动，编辑允许列表也能继承旧按压。启停和写入许可绑定当时的范围，客户端进出不打断停止。[轮询、改稿与授权复验](./acceptance/network.md#串口网络桥net-07)。                                                                                                            |
 
 ### 跨界面复验
 
