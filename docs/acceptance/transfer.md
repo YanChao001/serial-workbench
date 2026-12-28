@@ -220,6 +220,8 @@ Windows 代码候选 `48f0857fb1f647906cf393dc68458f067bc19586` 使用固定 Nod
 
 ## 工作台新建设备文件（XFER-06）
 
+[#1738](https://github.com/YanChao001/serial-workbench/pull/1738) [受控浏览器复验](../../e2e/browser/device-files.spec.ts)。目录、新建与删除确认已就绪时，用原生文本插入和模拟粘贴、拖放输入分行路径。浏览器曾将换行改为空格。现在清空有误的输入，撤销确认，字段提示重新输入单行路径。新建保留源文件，重新确认后仅发一次原始四字节。按住列目录或读取再改路径或偏移量，松开不提交，焦点仍在修改处。
+
 Windows 产品代码候选 `726d91ae9b86fae2e96dd6d51005d44faefd5dbd` 通过 130 项定向 Vitest、17 项无头 Chromium、类型检查、定向 lint 及桌面和 Web 前端构建。签名 Host 的设备操作另见[新建专项](#micropython-设备文件新建xfer-06)。截图及候选日志见 `.cache/device-file-create-workbench/candidate-receipt.json`。 [交付 PR #140](https://github.com/YanChao001/serial-workbench/pull/140)
 
 工作台回归 `pnpm exec vitest run src/features/workbench src/providers/host.test.tsx --maxWorkers=2` 共 928 项通过。帧结果和字段预览可能同时渲染 `AA`，该轮把帧游标测试的断言限定在帧结果区的字节行。
@@ -237,6 +239,8 @@ Windows 代码候选 `e259b87f7781cf148576484a95da15f17acc64dc` 使用固定 Nod
 运行 `pnpm exec esbuild packages/plugin-sdk/examples/reference-device-files/main.ts --bundle --platform=node --format=esm --target=node26 --charset=utf8 --legal-comments=none --outfile=.cache/device-files-delete/main.mjs`，再运行 `cargo test --locked -p serial-workbench-host --test client_parity native_node_market_micropython -- --ignored --nocapture --test-threads=1`。签名 Host 确认当前串流独占、路径与确认逐字匹配、缺少停写确认时零发送、相同目标分别得到已删除或原已缺失的结果，以及 ACK 不明时零补发。工作台删除、实际 MicroPython 固件和介质的持续状态、公开市场、其他适用平台及发行继续验收。 [删除与恢复取舍](../architecture.md#设备文件系统的-micropython-操作xfer-06)
 
 ## 工作台删除设备文件（XFER-06）
+
+[#1738](https://github.com/YanChao001/serial-workbench/pull/1738) [删除复验](../../e2e/browser/device-files.spec.ts)。英文文件名含两个连续空格。按住删除后改成一个空格，提示核对空格和大小写，改回后松手不提交。重新独立按下只删除原路径一次，回执保留两个空格。另验分行输入失效、取消后返回原行、中文 375 像素深色窗口长路径与错误提示。
 
 [#1504](https://github.com/YanChao001/serial-workbench/pull/1504) 在设备文件页和删除窗口核对设备、会话和代次。复跑 `pnpm test:ui e2e/browser/device-files.spec.ts`，按住 Enter 从输入框移焦到列目录、读取、新建、删除按钮，均应零请求。松开再独立操作只提交一次。375 像素中文深色下长文件名可换行，逐字确认路径，Esc 退回原行。英文宽窗核对删除成功，中文核对原已缺失。
 
