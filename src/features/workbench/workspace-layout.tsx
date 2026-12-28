@@ -141,7 +141,12 @@ import {
 import type { CommandLibrarySource } from "./command-library";
 import { WorkbenchCommands } from "./workbench-commands";
 import type { CaptureTailReader } from "./capture-tail-panel";
-import { appendCaptureTabs, captureTab, workspaceTabs } from "./capture-tabs";
+import {
+  appendCaptureTabs,
+  captureTab,
+  snapshotCaptures,
+  workspaceTabs,
+} from "./capture-tabs";
 import {
   useCaptureOperations,
   type CaptureTracker,
@@ -3442,9 +3447,7 @@ export function WorkspaceLayout({
     return snapshotWindowLayout(
       {
         ...initialWorkspace,
-        captures: tabs.flatMap((tab) =>
-          tab.captureRef && !tab.transientCapture ? [tab.captureRef] : [],
-        ),
+        captures: snapshotCaptures(initialWorkspace.captures, tabs),
       },
       tabs.filter(
         (tab) =>

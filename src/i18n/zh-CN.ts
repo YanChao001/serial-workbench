@@ -2203,6 +2203,8 @@ export const zhCN = {
   "workbench.experiment.none": "无记录",
   "workbench.experiment.chooseFile": "选择实验包文件",
   "workbench.experiment.packageFile": "实验包文件",
+  "workbench.experiment.fileChanged":
+    "文件已变更或无法读取，请重新选择实验包。",
   "workbench.experiment.noFile": "尚未选择文件",
   "workbench.experiment.replaceNotice": "确认后将替换当前工作区配置。",
   "workbench.experiment.readOnly":

@@ -1,4 +1,11 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { ContractValidationError } from "@serial-workbench/contracts";
 import type {
   ExperimentDependency,
@@ -122,6 +129,7 @@ export function ExperimentPackageTool({
   const [file, setFile] = useState<File>();
   const [importPreview, setImportPreview] = useState<{
     result: ExperimentInspection;
+    json: string;
     base: WorkspaceDocumentResult;
   }>();
   const [busy, setBusy] = useState(false);
@@ -130,6 +138,8 @@ export function ExperimentPackageTool({
   const request = useRef<AbortController | null>(null);
   const first = useRef<HTMLButtonElement>(null);
   const fileControl = useRef<HTMLInputElement>(null);
+  const chooseFile = useRef<HTMLButtonElement>(null);
+  const noticeId = useId();
   const previewRegion = useRef<HTMLDivElement>(null);
   const document = base.document.value;
 
@@ -273,6 +283,16 @@ export function ExperimentPackageTool({
   const importCurrent =
     importPreview?.base.document.revision === base.document.revision;
   const locked = busy || disabled;
+  const confirmable = useRef<typeof importPreview>(undefined);
+  useLayoutEffect(() => {
+    confirmable.current =
+      importCurrent && canSave && !disabled ? importPreview : undefined;
+  }, [importCurrent, canSave, disabled, importPreview]);
+
+  useEffect(() => {
+    if (mode === "import" && error && !file && !locked)
+      chooseFile.current?.focus();
+  }, [mode, error, file, locked]);
 
   async function run(action: (signal: AbortSignal) => Promise<void>) {
     if (request.current || disabled) return;
@@ -345,13 +365,29 @@ export function ExperimentPackageTool({
     });
   }
 
+  async function readPackage(
+    selected: File,
+    signal: AbortSignal,
+    expected?: string,
+  ) {
+    const json = await selected.text().catch(() => undefined);
+    signal.throwIfAborted();
+    if (json === undefined || (expected !== undefined && json !== expected)) {
+      setImportPreview(undefined);
+      setFile(undefined);
+      setError(t("workbench.experiment.fileChanged"));
+      return;
+    }
+    return json;
+  }
+
   function previewImport(selected: File) {
     setFile(selected);
     setImportPreview(undefined);
     void run(async (signal) => {
       if (selected.size > maxArchiveBytes) throw { code: "LIMIT_EXCEEDED" };
-      const json = await selected.text();
-      signal.throwIfAborted();
+      const json = await readPackage(selected, signal);
+      if (json === undefined) return;
       const result = await connection.client.query(
         connection.buildQuery(inspectAction, base.scope.target, { json }),
         signal,
@@ -366,13 +402,17 @@ export function ExperimentPackageTool({
           result.value.recordingStatus.length
       )
         throw new ContractValidationError();
-      setImportPreview({ result: result.value, base });
+      setImportPreview({ result: result.value, base, json });
     });
   }
 
   function confirmImport() {
-    if (!importPreview || !importCurrent || !canSave) return;
+    if (!file || !importPreview || !importCurrent || !canSave) return;
     void run(async (signal) => {
+      // 同名文件可能已被覆盖。重读期间工作区版本与授权也可能改变。
+      const json = await readPackage(file, signal, importPreview.json);
+      signal.throwIfAborted();
+      if (json === undefined || confirmable.current !== importPreview) return;
       const result = await onSave(
         importPreview.base,
         {
@@ -457,6 +497,15 @@ export function ExperimentPackageTool({
           <span className="font-medium text-foreground">
             {document.name || t("workbench.experiment.unnamed")}
           </span>
+          {mode === "import" && importCurrent && (
+            <span id={noticeId}>
+              {t(
+                canSave
+                  ? "workbench.experiment.replaceNotice"
+                  : "workbench.experiment.readOnly",
+              )}
+            </span>
+          )}
         </p>
         {mode === "export" ? (
           exportPreview && exportCurrent ? (
@@ -601,6 +650,7 @@ export function ExperimentPackageTool({
         ) : (
           <div className="workbench-experiment-import">
             <WorkbenchFileField
+              buttonRef={chooseFile}
               label={t("workbench.experiment.packageFile")}
               actionLabel={t("workbench.experiment.chooseFile")}
               filename={file?.name}
@@ -629,15 +679,6 @@ export function ExperimentPackageTool({
                   recordings={references}
                 />
               </div>
-            )}
-            {importPreview && importCurrent && (
-              <p>
-                {t(
-                  canSave
-                    ? "workbench.experiment.replaceNotice"
-                    : "workbench.experiment.readOnly",
-                )}
-              </p>
             )}
           </div>
         )}
@@ -700,6 +741,8 @@ export function ExperimentPackageTool({
                 size="sm"
                 type="button"
                 disabled={locked || !canSave}
+                key="confirm-import"
+                aria-describedby={noticeId}
                 onClick={confirmImport}
               >
                 {t("workbench.experiment.confirmImport")}
@@ -708,6 +751,7 @@ export function ExperimentPackageTool({
               <Button
                 size="sm"
                 type="button"
+                key="preview-import"
                 disabled={locked || !file}
                 onClick={() => {
                   if (file) previewImport(file);

@@ -2424,6 +2424,8 @@ export const en = {
   "workbench.experiment.none": "No entries",
   "workbench.experiment.chooseFile": "Choose package file",
   "workbench.experiment.packageFile": "Package file",
+  "workbench.experiment.fileChanged":
+    "The file changed or could not be read. Choose the package again.",
   "workbench.experiment.noFile": "No file selected",
   "workbench.experiment.replaceNotice":
     "Confirm to replace the current workspace configuration.",

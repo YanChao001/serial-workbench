@@ -32,6 +32,27 @@ export function appendCaptureTabs(tabs: SessionTab[], additions: SessionTab[]) {
   return added.length ? [...tabs, ...added] : tabs;
 }
 
+// 标签按完整引用去重。可见顺序没变时沿用原关联，避免仅打开编辑器就生成草稿。
+export function snapshotCaptures(
+  saved: ObjectRef[],
+  tabs: readonly SessionTab[],
+) {
+  const current = tabs.flatMap((tab) =>
+    tab.captureRef && !tab.transientCapture ? [tab.captureRef] : [],
+  );
+  if (saved.length > current.length) {
+    const ids = [
+      ...new Set(saved.map((reference) => captureTab(reference).id)),
+    ];
+    if (
+      ids.length === current.length &&
+      current.every((ref, i) => ids[i] === captureTab(ref).id)
+    )
+      return saved;
+  }
+  return current;
+}
+
 export function workspaceTabs(
   document: WorkspaceDocument | undefined,
 ): SessionTab[] {
