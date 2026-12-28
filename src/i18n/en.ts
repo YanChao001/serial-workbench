@@ -1816,7 +1816,8 @@ export const en = {
   "browserAccess.copy": "Copy",
   "browserAccess.copied": "Copied",
   "browserAccess.paste":
-    "Paste the pairing code in the browser. You can use it once.",
+    "Paste this single-use code in the browser within 5 minutes.",
+  "browserAccess.expired": "Code expired. Pair again to connect a new browser.",
   "browserAccess.open": "Open in browser",
   "browserAccess.changed":
     "Browser access changed. Review the current access level before trying again.",

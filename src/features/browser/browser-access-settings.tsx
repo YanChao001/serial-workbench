@@ -43,6 +43,18 @@ import { hostBrowserAccess, type LocalBrowserAccess } from "@/lib/tauri";
 import { HostContext } from "@/providers/host-context";
 import { useI18n } from "@/providers/i18n";
 
+// 与 Host browser.rs 的 300 秒一致。从发起配对起保守计时，休眠或回拨时不延长展示。
+function pairingTimeLeft() {
+  const start = performance.now();
+  const wall = Date.now();
+  return () => 300_000 - Math.max(performance.now() - start, Date.now() - wall);
+}
+
+type DisplayAccess = BrowserAccessState & {
+  timeLeft?: () => number;
+  expired?: boolean;
+};
+
 function withoutCode(access: BrowserAccessState): BrowserAccessState {
   return access.kind === "pairing"
     ? {
@@ -65,7 +77,7 @@ function BrowserAccessRow({ generation }: { generation: string | undefined }) {
   const openExternal = useOpenExternal();
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<BrowserAccessMode>("readOnly");
-  const [access, setAccess] = useState<BrowserAccessState>();
+  const [access, setAccess] = useState<DisplayAccess>();
   const [pending, setPending] = useState<LocalBrowserAccess["kind"]>();
   const [retryRevoke, setRetryRevoke] = useState(false);
   const [error, setError] = useState<unknown>(null);
@@ -139,9 +151,16 @@ function BrowserAccessRow({ generation }: { generation: string | undefined }) {
   }
 
   const recordAccess = useCallback(
-    (next: BrowserAccessState, showCode = false) => {
-      setAccess(showCode ? next : withoutCode(next));
+    (next: BrowserAccessState, timeLeft?: () => number) => {
+      const show = next.kind === "pairing" && timeLeft !== undefined;
+      const expired = show && timeLeft() <= 0;
+      const display =
+        show && !expired
+          ? { ...next, timeLeft }
+          : { ...withoutCode(next), expired };
+      setAccess(display);
       setMode(next.kind === "disabled" ? "readOnly" : next.mode);
+      return display.kind;
     },
     [],
   );
@@ -150,11 +169,23 @@ function BrowserAccessRow({ generation }: { generation: string | undefined }) {
   const checkCurrent = useCallback(async () => {
     if (!generation || !access || running.current || !visit.current)
       return false;
+    // 即使状态查询尚未返回也要先撤下旧码，并使在途复制的回执失效。
+    function retireIfExpired() {
+      if (!access?.timeLeft || access.timeLeft() > 0) return false;
+      focusBeforeRefresh.current = document.activeElement;
+      accessRequest.current++;
+      setAccess({ ...withoutCode(access), expired: true });
+      setCopyState("ready");
+      setError(null);
+      return true;
+    }
+    const expired = retireIfExpired();
     const request = accessRequest.current;
     try {
       const actual = await hostBrowserAccess(generation, { kind: "status" });
       if (!mounted.current || request !== accessRequest.current) return false;
-      if (actual.revision === access.revision) return true;
+      if (actual.revision === access.revision)
+        return !expired && !retireIfExpired();
       recordAccess(actual);
       setRetryRevoke(false);
       setError({ code: "BROWSER_ACCESS_CHANGED" });
@@ -174,12 +205,24 @@ function BrowserAccessRow({ generation }: { generation: string | undefined }) {
     const refresh = () => {
       void checkCurrent();
     };
+    let timer: number | undefined;
+    function scheduleExpiry() {
+      if (!access?.timeLeft) return;
+      const left = access.timeLeft();
+      if (left <= 0) refresh();
+      else timer = window.setTimeout(scheduleExpiry, Math.ceil(left));
+    }
+    scheduleExpiry();
     window.addEventListener("focus", refresh);
-    return () => window.removeEventListener("focus", refresh);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("focus", refresh);
+    };
   }, [open, access, checkCurrent]);
 
   async function apply(intent: LocalBrowserAccess, origin?: HTMLButtonElement) {
     if (!generation || running.current) return;
+    const timeLeft = intent.kind === "pair" ? pairingTimeLeft() : undefined;
     const owner = visit.current;
     running.current = true;
     accessRequest.current++;
@@ -203,11 +246,9 @@ function BrowserAccessRow({ generation }: { generation: string | undefined }) {
       }
       if (intent.kind !== "status") setRetryRevoke(false);
       const sameVisit = visit.current === owner;
-      if (sameVisit && origin && document.activeElement === origin) {
-        if (next.kind === "pairing") afterAction.current = "code";
-        else afterAction.current = "mode";
-      }
-      recordAccess(next, sameVisit && intent.kind === "pair");
+      const kind = recordAccess(next, sameVisit ? timeLeft : undefined);
+      if (sameVisit && origin && document.activeElement === origin)
+        afterAction.current = kind === "pairing" ? "code" : "mode";
     } catch (reason) {
       if (!mounted.current) return;
       const conflict = nativeErrorCode(reason) === "BROWSER_ACCESS_CHANGED";
@@ -364,6 +405,11 @@ function BrowserAccessRow({ generation }: { generation: string | undefined }) {
                 </div>
               ) : (
                 <div className="grid gap-1.5">
+                  {access.expired && (
+                    <p role="status" className="text-sm wrap-anywhere">
+                      {t("browserAccess.expired")}
+                    </p>
+                  )}
                   <div className="flex flex-wrap items-center gap-2">
                     <Label htmlFor={id + "-mode"}>
                       {t("browserAccess.mode")}

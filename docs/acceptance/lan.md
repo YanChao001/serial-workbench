@@ -173,6 +173,11 @@ pnpm exec esbuild packages/plugin-sdk/examples/reference-chart/view.ts --bundle 
 
 #### 桌面配对与撤权恢复
 
+[#1792](https://github.com/YanChao001/serial-workbench/pull/1792) 用模拟时钟验证配对有效期。桌面从发起配对起最多展示 5 分钟，可能因请求耗时提前收起，实际有效期与单次使用由 Host 判定。到期撤下旧码、复制和打开入口，复查监听，保留当前权限和停用操作。重新配对会断开已连接的浏览器，单纯过期不会。
+
+- 定时器未执行时模拟休眠恢复，按回车复制或打开，模拟剪贴板和外部链接均无请求。
+- 复制回执晚于到期和重新配对时，新码不继承旧结果。若另一窗口已停用，到期复查后显示已停用，清除过期提示。
+
 [Linux 浏览器访问](https://github.com/YanChao001/serial-workbench/actions/runs/50878201449)已验证旧窗口不能覆盖新配对，撤权后原会话保持可用。[Windows 原生双窗口](https://github.com/YanChao001/serial-workbench/actions/runs/50906480515)在 `bcb5be99` 复验访问变更、旧码清除与原会话保持。局域网共享的同指纹重配另验。
 
 用 `pnpm test:ui e2e/browser/browser-access.spec.ts --workers=1 --retries=0` 核对中英文、宽窄窗、键盘焦点及接管时的端口、客户端和确认编号。受控服务先执行配对或停用，再丢弃操作回执和首次状态查询回执。

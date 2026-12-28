@@ -1646,7 +1646,8 @@ export const zhCN = {
   "browserAccess.revoking": "正在停用…",
   "browserAccess.copy": "复制",
   "browserAccess.copied": "已复制",
-  "browserAccess.paste": "在浏览器中粘贴配对码。配对码只能使用一次。",
+  "browserAccess.paste": "请在 5 分钟内将配对码粘贴到浏览器，仅可使用一次。",
+  "browserAccess.expired": "配对码已过期。连接新浏览器需重新配对。",
   "browserAccess.open": "在浏览器打开",
   "browserAccess.changed": "浏览器访问已变更，请核对当前权限后再操作。",
   "browserAccess.assetsUnavailable":

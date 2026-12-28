@@ -13,41 +13,130 @@ import {
   seedWorkbenchFixture,
 } from "./workbench.fixture";
 
+async function startPairing(page: Page, language: "en" | "zh") {
+  const zh = language === "zh";
+  const t = zh ? zhCN : en;
+  await page.setViewportSize({
+    width: zh ? 340 : 910,
+    height: zh ? 420 : 630,
+  });
+  await seedWorkbenchFixture(page, {
+    language,
+    theme: zh ? "light" : "dark",
+    motion: "reduced",
+    sharedSettings: { fontSize: "lg" },
+  });
+  await page.goto("./#/settings?focus=browserAccess");
+  await page.getByRole("button", { name: t["browserAccess.manage"] }).click();
+  const dialog = page.getByRole("dialog", { name: t["browserAccess.title"] });
+  const pair = dialog.getByRole("button", { name: t["browserAccess.pair"] });
+  await pair.press("Enter");
+  const code = dialog.getByRole("textbox", {
+    name: t["browserPairing.code"],
+  });
+  const copy = dialog.getByRole("button", {
+    name: t["browserAccess.copy"],
+    exact: true,
+  });
+  const revoke = dialog.getByRole("button", {
+    name: t["browserAccess.revoke"],
+  });
+  await expect(code).toBeFocused();
+  const writes = () =>
+    page.evaluate(() => window.workbenchFixture.copiedLanInfo.length);
+  return { zh, t, dialog, code, copy, revoke, pair, writes };
+}
+
 for (const language of ["en", "zh"] as const) {
+  test(`pairing expiry retires code without revoking access (${language})`, async ({
+    page,
+  }, info) => {
+    await page.clock.install();
+    const { zh, t, dialog, code, copy, revoke, pair, writes } =
+      await startPairing(page, language);
+    const again = dialog.getByRole("button", {
+      name: t["browserAccess.pairAgain"],
+    });
+    const mode = dialog.getByRole("combobox");
+    await page.clock.fastForward(270000);
+    await copy.focus();
+    await expect(code).toBeVisible();
+    await dialog.screenshot({
+      path: info.outputPath("valid-" + language + ".png"),
+      style:
+        '[role="dialog"] input[readonly] { -webkit-text-security: disc !important; }',
+    });
+    await page.clock.fastForward(31000);
+    await expect(code).toHaveCount(0);
+    await expect(dialog.getByRole("link")).toHaveCount(0);
+    await expect(mode).toBeFocused();
+    await expect(dialog.getByText(t["browserAccess.expired"])).toBeInViewport();
+    await expect(dialog.getByText(t["browserAccess.replace"])).toBeVisible();
+    await expect(revoke).toBeEnabled();
+    expect(await writes()).toBe(0);
+    await dialog.screenshot({
+      path: info.outputPath("expiry-" + language + ".png"),
+    });
+    await again.press("Enter");
+    await expect(code).toBeFocused();
+    await expect(dialog.getByText(t["browserAccess.expired"])).toHaveCount(0);
+    const finish = await delayClipboardWrite(page);
+    await copy.press("Enter");
+    await expect.poll(writes).toBe(1);
+    await revoke.focus();
+    await page.clock.fastForward(301000);
+    await expect(revoke).toBeFocused();
+    await again.press("Enter");
+    await expect(code).toBeFocused();
+    await finish(zh);
+    await page.clock.fastForward(1000);
+    await expect(copy).toHaveText(t["browserAccess.copy"]);
+    await expect(dialog.getByRole("alert")).toHaveCount(0);
+    await page.evaluate(() =>
+      window.workbenchFixture.changeBrowserAccess(null),
+    );
+    await page.clock.fastForward(301000);
+    await expect(pair).toBeEnabled();
+    await expect(dialog.getByText(t["browserAccess.disabled"])).toBeVisible();
+    await expect(dialog.getByText(t["browserAccess.expired"])).toHaveCount(0);
+    await expect(revoke).toHaveCount(0);
+    expect(
+      await page.evaluate(() => [
+        window.workbenchFixture.sentBytes,
+        window.workbenchFixture.openedExternalLinks,
+      ]),
+    ).toEqual([[], []]);
+  });
+
+  test(`pairing expiry blocks actions before the timer resumes (${language})`, async ({
+    page,
+  }) => {
+    const { zh, dialog, copy, code, writes } = await startPairing(
+      page,
+      language,
+    );
+    const action = zh ? copy : dialog.getByRole("link");
+    await action.focus();
+    // 模拟休眠恢复时计时器还未触发。
+    await page.evaluate(() => {
+      const resumed = Date.now() + 301000;
+      Date.now = () => resumed;
+    });
+    await action.press("Enter");
+    await expect(code).toHaveCount(0);
+    await expect(dialog.getByRole("combobox")).toBeFocused();
+    expect(await writes()).toBe(0);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.openedExternalLinks),
+    ).toEqual([]);
+  });
+
   test(`pairing clipboard accepts one request and leaves revoke available (${language})`, async ({
     page,
   }, info) => {
-    const zh = language === "zh";
-    const t = zh ? zhCN : en;
-    await page.setViewportSize({
-      width: zh ? 340 : 910,
-      height: zh ? 420 : 630,
-    });
-    await seedWorkbenchFixture(page, {
-      language,
-      theme: zh ? "light" : "dark",
-      motion: "reduced",
-      sharedSettings: { fontSize: "lg" },
-    });
-    await page.goto("./#/settings?focus=browserAccess");
-    await page.getByRole("button", { name: t["browserAccess.manage"] }).click();
-    const dialog = page.getByRole("dialog", { name: t["browserAccess.title"] });
-    const pair = dialog.getByRole("button", { name: t["browserAccess.pair"] });
-    await pair.press("Enter");
-    const code = dialog.getByRole("textbox", {
-      name: t["browserPairing.code"],
-    });
-    const copy = dialog.getByRole("button", {
-      name: t["browserAccess.copy"],
-      exact: true,
-    });
-    const revoke = dialog.getByRole("button", {
-      name: t["browserAccess.revoke"],
-    });
-    await expect(code).toBeFocused();
+    const { zh, t, dialog, code, copy, revoke, pair, writes } =
+      await startPairing(page, language);
     const initial = await code.boundingBox();
-    const writes = () =>
-      page.evaluate(() => window.workbenchFixture.copiedLanInfo.length);
     const finish = await delayClipboardWrite(page);
     await page.keyboard.press("Tab");
     await expect(copy).toBeFocused();
