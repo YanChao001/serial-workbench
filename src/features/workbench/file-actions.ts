@@ -77,6 +77,7 @@ export function createWorkbenchFileActions(
   async function openRecording(
     actionId: "replay.open" | "replay.peer.open",
     signal?: AbortSignal,
+    onSubmitting?: () => void,
   ) {
     signal?.throwIfAborted();
     const host = current();
@@ -95,6 +96,7 @@ export function createWorkbenchFileActions(
         latest.connection?.attachment.instanceEpoch
     )
       throw new Error("EPOCH_MISMATCH");
+    onSubmitting?.();
     return submitReplay(
       latest,
       actionId,
@@ -130,7 +132,8 @@ export function createWorkbenchFileActions(
     return { ...accepted, recordingName: name };
   }
   return {
-    replay: (signal?: AbortSignal) => openRecording("replay.open", signal),
+    replay: (signal?: AbortSignal, onSubmitting?: () => void) =>
+      openRecording("replay.open", signal, onSubmitting),
     replayReference(reference: ObjectRef, name: string, signal?: AbortSignal) {
       signal?.throwIfAborted();
       const host = current();
@@ -143,8 +146,8 @@ export function createWorkbenchFileActions(
         throw { code: "PERMISSION_DENIED" };
       return submitReplay(host, "replay.open", reference, name, signal);
     },
-    replayPeer: (signal?: AbortSignal) =>
-      openRecording("replay.peer.open", signal),
+    replayPeer: (signal?: AbortSignal, onSubmitting?: () => void) =>
+      openRecording("replay.peer.open", signal, onSubmitting),
 
     async send(sessionId: string, signal?: AbortSignal) {
       signal?.throwIfAborted();

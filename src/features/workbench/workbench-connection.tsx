@@ -247,7 +247,7 @@ export function WorkbenchConnection({
   onUnavailableFocus?: () => void;
   onRefresh: () => void;
   onReplay: (returnFocus: HTMLButtonElement | null) => void;
-  onReplayPeer?: () => void;
+  onReplayPeer?: (returnFocus: HTMLButtonElement | null) => void;
   onSharedRecordings?: (returnFocus: HTMLButtonElement | null) => void;
   onCloseOtherViews?: () => void;
   onCloseAllViews?: () => void;
@@ -675,7 +675,8 @@ export function WorkbenchConnection({
               label: t("workbench.replayPeer.open"),
               icon: Clapperboard,
               enabled: true,
-              open: () => replayActions.current.onReplayPeer?.(),
+              open: () =>
+                replayActions.current.onReplayPeer?.(menuTrigger.current),
             },
           ]
         : []),

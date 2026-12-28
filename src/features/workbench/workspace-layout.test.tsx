@@ -4467,6 +4467,56 @@ it("reports a failed replay import without guessing a device connection diagnosi
     screen.queryByText(/EXPLICIT_FIXTURE_SECRET|cargo run|C:\/private/),
   ).not.toBeInTheDocument();
 });
+it("drops the old replay picker without unlocking or aborting a newer submission", async () => {
+  const adapter = host();
+  const first = deferredOperation();
+  const second = deferredOperation();
+  const calls: { signal?: AbortSignal; submit?: () => void }[] = [];
+  const opener = (signal?: AbortSignal, submit?: () => void) => {
+    calls.push({ signal, submit });
+    return calls.length === 1 ? first.promise : second.promise;
+  };
+  const layout = (workspaceSelection: number) => (
+    <WorkspaceLayout
+      host={adapter}
+      labels={labels}
+      workspaceSelection={workspaceSelection}
+      onOpenReplay={opener}
+    />
+  );
+  const view = render(layout(1));
+  const pick = () => {
+    fireEvent.pointerDown(screen.getByRole("button", { name: "Expand" }), {
+      button: 0,
+      ctrlKey: false,
+    });
+    fireEvent.click(screen.getByRole("menuitem", { name: "Open replay" }));
+  };
+  pick();
+  await waitFor(() => expect(calls).toHaveLength(1));
+  view.rerender(layout(2));
+  expect(calls[0]?.signal?.aborted).toBe(true);
+  pick();
+  await waitFor(() => expect(calls).toHaveLength(2));
+  await act(async () => {
+    calls[0]?.submit?.();
+    first.resolve(operation("late"));
+    await first.promise;
+  });
+  const stop = screen.getByRole("button", {
+    name: en["workbench.stopWaiting"],
+  });
+  expect(stop).toBeEnabled();
+  act(() => calls[1]?.submit?.());
+  expect(stop).not.toBeInTheDocument();
+  view.rerender(layout(3));
+  expect(calls[1]?.signal?.aborted).toBe(false);
+  await act(async () => {
+    second.resolve(operation("submitted"));
+    await second.promise;
+  });
+});
+
 async function queueReplay() {
   const adapter = host();
   const replay = { read: vi.fn(), readRecord: vi.fn(), control: vi.fn() };

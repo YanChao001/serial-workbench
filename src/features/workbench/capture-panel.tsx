@@ -1,3 +1,4 @@
+import { useBeforeWorkbenchLeave } from "./workbench-dialog-exit";
 import { recordingKey } from "./capture-receipt";
 import { useMemo } from "react";
 import type {
@@ -110,6 +111,7 @@ export function CapturePanel({
   readStatus,
   startDisabled = disabled,
   onOpenReplay,
+  replayPicker,
   replayDisabled = disabled,
   watchActions,
   remote,
@@ -123,6 +125,12 @@ export function CapturePanel({
   readStatus?: CaptureStatusReader;
   startDisabled?: boolean;
   onOpenReplay?: () => void;
+  replayPicker?: {
+    id: string;
+    message: string;
+    stopLabel: string;
+    stop: () => void;
+  };
   replayDisabled?: boolean;
   watchActions: HostContextValue["watchActions"];
   remote?: {
@@ -137,6 +145,7 @@ export function CapturePanel({
     onReplay?: (reference: ObjectRef) => void;
   };
 }) {
+  useBeforeWorkbenchLeave(() => replayPicker?.stop());
   const target = remote?.target;
   const startChecks = useMemo<HostActionCheckInput[]>(
     () =>
@@ -227,13 +236,19 @@ export function CapturePanel({
           <Button
             size="sm"
             variant="outline"
-            onClick={onOpenReplay}
-            disabled={replayDisabled}
+            onClick={replayPicker?.stop ?? onOpenReplay}
+            disabled={!replayPicker && replayDisabled}
+            aria-describedby={replayPicker?.id}
           >
-            {labels.openReplay}
+            {replayPicker?.stopLabel ?? labels.openReplay}
           </Button>
         )}
       </div>
+      {replayPicker && (
+        <p role="status" id={replayPicker.id}>
+          {replayPicker.message}
+        </p>
+      )}
       {remote ? (
         <p className="text-muted-foreground">{remote.saveLabel}</p>
       ) : null}
@@ -241,7 +256,7 @@ export function CapturePanel({
         <p role="alert" className="text-destructive">
           {remote.error}
         </p>
-      ) : !captures.length && !captureOperations.length ? (
+      ) : !replayPicker && !captures.length && !captureOperations.length ? (
         <p className="text-muted-foreground">{labels.emptyTasks}</p>
       ) : null}
       <ul>
