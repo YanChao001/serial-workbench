@@ -4,6 +4,7 @@ import { preventEditorEnter } from "@/commands/guard-action-enter";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { useI18n } from "@/providers/i18n";
+import { GuardedActionButton } from "./guarded-action-button";
 import { useDraftInput } from "./use-draft-input";
 import { CLIENT_DRAFT_MAX_BYTES } from "@/lib/client-settings";
 import {
@@ -28,6 +29,7 @@ function TemplateVariableInput({
 }) {
   const { t } = useI18n();
   const input = useDraftInput();
+  const [inputVersion, setInputVersion] = useState(0);
   const empty = value === "";
   const status =
     value === undefined
@@ -60,10 +62,13 @@ function TemplateVariableInput({
         aria-invalid={!!limitId}
         aria-describedby={limitId ?? (status ? id + "-state" : undefined)}
         onKeyDown={preventEditorEnter}
-        onChange={(event) => onChange(event.currentTarget.value || undefined)}
+        onChange={(event) => {
+          setInputVersion((version) => version + 1);
+          onChange(event.currentTarget.value || undefined);
+        }}
       />
-      <Button
-        type="button"
+      <GuardedActionButton
+        scope={`${inputVersion}:${empty}:${disabled}`}
         className="w-full"
         variant="outline"
         aria-label={t(
@@ -76,7 +81,7 @@ function TemplateVariableInput({
         onClick={() => onChange(empty ? undefined : "")}
       >
         {t(empty ? "commandLibrary.unsetValue" : "commandLibrary.emptyValue")}
-      </Button>
+      </GuardedActionButton>
     </>
   );
 }
@@ -99,9 +104,11 @@ export function CommandTemplateApplication({
     () => parseCommandTemplate(command.body),
     [command.body],
   );
-  const [values, setValues] = useState<ReadonlyMap<string, string>>(
-    () => new Map(),
-  );
+  // 同一变量可出现在多处。任何修改都让按下时的整份预览失效。
+  const [{ values, revision }, setVariables] = useState(() => ({
+    values: new Map<string, string>(),
+    revision: 0,
+  }));
   const expanded = useMemo(
     () => expandCommandTemplate(template.parts, values),
     [template, values],
@@ -113,11 +120,11 @@ export function CommandTemplateApplication({
       : -1;
   function changeValue(name: string, value: string | undefined) {
     // 只有“使用空值”能确认空参数。删光内容时恢复待填，不裁掉实际输入的空格。
-    setValues((current) => {
-      const next = new Map(current);
+    setVariables((current) => {
+      const next = new Map(current.values);
       if (value === undefined) next.delete(name);
       else next.set(name, value);
-      return next;
+      return { values: next, revision: current.revision + 1 };
     });
   }
 
@@ -170,8 +177,8 @@ export function CommandTemplateApplication({
             {t("commandLibrary.locateVariable")}
           </Button>
         )}
-        <Button
-          type="button"
+        <GuardedActionButton
+          scope={`${revision}:${hasDraft}:${disabled}`}
           size="sm"
           aria-describedby={body === "" ? id + "-empty" : undefined}
           disabled={disabled || !body}
@@ -184,7 +191,7 @@ export function CommandTemplateApplication({
               ? "commandLibrary.replaceDraft"
               : "commandLibrary.applyDraft",
           )}
-        </Button>
+        </GuardedActionButton>
       </div>
     </div>
   );

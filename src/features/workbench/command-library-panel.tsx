@@ -361,6 +361,7 @@ export default function CommandLibraryPanel({
     if (moveSource) cancelMove();
     else if (group && groups && commands) {
       endDrag();
+      setCompleted(undefined);
       setMoveSource({ command, group, groups, commands, query });
     }
   }
@@ -711,6 +712,7 @@ export default function CommandLibraryPanel({
     setMoveSource(undefined);
     if (next.isNew || next.kind === "group") restoreFocus("editor");
     const baseline = { editor: next };
+    setCompleted(undefined);
     setProblem(undefined);
     setDeletePending(false);
     setHistory({ baseline, steps: [baseline], position: 0, editVersion: 0 });

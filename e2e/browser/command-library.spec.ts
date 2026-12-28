@@ -889,7 +889,7 @@ test("placing a command in its current position leaves the library revision inta
 
 test("a command move receipt leaves focus on the dialog close button when the user moves away", async ({
   page,
-}) => {
+}, info) => {
   const { entry, dialog } = await mockLibrary(page);
   await entry.click();
   const button = (name: string) =>
@@ -909,6 +909,20 @@ test("a command move receipt leaves focus on the dialog close button when the us
     dialog.getByText("Command library saved", { exact: true }),
   ).toBeVisible();
   await expect(close).toBeFocused();
+  await button("Move Command 2").press("Enter");
+  await expect(dialog.getByText("Move Command 2 from Modem")).toBeVisible();
+  const saved = dialog.getByText("Command library saved", { exact: true });
+  await expect(saved).toHaveCount(0);
+  await page.screenshot({ path: info.outputPath("move-after-save.png") });
+  await page.keyboard.press("Escape");
+  await expect(button("Move Command 2")).toBeFocused();
+  await expect(saved).toHaveCount(0);
+  expect(
+    await page.evaluate(() => window.commandLibraryFixture.acceptedWrites),
+  ).toBe(1);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
 });
 
 test("a held place at end action cannot follow the selected destination", async ({
@@ -1428,7 +1442,7 @@ for (const keepNote of [true, false]) {
 
 test("command library reads one page at a time, moves across pages and waits for the save receipt", async ({
   page,
-}) => {
+}, info) => {
   const { entry, dialog } = await mockLibrary(page);
   await entry.click();
   await dialog.getByRole("button", { name: "Modem", exact: true }).click();
@@ -1483,15 +1497,24 @@ test("command library reads one page at a time, moves across pages and waits for
     { view: "commands", groupId: "g1", after: "c31" },
     { view: "commands", groupId: "g1" },
   ]);
+  await page.setViewportSize({ width: 760, height: 640 });
   await dialog.getByRole("button", { name: "New group", exact: true }).click();
   await dialog
     .getByRole("textbox", { name: "Name", exact: true })
     .fill("Recovery");
+  const saved = dialog.getByText("Command library saved", { exact: true });
+  await expect(saved).toHaveCount(0);
+  expect(
+    await page.evaluate(() => window.commandLibraryFixture.acceptedWrites),
+  ).toBe(1);
+  await page.screenshot({ path: info.outputPath("group-after-save.png") });
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(
     dialog.getByRole("textbox", { name: "Name", exact: true }),
   ).toHaveValue("Recovery");
+  await expect(saved).toHaveCount(0);
   await letSaveFinish(page, 2);
+  await expect(saved).toBeVisible();
   await expect(
     dialog.getByRole("button", { name: "Recovery", exact: true }),
   ).toBeVisible();
@@ -1678,6 +1701,54 @@ test("IME confirmation in a command name does not save an unfinished edit", asyn
   expect(
     await page.evaluate(() => window.commandLibraryFixture.acceptedWrites),
   ).toBe(1);
+});
+
+test("held template actions cannot clear a changed variable or replace the draft with a later preview", async ({
+  page,
+}, info) => {
+  const { entry, dialog } = await mockLibrary(page);
+  const draft = page.getByRole("textbox", {
+    name: "Send draft",
+    exact: true,
+    includeHidden: true,
+  });
+  await draft.fill("AT+STATUS");
+  await entry.click();
+  const button = (name: string) =>
+    dialog.getByRole("button", { name, exact: true });
+  await button("Modem").click();
+  await button("Command 0").click();
+  await button("Set variable optional to an empty value").click();
+  const slot = dialog.getByRole("textbox", {
+    name: "Variable slot",
+    exact: true,
+  });
+  await slot.fill("1");
+  await releaseAfterEdit(
+    page,
+    button("Set variable slot to an empty value"),
+    slot,
+    "2",
+  );
+  await expect(slot).toHaveValue("2");
+  await expect(slot).toBeFocused();
+  const replace = button("Replace send draft");
+  await releaseAfterEdit(page, replace, slot, "3");
+  await expect(slot).toBeFocused();
+  const preview = "S=3/${raw}/3/";
+  await expect(dialog.getByText(preview, { exact: true })).toBeVisible();
+  await expect(draft).toHaveValue("AT+STATUS");
+  await dialog.screenshot({ path: info.outputPath("changed-preview.png") });
+  await replace.press("Enter");
+  await expect(dialog).toBeHidden();
+  await expect(entry).toBeFocused();
+  await expect(draft).toHaveValue(preview);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+  expect(
+    await page.evaluate(() => window.commandLibraryFixture.acceptedWrites),
+  ).toBe(0);
 });
 
 test("IME confirmation and Enter in a template variable preserve the existing send draft", async ({
@@ -2633,6 +2704,10 @@ test("command archive picker cancellation is inert and import refreshes only aft
   await expect(
     dialog.getByRole("button", { name: "Imported archive" }),
   ).toBeVisible();
+  await dialog.getByRole("button", { name: "Modem", exact: true }).click();
+  await expect(
+    dialog.getByRole("button", { name: "New command", exact: true }),
+  ).toBeEnabled();
   await exportButton.click();
   await expect(
     dialog.getByText("Command library exported", { exact: true }),
@@ -2645,6 +2720,15 @@ test("command archive picker cancellation is inert and import refreshes only aft
     "commandArchiveSource",
     "commandArchiveTarget",
   ]);
+  await dialog
+    .getByRole("button", { name: "New command", exact: true })
+    .click();
+  await expect(
+    dialog.getByRole("textbox", { name: "Name", exact: true }),
+  ).toBeFocused();
+  await expect(
+    dialog.getByText("Command library exported", { exact: true }),
+  ).toHaveCount(0);
 });
 
 test("command library keeps a long paste intact and checks UTF-8 bytes before saving", async ({
