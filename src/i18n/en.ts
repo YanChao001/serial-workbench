@@ -2794,6 +2794,10 @@ export const en = {
   "workbench.firmware.refreshTools": "Refresh flash tools",
   "workbench.firmware.refresh": "Refresh",
   "workbench.firmware.listFailed": "Could not load flash tools.",
+  "workbench.firmware.fileKept":
+    "Stopped waiting. Kept {name}. Close any open file dialog before choosing again.",
+  "workbench.firmware.fileWaitStopped":
+    "Stopped waiting. This selection will be ignored. Close any open file dialog before choosing again.",
   "workbench.firmware.filePicking": "Choosing firmware…",
   "workbench.firmware.fileHostMismatch":
     "The file is from another host. Choose firmware on the target host.",

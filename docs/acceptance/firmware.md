@@ -537,6 +537,8 @@ USB DFU 和 OpenOCD 对照写入、读回退出码和两份摘要。USB DFU 核�
 
 USB DFU 切换目标或重新扫描时清空文件，起始地址恢复配方基址，即使设备序列号相同或重选原路径也须重新选取文件。文件选择尚未返回时切换目标，旧选择结束后应仍为空且确认不可用。
 
+**退出选取与重试。** [#1766](https://github.com/YanChao001/serial-workbench/pull/1766) [串口固件](../../e2e/browser/firmware.spec.ts)替换文件时停止等待，显示保留的原文件名。若系统文件窗口仍打开，先关闭再重选。新选取未完成时放回旧错误，文件不清空，确认仍不可用。[USB DFU](../../e2e/browser/usb-dfu.spec.ts)切换目标后立即可重新选择，无需等旧文件返回。[组件](../../src/features/workbench/firmware-review.test.tsx)核对取消离开面板后旧选择不能覆盖新文件。窗口关闭与原生焦点另验。
+
 **替换固件。** 三种模式共用文件选择。用 `pnpm test:ui e2e/browser/firmware.spec.ts` 延迟文件返回。等待时显示选择状态，保留按钮焦点，不能重复打开或进入烧录确认。取消选择保留原文件。替换失败或文件来自其他 Host 时清空旧文件，按窗口权限、文件访问或主机不符提示处理，保留错误码。重新选取成功后清除提示。[#1510](https://github.com/YanChao001/serial-workbench/pull/1510)
 
 **串口刷新。** 运行 `pnpm test:ui e2e/browser/firmware.spec.ts -g "refresh before flashing"`。模拟查询失败后重试，返回前不能提交。修订 10 只换序，核对默认工具、已选固件、偏移和刷新按钮焦点。再次选择文件时，令修订 11 移除配方或替换同名归档。重选后再返回旧文件，文件应为空，偏移归零。换包后重新选择文件，取消确认仍未启动，再确认只提交一次新摘要和修订 11。
