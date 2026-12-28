@@ -2800,6 +2800,8 @@ export const en = {
     "Access denied. Choose a readable firmware file.",
   "workbench.firmware.fileFailed":
     "Could not choose firmware. Select the file again.",
+  "workbench.firmware.addressFormat":
+    "Enter a decimal or 0x-prefixed hexadecimal value on one line without spaces.",
   "workbench.firmware.invalidRange":
     "Choose an offset aligned to a {size}-byte sector and a nonempty image that fits the tool range.",
   "workbench.firmware.review": "Review flash",

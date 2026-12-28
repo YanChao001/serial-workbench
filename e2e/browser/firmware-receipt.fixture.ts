@@ -1,4 +1,43 @@
 import { expect, test, type Locator } from "@playwright/test";
+import { pasteLines } from "./automation-hex";
+
+export async function rejectSplitAddress(
+  address: Locator,
+  review: Locator,
+  valid: string,
+) {
+  await address.fill(valid);
+  await expect(review).toBeEnabled();
+  const split = valid.slice(0, -2) + "\n" + valid.slice(-2);
+  await address.focus();
+  await address.selectText();
+  await address.page().keyboard.insertText(split);
+  // 浏览器可能在 beforeinput 之前将换行替换为空格。
+  await expect(address).not.toHaveValue(valid);
+  await expect(address).toHaveAttribute("aria-invalid", "true");
+  await expect(review).toBeDisabled();
+  await expect(address).toHaveAccessibleDescription(/单行|one line/);
+  await address.fill(valid);
+  await pasteLines(address, split);
+  await expect(address).toHaveValue("");
+  await expect(review).toBeDisabled();
+  await address.fill(valid);
+  expect(
+    await address.evaluate((field, text) => {
+      const dataTransfer = new DataTransfer();
+      dataTransfer.setData("text/plain", text);
+      const event = new DragEvent("drop", {
+        dataTransfer,
+        bubbles: true,
+        cancelable: true,
+      });
+      field.dispatchEvent(event);
+      return event.defaultPrevented;
+    }, split),
+  ).toBe(true);
+  await expect(address).toHaveValue("");
+  await expect(review).toBeDisabled();
+}
 
 export async function checkReadbackReceipt(
   panel: Locator,

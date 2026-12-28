@@ -59,7 +59,8 @@ it("requires a fresh Enter at both stages of firmware confirmation", async () =>
   expect(screen.queryByRole("dialog")).toBeNull();
   view.rerender(form(4096));
   expect(screen.queryByRole("dialog")).toBeNull();
-  fireEvent.click(review);
+  expect(review).not.toBeInTheDocument();
+  fireEvent.click(button(t("workbench.firmware.review")));
   await screen.findByRole("dialog");
   fireEvent.click(button(t("workbench.cancel")));
   expect(start).not.toHaveBeenCalled();

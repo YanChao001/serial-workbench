@@ -1,7 +1,7 @@
 import { useId, useRef, useState } from "react";
 import { guardControlActivation } from "@/commands/guard-action-enter";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { SingleLineDraftInput } from "@/components/single-line-draft-input";
+import { GuardedActionButton } from "./guarded-action-button";
 import type { Translate } from "@/i18n/translate";
 import {
   FirmwareConfirmation,
@@ -43,6 +43,12 @@ export function FirmwareReview({
   const review = useRef<HTMLButtonElement>(null);
   const [reviewed, setReviewed] = useState<string>();
   const { file, picking } = filePicker;
+  const invalid =
+    address && (!address.value || /\s/.test(address.value))
+      ? t("workbench.firmware.addressFormat")
+      : file && !range
+        ? invalidRange
+        : undefined;
   const rangeLabel = range
     ? formatFlashRange(range.start, range.end, addressDigits)
     : "—";
@@ -68,13 +74,15 @@ export function FirmwareReview({
         {address && (
           <div className="workbench-form-row">
             <label htmlFor={addressId}>{address.label}</label>
-            <Input
+            <SingleLineDraftInput
               id={addressId}
+              type="text"
               value={address.value}
-              onChange={(event) => address.onChange(event.currentTarget.value)}
+              onValueChange={address.onChange}
               autoComplete="off"
               spellCheck={false}
-              aria-invalid={!!file && !range}
+              aria-invalid={!!invalid}
+              aria-describedby={invalid ? addressId + "-error" : undefined}
             />
           </div>
         )}
@@ -87,17 +95,21 @@ export function FirmwareReview({
           </p>
         </div>
       </div>
-      {file && !range && <p role="status">{invalidRange}</p>}
+      {invalid && (
+        <p id={addressId + "-error"} role="status">
+          {invalid}
+        </p>
+      )}
       <div className="flex justify-end">
-        <Button
-          type="button"
+        <GuardedActionButton
+          scope={scope ?? ""}
           ref={review}
           onKeyDownCapture={guardControlActivation}
           disabled={!scope}
           onClick={() => setReviewed(scope)}
         >
           {t("workbench.firmware.review")}
-        </Button>
+        </GuardedActionButton>
       </div>
       {reviewed && reviewed === scope && file && range && (
         <FirmwareConfirmation

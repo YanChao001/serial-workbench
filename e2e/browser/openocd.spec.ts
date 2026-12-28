@@ -9,7 +9,10 @@ import type {
 } from "@serial-workbench/contracts";
 import { en } from "../../src/i18n/en";
 import { operation } from "../../src/features/workbench/test-fixtures";
-import { checkReadbackReceipt } from "./firmware-receipt.fixture";
+import {
+  rejectSplitAddress,
+  checkReadbackReceipt,
+} from "./firmware-receipt.fixture";
 import { seedWorkbenchFixture } from "./workbench.fixture";
 
 const hostId = "workbench-gui-host";
@@ -385,6 +388,7 @@ for (const terminal of [
         await startAddress.fill(address);
         await expect(review).toBeDisabled();
       }
+      await rejectSplitAddress(startAddress, review, "0x08000000");
       await startAddress.fill("0x08000000");
       await review.click();
       const confirm = page.getByRole("dialog", { name: reviewName });

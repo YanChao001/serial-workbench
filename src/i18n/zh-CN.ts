@@ -2552,6 +2552,8 @@ export const zhCN = {
     "无法选择固件。请检查当前窗口的文件访问权限。",
   "workbench.firmware.fileAccess": "无法读取文件。请选择可读的固件文件。",
   "workbench.firmware.fileFailed": "无法选择固件。请重新选择文件。",
+  "workbench.firmware.addressFormat":
+    "请输入单行十进制数或以 0x 开头的十六进制数，不含空格。",
   "workbench.firmware.invalidRange":
     "请输入以 {size} 字节扇区对齐且在工具范围内的偏移，固件必须非空。",
   "workbench.firmware.review": "确认烧录",
