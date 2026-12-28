@@ -477,6 +477,7 @@
 | P0     | 回放与修复 → 选取来源与输出位置                    | [#1770](https://github.com/YanChao001/serial-workbench/pull/1770) 切页曾锁住录制，导出插件重启后可能带回过期路径。选取可停止等待，恢复副本与录制目标分开命名，切页和插件变化中止过期选择。[中英复验](./acceptance/logging.md#结构化日志log-03)。                                                                                                          |
 | P1     | 回放与修复 → 读取校验报告                          | [#1771](https://github.com/YanChao001/serial-workbench/pull/1771) 受损录制也只显示任务已完成。校验按钮旁直列容器、来源和恢复结论，保留异常卷、未结算发送及已校验记录数。[中英文与重试](./acceptance/logging.md#崩溃安全log-12)。                                                                                                                          |
 | P0     | 发送式回放 → 选录制和生成预览                      | [#1772](https://github.com/YanChao001/serial-workbench/pull/1772) 选源时没有退出等待的入口，目标只读后仍被旧预览锁住。现在可停止等待，失去目标时解锁并引导重选。旧应答不替换新字节，必须重新确认。[实测](./acceptance/replay.md#发送式回放保护log-14)。                                                                                                   |
+| P0     | 模拟录制对端 → 跨标签输入与重读                    | [#1773](https://github.com/YanChao001/serial-workbench/pull/1773) 切回时曾清空未提交的 HEX，并把缺失的响应当成空列表。现在按视图和会话隔离输入，重新核对进度与回执后才允许继续。[双标签与中文窄窗复验](./acceptance/replay.md#录制交互模拟log-09)。                                                                                                       |
 
 ### 跨界面复验
 
