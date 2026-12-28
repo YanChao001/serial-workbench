@@ -396,6 +396,17 @@ test("receive context copies, previews exact selected bytes, and locates the ori
   const submenu = page.getByRole("menu").filter({ has: hexOption });
   expect((await submenu.boundingBox())!.width).toBeLessThan(192);
   await expect(hexOption).toHaveCSS("height", "24px");
+  await hexOption.hover();
+  await page.mouse.down();
+  try {
+    await submenu.getByRole("menuitem").last().hover();
+  } finally {
+    await page.mouse.up();
+  }
+  await expect(hexOption).toBeVisible();
+  expect(
+    await page.evaluate(() => window.workbenchFixture.copiedLanInfo),
+  ).toEqual([]);
   await hexOption.click();
   await expect
     .poll(() =>

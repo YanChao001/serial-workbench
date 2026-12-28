@@ -4,6 +4,7 @@ import * as React from "react"
 import { cn } from "cn"
 import { guardControlActivation } from "@/commands/guard-action-enter"
 import { onInitialEscape } from "@/commands/shortcuts"
+import { choicePointerHandlers } from "../choice-pointer"
 import { Select as SelectPrimitive } from "radix-ui"
 import { ChevronDownIcon, CheckIcon, ChevronUpIcon } from "lucide-react"
 
@@ -90,6 +91,7 @@ function SelectContent({
         position={position}
         align={align}
         {...props}
+        {...choicePointerHandlers(props)}
       >
         <SelectScrollUpButton />
         <SelectPrimitive.Viewport data-slot="select-viewport">
