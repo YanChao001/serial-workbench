@@ -710,6 +710,7 @@ export async function seedWorkbenchFixture(
       state: "ready" | "held" | "denied";
       delayRuleReply?: "preflight" | "admission" | "cancelCheck";
       delayFirstCancellationReply?: boolean;
+      cancelPublished?: boolean;
       calendarInitiallyQueued?: boolean;
       firstScriptCompletes?: boolean;
       delayAutomationCheck?: number;
@@ -5075,16 +5076,32 @@ export async function seedWorkbenchFixture(
                 };
               }
               if (
-                automationOperation?.state === "running" &&
                 request.method === "action.invoke" &&
                 request.params.actionId === "operation.cancel" &&
-                request.params.target.id === automationOperation.operationId
+                ((automation?.cancelPublished &&
+                  publishedOperations.has(request.params.target.id)) ||
+                  (automationOperation?.state === "running" &&
+                    request.params.target.id ===
+                      automationOperation.operationId))
               ) {
-                automationOperation = {
-                  ...automationOperation,
-                  revision: "2",
-                  state: "cancel_requested",
-                };
+                const id = request.params.target.id;
+                const published =
+                  automation?.cancelPublished && publishedOperations.get(id);
+                if (published) {
+                  const updated: Operation = {
+                    ...published,
+                    revision: String(BigInt(published.revision) + 1n),
+                    state: "cancel_requested",
+                  };
+                  publishedOperations.set(id, updated);
+                  if (!delayedCancellationReply) broadcastOperation(updated);
+                } else if (automationOperation) {
+                  automationOperation = {
+                    ...automationOperation,
+                    revision: "2",
+                    state: "cancel_requested",
+                  };
+                }
                 if (delayedCancellationReply) {
                   delayedCancellationReply = false;
                   fixture.automationCancelReplyHeld = true;
@@ -5117,7 +5134,7 @@ export async function seedWorkbenchFixture(
                       result: {
                         kind: "cancellation_requested",
                         value: {
-                          operationId: automationOperation.operationId,
+                          operationId: id,
                           state: "cancel_requested",
                         },
                       },

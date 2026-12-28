@@ -531,6 +531,8 @@ RTS 结算后焦点回到原按钮。发送定时 BREAK 后，停止可用时接
 
 ## 连接时序编排（CONN-10）
 
+[#1736](https://github.com/YanChao001/serial-workbench/pull/1736) [停止按压和迟到回执](../../e2e/browser/tool-stop.spec.ts)与[回放](./replay.md#发送式回放保护log-14)共用场景，核对同设备两次时序之间不转交按压和错误。窄窗从活动定位其他客户端的连接时序，顶部显示任务编号、设备、来源和执行状态，不提供取消或重新执行，返回活动无写入。
+
 [#1612](https://github.com/YanChao001/serial-workbench/pull/1612) [连接序列](../../e2e/browser/connection-sequence.spec.ts)分别向打开前等待、步骤等待和就绪超时粘贴两行数字，保留分隔，标明有误的步骤并阻止启动。更正后按原序列提交。
 
 [#1551](https://github.com/YanChao001/serial-workbench/pull/1551) 在[受控浏览器](../../e2e/browser/connection-sequence.spec.ts)复现长按 Enter 连续下移和删除后误添加 DTR 步骤。修复后，移到中间仍聚焦方向按钮，到边界转到该步骤类型，删除最后一步后停在「添加步骤」。恢复空白后直接关闭，编辑和校验期间未提交时序。

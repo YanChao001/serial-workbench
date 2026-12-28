@@ -1751,6 +1751,9 @@
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
 }
+.workbench-dialog:has(.workbench-operation-history) {
+  --workbench-dialog-height: 14rem;
+}
 .workbench-dialog:has([data-history-revoked]) {
   --workbench-dialog-height: auto;
   --workbench-dialog-width: 32rem;

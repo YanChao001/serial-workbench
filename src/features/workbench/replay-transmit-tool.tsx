@@ -24,7 +24,10 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { nativeErrorCode, nativeErrorText } from "@/lib/native-error";
-import { requestOperationCancel } from "@/lib/operation-cancel";
+import {
+  ToolOperationStatus,
+  ToolOperationHistory,
+} from "./tool-operation-status";
 import type { SelectedFileResource } from "@/lib/tauri";
 import { rpcJsonObject } from "@/lib/rpc-json";
 import type { HostContextValue } from "@/providers/host-context";
@@ -62,9 +65,11 @@ function validSourceField(field: SourceField, value: string) {
 export default function ReplayTransmitTool({
   host,
   revealedOperationId,
+  returnToActivity,
 }: {
   host: HostContextValue;
   revealedOperationId?: string;
+  returnToActivity?: () => void;
 }) {
   const { t } = useI18n();
   const id = useId();
@@ -90,7 +95,6 @@ export default function ReplayTransmitTool({
       ? t("workbench.replayTransmit.limit")
       : nativeErrorText(error, t);
   const action = useToolAction(formatError);
-  const stop = useToolAction(formatError);
   const { devices, sessions, replaySessionEpochs } = host.state;
   const attachment = host.connection?.attachment;
   const labels = useMemo(() => deviceLabelsById(devices), [devices]);
@@ -227,17 +231,16 @@ export default function ReplayTransmitTool({
     return !current || item.acceptedAt > current.acceptedAt ? item : current;
   }, undefined);
   const operationId = acceptedId ?? revealedOperationId ?? latest?.operationId;
-  const detail = operations.find((item) => item.operationId === operationId);
-  const summary = operationSummaries.find(
-    (item) => item.operationId === operationId,
-  );
+  const matches = (item: OperationSummary) =>
+    item.operationId === operationId && item.actionId === "replay.transmit";
+  const detail = operations.find(matches);
+  const summary = operationSummaries.find(matches);
   const operation =
     detail && (!summary || BigInt(detail.revision) >= BigInt(summary.revision))
       ? detail
       : undefined;
-  const operationState = operation?.state ?? summary?.state;
-  const stopTarget = summary ?? detail;
-  const busy = action.busy || isOperationActive(operationState);
+  const current = operation ?? summary;
+  const busy = action.busy || isOperationActive(current?.state);
   const visible =
     availability?.scope === plannedParams && availability?.canRead === true;
   const canSend = !!(
@@ -253,6 +256,32 @@ export default function ReplayTransmitTool({
   );
   const body = useMemo(() => (bytes ? formatHex(bytes) : ""), [bytes]);
 
+  const receipt = current && (
+    <ToolOperationStatus
+      host={host}
+      operation={current}
+      stopLabel={t("workbench.replayTransmit.stop")}
+    >
+      {operationText(t, () => "").states[current.state]}
+      {operation?.result?.kind === "file_transfer"
+        ? " · " +
+          t("workbench.replayTransmit.settled", {
+            accepted: operation.result.value.accepted,
+            requested: operation.result.value.requested,
+            unknown: operation.result.value.unknown,
+          })
+        : null}
+    </ToolOperationStatus>
+  );
+  if (revealedOperationId)
+    return (
+      <ToolOperationHistory
+        operationId={revealedOperationId}
+        returnToActivity={returnToActivity}
+      >
+        {receipt}
+      </ToolOperationHistory>
+    );
   return (
     <div
       className="workbench-replay-transmit grid min-w-0 gap-3 py-2"
@@ -535,37 +564,11 @@ export default function ReplayTransmitTool({
         >
           {t("workbench.replayTransmit.send")}
         </GuardedActionButton>
-        {stopTarget && isOperationActive(operationState) && (
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={stop.busy || operationState === "cancel_requested"}
-            onClick={() =>
-              void stop.run((signal) =>
-                requestOperationCancel(host, stopTarget, signal),
-              )
-            }
-          >
-            {t("workbench.replayTransmit.stop")}
-          </Button>
-        )}
       </div>
-      {operationState && (
-        <p role="status" className="text-sm text-muted-foreground">
-          {operationText(t, () => "").states[operationState]}
-          {operation?.result?.kind === "file_transfer"
-            ? " · " +
-              t("workbench.replayTransmit.settled", {
-                accepted: operation.result.value.accepted,
-                requested: operation.result.value.requested,
-                unknown: operation.result.value.unknown,
-              })
-            : null}
-        </p>
-      )}
-      {(stop.error ?? action.error) && (
+      {receipt}
+      {action.error && (
         <p role="alert" className="text-sm text-destructive">
-          {stop.error ?? action.error}
+          {action.error}
         </p>
       )}
     </div>

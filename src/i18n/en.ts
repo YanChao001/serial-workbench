@@ -3281,9 +3281,6 @@ export const en = {
   "scriptDebug.pauseChanged":
     "The pause changed. Use the current stack or try again.",
   "trustedScript.history": "Script task details",
-  "trustedScript.task": "Task",
-  "trustedScript.requestingStop": "Requesting stop…",
-  "trustedScript.backToActivity": "Back to activity",
   "trustedScript.historyMissing":
     "Script details are unavailable. Return to Activity to check the task status.",
   "trustedScript.detailsUnavailable": "Script details are unavailable.",
@@ -6332,6 +6329,10 @@ export const en = {
   "workbench.operation.cancelled": "Stopped",
   "workbench.operation.interrupted": "Interrupted",
   "workbench.operation.unknown": "Outcome unconfirmed",
+  "workbench.operation.backToActivity": "Back to activity",
+  "workbench.operation.unavailable": "Task details are unavailable.",
+  "workbench.operation.task": "Task",
+  "workbench.operation.requestingStop": "Requesting stop…",
   "workbench.operation.thisClient": "This window",
   "workbench.operation.otherClient": "Other client",
   "workbench.operation.background": "Show background operations",

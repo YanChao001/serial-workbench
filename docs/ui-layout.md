@@ -435,6 +435,8 @@
 | P0     | 调试变量 → 长名称预览与精确监视                    | [#1734](https://github.com/YanChao001/serial-workbench/pull/1734) 96 与 97 个代码单元的同前缀变量曾被归到同一个名称下。超长名称保留首尾供筛选和查看，只有完整名称可监视。长名称按宽度独占一行。[断点与宽窄窗复验](./acceptance/automation.md#用户脚本调试auto-03)。                                                                                       |
 | P0     | 脚本任务 → 停止与切换                              | [#1735](https://github.com/YanChao001/serial-workbench/pull/1735) 同会话新任务接替时，松手曾取消新任务。按压绑定原任务，等待、已请求和已停止分开显示。[按压与迟到授权](./acceptance/automation.md#用户脚本运行auto-01)。                                                                                                                                  |
 | P1     | 活动 → 脚本任务详情                                | [#1735](https://github.com/YanChao001/serial-workbench/pull/1735) 其他客户端或缺失详情曾打开空窗。说明定位限制，保留原任务编号及返回入口，撤权后清除输出。[脚本记录与回焦复验](./acceptance/automation.md#用户脚本运行auto-01)。                                                                                                                          |
+| P0     | 发送式回放 → 停止发送                              | [#1736](https://github.com/YanChao001/serial-workbench/pull/1736) 按住停止后新任务接替，曾向新任务发出取消。停止只作用于所示任务，标明实际会话与代次，历史定位不再同时要求选择发送目标。[回放复验](./acceptance/replay.md#发送式回放保护log-14)。                                                                                                         |
+| P0     | 连接时序 → 停止与历史定位                          | [#1736](https://github.com/YanChao001/serial-workbench/pull/1736) 新时序曾接收旧按压。按任务隔离停止和错误，其他客户端只显示回执。定位后先展示设备、任务和来源，可返回活动。[连接时序复验](./acceptance/connections.md#连接时序编排conn-10)。                                                                                                             |
 
 ### 跨界面复验
 
