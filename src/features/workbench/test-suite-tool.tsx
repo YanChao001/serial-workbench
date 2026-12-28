@@ -30,7 +30,7 @@ import {
   initialFaultSettings,
   type ResponseFaultSettings,
 } from "./suite-response-fault";
-import { Textarea } from "@/components/ui/textarea";
+import { JsonTextarea } from "./json-textarea";
 import { nativeErrorCode, nativeErrorText } from "@/lib/native-error";
 import { isRecord } from "@/lib/settings-model";
 import { isTauri, saveTextExport } from "@/lib/tauri";
@@ -584,12 +584,12 @@ function TestSuitePanel({
       <div className="workbench-tool-page grid flex-1 min-w-0 content-start">
         <div hidden={busy} className="grid min-w-0 gap-1">
           <label htmlFor={id}>{t("testSuite.definition")}</label>
-          <Textarea
+          <JsonTextarea
             ref={editor}
             id={id}
             value={definition}
             onChange={(event) => setDefinition(event.currentTarget.value)}
-            className="min-h-40 font-mono text-xs"
+            className="min-h-40"
             disabled={busy || fileBusy}
             aria-invalid={Boolean(parsed.error)}
             aria-describedby={parsed.error ? id + "-error" : undefined}

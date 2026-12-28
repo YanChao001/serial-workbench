@@ -35,7 +35,7 @@ import {
 import { parseAutomationHex, type AutomationHexError } from "./automation-hex";
 import { AutomationHexInput } from "./automation-hex-input";
 import { Progress } from "@/components/ui/progress";
-import { Textarea } from "@/components/ui/textarea";
+import { JsonTextarea } from "./json-textarea";
 import { BROWSER_FILE_LIMIT } from "@/lib/browser-file-transfer";
 import { nativeErrorCode, nativeErrorText } from "@/lib/native-error";
 import {
@@ -1110,12 +1110,10 @@ export function CommandSequenceTool({
             <label className="text-sm font-medium" htmlFor={id + "-definition"}>
               {t("commandSequence.definition")}
             </label>
-            <Textarea
+            <JsonTextarea
               ref={editor}
               id={id + "-definition"}
-              className="workbench-sequence-source font-mono text-xs"
-              spellCheck={false}
-              autoComplete="off"
+              className="workbench-sequence-source"
               disabled={busy}
               aria-invalid={!!error}
               aria-describedby={error ? id + "-error" : undefined}

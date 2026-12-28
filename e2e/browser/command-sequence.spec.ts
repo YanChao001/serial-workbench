@@ -173,6 +173,9 @@ test("command sequence previews configured branches and submits the current curs
     name: "Sequence definition (JSON)",
   });
   const definition = await editor.inputValue();
+  await expect(
+    dialog.locator(".workbench-json-ink [data-token=property]").first(),
+  ).toBeVisible();
   await expect(dialog.getByText(/Destination Virtual serial/)).toBeVisible();
   await expect(dialog.getByText("Send 41", { exact: true })).toBeVisible();
   await dialog.getByText("On timeout, then stop", { exact: true }).click();
