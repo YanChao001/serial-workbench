@@ -1,3 +1,4 @@
+import { expectGuardedEnter, holdEnter, repeatEnterAfterTab } from "./keyboard";
 import { pasteLines } from "./automation-hex";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { checkDisplayScale } from "./display-scale";
@@ -307,6 +308,44 @@ for (const load of [shippedChart, unsignedChart]) {
     await probe.dispose();
   });
 }
+
+test("chart disclosures need a fresh activation after pausing", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 375, height: 600 });
+  const { sample, read, open, payloads } = await chartFixture(
+    page,
+    unsignedChart,
+    { desktop: true },
+  );
+  payloads.push(read("0", "0", [sample("1", 12), sample("2", 24)]));
+  const view = await open();
+  const samples = view.locator("#samples");
+  const stats = view.locator("#statistics-label");
+  const openPanels = view.locator("details[open]");
+  await expect(view.locator("#values tr")).toHaveCount(2);
+  await repeatEnterAfterTab(page, view.locator("#follow"), samples);
+  await expect(openPanels).toHaveCount(0);
+  await repeatEnterAfterTab(page, samples, stats);
+  await expect(openPanels).toHaveCount(1);
+  await expect(view.locator("#values")).toBeVisible();
+  await samples.press("Space");
+  await page.keyboard.press("Tab");
+  await expect(openPanels).toHaveCount(0);
+  await expect(stats).toBeFocused();
+  await page.screenshot({ path: info.outputPath("chart-held.png") });
+  await switchToChinese(page);
+  await expect(view.locator("html")).toHaveAttribute("lang", "zh-CN");
+  for (const title of [samples, stats]) {
+    await expectGuardedEnter(title);
+    await holdEnter(page, title);
+    await expect(openPanels).toHaveCount(1);
+    await expect(title).toBeFocused();
+    await title.press("Space");
+    await expect(openPanels).toHaveCount(0);
+  }
+  await expect(view.locator("#cursor")).toBeEnabled();
+});
 
 test("a paused chart keeps the same sample, statistics channel and gap scope when regrouped", async ({
   page,

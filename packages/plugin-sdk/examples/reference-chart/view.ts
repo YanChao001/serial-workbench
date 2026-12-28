@@ -513,13 +513,18 @@ cursor.addEventListener("input", () => {
   updateCursor();
 });
 zoom.addEventListener("change", updateCursor);
-follow.addEventListener("keydown", (event) => {
-  if (
-    (event.key === "Enter" || event.key === " ") &&
-    (event.repeat || event.isComposing || event.keyCode === 229)
-  )
-    event.preventDefault();
-});
+for (const control of [
+  follow,
+  ...Array.from(document.querySelectorAll<HTMLElement>("summary")),
+]) {
+  control.addEventListener("keydown", (event) => {
+    if (
+      (event.key === "Enter" || event.key === " ") &&
+      (event.repeat || event.isComposing || event.keyCode === 229)
+    )
+      event.preventDefault();
+  });
+}
 follow.addEventListener("click", () => {
   if (pendingRows) {
     values.replaceChildren(...Array.from(pendingRows.rows));
