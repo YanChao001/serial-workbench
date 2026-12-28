@@ -1475,6 +1475,22 @@ export function WorkbenchTools({
         labels={labels.captureTools}
         catalog={catalog}
         sessionRefs={captureSessionRefs}
+        recordingDeviceId={context.session?.deviceId}
+        recordingSource={
+          !ready
+            ? t("workbench.disconnected")
+            : captureSessionRefs.length && context.session
+              ? t("workbench.tools.recordingSource", {
+                  device: sourceName ?? context.session.deviceId,
+                  session: context.session.sessionId,
+                  epoch: context.session.sessionEpoch,
+                })
+              : context.session?.state === "open" &&
+                  context.session.readOnly &&
+                  !context.isReplay
+                ? t("workbench.tools.recordingReadOnly")
+                : t("workbench.tools.recordingUnavailable")
+        }
         disabled={!ready}
         operations={host.state.operations}
         pickFile={(role, signal) =>

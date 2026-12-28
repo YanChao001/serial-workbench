@@ -2326,6 +2326,141 @@ test("runtime status links missing data, recording and manual verification witho
   await page.keyboard.press("Escape");
   await expect(trigger).toBeFocused();
 });
+for (const language of ["en", "zh"] as const) {
+  test(`capture disarms replacement after read-only recovery (${language})`, async ({
+    page,
+  }, info) => {
+    const zh = language === "zh";
+    const labels = zh ? zhCN : en;
+    const filename = zh
+      ? "固件验证-电源板-".repeat(9) + captureTarget.name
+      : captureTarget.name;
+    await page.setViewportSize({
+      width: zh ? 410 : 880,
+      height: zh ? 560 : 600,
+    });
+    await seedWorkbenchFixture(page, {
+      language,
+      theme: zh ? "dark" : "light",
+      watchSessionChanges: true,
+      captureTarget: { ...captureTarget, name: filename },
+      fileMetadata: metadata,
+    });
+    await page.goto("./#/");
+    await page
+      .getByRole("button", {
+        name: zh ? /Virtual serial/ : "Open Virtual serial",
+      })
+      .click();
+    await expect(
+      page.getByRole("tab", { name: "Virtual serial", exact: true }),
+    ).toBeVisible();
+    await page
+      .getByRole("button", {
+        name: zh ? "工作区菜单" : "Workspace menu",
+        exact: true,
+      })
+      .press("ArrowDown");
+    const name = labels["workbench.tools.captureTools"];
+    await page.getByRole("menuitem", { name, exact: true }).click();
+    const dialog = page.getByRole("dialog", { name, exact: true });
+    const begin = dialog.getByRole("button", {
+      name: labels["workbench.tools.startCapture"],
+      exact: true,
+    });
+    const confirm = dialog.getByRole("checkbox", {
+      name: labels["workbench.tools.confirmReplacement"],
+      exact: true,
+    });
+    await dialog
+      .getByRole("combobox", { name: labels["workbench.tools.writeMode"] })
+      .click();
+    await page
+      .getByRole("option", {
+        name: labels["workbench.tools.replace"],
+        exact: true,
+      })
+      .click();
+    await dialog
+      .getByRole("button", {
+        name: labels["workbench.tools.selectTarget"],
+        exact: true,
+      })
+      .click();
+    await confirm.check();
+    await expect(begin).toBeEnabled();
+    const file = dialog.getByText(filename, { exact: true });
+    await expect(file).toBeInViewport({ ratio: 1 });
+    const box = await confirm.boundingBox();
+    const text = await file.boundingBox();
+    if (!box || !text) throw new Error("Missing replacement controls");
+    if (zh) expect(text.y).toBeGreaterThanOrEqual(box.y + box.height);
+    else expect(text.x).toBeGreaterThan(box.x + box.width);
+    await dialog.screenshot({
+      path: info.outputPath("replace-ready-" + language + ".png"),
+    });
+    await publishSessionChange(page, 2, { readOnly: true });
+    await expect(begin).toBeDisabled();
+    await expect(confirm).toBeDisabled();
+    await expect(confirm).not.toBeChecked();
+    await expect(begin).toHaveAccessibleDescription(
+      labels["workbench.tools.recordingReadOnly"],
+    );
+    await dialog.screenshot({
+      path: info.outputPath("replace-readonly-" + language + ".png"),
+    });
+    await publishSessionChange(page, 3);
+    await expect(confirm).toBeEnabled();
+    await expect(confirm).not.toBeChecked({ timeout: 2000 });
+    await expect(begin).toBeDisabled();
+    await expect(begin).toHaveAccessibleDescription(
+      /Virtual serial.*session.*1/,
+    );
+    await expect(confirm).toHaveAccessibleDescription(
+      /explicit-ui-fixture.swb/,
+    );
+    await expect(
+      dialog.getByRole("textbox", {
+        name: labels["workbench.tools.recordingFile"],
+      }),
+    ).toHaveValue(filename);
+    await dialog.screenshot({
+      path: info.outputPath("replace-restored-" + language + ".png"),
+    });
+    await confirm.press("Space");
+    await expect(begin).toBeEnabled();
+    await dialog
+      .getByRole("tab", {
+        name: labels["workbench.tools.advanced"],
+        exact: true,
+      })
+      .click();
+    await expect(begin).toHaveAccessibleDescription(
+      /Virtual serial.*session.*1.*explicit-ui-fixture.swb/,
+    );
+    await expect(begin).toBeInViewport({ ratio: 1 });
+    await expect(
+      dialog.getByRole("textbox", {
+        name: labels["workbench.tools.capacityMiB"],
+      }),
+    ).toBeInViewport({ ratio: 1 });
+    expect(
+      await dialog.evaluate((el) => el.scrollWidth - el.clientWidth),
+    ).toBeLessThanOrEqual(1);
+    await dialog.screenshot({
+      path: info.outputPath("replace-advanced-" + language + ".png"),
+    });
+    await scan(page, '[role="dialog"]', info);
+    expect(
+      await page.evaluate(() =>
+        window.workbenchFixture.invocations.filter(
+          (c) => c.actionId === "capture.start",
+        ),
+      ),
+    ).toEqual([]);
+  });
+}
+
 test("capture limits send exact MiB bytes and replacement requires confirmation", async ({
   page,
 }, info) => {
@@ -2353,6 +2488,12 @@ test("capture limits send exact MiB bytes and replacement requires confirmation"
       2,
     ),
   );
+  await expect(
+    unboundDialog.getByRole("button", {
+      name: en["workbench.tools.startCapture"],
+      exact: true,
+    }),
+  ).toHaveAccessibleDescription(en["workbench.tools.recordingUnavailable"]);
   await unboundDialog.press("Escape");
   await expect(unboundDialog).toHaveCount(0);
   await openSession(page);

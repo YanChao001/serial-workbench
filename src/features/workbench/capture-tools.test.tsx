@@ -267,6 +267,71 @@ it.each([
     ).not.toBeInTheDocument();
   },
 );
+it.each(["read-only", "epoch", "device", "disconnect"] as const)(
+  "retires replacement consent after %s without erasing the recording draft",
+  async (change) => {
+    const start = vi.fn().mockResolvedValue(operation());
+    const readMetadata = vi.fn().mockResolvedValue({
+      fileRef: selectedFile.reference,
+      purpose: "capture_target",
+      length: "123",
+      fingerprint: "c".repeat(64),
+    });
+    const session = {
+      hostId: "host",
+      kind: "session",
+      id: "session",
+      sessionId: "session",
+      sessionEpoch: "1",
+    };
+    const panel = (changed = false) => (
+      <CaptureTools
+        contextKey="host:1"
+        watchActions={allowControlActions}
+        labels={toolLabels}
+        sessionRefs={
+          changed && change === "read-only"
+            ? []
+            : [
+                {
+                  ...session,
+                  sessionEpoch: changed && change === "epoch" ? "2" : "1",
+                },
+              ]
+        }
+        disabled={changed && change === "disconnect"}
+        recordingDeviceId={changed && change === "device" ? "other" : "first"}
+        onStart={start}
+        readMetadata={readMetadata}
+        pickFile={async () => selectedFile}
+      />
+    );
+    const view = render(panel());
+    await selectOption("Write mode", toolLabels.replace);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Select capture target" }),
+    );
+    const confirm = screen.getByRole("checkbox", {
+      name: "Confirm replacement",
+    });
+    const begin = screen.getByRole("button", { name: "Start capture" });
+    await waitFor(() => expect(confirm).toBeEnabled());
+    fireEvent.click(confirm);
+    await waitFor(() => expect(begin).toBeEnabled());
+    view.rerender(panel());
+    expect(confirm).toBeChecked();
+    view.rerender(panel(true));
+    expect(confirm).not.toBeChecked();
+    view.rerender(panel());
+    expect(confirm).not.toBeChecked();
+    expect(begin).toBeDisabled();
+    expect(screen.getByDisplayValue(selectedFile.name)).toBeVisible();
+    fireEvent.click(begin);
+    expect(start).not.toHaveBeenCalled();
+    fireEvent.click(confirm);
+    await waitFor(() => expect(begin).toBeEnabled());
+  },
+);
 it("requires the current original fingerprint confirmation before a raw replace", async () => {
   const start = vi.fn().mockResolvedValue(operation());
   const readMetadata = vi.fn().mockResolvedValue({
@@ -1445,7 +1510,7 @@ it("aborts metadata on attachment change and ignores a late snapshot", async () 
   let pending: AbortSignal | undefined;
   const props = {
     labels: toolLabels,
-    sessionRefs: [],
+    sessionRefs: [{ hostId: "host", kind: "session", id: "session" }],
     watchActions: allowControlActions,
     pickFile: async () => selectedFile,
     readMetadata: vi.fn((_ref: unknown, signal?: AbortSignal) => {
@@ -1618,7 +1683,7 @@ it("allows a new target selection while metadata is pending and ignores the old 
     <CaptureTools
       contextKey="host:1"
       labels={toolLabels}
-      sessionRefs={[]}
+      sessionRefs={[{ hostId: "host", kind: "session", id: "session" }]}
       pickFile={pick}
       readMetadata={readMetadata}
       watchActions={allowControlActions}
