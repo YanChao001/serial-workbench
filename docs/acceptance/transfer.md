@@ -198,6 +198,8 @@ Windows 代码候选 `e2bf4acfe8e1a353c9a99b2a02f26bfe0372a0a0` 使用固定 Nod
 
 ## 设备文件工作台（XFER-06）
 
+[#1761](https://github.com/YanChao001/serial-workbench/pull/1761) 在 420 像素宽的[受控浏览器](../../e2e/browser/device-files.spec.ts)删除 `/flash/wave.bin`，分别中断任务状态查询和设备报告读取。核对结果未知时仍显示路径和任务编号，回车刷新后显示设备核验结果，焦点回到路径，空闲确认保持未选。全程仅调用一次列目录、一次删除。[组件回归](../../src/features/workbench/device-files-tool.test.tsx)覆盖取消、失败、中断和未知终态解锁，拒绝旧版本和其他任务的终态，等待报告期间撤权再恢复也不能沿用确认。
+
 [#1613](https://github.com/YanChao001/serial-workbench/pull/1613) [设备文件](../../e2e/browser/device-files.spec.ts)在 375 像素中文界面分别粘贴两行偏移、读取长度，再输入有效但相加越界的数值。核对控件关联错误且不能读取，改回偏移 19、长度 4 后只请求一次。
 
 [#1505](https://github.com/YanChao001/serial-workbench/pull/1505) 从「活动」定位设备文件操作，列目录和删除落在目录页，读取和新建分别落在文件范围和新建页。核对主机动作、状态和完整操作编号。主机活动完成不代表设备已写入或删除。历史记录不回填路径、不恢复确认、不重放请求，实际文件状态可重新列目录核实。
