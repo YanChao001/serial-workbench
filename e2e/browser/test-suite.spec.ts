@@ -443,7 +443,12 @@ test("Chinese narrow results keep a long case name, timeout and operation togeth
   await seedWorkbenchFixture(page, {
     language: "zh",
     theme: "dark",
-    automation: { action, state: "ready", sequenceSuiteOutcomes: ["failed"] },
+    automation: {
+      action,
+      state: "ready",
+      sequenceSuiteOutcomes: ["failed"],
+      delayAutomationCheck: 1,
+    },
   });
   const dialog = await openSuite(page, true);
   const name = "传感器_" + "UART".repeat(9);
@@ -451,6 +456,25 @@ test("Chinese narrow results keep a long case name, timeout and operation togeth
     .getByRole("textbox", { name: "套件定义（JSON）" })
     .fill(singleCaseSuite(name));
   await dialog.getByRole("button", { name: "运行套件" }).click();
+  const progress = dialog.getByRole("table", { name: "套件进度" });
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.workbenchFixture.automationCheckHeld),
+    )
+    .toBe(true);
+  await expect(
+    progress.getByRole("row", { name: /传感器_.*执行中/ }),
+  ).toHaveAttribute("aria-current", "step");
+  await expect(progress.getByText(name)).toBeInViewport();
+  await expect(dialog.getByRole("button", { name: "停止套件" })).toBeInViewport(
+    { ratio: 1 },
+  );
+  expect(
+    await progress.evaluate((el) => el.scrollWidth - el.clientWidth),
+  ).toBeLessThanOrEqual(1);
+  expect(await suiteCalls(page)).toHaveLength(0);
+  await dialog.screenshot({ path: info.outputPath("suite-progress-zh.png") });
+  await page.evaluate(() => window.workbenchFixture.releaseAutomationCheck());
   const result = dialog.getByRole("table", { name: "用例结果" });
   await expect(result.getByText(name)).toBeVisible();
   await expect(result.getByText("等待期望应答超时。")).toBeInViewport();
@@ -633,6 +657,9 @@ test("CSV rounds preserve physical lines, typed inputs and results after a failu
   ).toBeVisible();
   await expect(
     results.getByRole("row", { name: /CSV line 5 Skipped/ }),
+  ).toBeVisible();
+  await expect(
+    dialog.getByRole("button", { name: "Replace CSV for Echo payload" }),
   ).toBeVisible();
   expect(
     (await suiteCalls(page)).map(
@@ -835,6 +862,13 @@ for (const closing of [true, false]) {
         page.getByRole("heading", { name: "Unfinished work" }),
       ).toBeVisible();
     } else {
+      const progress = dialog.getByRole("table", { name: "Suite progress" });
+      await expect(
+        progress.getByRole("row", { name: /Echo 53 Passed suite-case-1/ }),
+      ).toBeVisible();
+      await expect(
+        progress.getByRole("row", { name: /Echo 54 In progress/ }),
+      ).toHaveAttribute("aria-current", "step");
       await publishSessionChange(page, 2, { readOnly: true });
       await expect(
         page.getByRole("button", { name: "Run suite" }),
@@ -865,6 +899,104 @@ for (const closing of [true, false]) {
   });
 }
 
+for (const late of [true, false]) {
+  test(`suite stop refusal arriving ${late ? "during rerun" : "before settlement"} stays with the original case`, async ({
+    page,
+  }, info) => {
+    await page.setViewportSize({ width: 420, height: 560 });
+    await seedWorkbenchFixture(page, {
+      theme: "dark",
+      automation: {
+        action,
+        state: "held",
+        sequenceSuiteOutcomes: ["passed", "passed"],
+        delayFirstCancellationReply: true,
+      },
+    });
+    const dialog = await openSuite(page);
+    await dialog
+      .getByRole("button", { name: "Load example", exact: true })
+      .click();
+    const run = dialog.getByRole("button", { name: "Run suite" });
+    const stop = dialog.getByRole("button", { name: "Stop suite" });
+    const status = dialog.getByRole("status");
+    const error = dialog.getByRole("alert");
+    const results = dialog.getByRole("table", { name: "Case results" });
+    const held = () =>
+      page.evaluate(() => window.workbenchFixture.automationCancelReplyHeld);
+    async function refuse() {
+      await page.evaluate(() =>
+        window.workbenchFixture.releaseAutomationCancelReply(),
+      );
+      await expect.poll(held).toBe(false);
+    }
+    const targets = () =>
+      page.evaluate(() =>
+        window.workbenchFixture.invocations
+          .filter((call) => call.actionId === "operation.cancel")
+          .map((call) => call.target.id),
+      );
+    await run.click();
+    await expect.poll(async () => (await suiteCalls(page)).length).toBe(1);
+    await stop.click();
+    await expect.poll(held).toBe(true);
+    await expect(run).toBeDisabled();
+    await expect(stop).toBeDisabled();
+    if (!late) {
+      await refuse();
+      await expect(error).toContainText("Stop not confirmed");
+      await expect(status).toContainText("No further cases will start");
+      await expect(stop).toBeEnabled();
+      await dialog.screenshot({ path: info.outputPath("suite-refusal.png") });
+    }
+    // 已匹配的真实应答先于停止生效，后续用例仍不得提交。
+    await page.evaluate(() => window.workbenchFixture.finishMatchedSuiteCase());
+    await expect(
+      results.getByRole("row", { name: /Echo 53 Passed suite-case-1/ }),
+    ).toBeVisible();
+    await expect(
+      results.getByRole("row", { name: /Echo 54 Skipped/ }),
+    ).toBeVisible();
+    await expect(run).toBeEnabled();
+    await expect(error).toBeHidden();
+    expect(await suiteCalls(page)).toHaveLength(1);
+    await dialog.screenshot({ path: info.outputPath("suite-first.png") });
+    await run.press("Enter");
+    await expect.poll(async () => (await suiteCalls(page)).length).toBe(2);
+    await expect(stop).toBeEnabled();
+    await expect(run).toBeDisabled();
+    await expect(results).toBeHidden();
+    await expect(
+      dialog.getByRole("list", { name: "Run history" }),
+    ).toBeHidden();
+    await expect(
+      dialog.getByRole("row", { name: /Echo 53 In progress/ }),
+    ).toHaveAttribute("aria-current", "step");
+    await stop.press("Enter");
+    await waitForAutomationCancellation(page, "suite-case-2");
+    if (late) await refuse();
+    await expect(status).toContainText("Waiting for the active case");
+    await expect(stop).toBeDisabled();
+    await expect(error).toBeHidden();
+    await expect(dialog).not.toContainText("suite-case-1");
+    await page.evaluate(() =>
+      window.workbenchFixture.finishAutomationCancellation(),
+    );
+    await expect(
+      results.getByRole("row", { name: /Echo 53 Cancelled suite-case-2/ }),
+    ).toBeVisible();
+    await expect(results).not.toContainText("suite-case-1");
+    await expect(
+      dialog.getByRole("list", { name: "Run history" }).getByRole("listitem"),
+    ).toHaveCount(2);
+    await expect(run).toBeDisabled();
+    await expect(error).toBeHidden();
+    expect(await targets()).toEqual(["suite-case-1", "suite-case-2"]);
+    expect(await suiteCalls(page)).toHaveLength(2);
+    await dialog.screenshot({ path: info.outputPath("suite-second.png") });
+  });
+}
+
 test("stopping awaits the active Host operation before classifying cancellation and skip", async ({
   page,
 }, info) => {
@@ -882,6 +1014,15 @@ test("stopping awaits the active Host operation before classifying cancellation 
   await run.focus();
   await page.keyboard.down("Enter");
   await expect.poll(async () => (await suiteCalls(page)).length).toBe(1);
+  const progress = dialog.getByRole("table", { name: "Suite progress" });
+  await expect(
+    progress.getByRole("row", { name: /Echo 53 In progress/ }),
+  ).toHaveAttribute("aria-current", "step");
+  await expect(
+    progress.getByRole("row", { name: /Echo 54 Queued/ }),
+  ).toBeInViewport({ ratio: 1 });
+  await expect(dialog.getByRole("textbox")).toBeHidden();
+  await expect(dialog.getByRole("button", { name: "Open JSON" })).toBeHidden();
   await dialog.screenshot({
     path: info.outputPath("suite-running-narrow.png"),
   });
@@ -910,6 +1051,12 @@ test("stopping awaits the active Host operation before classifying cancellation 
     "Waiting for the active case",
   );
   await waitForAutomationCancellation(page, "fixture-sequence");
+  await expect(
+    progress.getByRole("row", { name: /Echo 53 Waiting for result/ }),
+  ).toBeInViewport({ ratio: 1 });
+  await expect(
+    progress.getByRole("row", { name: /Echo 54 Will not start/ }),
+  ).toBeInViewport({ ratio: 1 });
   await dialog.screenshot({
     path: info.outputPath("suite-stopping-narrow.png"),
   });

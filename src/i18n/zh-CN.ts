@@ -3674,6 +3674,12 @@ export const zhCN = {
   "testSuite.needsNewSession":
     "上一项可能仍有应答。请确认对端已结束上一轮，再重新打开会话运行套件。",
   "testSuite.stop": "停止套件",
+  "testSuite.progress": "套件进度",
+  "testSuite.inProgress": "执行中",
+  "testSuite.awaitingResult": "等待结果",
+  "testSuite.notStarting": "不再启动",
+  "testSuite.pending": "待执行",
+  "testSuite.stopFailed": "停止未确认，可重试停止或等待当前用例结束。",
   "testSuite.running": "正在运行套件 · 已结算 {completed}/{total} 项",
   "testSuite.stopping": "正在等待当前用例结算 · 已结算 {completed}/{total} 项",
   "testSuite.results": "用例结果",

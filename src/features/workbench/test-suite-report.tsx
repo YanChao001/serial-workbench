@@ -5,6 +5,7 @@ import {
   suiteCounts,
   suiteHtml,
   suiteJUnit,
+  type Suite,
   type TestSuiteReport,
 } from "./test-suite";
 
@@ -27,25 +28,59 @@ const reasonLabels = new Map<string, DictKey>([
   ["stop_condition", "repeatSend.outcome.stop_condition"],
 ]);
 
+function PendingCaseStatus({
+  current,
+  skip,
+  settling,
+}: {
+  current: boolean;
+  skip: boolean;
+  settling: boolean;
+}) {
+  const { t } = useI18n();
+  if (current)
+    return (
+      <span className="font-medium">
+        {t(settling ? "testSuite.awaitingResult" : "testSuite.inProgress")}
+      </span>
+    );
+  const label = skip
+    ? "testSuite.configuredSkip"
+    : settling
+      ? "testSuite.notStarting"
+      : "testSuite.pending";
+  return <span className="text-muted-foreground">{t(label)}</span>;
+}
 export function TestSuiteResults({
   report,
   history,
-  busy,
+  live,
   fileBusy,
   onSave,
 }: {
-  report: TestSuiteReport;
+  report?: TestSuiteReport;
   history: readonly TestSuiteReport[];
-  busy: boolean;
+  live?: { suite: Suite; settling: boolean };
   fileBusy: boolean;
   onSave: (name: string, content: string) => void;
 }) {
   const { t } = useI18n();
+  const rows = live?.suite.cases ?? report?.cases ?? [];
+  const settled = report?.cases.length ?? 0;
+  const title = t(live ? "testSuite.progress" : "testSuite.results");
   return (
-    <div className="grid min-w-0 gap-3 border-t pt-2 text-sm">
+    <div
+      className={
+        live
+          ? "grid min-w-0 gap-2 text-sm"
+          : "grid min-w-0 gap-3 border-t pt-2 text-sm"
+      }
+    >
       <div className="flex flex-wrap items-center gap-2">
-        <h3 className="me-auto font-medium">{t("testSuite.results")}</h3>
-        {!busy && (
+        <h3 className="me-auto min-w-0 font-medium wrap-anywhere">
+          {live ? <bdi>{live.suite.name}</bdi> : title}
+        </h3>
+        {!live && report && (
           <>
             <Button
               size="sm"
@@ -71,7 +106,7 @@ export function TestSuiteResults({
         )}
       </div>
       <table
-        aria-label={t("testSuite.results")}
+        aria-label={title}
         className="w-full table-fixed select-text text-start"
       >
         <thead>
@@ -88,52 +123,67 @@ export function TestSuiteResults({
           </tr>
         </thead>
         <tbody>
-          {report.cases.map((item) => {
-            const label = item.reason && reasonLabels.get(item.reason);
+          {rows.map((entry, index) => {
+            const item = report?.cases[index];
+            const current = !!live && index === settled;
+            const label = item?.reason && reasonLabels.get(item.reason);
             const problem =
-              item.status === "failed" || item.status === "unverified";
+              item?.status === "failed" || item?.status === "unverified";
             return (
               <tr
-                key={JSON.stringify([item.name, item.source])}
-                className="align-top"
+                key={JSON.stringify([entry.name, entry.source])}
+                aria-current={current ? "step" : undefined}
+                className="align-top aria-[current=step]:bg-accent aria-[current=step]:text-accent-foreground"
               >
                 <td className="py-1 wrap-anywhere">
-                  {item.name}
-                  {item.source && (
+                  {entry.name}
+                  {entry.source && (
                     <span className="block text-xs text-muted-foreground">
                       {t(
-                        item.source.kind === "csv"
+                        entry.source.kind === "csv"
                           ? "testSuite.csvLine"
                           : "testSuite.tableRow",
-                        { row: item.source.row },
+                        { row: entry.source.row },
                       )}
                     </span>
                   )}
                 </td>
                 <td className="py-1 wrap-anywhere">
-                  <span
-                    className={
-                      problem ? "font-medium text-destructive" : "font-medium"
-                    }
-                  >
-                    {t(`testSuite.status.${item.status}`)}
-                  </span>
-                  {item.reason &&
-                    (label ? (
-                      <span title={item.reason} className="block text-xs">
-                        {t(label)}
+                  {item ? (
+                    <>
+                      <span
+                        className={
+                          problem
+                            ? "font-medium text-destructive"
+                            : "font-medium"
+                        }
+                      >
+                        {t(`testSuite.status.${item.status}`)}
                       </span>
-                    ) : (
-                      <code className="block text-xs">{item.reason}</code>
-                    ))}
-                  {item.operationId && (
-                    <span className="block font-mono text-xs text-muted-foreground">
-                      {item.operationId}
-                    </span>
+                      {item.reason &&
+                        (label ? (
+                          <span title={item.reason} className="block text-xs">
+                            {t(label)}
+                          </span>
+                        ) : (
+                          <code className="block text-xs">{item.reason}</code>
+                        ))}
+                      {item.operationId && (
+                        <span className="block font-mono text-xs text-muted-foreground">
+                          {item.operationId}
+                        </span>
+                      )}
+                    </>
+                  ) : (
+                    <PendingCaseStatus
+                      current={current}
+                      skip={"skip" in entry && entry.skip}
+                      settling={!!live?.settling}
+                    />
                   )}
                 </td>
                 <td className="py-1 text-end tabular-nums wrap-anywhere">
-                  {item.status === "skipped" && !item.elapsedMs
+                  {!item || (item.status === "skipped" && !item.elapsedMs)
                     ? "—"
                     : item.elapsedMs + " ms"}
                 </td>
@@ -142,7 +192,7 @@ export function TestSuiteResults({
           })}
         </tbody>
       </table>
-      {history.length > 1 && (
+      {!live && history.length > 1 && (
         <section className="grid gap-1">
           <h3 className="font-medium">{t("testSuite.history")}</h3>
           <ol aria-label={t("testSuite.history")} className="divide-y">

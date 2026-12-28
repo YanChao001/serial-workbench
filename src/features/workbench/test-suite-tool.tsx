@@ -250,16 +250,17 @@ function TestSuitePanel({
   const results = useRef<HTMLDivElement>(null);
   const wasRunning = useRef(false);
   useLayoutEffect(() => {
-    // 只跟随当前执行的终态。切换历史、编辑草稿或退出模拟时保持原阅读位置。
-    if (
-      wasRunning.current &&
-      !busy &&
-      document.activeElement === executionStatus.current
-    ) {
-      results.current?.scrollIntoView({ block: "start" });
+    // 跟随当前轮次，用户转去查看其他内容后不抢滚动位置。
+    if (document.activeElement === executionStatus.current) {
+      if (busy)
+        results.current
+          ?.querySelector('[aria-current="step"]')
+          ?.scrollIntoView({ block: "nearest" });
+      else if (wasRunning.current)
+        results.current?.scrollIntoView({ block: "start" });
     }
     wasRunning.current = busy;
-  }, [busy]);
+  }, [busy, progress]);
   const needsNewSession = unresolvedSessions.has(sessionKey);
   const setDefinition = (value: string) => {
     setImportIssue(undefined);
@@ -382,12 +383,14 @@ function TestSuitePanel({
         (error) => {
           if (controller.current !== current || signal.aborted) return;
           setStopping(false);
+          setInterrupted(true);
           setNotice(nativeErrorText(error, t));
         },
       );
       running.current = execution;
       const result = await execution.finished;
       signal.throwIfAborted();
+      setNotice(undefined);
       onSeriesChange((previous) => {
         const reports =
           previous.find((item) => item.key === key)?.reports ?? [];
@@ -417,6 +420,7 @@ function TestSuitePanel({
       controller.current?.abort();
       return;
     }
+    setNotice(undefined);
     setStopping(true);
     void execution.stop();
   }
@@ -578,7 +582,7 @@ function TestSuitePanel({
         <p id={id + "-destination"}>{t("testSuite.unavailable")}</p>
       )}
       <div className="workbench-tool-page grid flex-1 min-w-0 content-start">
-        <div className="grid min-w-0 gap-1">
+        <div hidden={busy} className="grid min-w-0 gap-1">
           <label htmlFor={id}>{t("testSuite.definition")}</label>
           <Textarea
             ref={editor}
@@ -605,8 +609,13 @@ function TestSuitePanel({
           )}
         </div>
         {notice && (
-          <p role="alert" className="wrap-anywhere text-sm text-destructive">
-            {notice}
+          <p
+            role="alert"
+            className="wrap-anywhere text-sm text-destructive"
+            title={busy ? notice : undefined}
+            aria-description={busy ? notice : undefined}
+          >
+            {busy ? t("testSuite.stopFailed") : notice}
           </p>
         )}
         <input
@@ -633,7 +642,7 @@ function TestSuitePanel({
             if (file && selection) void open(file, selection);
           }}
         />
-        <div className="flex flex-wrap gap-2">
+        <div hidden={busy} className="flex flex-wrap gap-2">
           <Button
             variant="outline"
             disabled={busy || fileBusy}
@@ -696,7 +705,7 @@ function TestSuitePanel({
           />
         )}
         {csvCases.length > 0 && (
-          <details className="min-w-0">
+          <details hidden={busy} className="min-w-0">
             <summary onKeyDown={guardActionEnter}>
               {t("testSuite.csvInputs")}
             </summary>
@@ -738,12 +747,16 @@ function TestSuitePanel({
             })}
           </p>
         )}
-        {report && (
+        {(report || (busy && parsed.suite)) && (
           <div ref={results} className="min-w-0">
             <TestSuiteResults
               report={report}
               history={history}
-              busy={busy}
+              live={
+                busy && parsed.suite
+                  ? { suite: parsed.suite, settling: stopping || interrupted }
+                  : undefined
+              }
               fileBusy={fileBusy}
               onSave={save}
             />

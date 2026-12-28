@@ -432,6 +432,7 @@ export type WorkbenchFixture = {
   releaseAutomationCheck: () => void;
   releaseAutomationRuleReply: () => void;
   finishRuleNotification: () => void;
+  finishMatchedSuiteCase: () => void;
   automationCancelReplyHeld: boolean;
   releaseAutomationCancelReply: () => void;
   releaseDefinitionRead: () => void;
@@ -1766,6 +1767,24 @@ export async function seedWorkbenchFixture(
       }
       return delivered;
     }
+    function successfulAutomation(operation: Operation): Operation {
+      return {
+        ...operation,
+        revision: String(BigInt(operation.revision) + 1n),
+        state: "succeeded",
+        result: {
+          kind: "reference",
+          value: {
+            resultRef: {
+              kind: "plugin_result",
+              id: operation.operationId,
+              hostId: operation.executionHostId,
+              revision: "1",
+            },
+          },
+        },
+      };
+    }
     const fixture: WorkbenchFixture = {
       exposeSessionScope,
       savedDiagnostics: [],
@@ -2276,22 +2295,16 @@ export async function seedWorkbenchFixture(
           !automationOperation.actionId.endsWith(".rule")
         )
           throw new Error("Expected an armed rule");
-        automationOperation = {
-          ...automationOperation,
-          revision: "2",
-          state: "succeeded",
-          result: {
-            kind: "reference",
-            value: {
-              resultRef: {
-                kind: "plugin_result",
-                id: automationOperation.operationId,
-                hostId: automationOperation.executionHostId,
-                revision: "1",
-              },
-            },
-          },
-        };
+        automationOperation = successfulAutomation(automationOperation);
+      },
+      finishMatchedSuiteCase() {
+        if (
+          automationOperation?.state !== "cancel_requested" ||
+          !automationOperation.operationId.startsWith("suite-case-") ||
+          automation?.sequenceSuiteOutcomes?.[suiteCase - 1] !== "passed"
+        )
+          throw new Error("Expected a matched case during cancellation");
+        automationOperation = successfulAutomation(automationOperation);
       },
       automationCancelReplyHeld: false,
       releaseAutomationCancelReply() {

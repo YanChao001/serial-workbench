@@ -4048,6 +4048,13 @@ export const en = {
   "testSuite.needsNewSession":
     "The previous case may still have a reply. Verify the peer has stopped, then reopen the session before running another suite.",
   "testSuite.stop": "Stop suite",
+  "testSuite.progress": "Suite progress",
+  "testSuite.inProgress": "In progress",
+  "testSuite.awaitingResult": "Waiting for result",
+  "testSuite.notStarting": "Will not start",
+  "testSuite.pending": "Queued",
+  "testSuite.stopFailed":
+    "Stop not confirmed. Retry or wait for the current result.",
   "testSuite.running": "Running suite · {completed} of {total} cases settled",
   "testSuite.stopping":
     "Waiting for the active case · {completed} of {total} cases settled",
