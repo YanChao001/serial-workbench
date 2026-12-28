@@ -183,6 +183,8 @@ Windows 无头工作台运行 `pnpm test:ui e2e/browser/plugins.spec.ts --worker
 
 ## 终端参考包验收
 
+[#1754](https://github.com/YanChao001/serial-workbench/pull/1754) [监视器](../../e2e/browser/plugin-view.spec.ts)延迟返回首份会话信息，切换语言后核对等待文字和标题，快照送达才显示正文。[图表](../../e2e/browser/chart-view.spec.ts)分别阻断页面握手、会话回执和批次确认，另验插件提前停止。等待时 Tab 不进入未就绪页面。批次超时时，焦点从失效的样本表回到恢复提示。补送迟到快照并推进 10.5 秒，核对停止原因不变、只请求一次停止且不再拉取。
+
 运行 `pnpm test:ui e2e/browser/plugin-view.spec.ts -g "offline SDK terminal"` 复验[自建终端](../../packages/plugin-sdk/offline.md#试用只读终端)。从同一 ZIP 加载后台和页面资源。核对 `lab.demo.monitor.open` 返回的会话 ID 与代次，再用对应快照驱动隔离页面。检查中英切换、跨批换行、收发与缺口显示、停止后保留正文且不再轮询。该场景使用受控页面外壳，安装和原生权限另验。
 
 [监听视图](../../e2e/browser/plugin-view.spec.ts)显示会话、代次和设备。用空格或回车暂停显示并选中文本。按住回车，后台继续收取 RX、TX 与缺口，选区与正文位置保持不动。收到新数据后提示积压，超过 262144 个 UTF-16 码元后提示缓冲截短。切到「显示最新」再检查末尾和截短提示。暂停中停止读取可再显示最后收到的内容一次，焦点回到文本区。
