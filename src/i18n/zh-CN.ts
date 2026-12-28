@@ -2032,6 +2032,10 @@ export const zhCN = {
     "目标 · {device} · 会话 {session} · 代次 {epoch}",
   "workbench.replayTransmit.bytesSummary": "TX · {bytes} 字节 · {rate} B/s",
   "workbench.replayTransmit.span": "录制序号 {record} · 源字节 [{from}, {to})",
+  "workbench.replayTransmit.picking": "正在等待选择录制文件…",
+  "workbench.replayTransmit.preparing": "正在生成预览，尚未发送。",
+  "workbench.replayTransmit.previewStopped":
+    "已停止等待。发送前请重新生成预览。",
   "workbench.replayTransmit.preview": "生成预览",
   "workbench.replayTransmit.send": "确认并发送",
   "workbench.replayTransmit.stop": "停止发送",

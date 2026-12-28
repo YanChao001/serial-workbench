@@ -6,7 +6,7 @@ import { releaseAfterChange } from "./schedule-activation";
 import { pasteLines } from "./automation-hex";
 import { expect, test, type Page } from "@playwright/test";
 import { operation, session } from "../../src/features/workbench/test-fixtures";
-import { seedWorkbenchFixture } from "./workbench.fixture";
+import { holdNextFile, seedWorkbenchFixture } from "./workbench.fixture";
 
 async function openTransmit(page: Page) {
   await page.setViewportSize({ width: 420, height: 660 });
@@ -40,6 +40,8 @@ async function openTransmit(page: Page) {
         allowed: true,
         readAllowed: true,
         cancelPicker: false,
+        holdPreview: false,
+        releasePreview: undefined as (() => void) | undefined,
         rejectTransmit: false,
         oldRevision: false,
       };
@@ -58,7 +60,9 @@ async function openTransmit(page: Page) {
           if (
             command === "choose_file_resource" &&
             args.role === "capturePeerSource"
-          )
+          ) {
+            if (window.workbenchFixture.holdFile)
+              return window.workbenchFixture.holdFile();
             return fixture.cancelPicker
               ? null
               : {
@@ -67,6 +71,7 @@ async function openTransmit(page: Page) {
                   length: "1024",
                   mime: "application/octet-stream",
                 };
+          }
           const rpc = args.request;
           if (command === "host_request" && object(rpc) && object(rpc.params)) {
             const call = rpc.params;
@@ -78,6 +83,17 @@ async function openTransmit(page: Page) {
                 object(params)
               ) {
                 fixture.previews.push({ target, params });
+                const held = fixture.holdPreview;
+                const revision = window.workbenchFixture.manualSendRevision;
+                if (held) {
+                  fixture.holdPreview = false;
+                  await new Promise<void>((done) => {
+                    fixture.releasePreview = () => {
+                      fixture.releasePreview = undefined;
+                      done();
+                    };
+                  });
+                }
                 return {
                   ok: true,
                   result: {
@@ -85,13 +101,11 @@ async function openTransmit(page: Page) {
                     value: {
                       captureRef: source,
                       target,
-                      targetRevision: fixture.oldRevision
-                        ? "91"
-                        : window.workbenchFixture.manualSendRevision,
+                      targetRevision: fixture.oldRevision ? "91" : revision,
                       configuration,
                       direction: "tx",
                       bytesPerSecond: params.bytesPerSecond,
-                      bytesBase64: "AQID",
+                      bytesBase64: held ? "3q2+" : "AQID",
                       spans: [
                         {
                           recordOrdinal: "4",
@@ -239,6 +253,19 @@ async function counts(page: Page) {
     ];
   });
 }
+function holdRecording(page: Page) {
+  return holdNextFile(page, {
+    reference: {
+      hostId: "workbench-gui-host",
+      kind: "file",
+      id: "other",
+      revision: "1",
+    },
+    name: "late.swbc",
+    length: "8",
+    mime: "application/octet-stream",
+  });
+}
 for (const language of ["zh", "en"] as const) {
   test(`transmit destination with no writable stream explains how to start (${language})`, async ({
     page,
@@ -277,9 +304,32 @@ for (const language of ["zh", "en"] as const) {
     await expect(page.getByRole("listbox")).toHaveCount(0);
     await expect(destination).toBeFocused();
     await auditAccessibility(page, info, "replay-no-target");
+    const browse = dialog.getByRole("button", {
+      name: t["workbench.replayTransmit.pick"],
+    });
+    await expect(browse).toBeEnabled();
+    const hold = await holdRecording(page);
+    await browse.press("Enter");
+    await hold.started();
+    const stop = dialog.getByRole("button", {
+      name: t["workbench.stopWaiting"],
+    });
+    await expect(stop).toHaveAccessibleDescription(
+      t["workbench.replayTransmit.picking"],
+    );
+    await dialog.screenshot({ path: info.outputPath("tx-empty-choosing.png") });
+    await stop.press("Space");
+    await expect(browse).toBeFocused();
+    await hold.release();
     await expect(
-      dialog.getByRole("button", { name: t["workbench.replayTransmit.pick"] }),
-    ).toBeEnabled();
+      dialog.getByText(t["workbench.fileWaitStopped"]),
+    ).toBeVisible();
+    await expect(
+      dialog.getByRole("textbox", {
+        name: t["workbench.replayTransmit.source"],
+      }),
+    ).toHaveValue("");
+    await dialog.screenshot({ path: info.outputPath("tx-empty-stopped.png") });
     await expect(
       dialog.getByRole("button", {
         name: t["workbench.replayTransmit.preview"],
@@ -297,6 +347,111 @@ for (const language of ["zh", "en"] as const) {
   });
 }
 
+async function publishTarget(page: Page, readOnly: boolean, revision: string) {
+  await expect
+    .poll(() => page.evaluate(() => window.workbenchFixture.watchingSession))
+    .toBeTruthy();
+  expect(
+    await page.evaluate(
+      (value) =>
+        window.workbenchFixture.publishSession(
+          JSON.parse(value) as ReturnType<typeof session>,
+        ),
+      JSON.stringify({ ...session(), readOnly, revision }),
+    ),
+  ).toBe(1);
+}
+async function deferPreview(page: Page) {
+  await page.evaluate(() =>
+    Reflect.set(
+      Reflect.get(window, "transmitReplayFixture"),
+      "holdPreview",
+      true,
+    ),
+  );
+  return async () =>
+    page.evaluate(() => {
+      const release: unknown = Reflect.get(
+        Reflect.get(window, "transmitReplayFixture"),
+        "releasePreview",
+      );
+      if (typeof release !== "function")
+        throw Error("Expected a pending preview");
+      release();
+    });
+}
+test("pending replay preview releases inputs when the destination becomes read-only", async ({
+  page,
+}, info) => {
+  const { tool, preview, send, rate, destination, recording } =
+    await chooseTarget(page);
+  const release = await deferPreview(page);
+  await preview.press("Enter");
+  await expect.poll(() => counts(page)).toEqual([1, 0]);
+  await publishTarget(page, true, "2");
+  await expect(
+    tool.getByText(en["workbench.replayTransmit.openStream"]),
+  ).toBeVisible();
+  await expect(rate).toBeEnabled();
+  await expect(destination).toBeFocused();
+  await tool.screenshot({ path: info.outputPath("preview-lost.png") });
+  await expect(send).toBeDisabled();
+  await publishTarget(page, false, "3");
+  await expect(destination).toBeEnabled();
+  await expect(preview).toBeDisabled();
+  await destination.press("Enter");
+  await page
+    .getByRole("option")
+    .filter({ hasText: "115200" })
+    .first()
+    .press("Enter");
+  await expect(send).toBeDisabled();
+  await expect(recording).toHaveValue("controller.swbc");
+  await preview.click();
+  await expect(send).toBeEnabled();
+  await release();
+  await expect(tool.getByText("01 02 03", { exact: true })).toBeVisible();
+  await expect(tool.getByText("DE AD BE")).toHaveCount(0);
+  await expect(send).toBeEnabled();
+  expect(await counts(page)).toEqual([2, 0]);
+});
+test("pending replay file and preview waits can be stopped without confirmation", async ({
+  page,
+}, info) => {
+  const { tool, preview, send, browse, recording } = await chooseTarget(page);
+  const stop = tool.getByRole("button", { name: en["workbench.stopWaiting"] });
+  await preview.click();
+  await expect(send).toBeEnabled();
+  const hold = await holdRecording(page);
+  await browse.press("Enter");
+  await hold.started();
+  await expect(send).toBeDisabled();
+  await tool.screenshot({ path: info.outputPath("replay-choosing.png") });
+  await expect(stop).toBeVisible();
+  await expect(browse).toBeFocused();
+  await stop.press("Space");
+  await expect(browse).toBeFocused();
+  await expect(send).toBeDisabled();
+  const release = await deferPreview(page);
+  await preview.press("Enter");
+  await expect.poll(() => counts(page)).toEqual([2, 0]);
+  await preview.press("Enter");
+  await hold.release();
+  await expect(recording).toHaveValue("controller.swbc");
+  await expect(stop).toBeVisible();
+  await tool.screenshot({ path: info.outputPath("replay-preparing.png") });
+  await stop.press("Space");
+  await expect(preview).toBeFocused();
+  await expect(send).toBeDisabled();
+  await release();
+  await tool.screenshot({ path: info.outputPath("replay-stopped.png") });
+  await expect(tool.getByText("DE AD BE")).toHaveCount(0);
+  await expect(send).toBeDisabled();
+  await preview.press("Enter");
+  await expect(send).toBeEnabled();
+  await expect(recording).toHaveValue("controller.swbc");
+  expect(await counts(page)).toEqual([3, 0]);
+});
 test("transmit destination needs a new choice after the same session becomes writable again", async ({
   page,
 }, info) => {
@@ -305,23 +460,9 @@ test("transmit destination needs a new choice after the same session becomes wri
   await rate.fill("2048");
   await preview.click();
   await expect(send).toBeEnabled();
-  await expect
-    .poll(() => page.evaluate(() => window.workbenchFixture.watchingSession))
-    .toBeTruthy();
-  const publish = async (readOnly: boolean, revision: string) => {
-    expect(
-      await page.evaluate(
-        (value) =>
-          window.workbenchFixture.publishSession(
-            JSON.parse(value) as ReturnType<typeof session>,
-          ),
-        JSON.stringify({ ...session(), readOnly, revision }),
-      ),
-    ).toBe(1);
-  };
   await destination.press("Enter");
   await expect(page.getByRole("listbox")).toBeVisible();
-  await publish(true, "2");
+  await publishTarget(page, true, "2");
   await expect(page.getByRole("listbox")).toHaveCount(0);
   await expect(destination).toBeDisabled();
   await expect(destination).toBeFocused();
@@ -331,7 +472,7 @@ test("transmit destination needs a new choice after the same session becomes wri
     path: info.outputPath("tx-replaced.png"),
     animations: "disabled",
   });
-  await publish(false, "3");
+  await publishTarget(page, false, "3");
   await expect(destination).toBeEnabled();
   await expect(destination).toHaveText(
     en["workbench.replayTransmit.chooseTarget"],
