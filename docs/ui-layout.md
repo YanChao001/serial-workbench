@@ -475,6 +475,7 @@
 | P0     | 文件传输 → 原始文件选取与拖放                      | [#1768](https://github.com/YanChao001/serial-workbench/pull/1768) 选取时转为只读曾锁住重试，拖放加载时缺少退出入口。停止后保留本机文件与已编辑范围，晚到的局域网凭据单独释放。[权限恢复、预览与重选](./acceptance/transfer.md#文件发送与原始流传输)。                                                                                                     |
 | P0     | 录制工具 → 录制来源与替换确认                      | [#1769](https://github.com/YanChao001/serial-workbench/pull/1769) 只读恢复曾保留旧勾选。设备、会话或代次变更及连接不可用时撤销确认，保留目录和参数。录制与高级页均可核对来源。[中英复验](./acceptance/logging.md#追加与覆盖log-05)。                                                                                                                      |
 | P0     | 回放与修复 → 选取来源与输出位置                    | [#1770](https://github.com/YanChao001/serial-workbench/pull/1770) 切页曾锁住录制，导出插件重启后可能带回过期路径。选取可停止等待，恢复副本与录制目标分开命名，切页和插件变化中止过期选择。[中英复验](./acceptance/logging.md#结构化日志log-03)。                                                                                                          |
+| P1     | 回放与修复 → 读取校验报告                          | [#1771](https://github.com/YanChao001/serial-workbench/pull/1771) 受损录制也只显示任务已完成。校验按钮旁直列容器、来源和恢复结论，保留异常卷、未结算发送及已校验记录数。[中英文与重试](./acceptance/logging.md#崩溃安全log-12)。                                                                                                                          |
 
 ### 跨界面复验
 

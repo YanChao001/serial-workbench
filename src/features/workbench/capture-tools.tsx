@@ -122,8 +122,10 @@ export type CaptureToolsLabels = Record<
   | "sourceContinuous"
   | "recoverable"
   | "unsettledOperations"
-  | "yes"
-  | "no"
+  | "containerIncomplete"
+  | "sourceDiscontinuous"
+  | "notRecoverable"
+  | "missingVerification"
   | "unavailable"
   | "draft"
   | "saveUnavailable",
@@ -962,8 +964,24 @@ function CaptureToolsForm({
                   {labels.verify}
                 </Button>
                 {currentVerification && (
-                  <p role="status">
-                    {labels.operationText.states[currentVerification.state]}
+                  <p role="status" className="text-xs font-medium">
+                    {report
+                      ? [
+                          report.containerComplete
+                            ? labels.containerComplete
+                            : labels.containerIncomplete,
+                          report.sourceContinuous
+                            ? labels.sourceContinuous
+                            : labels.sourceDiscontinuous,
+                          report.recoverable
+                            ? labels.recoverable
+                            : labels.notRecoverable,
+                        ].join(" · ")
+                      : currentVerification.state === "succeeded"
+                        ? labels.missingVerification
+                        : labels.operationText.states[
+                            currentVerification.state
+                          ]}
                   </p>
                 )}
               </div>
@@ -981,20 +999,6 @@ function CaptureToolsForm({
                         <dd>{labels.redacted}</dd>
                       </div>
                     )}
-                    {(
-                      [
-                        "containerComplete",
-                        "sourceContinuous",
-                        "recoverable",
-                      ] as const
-                    ).map((field) => (
-                      <div key={field}>
-                        <dt>{labels[field]}</dt>
-                        <dd aria-label={labels[field]}>
-                          {report[field] ? labels.yes : labels.no}
-                        </dd>
-                      </div>
-                    ))}
                     <div>
                       <dt>{labels.unsettledOperations}</dt>
                       <dd>{report.unsettledOperations.length}</dd>
