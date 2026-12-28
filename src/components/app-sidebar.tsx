@@ -278,6 +278,7 @@ export function AppSidebar({
             <span className="app-sidebar-label min-w-0 truncate">
               {onDock && !collapsed ? (
                 <SidebarDockHandle
+                  key={pathname}
                   ref={returnFocusOnRemoval}
                   right={dockRight}
                   move={onDock}

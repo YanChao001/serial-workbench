@@ -1187,7 +1187,11 @@ describe("Serial Workbench 首页", () => {
     fireEvent.change(draft, { target: { value: "KEEP ME" } });
     fireEvent.click(button);
     await waitFor(() => expect(connect).toHaveBeenCalledTimes(2));
-    expect(await screen.findByText("正在重新连接本机服务…")).toBeVisible();
+    // 重试按钮保持焦点，延迟出现的提示气泡也会显示同一文案。
+    expect(
+      await screen.findByText("正在重新连接本机服务…", { selector: "p" }),
+    ).toBeVisible();
+    expect(button).toHaveAccessibleName("正在重新连接本机服务…");
     expect(button).toHaveAttribute("aria-disabled", "true");
     expect(button).toHaveFocus();
     fireEvent.click(button);

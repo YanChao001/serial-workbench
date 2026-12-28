@@ -15,7 +15,7 @@ import { SIDEBAR_MIN_WIDTH, SIDEBAR_MAX_WIDTH } from "@/lib/settings-model";
 import { useSettings } from "@/providers/settings";
 import { useCommands } from "@/providers/commands";
 import { ImmersiveNavigation } from "@/components/immersive-navigation";
-import { APP_ROUTES, matchRoute } from "@/routes";
+import { APP_ROUTES, matchRoute, settingsLocation } from "@/routes";
 import { isTauri } from "@/lib/tauri";
 import { cn } from "@/lib/utils";
 import { useAppChrome } from "@/hooks/use-app-chrome";
@@ -46,7 +46,8 @@ function sidebarWidthLimit(contentWidth: number) {
 /** 感知路由的应用布局；页面失败时保留导航能力 */
 export function AppShell() {
   const { pathname } = useLocation();
-  const contentLayout = matchRoute(pathname).contentLayout ?? "document";
+  const route = matchRoute(pathname);
+  const contentLayout = route.contentLayout ?? "document";
   const { settings } = useSettings();
   const shell = useRef<HTMLDivElement>(null);
   const previewSidebarWidth = useCallback((width: number | null) => {
@@ -56,8 +57,9 @@ export function AppShell() {
     else style.setProperty("--app-sidebar-preview-width", `${width}px`);
   }, []);
   const [dock, setDock] = useState<SidebarDock>();
-  const workspaceDock = contentLayout === "workspace" ? dock : undefined;
-  const dockRight = workspaceDock?.right ?? false;
+  // 停靠边属于当前窗口。只有设置页需要直接预览和调整客户端默认宽度。
+  const dockRight = dock?.right ?? false;
+  const widthSource = route.path === settingsLocation() ? undefined : dock;
   const { fullscreen } = useCommands();
   const sidebarLimit = useSyncExternalStore(subscribeViewport, () => {
     if (settings.sidebarCollapsed) return SIDEBAR_MAX_WIDTH;
@@ -72,7 +74,7 @@ export function AppShell() {
     }),
     [sidebarLimit],
   );
-  const workspaceWidth = workspaceDock?.width;
+  const workspaceWidth = widthSource?.width;
   const sidebarWidth = Math.min(
     workspaceWidth ?? settings.sidebarWidth,
     sidebarLimit,
@@ -115,11 +117,11 @@ export function AppShell() {
         <AppSidebar
           routes={routes}
           dockRight={dockRight}
-          onDock={fullscreen ? undefined : workspaceDock?.move}
+          onDock={fullscreen ? undefined : dock?.move}
           onWidthPreview={previewSidebarWidth}
           workspaceWidth={workspaceWidth}
           maxWidth={sidebarLimit}
-          onWorkspaceWidthChange={workspaceDock?.resize}
+          onWorkspaceWidthChange={widthSource?.resize}
         />
         <main
           ref={content}
