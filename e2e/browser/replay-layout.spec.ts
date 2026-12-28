@@ -2980,9 +2980,16 @@ test("quick actions open the chosen read-only replay without serial writes", asy
   );
 });
 
-async function seedRecordedPeer(page: Page, withBackup = false) {
+async function seedRecordedPeer(
+  page: Page,
+  withBackup = false,
+  language: "en" | "zh" = "en",
+) {
   await page.setViewportSize({ width: 420, height: 660 });
-  await seedWorkbenchFixture(page, { language: "en" });
+  await seedWorkbenchFixture(page, {
+    language,
+    theme: language === "zh" ? "dark" : "light",
+  });
   await page.goto("./#/");
   await expect(page.locator(".workbench")).toBeVisible();
   await page.evaluate(
@@ -3029,6 +3036,7 @@ async function seedRecordedPeer(page: Page, withBackup = false) {
         responseCount: "0",
         atEnd: false,
       };
+      const backupProgress = { ...progress };
       let responses: { recordOrdinal: string; bytesBase64: string }[] = [];
       Reflect.set(
         native,
@@ -3111,8 +3119,11 @@ async function seedRecordedPeer(page: Page, withBackup = false) {
                     value: {
                       sessionId: snapshot.sessionId,
                       sessionEpoch: snapshot.sessionEpoch,
-                      progress,
-                      responses: fixture.omitResponses ? [] : responses,
+                      progress: snapshot === second ? backupProgress : progress,
+                      responses:
+                        snapshot === second || fixture.omitResponses
+                          ? []
+                          : responses,
                     },
                   },
                 };
@@ -3289,9 +3300,7 @@ async function failNextPeerRead(page: Page) {
   );
 }
 
-test("a held peer close does not transfer across tabs", async ({
-  page,
-}, info) => {
+async function openPeerTabs(page: Page) {
   await seedRecordedPeer(page, true);
   await page.setViewportSize({ width: 1120, height: 660 });
   const tab = (name: string) =>
@@ -3303,6 +3312,109 @@ test("a held peer close does not transfer across tabs", async ({
     await selectReplayCommand(page, "Simulate recorded peer");
     await expect(tab(name)).toHaveAttribute("aria-selected", "true");
   }
+  const peer = page.getByRole("region", { name: "Recorded peer", exact: true });
+  return {
+    tab,
+    peer,
+    input: peer.getByRole("textbox", { name: "Input HEX" }),
+    send: peer.getByRole("button", { name: "Send to simulated peer" }),
+  };
+}
+test("recorded peer tabs isolate unsubmitted HEX and never restore confirmed input", async ({
+  page,
+}, info) => {
+  const { tab, peer, input, send } = await openPeerTabs(page);
+  await input.fill("0A 0");
+  await expect(input).toHaveAttribute("aria-invalid", "true");
+  await tab("controller").click();
+  await expect(input).toHaveValue("");
+  await input.fill("01");
+  await expect(send).toBeEnabled();
+  await tab("backup").click();
+  await expect(peer.getByText("backup.swbc")).toBeVisible();
+  await peer.screenshot({ path: info.outputPath("peer-return.png") });
+  await expect(input).toHaveValue("0A 0");
+  await expect(send).toBeDisabled();
+  await tab("controller").click();
+  await expect(input).toHaveValue("01");
+  await send.press("Enter");
+  await expect(peer.getByRole("status")).toContainText("Remaining 2 B");
+  await tab("backup").click();
+  await expect(input).toHaveValue("0A 0");
+  await tab("controller").click();
+  await expect(input).toHaveValue("");
+  await expect(send).toBeDisabled();
+  expect(
+    await page.evaluate(
+      () =>
+        Reflect.get(Reflect.get(window, "recordedPeerFixture"), "invocations")
+          .length,
+    ),
+  ).toBe(3);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+test("recorded peer tabs recheck incomplete responses before enabling a new draft", async ({
+  page,
+}, info) => {
+  const { tab, peer, input, send } = await openPeerTabs(page);
+  await tab("controller").click();
+  await input.fill("01");
+  await send.click();
+  await expect(peer.getByRole("status")).toContainText("Remaining 2 B");
+  await input.fill("02 03");
+  const omit = (value: boolean) =>
+    page.evaluate(
+      (value) =>
+        Reflect.set(
+          Reflect.get(window, "recordedPeerFixture"),
+          "omitResponses",
+          value,
+        ),
+      value,
+    );
+  await omit(true);
+  await send.click();
+  await expect(peer.getByRole("alert")).toContainText("Input accepted");
+  await input.fill("04");
+  await tab("backup").click();
+  await expect(input).toHaveValue("");
+  await tab("controller").click();
+  await expect(peer.getByText("controller.swbc")).toBeVisible();
+  await expect(peer.getByRole("alert")).toContainText("Input accepted");
+  await peer.screenshot({ path: info.outputPath("peer-unconfirmed.png") });
+  await expect(input).toHaveValue("04");
+  await expect(send).toBeDisabled();
+  await omit(false);
+  await peer.getByRole("button", { name: "Reload progress" }).press("Enter");
+  await expect(peer.getByText("DE AD", { exact: true })).toBeVisible();
+  await expect(input).toHaveValue("04");
+  await expect(input).toBeFocused();
+  await expect(send).toBeEnabled();
+  await peer.screenshot({ path: info.outputPath("peer-restored.png") });
+  await tab("backup").click();
+  await failNextPeerRead(page);
+  await tab("controller").click();
+  await expect(peer.getByRole("alert")).toBeVisible();
+  await expect(peer.getByRole("alert")).not.toContainText("Input accepted");
+  await expect(input).toHaveValue("04");
+  await expect(send).toBeDisabled();
+  expect(
+    await page.evaluate(
+      () =>
+        Reflect.get(Reflect.get(window, "recordedPeerFixture"), "invocations")
+          .length,
+    ),
+  ).toBe(4);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+test("a held peer close does not transfer across tabs", async ({
+  page,
+}, info) => {
+  const { tab } = await openPeerTabs(page);
   await expect(tab("controller")).toBeVisible();
   const actions = () =>
     page.evaluate(
@@ -3357,6 +3469,45 @@ test("a held peer close does not transfer across tabs", async ({
   );
 });
 
+test("a simulated peer keeps the Chinese HEX draft through read failure and retry", async ({
+  page,
+}, info) => {
+  await seedRecordedPeer(page, false, "zh");
+  await failNextPeerRead(page);
+  await page
+    .getByRole("button", { name: zhCN["workbench.tools.more"], exact: true })
+    .click();
+  await page
+    .getByRole("menuitem", {
+      name: zhCN["workbench.replayPeer.open"],
+      exact: true,
+    })
+    .click();
+  const peer = page.getByRole("region", {
+    name: zhCN["workbench.replayPeer.title"],
+    exact: true,
+  });
+  const input = peer.getByRole("textbox", {
+    name: zhCN["workbench.replayPeer.hexInput"],
+  });
+  const submit = peer.getByRole("button", {
+    name: zhCN["workbench.replayPeer.submit"],
+  });
+  await expect(peer.getByRole("alert")).toBeVisible();
+  await input.fill("01 02");
+  await expect(submit).toBeDisabled();
+  await page.screenshot({ path: info.outputPath("peer-retry-zh.png") });
+  await peer
+    .getByRole("button", { name: zhCN["workbench.replayPeer.reload"] })
+    .press("Enter");
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue("01 02");
+  await expect(submit).toBeEnabled();
+  await page.screenshot({ path: info.outputPath("peer-retry-ok-zh.png") });
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
 test("quick actions open the simulated peer without serial writes", async ({
   page,
 }) => {

@@ -42,6 +42,8 @@ cargo test --locked -p serial-workbench-host --test capture_api_host physical_se
 
 ## 录制交互模拟（LOG-09）
 
+**跨标签输入。** [#1773](https://github.com/YanChao001/serial-workbench/pull/1773) [双对端复验](../../e2e/browser/replay-layout.spec.ts)分别从快捷操作和工作区菜单打开录制。切换后保留各自未提交的 HEX，包括半个字节，已接收的输入不会回填。响应不全时切走再返回仍须重读，恢复后显示第 8 条的 `DE AD`，保留下一轮的 `04`。再次读取失败不复用旧接收提示。420 像素中文深色窗口核对重试焦点，普通串口零写入。[视图测试](../../src/features/workbench/view-send.test.ts)核对工作区、会话换代和卸载时清除临时内容，响应正文不缓存。
+
 [#1719](https://github.com/YanChao001/serial-workbench/pull/1719) [独立录制对端回归](../../e2e/browser/replay-layout.spec.ts)在 A 的关闭按钮按住鼠标，用 F8 切到 B 后原位松手。两份录制都保留，焦点在 B 标签。重新聚焦关闭按钮并按 Enter，只关闭 B 当前代次一次，焦点回到 B 标签。切回 A 仍可操作，全程没有串口发送。
 
 **提交和进度恢复。** [#1539](https://github.com/YanChao001/serial-workbench/pull/1539) 用 `pnpm test:ui e2e/browser/replay-layout.spec.ts -g "simulated peer"` 核对快捷操作和工作区菜单。初读失败允许先编辑，重新读取保留输入。残缺 HEX、超过本轮剩余字节和按住回车切到提交按钮均不提交。差异位置关联输入，修改后清除提示。成功回执清空本次输入，读取失败或响应范围不全时隐藏旧进度并禁用提交。重读核对原回执、保留下轮草稿并将焦点归还输入框。核对操作序列、录制序号、撤权隐藏和普通串口零写入。
