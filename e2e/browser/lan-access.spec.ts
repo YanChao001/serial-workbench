@@ -3404,6 +3404,18 @@ test("LAN send history stops at an admitted write and never resumes the next one
     window.workbenchFixture.sharedWriteAllowed = true;
   });
   await expect(resend).toBeEnabled();
+  await resend.focus();
+  await expect(
+    dialog.getByText("Previous receipt", { exact: true }),
+  ).toBeInViewport({ ratio: 1 });
+  await expect(
+    dialog.getByText(/Batch stopped after 0 confirmed writes/),
+  ).toBeInViewport({ ratio: 1 });
+  await expect(resend).toBeInViewport({ ratio: 1 });
+  await expect(resend).toHaveAccessibleDescription(
+    /Previous receipt.*Last admitted operation manual-tx-3.*Batch stopped/,
+  );
+  await page.screenshot({ path: info.outputPath("history-repreview.png") });
   expect(await writes()).toBe(3);
 });
 
