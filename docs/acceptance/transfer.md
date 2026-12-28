@@ -12,6 +12,8 @@
 
 ## 文件协议独占会话（XFER-10）
 
+**文件选择中断。** [#1767](https://github.com/YanChao001/serial-workbench/pull/1767) [XMODEM](../../e2e/browser/xmodem-transfer.spec.ts) 选取保存位置期间转为只读。恢复后可立即重选，旧路径不回填，未提交接收。[Kermit](../../e2e/browser/kermit-transfer.spec.ts) 在中文窄窗用空格停止等待，焦点回到选择按钮，重选后仍需明确接收。[组件](../../src/features/workbench/xmodem-transfer.test.tsx)覆盖写权限、会话修订、协议占用和离开请求。替换源文件中断保留已选文件，旧应答不能改写或解锁下一轮。X/Y/ZMODEM、Kermit 和 ASCII 共用选取逻辑。仅停止界面等待，系统文件窗口需单独关闭。
+
 **启动前复核。** [#1646](https://github.com/YanChao001/serial-workbench/pull/1646) 在 [XMODEM](../../e2e/browser/xmodem-transfer.spec.ts) 选好文件后延迟返回流位置。会话转为只读再恢复，旧准备不提交，明确重试才发起一次调用。[组件测试](../../src/features/workbench/xmodem-transfer.test.tsx)另验版本变化和其他协议占用。旧响应在新请求等待期间到达，不能提交或解锁新请求。换设备后原保存位置清空。[ZMODEM](../../e2e/browser/zmodem-transfer.spec.ts) 的直接接收与等待对端都关联参数待确认提示，恢复后保留同设备的保存位置。X/Y/ZMODEM 与 Kermit 共用准备逻辑，ASCII 和回读共用状态栏。
 
 **软件验收通过。** [四目标候选 `9d48e507`](https://github.com/YanChao001/serial-workbench/actions/runs/49767158500) 的 Windows、Linux 和两种架构 macOS 均生成 `file-transfer-receipt.json`。四份收据的 `leaseReturnedOnSameSession` 均为真，取消前缀为 `410d0a`，新发送为 `524553554d45`。Linux 后续示例导出和独立的万字节采样失败，整轮预检未通过。

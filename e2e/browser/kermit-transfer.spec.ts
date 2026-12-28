@@ -91,7 +91,21 @@ test("Kermit receives into the explicitly chosen target in a narrow window", asy
   await pick.click();
   await expect(pick).toBeDisabled();
   await expect(pick).toBeFocused();
+  const stop = panel.getByRole("button", { name: "停止等待", exact: true });
+  await expect(stop).toHaveAccessibleDescription("正在选择文件或保存位置…", {
+    timeout: 2000,
+  });
+  await stop.press("Space");
+  await expect(pick).toBeFocused();
+  await expect(start).toBeDisabled();
+  await dialog.screenshot({
+    path: testInfo.outputPath("kermit-picker-stopped.png"),
+  });
   await page.evaluate(() => window.workbenchFixture.releaseProtocolTarget?.());
+  await expect(panel.getByRole("textbox", { name: "保存位置" })).toHaveValue(
+    "",
+  );
+  await pick.press("Enter");
   await expect(panel.getByRole("textbox", { name: "保存位置" })).toHaveValue(
     target.name,
   );

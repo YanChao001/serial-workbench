@@ -11,6 +11,7 @@ import {
   type useFileProtocolTask,
 } from "./file-protocol-actions";
 import { formatByteSize } from "./metric-format";
+import { WorkbenchWait } from "./workbench-wait";
 import { OperationActions } from "./operation-actions";
 
 export type ProtocolDirection = "send" | "receive";
@@ -134,10 +135,20 @@ export function FileProtocolForm({
           <FileProtocolStatus task={task} props={props} />
         </div>
       )}
-      {task.notice && (
-        <p id={task.noticeId} role="status" className="text-sm wrap-anywhere">
-          {task.notice}
-        </p>
+      {task.picker && task.notice && task.noticeId ? (
+        <WorkbenchWait
+          t={props.t}
+          id={task.noticeId}
+          message={task.notice}
+          trigger={task.picker.trigger}
+          onStop={task.picker.stop}
+        />
+      ) : (
+        task.notice && (
+          <p id={task.noticeId} role="status" className="text-sm wrap-anywhere">
+            {task.notice}
+          </p>
+        )
       )}
       <div className="workbench-tool-footer">
         {props.destination && (

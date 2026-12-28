@@ -8,6 +8,56 @@ import {
   transferFile,
 } from "./file-transfer.fixture";
 
+test("XMODEM releases a pending save location after write access changes", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 420, height: 540 });
+  const destination = transferFile("xmodem-old", "received.bin", "0");
+  const dialog = await openProtocolTransfer(page, {
+    captureTarget: destination,
+    watchSessionChanges: true,
+  });
+  await dialog.getByRole("tab", { name: "XMODEM", exact: true }).click();
+  const panel = dialog.getByRole("tabpanel", { name: "XMODEM", exact: true });
+  await panel.getByRole("radio", { name: "Receive", exact: true }).click();
+  const pick = panel.getByRole("button", { name: "Choose save location" });
+  const location = panel.getByRole("textbox", { name: "Save location" });
+  const receive = panel.getByRole("button", { name: "Receive with XMODEM" });
+  await page.evaluate(() => {
+    window.workbenchFixture.holdNextProtocolTarget = true;
+  });
+  await pick.press("Enter");
+  await expect(pick).toBeDisabled();
+  await expect
+    .poll(() =>
+      page.evaluate(() => !!window.workbenchFixture.releaseProtocolTarget),
+    )
+    .toBe(true);
+  await dialog.screenshot({ path: info.outputPath("save-pending.png") });
+  await publishSessionChange(page, 2, { readOnly: true });
+  await expect(receive).toHaveAccessibleDescription("Read only");
+  await publishSessionChange(page, 3);
+  await expect(receive).not.toHaveAccessibleDescription("Read only");
+  await dialog.screenshot({ path: info.outputPath("save-restored.png") });
+  await expect(pick).toBeEnabled({ timeout: 2000 });
+  await expect(receive).toHaveAccessibleDescription(/Stopped waiting/);
+  await page.evaluate(() => window.workbenchFixture.releaseProtocolTarget?.());
+  await expect(location).toHaveValue("");
+  await expect(receive).toBeDisabled();
+  await pick.press("Enter");
+  await expect(location).toHaveValue(destination.name);
+  await expect(receive).toBeEnabled();
+  await expect(pick).toBeFocused();
+  expect(
+    await page.evaluate(() =>
+      window.workbenchFixture.invocations.filter((call) =>
+        call.actionId.startsWith("swb.builtin.file-protocol."),
+      ),
+    ),
+  ).toEqual([]);
+  await auditAccessibility(page, info, "xmodem-save-restored");
+});
+
 test("XMODEM drops a pending start when write access changes during cursor lookup", async ({
   page,
 }, info) => {

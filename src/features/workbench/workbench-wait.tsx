@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import type { Translate } from "@/i18n/translate";
 
 // 查询或选文件可以自行完成。只接回仍落在停止按钮上的焦点。
-export function FirmwareWait({
+export function WorkbenchWait({
   t,
   message,
   id,
@@ -39,7 +39,7 @@ export function FirmwareWait({
         aria-describedby={id}
         onClick={onStop}
       >
-        {t("workbench.firmware.stopWaiting")}
+        {t("workbench.stopWaiting")}
       </Button>
     </div>
   );

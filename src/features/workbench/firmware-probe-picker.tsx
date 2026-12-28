@@ -1,5 +1,5 @@
 import { useId, useRef } from "react";
-import { FirmwareWait } from "./firmware-wait";
+import { WorkbenchWait } from "./workbench-wait";
 import type { Translate } from "@/i18n/translate";
 import { Button } from "@/components/ui/button";
 import {
@@ -83,7 +83,7 @@ export function FirmwareProbePicker({
           {t("workbench.firmware.probeWaitStopped")}
         </p>
       ) : progress ? (
-        <FirmwareWait
+        <WorkbenchWait
           key={progress}
           t={t}
           id={statusId}

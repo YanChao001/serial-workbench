@@ -2657,6 +2657,9 @@ export const en = {
   "workbench.xmodem.modes": "Transfer mode",
   "workbench.xmodem.scrollLeft": "Scroll transfer modes left",
   "workbench.xmodem.scrollRight": "Scroll transfer modes right",
+  "workbench.fileProtocol.picking": "Choosing a file or location…",
+  "workbench.fileProtocol.pickerStopped":
+    "Stopped waiting. Selection unchanged. Close any open file dialog before choosing again.",
   "workbench.fileProtocol.preparing":
     "Reading the stream position before starting…",
   "workbench.fileProtocol.interrupted":
@@ -2705,7 +2708,7 @@ export const en = {
   "workbench.firmware.dfuTarget": "USB target",
   "workbench.firmware.dfuSelect": "Choose device",
   "workbench.firmware.dfuScan": "Scan USB",
-  "workbench.firmware.stopWaiting": "Stop waiting",
+  "workbench.stopWaiting": "Stop waiting",
   "workbench.firmware.probeWaitStopped":
     "Stopped waiting. The tool may still be running. Scan again to check the target.",
   "workbench.firmware.dfuScanning": "Scanning USB…",

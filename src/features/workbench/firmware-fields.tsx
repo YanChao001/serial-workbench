@@ -30,7 +30,7 @@ import {
 import type { Translate } from "@/i18n/translate";
 import { nativeErrorCode } from "@/lib/native-error";
 import { chooseFileResource, type SelectedFileResource } from "@/lib/tauri";
-import { FirmwareWait } from "./firmware-wait";
+import { WorkbenchWait } from "./workbench-wait";
 import { useBeforeWorkbenchLeave } from "./workbench-dialog-exit";
 import { WorkbenchFileField } from "./workbench-file-field";
 import {
@@ -367,7 +367,7 @@ export function FirmwareFilePicker({
         onChoose={() => void pick()}
       />
       {picking && (
-        <FirmwareWait
+        <WorkbenchWait
           t={t}
           id={statusId}
           trigger={choose}
