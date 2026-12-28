@@ -187,6 +187,66 @@ test("the workspace directory widens for a long name and wraps it inside a narro
   await expect(picker).toBeFocused();
 });
 
+for (const target of ["Data bits", "Line ending"] as const) {
+  test(`holding Enter inside ${target} cannot select a newly focused option`, async ({
+    page,
+  }, info) => {
+    await seedWorkbenchFixture(page, {
+      language: "en",
+      sidebarCollapsed: true,
+    });
+    await page.goto("./#/");
+    const bits = target === "Data bits";
+    const root = bits
+      ? await openTool(page, en["workbench.tools.parameters"])
+      : page.getByRole("region", { name: "Send", exact: true });
+    const trigger = root.getByRole("combobox", { name: target, exact: true });
+    const initial = bits ? "8" : "None";
+    const value = bits ? "7" : "CR";
+    await expect(trigger).toHaveText(initial);
+    await trigger.focus();
+    await page.keyboard.down("Enter");
+    const list = page.getByRole("listbox");
+    const option = list.getByRole("option", { name: value, exact: true });
+    await expect(
+      list.getByRole("option", { name: initial, exact: true }),
+    ).toBeFocused();
+    await page.keyboard.press(bits ? "ArrowUp" : "ArrowDown");
+    await expect(option).toBeFocused();
+    await page.keyboard.down("Enter");
+    await page.keyboard.up("Enter");
+    await page.screenshot({ path: info.outputPath("held-option.png") });
+    await expect(list).toBeVisible();
+    await expect(option).toBeFocused();
+    await option.dispatchEvent("keydown", { key: " ", repeat: true });
+    await option.dispatchEvent("keydown", { key: "Escape", repeat: true });
+    await option.dispatchEvent("keydown", { key: "Enter", isComposing: true });
+    await option.dispatchEvent("keydown", { key: "Escape", keyCode: 229 });
+    await expect(option).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(list).toBeHidden();
+    await expect(trigger).toHaveText(initial);
+    await expect(trigger).toBeFocused();
+    await trigger.dispatchEvent("keydown", { key: "Enter", repeat: true });
+    await expect(trigger).toHaveAttribute("aria-expanded", "false");
+    await trigger.press("Enter");
+    await expect(
+      list.getByRole("option", { name: initial, exact: true }),
+    ).toBeFocused();
+    await page.keyboard.press(bits ? "ArrowUp" : "ArrowDown");
+    await expect(option).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(trigger).toHaveText(value);
+    await expect(trigger).toBeFocused();
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.connectRequests),
+    ).toEqual([]);
+  });
+}
+
 for (const key of ["Enter", "Escape"] as const) {
   test(`holding ${key} cannot change a custom baud rate or dismiss a reopened list`, async ({
     page,

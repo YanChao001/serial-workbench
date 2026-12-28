@@ -448,6 +448,7 @@
 | P0     | 命令库 → 保存、取消与删除确认                      | [#1739](https://github.com/YanChao001/serial-workbench/pull/1739) 按住保存再改名曾写入新内容。改稿使旧按压失效，焦点留在编辑框，离开删除确认仍可按原顺序返回。[编辑复验](./acceptance/io.md#命令库变量与行尾io-05io-07)。                                                                                                                                 |
 | P1     | 命令库 → 新建和编辑分组、空分组                    | [#1740](https://github.com/YanChao001/serial-workbench/pull/1740) 单字段编辑曾占整张双栏窗口。按内容定高，显示原组名。空组区分正常浏览和移动落点。[长名称、窄窗与键盘返回](./acceptance/io.md#命令库变量与行尾io-05io-07)。                                                                                                                               |
 | P0     | 连接参数、工作区 → 波特率预设                      | [#1741](https://github.com/YanChao001/serial-workbench/pull/1741) 长按回车重新展开预设曾将自定义值替换为首项，长按 Esc 会关闭新列表。方向键可连续浏览，确认和收起要求重新按键。[离线、在线与工作区复验](./acceptance/connections.md#无硬件配置与设备回归)。                                                                                               |
+| P0     | 连接参数 → 数据位、发送 → 行尾                     | [#1743](https://github.com/YanChao001/serial-workbench/pull/1743) 按住回车打开列表再移焦曾将 8 改为 7、无改为 CR。共享下拉统一保护展开、确认和取消，保留独立按键和键盘导航。[参数、行尾、外观与编码复验](./acceptance/desktop.md#可访问性矩阵ux-14)。                                                                                                     |
 
 ### 跨界面复验
 
