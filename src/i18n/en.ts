@@ -449,6 +449,10 @@ export const en = {
   "plugins.chartPrecision":
     "Sample table · Up to 5 decimal places. Microvolt readings can appear as 0 V.",
   "plugins.viewLoading": "Loading the plugin view…",
+  "plugins.viewPageChanged":
+    "The plugin page changed. Close this view and reopen it from plugin details.",
+  "plugins.viewTimeout":
+    "The plugin page timed out. Close this view, check the plugin’s status, then reopen the view.",
   "plugins.viewInterrupted":
     "Plugin data stopped arriving. Check the connection and try again.",
   "plugins.viewDisconnected":

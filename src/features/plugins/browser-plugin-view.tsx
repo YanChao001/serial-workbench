@@ -26,6 +26,7 @@ import { SurfaceState } from "@/components/native-page";
 import { pluginErrorText, retiredPluginView } from "./plugin-error";
 import { guardControlActivation } from "@/commands/guard-action-enter";
 
+type FrameFailure = "plugins.viewPageChanged" | "plugins.viewTimeout";
 type ViewPhase =
   | "plugins.viewConnecting"
   | "plugins.viewPreparing"
@@ -34,6 +35,7 @@ type ViewPhase =
   | {
       reason: unknown;
       message:
+        | FrameFailure
         | "plugins.viewError"
         | "plugins.viewInterrupted"
         | "plugins.viewDisconnected";
@@ -135,7 +137,7 @@ export function BrowserPluginView({
     let port: MessagePort | undefined;
     let snapshotSent = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const fail = (reason: unknown) => {
+    const fail = (reason: unknown, frameFailure?: FrameFailure) => {
       if (signal.aborted) return;
       const retired = retiredPluginView(reason);
       if (retired) view.forgetFeed?.();
@@ -147,7 +149,9 @@ export function BrowserPluginView({
         (reason.retryable || reason.code === "BROWSER_CONNECTION_CLOSED");
       setPhase({
         reason,
-        message: snapshotSent ? "plugins.viewInterrupted" : "plugins.viewError",
+        message:
+          frameFailure ??
+          (snapshotSent ? "plugins.viewInterrupted" : "plugins.viewError"),
         retry: !retired && transient,
       });
       owner.abort();
@@ -203,7 +207,7 @@ export function BrowserPluginView({
       let transferred = false;
       function onLoad() {
         if (loaded) {
-          fail(new ContractValidationError("Plugin frame changed"));
+          fail(null, "plugins.viewPageChanged");
           return;
         }
         loaded = true;
@@ -337,10 +341,7 @@ export function BrowserPluginView({
         },
         { once: true },
       );
-      timer = setTimeout(
-        () => fail(new ContractValidationError("Plugin frame unavailable")),
-        10000,
-      );
+      timer = setTimeout(() => fail(null, "plugins.viewTimeout"), 10000);
       // 订阅目录期间语言可能改变，挂载前再读取标题和初始语言。
       const presentation = currentPresentation();
       frame.title = presentation.title;
