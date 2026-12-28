@@ -83,6 +83,7 @@
 **回扫方法。** 从根目录运行 `node scripts/ui-inventory.mjs` 查看[入口统计](../scripts/ui-inventory.mjs)和表中缺 PR 的行。加 `--list` 定位到源码行列。标签、事件与属性转发可能指向同一个组件，不能相加或计作验收。对照变更新增或移除的入口，沿调用方检查显示条件、权限、键盘、等待、失败与恢复。共用控件抽查不同场景，更新对应行并保留未验条件。
 
 - `layerHandler` 标出 JSX 和对象字面量中的浮层处理，`focusTarget` 标出 JSX 指定的焦点目标。检查组字、长按和连续弹层，确认一次 Esc 只退出当前层，Tab 或外部点击后焦点不会跳回。原入口消失或禁用时检查实际落点。
+- `eventProp` 标出对象字面量里的交互属性、简写和方法，含捕获阶段。对照 `spread` 查定义和使用位置。动态属性名、主前端目录之外的插件壳和运行时生成的界面另查。
 - `spread` 标出展开属性的标签，包括已识别的弹窗和控件。沿共享函数追到调用方，例如从 `confirmationKeys` 查到局域网授权和命令库冲突确认。仅传样式或数据的展开不算新操作。
 - `listener` 标出原生事件监听注册。动态事件名、运行时挂载和系统菜单等另行追踪。
 
@@ -458,6 +459,8 @@
 | P0     | 工作区菜单、快速操作、接收区复制、设备选择         | [#1750](https://github.com/YanChao001/serial-workbench/pull/1750) 滚轮或缩放曾把关闭操作交给另一项，设备更新后轻移鼠标可能错选新端口。按压跨行失效，保留从按钮拖选。[双视图、复制和命令](./acceptance/desktop.md#可访问性矩阵ux-14) · [设备替换](./acceptance/connections.md#无硬件配置与设备回归)。                                                      |
 
 ### 跨界面复验
+
+[#1751](https://github.com/YanChao001/serial-workbench/pull/1751) [清单测试](../scripts/ui-inventory.test.mjs)补查共享事件、对象焦点配置及浏览器监听。沿[按住发送](../e2e/browser/hold-send.spec.ts)、[命令库拖放](../e2e/browser/command-library.spec.ts)、[接收选区](../e2e/browser/receive-context.spec.ts)、[侧栏调宽](../e2e/browser/window-layout-settings.spec.ts)和[壁纸预览](../e2e/browser/wallpaper-visibility.spec.ts)核对按压、取消与提交。复验[中键打开终端链接](../e2e/browser/ansi-interactions.spec.ts)、[全屏菜单](../e2e/browser/immersive-focus.spec.ts)、[取消离页保留草稿](../e2e/browser/connection-notice.spec.ts)及[配对端插件消息与退出](../e2e/browser/plugin-view.spec.ts)。[主题同步](../src/hooks/use-theme-switch.test.tsx)用单测核对，原生跨窗另验。
 
 [#1708](https://github.com/YanChao001/serial-workbench/pull/1708) 复验[五个启动入口](./acceptance/automation.md#按住启动期间改稿)，并覆盖[凭据序列重开](../e2e/browser/credential-send.spec.ts)与[局域网自动化任务撤权](../e2e/browser/lan-access.spec.ts)。297 项单测、144 项无头 Chromium 回归通过。按住按钮改稿和权限恢复均无误提交，普通接收不会打断启动。原生输入法和实体设备另验。
 
