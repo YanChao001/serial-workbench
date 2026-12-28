@@ -31,6 +31,7 @@ function access(available = true) {
   return {
     available,
     configurationRevision: "1",
+    deviceId: "device",
     target: {
       hostId: "host",
       kind: "session",
@@ -103,13 +104,22 @@ const reviewWrite = () =>
 const confirmWrite = () =>
   screen.getByRole("button", { name: en["workbench.registers.confirm"] });
 
-it.each(["configuration", "access", "epoch", "address", "value"] as const)(
+it.each([
+  "configuration",
+  "access",
+  "epoch",
+  "device",
+  "unit",
+  "address",
+  "value",
+] as const)(
   "drops a pending register review on %s change without submitting",
   async (cause) => {
     const source = access();
     const refresh = registerPanel(source);
     const value = screen.getByLabelText("Value to write");
     const address = screen.getByLabelText("Write address");
+    const unit = screen.getByLabelText(en["workbench.registers.unit"]);
     fireEvent.change(value, { target: { value: "17" } });
     fireEvent.click(reviewWrite());
     expect(screen.getByRole("dialog")).toHaveTextContent("0011");
@@ -117,11 +127,15 @@ it.each(["configuration", "access", "epoch", "address", "value"] as const)(
     expect(
       screen.getByRole("button", { name: en["common.cancel"] }),
     ).toHaveFocus();
-    if (cause === "address" || cause === "value") {
+    if (cause === "unit") {
+      fireEvent.change(unit, { target: { value: "7" } });
+      expect(value).toHaveValue("");
+    } else if (cause === "address" || cause === "value") {
       fireEvent.change(cause === "address" ? address : value, {
         target: { value: "18" },
       });
     } else {
+      if (cause === "device") source.deviceId = "peer";
       if (cause === "access") source.available = false;
       if (cause === "epoch")
         source.target = { ...source.target, sessionEpoch: "2" };
@@ -133,6 +147,7 @@ it.each(["configuration", "access", "epoch", "address", "value"] as const)(
     expect(source.requireAllowed).not.toHaveBeenCalled();
     expect(source.invoke).not.toHaveBeenCalled();
     if (cause === "configuration") expect(value).toHaveValue("17");
+    if (cause === "device") expect(value).toHaveValue("");
   },
 );
 
@@ -337,9 +352,14 @@ it("keeps the last accepted read and its confirmation when watching stops", asyn
   expect(source.invoke).toHaveBeenCalledOnce();
 });
 
-it.each(["check", "accepted"] as const)(
-  "invalidates a write at %s without rebinding the operation or erasing the draft",
-  async (stage) => {
+it.each([
+  ["check", "configuration"],
+  ["accepted", "configuration"],
+  ["check", "device"],
+  ["accepted", "device"],
+] as const)(
+  "invalidates a write at %s on %s change and isolates the original operation",
+  async (stage, change) => {
     const source = access();
     const accepted = {
       ...operation("old-write"),
@@ -366,7 +386,8 @@ it.each(["check", "accepted"] as const)(
       fireEvent.click(confirmWrite());
     });
     expect(source.requireAllowed).toHaveBeenCalledOnce();
-    reconfigure();
+    if (change === "device") source.deviceId = "peer";
+    reconfigure(change === "device" ? "1" : "2");
     expect(source.requireAllowed.mock.calls[0]?.[1].aborted).toBe(true);
     if (stage === "accepted") {
       const [owner, signal] = source.waitForOperation.mock.calls[0]!;
@@ -379,8 +400,9 @@ it.each(["check", "accepted"] as const)(
     expect(source.invoke).toHaveBeenCalledTimes(stage === "check" ? 0 : 1);
     expect(source.readFile).not.toHaveBeenCalled();
     expect(screen.queryByRole("alert")).toBeNull();
-    expect(value).toHaveValue("17");
-    expect(write).toBeEnabled();
+    expect(value).toHaveValue(change === "device" ? "" : "17");
+    if (change === "device") expect(write).toBeDisabled();
+    else expect(write).toBeEnabled();
   },
 );
 

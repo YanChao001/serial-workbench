@@ -41,6 +41,7 @@ import {
   type ModbusTransactionAccess,
 } from "./modbus-transaction";
 import { useSharedRegisterRead } from "./shared-register-read";
+import { ModbusWriteDestination } from "./modbus-write-review";
 import { ModbusRegisterReview } from "./modbus-register-review";
 import { StructuredFieldTable } from "./structured-field-table";
 
@@ -77,6 +78,8 @@ export default function ModbusRegisterTool({
   const [writeValue, setWriteValue] = useState("");
   const writeValueInput = useRef<HTMLInputElement>(null);
   const reviewTrigger = useRef<HTMLButtonElement>(null);
+  const writeGroup = useRef<HTMLFieldSetElement>(null);
+  const reviewReturn = useRef<HTMLElement>(null);
   const [reviewing, setReviewing] = useState(false);
   const [panel, setPanel] = useState(false);
   const [limits, setLimits] = useState<InstrumentLimits>();
@@ -118,6 +121,10 @@ export default function ModbusRegisterTool({
   const range = registerRange(draft);
   const targetAddress = writeAddress ?? draft.address;
   const write = selectRegisterWrite(draft, range, targetAddress, writeValue);
+  // 确认框卸载后才归还焦点。若目标变化已清空写值，原按钮不可用。
+  useLayoutEffect(() => {
+    reviewReturn.current = write ? reviewTrigger.current : writeGroup.current;
+  });
   const index = range && registerIndex(range, targetAddress);
   const invalidAddress = !!range && index === undefined;
   const invalidValue = !!range && !invalidAddress && !!writeValue && !write;
@@ -150,16 +157,12 @@ export default function ModbusRegisterTool({
     (pending < scale[0] || pending > scale[1]);
   const current =
     !!last?.result.words && !last.write && (watchingPeer || !action.error);
-  const identity = JSON.stringify([
-    access.target.hostId,
-    access.target.sessionId,
-    access.target.sessionEpoch,
-  ]);
+  // 同一会话可能换到同名设备，不能把旧设备的写入值和仪表范围带过去。
   useLayoutEffect(() => {
     setWriteAddress(undefined);
     setWriteValue("");
     setLimits(undefined);
-  }, [identity]);
+  }, [action.identity]);
 
   function selectAddress(address: string) {
     if (address !== targetAddress) {
@@ -629,8 +632,17 @@ export default function ModbusRegisterTool({
           {canWrite ? (
             <fieldset
               disabled={action.busy}
-              className="space-y-2 border-t pt-2"
+              ref={writeGroup}
+              tabIndex={-1}
+              className="min-w-0 space-y-2 border-t pt-2 focus-visible:outline-2 focus-visible:outline-ring"
             >
+              <legend className="max-w-full pr-2 font-medium wrap-anywhere">
+                <ModbusWriteDestination
+                  access={access}
+                  transport={draft.transport}
+                  unit={fields.unit.value}
+                />
+              </legend>
               <div className="grid grid-cols-2 gap-2">
                 <label className="grid gap-1">
                   {t("workbench.registers.writeAddress")}
@@ -752,7 +764,7 @@ export default function ModbusRegisterTool({
                     code={writeCode}
                     input={writeValue}
                     value={valueText(pending)}
-                    trigger={reviewTrigger}
+                    trigger={reviewReturn}
                     cancel={() => setReviewing(false)}
                     confirm={() => {
                       setReviewing(false);

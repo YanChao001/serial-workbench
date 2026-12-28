@@ -25,7 +25,7 @@ export function ModbusRegisterReview({
   code: string;
   input: string;
   value: string;
-  trigger: RefObject<HTMLButtonElement | null>;
+  trigger: RefObject<HTMLElement | null>;
   cancel: () => void;
   confirm: () => void;
 }) {

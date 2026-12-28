@@ -29,6 +29,7 @@ import { en } from "../../src/i18n/en";
 import { zhCN } from "../../src/i18n/zh-CN";
 import { xyCaptureFixture } from "./xy-capture.fixture";
 import {
+  fixtureDevice,
   observations,
   publishSessionChange,
   replaceRawReader,
@@ -1092,6 +1093,7 @@ async function openModbusTool(
   readOnly = false,
   language: "zh" | "en" = "en",
   tool: "registers" | "timeline" = "registers",
+  twinDevices = false,
 ) {
   const t = language === "zh" ? zhCN : en;
   const manifest: unknown = JSON.parse(
@@ -1115,6 +1117,10 @@ async function openModbusTool(
     theme: language === "zh" ? "dark" : "light",
     readOnly,
     watchOperations: true,
+    watchSessionChanges: twinDevices,
+    secondDevice: twinDevices
+      ? { ...fixtureDevice, deviceId: "peer" }
+      : undefined,
     framing: {
       action,
       page: result,
@@ -1123,7 +1129,7 @@ async function openModbusTool(
   await page.goto("./#/");
   await page
     .getByRole("button", {
-      name: `${t["workbench.open"]} Virtual serial`,
+      name: `${t["workbench.open"]} Virtual serial${twinDevices ? " · device" : ""}`,
       exact: true,
     })
     .click();
@@ -1255,6 +1261,127 @@ test("register watch keeps its PDU address through incomplete settings and settl
   await auditAccessibility(page, info, "stopped-register");
   expect(await calls()).toHaveLength(1);
 });
+
+for (const language of ["en", "zh"] as const) {
+  test(`register review separates station edits and same-name device replacements (${language})`, async ({
+    page,
+  }, info) => {
+    const zh = language === "zh";
+    const t = zh ? zhCN : en;
+    const { view } = await openModbusTool(
+      page,
+      fixtureResult("register-unit-ack", {
+        functionCode: 6,
+        address: 101,
+        value: 42,
+      }),
+      false,
+      language,
+      "registers",
+      true,
+    );
+    await page.setViewportSize(
+      zh ? { width: 420, height: 480 } : { width: 1010, height: 680 },
+    );
+    const number = (name: string) =>
+      view.getByRole("spinbutton", { name, exact: true });
+    const unit = number(t["workbench.registers.unit"]);
+    const target = number(t["workbench.registers.writeAddress"]);
+    const value = view.getByRole("textbox", {
+      name: t["workbench.registers.writeValue"],
+    });
+    const trigger = view.getByRole("button", { name: /FC06$/ });
+    const review = page.getByRole("dialog", { name: /FC06$/ });
+    const confirm = review.getByRole("button", {
+      name: t["workbench.registers.confirm"],
+    });
+    const calls = () => modbusCalls(page, "transaction");
+    await unit.fill("7");
+    await number(t["workbench.registers.address"]).fill("100");
+    await number(t["workbench.registers.count"]).fill("2");
+    await target.fill("101");
+    await value.fill("17");
+    await trigger.click();
+    await expect(
+      review.getByRole("button", { name: t["common.cancel"] }),
+    ).toBeFocused();
+    await expect(review).toContainText(
+      "Virtual serial · device · RTU · " + (zh ? "单元 " : "Unit ") + "7",
+    );
+    await expect(review).toContainText("PDU 101");
+    await expect(review).toContainText("0011");
+    await page.keyboard.press("Escape");
+    await expect(trigger).toBeFocused();
+    await unit.fill("1");
+    await expect(value).toHaveValue("");
+    await expect(target).toHaveValue("100");
+    await expect(trigger).toBeDisabled();
+    await value.fill("23");
+    await trigger.click();
+    await expect(review).toContainText("PDU 100");
+    await expect(review).toContainText("0017");
+    await confirm.focus();
+    await page.screenshot({
+      path: info.outputPath("register-before-" + language + ".png"),
+    });
+    await page.keyboard.down("Space");
+    try {
+      await publishSessionChange(page, 2, { deviceId: "peer" });
+      await expect(review).toHaveCount(0);
+      await expect(value).toHaveValue("");
+      await expect(trigger).toBeDisabled();
+    } finally {
+      await page.keyboard.up("Space");
+    }
+    expect(await calls()).toHaveLength(0);
+    const peer =
+      "Virtual serial · peer · RTU · " + (zh ? "单元 " : "Unit ") + "1";
+    await expect(
+      view.getByRole("group", { name: peer, exact: true }),
+    ).toBeFocused();
+    await page.screenshot({
+      path: info.outputPath("register-reset-" + language + ".png"),
+    });
+    await auditAccessibility(page, info, "register-reset-" + language);
+    await page.keyboard.press("Tab");
+    await expect(target).toBeFocused();
+    await target.fill("101");
+    await value.fill("42");
+    await trigger.click();
+    await expect(review).toContainText(peer);
+    await expect(review).toContainText("PDU 101");
+    await expect(review).toContainText("002A");
+    await page.screenshot({
+      path: info.outputPath("register-peer-" + language + ".png"),
+    });
+    await confirm.click();
+    await expect(
+      view.getByText(t["workbench.registers.writeConfirmed"], { exact: false }),
+    ).toBeVisible();
+    const writes = await calls();
+    expect(writes).toHaveLength(1);
+    expect(
+      decodeModbusFrame(
+        "rtu",
+        "request",
+        Buffer.from(String(writes[0]!.params.requestBase64), "base64"),
+      ).packet,
+    ).toMatchObject({
+      unitId: 1,
+      pdu: { functionCode: 6, address: 101, value: 42 },
+    });
+    await publishSessionChange(page, 3, { deviceId: "device" });
+    await expect(value).toHaveValue("");
+    await expect(target).toHaveValue("100");
+    await expect(
+      view.getByText(t["workbench.registers.writeConfirmed"], { exact: false }),
+    ).toHaveCount(0);
+    await expect(
+      view.getByRole("group", { name: t["workbench.registers.readback"] }),
+    ).toHaveCount(0);
+    expect(await calls()).toHaveLength(1);
+  });
+}
 
 test("register review keeps rounded Float32 and a cancelled FC16 offline in a narrow window", async ({
   page,
@@ -2598,6 +2725,76 @@ test("Modbus master reviews a serial broadcast before one confirmed transaction"
       retryLimit: 0,
     },
   });
+});
+
+test("Modbus master replaces a cancelled broadcast with a single-station write", async ({
+  page,
+}, info) => {
+  const pdu = { functionCode: 6, address: 101, value: 42 };
+  const { view } = await openModbusTool(
+    page,
+    fixtureResult("unit-write", pdu),
+    false,
+    "en",
+    "timeline",
+  );
+  await page.setViewportSize({ width: 490, height: 525 });
+  const request = view.getByRole("textbox", {
+    name: en["workbench.modbus.requestFrame"],
+  });
+  const bytes = (unitId: number, address: number, value: number) =>
+    Buffer.from(
+      encodeModbusFrame("rtu", "request", {
+        unitId,
+        pdu: { functionCode: 6, address, value },
+      }),
+    );
+  const send = view.getByRole("button", { name: "Review write · FC06" });
+  const broadcast = view.getByRole("button", {
+    name: "Review broadcast · FC06",
+  });
+  const noReply = view.getByText(en["workbench.timeline.noReply"]);
+  await request.fill(bytes(0, 100, 23).toString("hex"));
+  await expect(noReply).toBeVisible();
+  await broadcast.click();
+  const warning = page.getByText(en["workbench.timeline.broadcastWarning"]);
+  await expect(warning).toBeVisible();
+  await page.screenshot({ path: info.outputPath("master-before-single.png") });
+  await page.keyboard.press("Escape");
+  await expect(broadcast).toBeFocused();
+  const wire = bytes(1, pdu.address, pdu.value);
+  await request.fill(wire.toString("hex"));
+  await expect(noReply).toHaveCount(0);
+  await expect(broadcast).toHaveCount(0);
+  await expect(view.getByRole("spinbutton").first()).toBeEnabled();
+  await send.click();
+  const dialog = page.getByRole("dialog", { name: "Write to device · FC06" });
+  await expect(
+    dialog.getByRole("button", { name: en["common.cancel"] }),
+  ).toBeFocused();
+  await expect(dialog).toContainText("Virtual serial · RTU · Unit 1");
+  await expect(dialog).toContainText("101");
+  await expect(dialog).toContainText("42 · 0x002A");
+  await expect(warning).toHaveCount(0);
+  await expect(dialog.getByText("Send broadcast")).toHaveCount(0);
+  expect(await modbusCalls(page, "transaction")).toHaveLength(0);
+  await page.screenshot({ path: info.outputPath("master-single-review.png") });
+  await dialog
+    .getByRole("button", { name: en["workbench.registers.confirm"] })
+    .click();
+  const report = view.getByRole("region", {
+    name: en["workbench.timeline.result"],
+  });
+  await expect(report).toContainText(en["workbench.timeline.outcome.matched"]);
+  await expect(report).not.toContainText(en["workbench.timeline.broadcast"]);
+  expect(await modbusCalls(page, "transaction")).toEqual([
+    expect.objectContaining({
+      params: expect.objectContaining({
+        requestBase64: wire.toString("base64"),
+        retryLimit: 0,
+      }),
+    }),
+  ]);
 });
 
 test("Modbus master keeps TCP unit zero local to the selected route and shows every coil", async ({

@@ -1401,6 +1401,7 @@ export function WorkbenchTools({
     const sessionAccess = protocolSessionAccess(true);
     const followOnly = context.session?.readOnly === true;
     const modbusTimeline = sessionAccess && {
+      deviceId: context.session?.deviceId,
       sourceName: sourceName ?? context.session?.deviceId,
       followOnly,
       feed: connection
