@@ -3374,6 +3374,7 @@ export const zhCN = {
   "serialBridge.readOnly": "只读",
   "serialBridge.revoke": "禁止发送",
   "serialBridge.revokeFor": "禁止 {address} 发送",
+  "serialBridge.pressInterrupted": "桥接状态或参数已变化，请核对后重新操作。",
   "serialBridge.start": "启动",
   "serialBridge.stop": "停止",
   "serialBridge.unknown": "状态待核实",

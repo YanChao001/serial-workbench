@@ -2,6 +2,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { SerialBridgeState, Target } from "@serial-workbench/contracts";
 import { session } from "../../src/features/workbench/test-fixtures";
+import { releaseAfterChange, releaseAfterEdit } from "./schedule-activation";
 import { networkCapabilities } from "./transport.fixture";
 import {
   publishSessionChange,
@@ -26,7 +27,13 @@ function interceptBridge(page: Page, messagePeer?: Target) {
     const invoke = native.invoke.bind(native);
     let serialBridge: SerialBridgeState = { kind: "stopped" };
     const actions: unknown[] = [];
-    const checks = { fail: false, actions };
+    const checks = {
+      fail: false,
+      actions,
+      publish(next: SerialBridgeState) {
+        serialBridge = next;
+      },
+    };
     native.invoke = async (command, args) => {
       if (command !== "host_manage_serial_bridge") return invoke(command, args);
       const params = args?.params;
@@ -66,6 +73,144 @@ function interceptBridge(page: Page, messagePeer?: Target) {
     return checks;
   }, messagePeer);
 }
+
+async function openBridge(page: Page) {
+  await seedWorkbenchFixture(page, {
+    language: "en",
+    theme: "dark",
+    device: {
+      deviceId: "device",
+      hostId: "workbench-gui-host",
+      systemName: "Test port",
+      fingerprint: { transport: "serial", evidence: "unreliable" },
+      capabilities: session().capabilities,
+    },
+  });
+  await page.goto("./#/");
+  const bridge = await interceptBridge(page);
+  await page
+    .getByRole("button", { name: "Open Test port", exact: true })
+    .click();
+  await expect(page.locator(".workbench-device-action")).toBeEnabled();
+  await page
+    .getByRole("button", { name: "Workspace menu", exact: true })
+    .click();
+  await page.getByRole("menuitem", { name: "Serial bridge" }).click();
+  const dialog = page.getByRole("dialog", { name: "Serial bridge" });
+  const toggle = dialog.getByRole("button", { name: /^(Start|Stop) bridge$/ });
+  await expect(toggle).toBeEnabled();
+  const change = (state: SerialBridgeState) =>
+    bridge.evaluate((checks, next) => checks.publish(next), state);
+  const actions = () => bridge.evaluate((checks) => checks.actions);
+  return { dialog, toggle, change, actions };
+}
+
+const listening: SerialBridgeState = {
+  kind: "listening",
+  address: "127.0.0.1:7100",
+  allowedPeers: [],
+  allowWrite: false,
+  peers: [],
+};
+
+for (const input of ["pointer", "Space"] as const) {
+  test(`bridge never reverses a held ${input} action on a status refresh`, async ({
+    page,
+  }, info) => {
+    const { dialog, toggle, change, actions } = await openBridge(page);
+    await toggle.press("Enter");
+    await expect(toggle).toHaveText("Stop bridge");
+    await releaseAfterChange(page, toggle, input, async () => {
+      await change({ kind: "stopped" });
+      await expect(toggle).toHaveText("Start bridge");
+    });
+    await expect(
+      dialog.getByText(
+        "Bridge changed. Check the current action and try again.",
+      ),
+    ).toBeVisible();
+    await dialog.screenshot({ path: info.outputPath("external-stop.png") });
+    expect(await actions()).toHaveLength(1);
+    await expect(toggle).toBeFocused();
+    await releaseAfterChange(page, toggle, input, async () => {
+      await change(listening);
+      await expect(toggle).toHaveText("Stop bridge");
+    });
+    expect(await actions()).toHaveLength(1);
+    await expect(toggle).toBeFocused();
+    const address = dialog.getByRole("textbox", { name: "Listen address" });
+    await releaseAfterChange(page, toggle, input, async () => {
+      await change({ ...listening, address: "127.0.0.1:7200" });
+      await expect(address).toHaveValue("127.0.0.1:7200");
+    });
+    expect(await actions()).toHaveLength(1);
+    await releaseAfterChange(page, toggle, input, async () => {
+      await change({
+        ...listening,
+        address: "127.0.0.1:7200",
+        peers: [
+          { actorId: "new-client", address: "127.0.0.1:6001", canWrite: false },
+        ],
+      });
+      await expect(dialog.getByText("127.0.0.1:6001")).toBeVisible();
+    });
+    await expect(toggle).toHaveText("Start bridge");
+    await expect(dialog.getByText(/Bridge changed/)).toHaveCount(0);
+    expect(await actions()).toEqual([
+      expect.objectContaining({ kind: "start" }),
+      expect.objectContaining({ kind: "stop" }),
+    ]);
+  });
+}
+
+test("bridge write consent cannot follow a different allowlist during a press", async ({
+  page,
+}) => {
+  const { dialog, actions } = await openBridge(page);
+  const allowed = dialog.getByRole("textbox", { name: "Allowed IPs" });
+  const grant = dialog.getByRole("checkbox", { name: "Allow clients to send" });
+  await releaseAfterEdit(page, grant, allowed, "127.0.0.1");
+  await expect(grant).not.toBeChecked({ timeout: 1500 });
+  await expect(allowed).toBeFocused();
+  expect(await actions()).toEqual([]);
+  await grant.press("Space");
+  await expect(grant).toBeChecked();
+});
+
+test("bridge never starts with an address, allowlist or write grant changed after pressing", async ({
+  page,
+}) => {
+  const { dialog, toggle, actions } = await openBridge(page);
+  const address = dialog.getByRole("textbox", { name: "Listen address" });
+  const allowed = dialog.getByRole("textbox", { name: "Allowed IPs" });
+  const grant = dialog.getByRole("checkbox", { name: "Allow clients to send" });
+  await releaseAfterEdit(page, toggle, address, "127.0.0.1:7200");
+  await expect(dialog.getByRole("status")).toHaveText("Stopped", {
+    timeout: 1500,
+  });
+  expect(await actions()).toEqual([]);
+  await expect(address).toBeFocused();
+  await releaseAfterEdit(page, toggle, allowed, "127.0.0.1");
+  expect(await actions()).toEqual([]);
+  await releaseAfterChange(page, toggle, "pointer", async () => {
+    await page.keyboard.press("Shift+Tab");
+    await expect(grant).toBeFocused();
+    await page.keyboard.press("Space");
+    await expect(grant).toBeChecked();
+  });
+  expect(await actions()).toEqual([]);
+  await expect(grant).toBeFocused();
+  await toggle.press("Enter");
+  await expect(toggle).toHaveText("Stop bridge");
+  expect(await actions()).toEqual([
+    expect.objectContaining({
+      kind: "start",
+      address: "127.0.0.1:7200",
+      allowedPeers: ["127.0.0.1"],
+      allowWrite: true,
+    }),
+  ]);
+});
 
 for (const ui of [
   {

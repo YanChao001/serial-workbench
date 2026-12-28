@@ -4,7 +4,6 @@ import {
   fireEvent,
   render,
   screen,
-  waitFor,
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import type {
@@ -287,7 +286,9 @@ it("scopes TCP write consent to the listener, allowed peers and writable session
   });
   expect(writeAccess()).not.toBeChecked();
   fireEvent.click(writeAccess());
+  writeAccess().focus();
   rerender(bridgeView(manage, { ...stream, configurationRevision: "2" }));
+  expect(screen.getByRole("status")).toHaveFocus();
   expect(writeAccess()).not.toBeChecked();
   fireEvent.click(writeAccess());
   rerender(
@@ -397,15 +398,21 @@ it("starts a read-only bridge by default and displays the actual listening addre
       <SerialBridgeTool target={target} port="COM5" manage={manage} />
     </I18nContext.Provider>,
   );
-  const start = await screen.findByRole("button", { name: "Start bridge" });
-  await waitFor(() => expect(start).toBeEnabled());
+  await screen.findByText("Stopped");
+  const start = startButton();
+  expect(start).toBeEnabled();
   expect(
     screen.getByRole("checkbox", { name: "Allow clients to send" }),
   ).not.toBeChecked();
   fireEvent.change(screen.getByLabelText("Listen address"), {
     target: { value: "127.0.0.1:0" },
   });
+  expect(start).not.toBeInTheDocument();
   fireEvent.click(start);
+  expect(manage.mock.calls.filter(([input]) => input.kind === "start")).toEqual(
+    [],
+  );
+  fireEvent.click(startButton());
   await screen.findByText("Listening");
   expect(manage).toHaveBeenCalledWith(
     {
