@@ -8,6 +8,8 @@
 
 ## 无硬件配置与设备回归
 
+[#1741](https://github.com/YanChao001/serial-workbench/pull/1741) [波特率预设](../../e2e/browser/business-dropdowns.spec.ts)与[在线参数](../../e2e/browser/configuration-events.spec.ts)。离线输入 31250，按住回车或 Esc 重新展开，重复键不得改成高亮的 1200 或关闭新列表。重新按 Esc 仅收起列表，Tab 到数据位，再按 Esc 返回参数入口，摘要仍为 31250。工作区点名称框后焦点留在该框，不打开设备、不保存工作区。[方向键和组字](../../src/features/workbench/serial-configuration-fields.test.tsx)保留连续浏览，只有独立回车选中一次。在线草稿 57600 在重复回车和退出预设后保留，未主动应用时不提交配置。
+
 2026-12-13，[PR #379](https://github.com/YanChao001/serial-workbench/pull/379) 在 Windows x64 使用注入设备目录、受控 Host 和无头 Chromium 验证下列软件行为。初次配置组合见 `3072ffbd`，后续按下列用例补测。
 
 - **CONN-01/08。** 复核[同型号设备](#端口枚举与友好名conn-01)原始字段、两份窗口收据和两份日志，摘要与记录一致。本轮使用历史文件，未查询系统串口。设备库和诊断 50 项通过。[手动重试](../../src/features/workbench/workspace-layout.test.tsx)另验占用、系统拒绝、驱动受阻、断开和未找到五种故障。检查原因、操作步骤及只重试原目标一次，恢复后旧提示消失。缺少端口时只建议检查驱动，不推断缺失原因。
