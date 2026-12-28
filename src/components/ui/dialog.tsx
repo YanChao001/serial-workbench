@@ -2,6 +2,7 @@ import * as React from "react"
 import { cn } from "cn"
 import { Dialog as DialogPrimitive } from "radix-ui"
 
+import { onInitialEscape } from "@/commands/shortcuts"
 import { Button } from "@/components/ui/button"
 import { I18nContext } from "@/providers/i18n-context"
 import { XIcon } from "lucide-react"
@@ -87,6 +88,7 @@ function DialogContent({
   returnFocusRef,
   onOpenAutoFocus,
   onCloseAutoFocus,
+  onEscapeKeyDown,
   onInteractOutside,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
@@ -110,6 +112,7 @@ function DialogContent({
           className
         )}
         {...props}
+        onEscapeKeyDown={onInitialEscape(onEscapeKeyDown)}
         onOpenAutoFocus={(event) => {
           // 受控弹窗可能没有 DialogTrigger；在焦点进入弹窗前保存操作位置。
           returnFocus.current = []

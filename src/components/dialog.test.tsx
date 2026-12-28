@@ -1,5 +1,11 @@
 import { useRef, useState, type ComponentProps } from "react";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import {
@@ -83,6 +89,29 @@ describe("dialog focus recovery", () => {
         await user.keyboard("{Escape}");
         await waitFor(() => expect(opener).toHaveFocus());
       }
+    },
+  );
+
+  it.each([true, false])(
+    "preserves the active editor through repeat and IME Escape (modal: %s)",
+    async (modal) => {
+      const user = userEvent.setup();
+      render(<Example modal={modal} />);
+      const opener = screen.getByRole("button", { name: "Open editor" });
+      await user.click(opener);
+      const field = screen.getByRole("textbox", { name: "Item name" });
+      await user.type(field, "draft");
+      for (const key of [
+        { repeat: true },
+        { isComposing: true },
+        { keyCode: 229 },
+      ]) {
+        fireEvent.keyDown(field, { key: "Escape", ...key });
+        expect(field).toHaveFocus();
+        expect(field).toHaveValue("draft");
+      }
+      await user.keyboard("{Escape}");
+      await waitFor(() => expect(opener).toHaveFocus());
     },
   );
 
