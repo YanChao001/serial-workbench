@@ -19,6 +19,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { nativeErrorCode, nativeErrorText } from "@/lib/native-error";
+import { GuardedActionButton } from "./guarded-action-button";
 import { useToolAction } from "./transfer-capture-actions";
 import { formatSerialLine } from "./serial-configuration";
 import { canWriteSession, sessionWriteRestriction } from "./session-write";
@@ -64,6 +65,14 @@ export default function SerialBridgeTool({
   const { t } = useI18n();
   const id = useId();
   const statusRef = useRef<HTMLSpanElement>(null);
+  const [interrupted, setInterrupted] = useState(false);
+  const bindConsent = useCallback((label: HTMLLabelElement | null) => {
+    if (!label) return;
+    return () => {
+      if (label.contains(label.ownerDocument.activeElement))
+        statusRef.current?.focus();
+    };
+  }, []);
   const [state, setState] = useState<SerialBridgeState>();
   const [statusError, setStatusError] = useState<{
     cause: unknown;
@@ -228,6 +237,28 @@ export default function SerialBridgeTool({
     (!stopped ||
       (!unverified &&
         (linking ? !!selected && confirmed : !message && !!address)));
+  // 轮询会改变按钮的动作。客户端进出不改变监听目标，不能打断用户停止。
+  const toggleScope = JSON.stringify([
+    target.hostId,
+    target.id,
+    target.sessionEpoch,
+    state?.kind,
+    canToggle,
+    action.busy,
+    !!unverified,
+    stopped
+      ? linking
+        ? scope
+        : [
+            current && endpointIdentity(current),
+            address,
+            allowedPeers,
+            allowWrite,
+          ]
+      : active
+        ? [active.address, active.allowedPeers, active.allowWrite]
+        : linked?.peer,
+  ]);
   useUnsavedWork({
     id,
     label: t("serialBridge.title"),
@@ -248,6 +279,7 @@ export default function SerialBridgeTool({
   }
   function toggle() {
     if (!state || action.busy || !canToggle) return;
+    setInterrupted(false);
     if (stopped && linking) {
       setConfirmation(undefined);
       if (!selected) return;
@@ -384,7 +416,11 @@ export default function SerialBridgeTool({
             </span>
           </div>
         ) : linking ? (
-          <label className="flex min-w-0 items-start gap-2 has-disabled:text-muted-foreground">
+          <label
+            key={scope}
+            ref={bindConsent}
+            className="flex min-w-0 items-start gap-2 has-disabled:text-muted-foreground"
+          >
             <Checkbox
               disabled={!editable || !selected || !scope}
               checked={confirmed}
@@ -432,7 +468,11 @@ export default function SerialBridgeTool({
                       }
                     />
                   </div>
-                  <label className="flex min-w-0 items-center gap-2">
+                  <label
+                    key={scope}
+                    ref={bindConsent}
+                    className="flex min-w-0 items-center gap-2"
+                  >
                     <Checkbox
                       checked={allowWrite}
                       disabled={!editable || !scope || !address}
@@ -499,6 +539,15 @@ export default function SerialBridgeTool({
           )}
         </div>
       )}
+      {interrupted && (
+        <p
+          id={id + "-interrupted"}
+          aria-live="polite"
+          className="text-xs text-muted-foreground wrap-anywhere"
+        >
+          {t("serialBridge.pressInterrupted")}
+        </p>
+      )}
       <footer className="workbench-tool-footer">
         <span
           ref={statusRef}
@@ -522,7 +571,12 @@ export default function SerialBridgeTool({
                         : "serialBridge.stopped",
           )}
         </span>
-        <Button
+        <GuardedActionButton
+          scope={toggleScope}
+          onInterrupt={() => {
+            if (!action.busy) setInterrupted(true);
+          }}
+          aria-describedby={interrupted ? id + "-interrupted" : undefined}
           size="sm"
           className="min-w-24"
           variant={stopped ? "default" : "outline"}
@@ -531,7 +585,7 @@ export default function SerialBridgeTool({
           onClick={toggle}
         >
           {t(stopped || !state ? "serialBridge.start" : "serialBridge.stop")}
-        </Button>
+        </GuardedActionButton>
       </footer>
     </section>
   );

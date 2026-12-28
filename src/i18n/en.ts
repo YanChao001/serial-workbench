@@ -3701,6 +3701,8 @@ export const en = {
   "serialBridge.readOnly": "Read-only",
   "serialBridge.revoke": "Revoke write access",
   "serialBridge.revokeFor": "Revoke write access for {address}",
+  "serialBridge.pressInterrupted":
+    "Bridge changed. Check the current action and try again.",
   "serialBridge.start": "Start bridge",
   "serialBridge.stop": "Stop bridge",
   "serialBridge.unknown": "Status unknown",
