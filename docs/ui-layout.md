@@ -463,6 +463,7 @@
 | P1     | 插件 → 按住回车切换图表折叠项和终端按钮            | [#1755](https://github.com/YanChao001/serial-workbench/pull/1755) 暂停后移焦会意外展开样本和统计，已修[图表候选](./acceptance/extensions.md#图表参考包后台采样)。终端移到停止按钮保持读取。桌面随包 0.1.3 与配对端原生折叠项仍需宿主保护。                                                                                                                |
 | P0     | 发送区 → 回执 → 等待失败、下一笔被拒               | [#1757](https://github.com/YanChao001/serial-workbench/pull/1757) 结果未确认时提醒核对设备，保留操作号。上次方向警告与新提交错误分开，详情不重复播报字节表。见[回执验收](./acceptance/io.md#一键与热键发送io-08)。                                                                                                                                        |
 | P1     | 接收区 → 回看历史 → 复制为文本                     | [#1758](https://github.com/YanChao001/serial-workbench/pull/1758) 将复制结果短暂显示在接收记录区，统计行保留回看按钮。核对窄窗、焦点、权限撤回和不追加写入，见[接收区右键操作](./acceptance/display.md#接收区右键操作ux-08)。                                                                                                                             |
+| P0     | 命令库 → 保存、导出 → 新建、移动与替换草稿         | [#1759](https://github.com/YanChao001/serial-workbench/pull/1759) 新编辑和选落点时清除上一笔成功提示，取消不恢复旧提示。按住替换或使用空值时改动对应输入，松手不覆盖草稿或清空新值。核对[命令库回执与焦点](./acceptance/io.md#命令库变量与行尾io-05io-07)。                                                                                               |
 
 ### 跨界面复验
 
