@@ -2619,7 +2619,7 @@ test("capture limits send exact MiB bytes and replacement requires confirmation"
   await expect(recoveryDestination).toHaveValue("");
   await playback
     .getByRole("button", {
-      name: en["workbench.tools.selectTarget"],
+      name: en["workbench.tools.selectRecoveryTarget"],
       exact: true,
     })
     .click();

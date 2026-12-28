@@ -2553,7 +2553,7 @@ export const zhCN = {
   "workbench.firmware.listFailed": "无法查询烧录工具。",
   "workbench.firmware.fileKept":
     "已停止等待，仍使用 {name}。如文件窗口仍打开，请先关闭再重选。",
-  "workbench.firmware.fileWaitStopped":
+  "workbench.fileWaitStopped":
     "已停止等待，本次选择不会生效。如文件窗口仍打开，请先关闭再重选。",
   "workbench.firmware.filePicking": "正在选择固件…",
   "workbench.firmware.fileHostMismatch":
@@ -2828,6 +2828,7 @@ export const zhCN = {
     "请输入样例，最多 8192 个 UTF-8 字节、64 行。控制字符只允许制表符和换行。",
   "workbench.tools.redaction.fixRules": "请到「编辑规则」补全或修正规则。",
   "workbench.tools.redaction.invalidRule": "请检查这条规则的表达式与替换内容。",
+  "workbench.tools.selectRecoveryTarget": "选择恢复副本位置",
   "workbench.tools.selectTarget": "选择录制目标",
   "workbench.tools.selectCapture": "选择录制文件",
   "workbench.tools.writeMode": "写入方式",

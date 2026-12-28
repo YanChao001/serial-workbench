@@ -14,7 +14,7 @@ import {
 } from "../../src/features/workbench/test-fixtures";
 import { defaults } from "./json-fixtures";
 import { auditAccessibility } from "./accessibility";
-import { seedWorkbenchFixture } from "./workbench.fixture";
+import { holdNextFile, seedWorkbenchFixture } from "./workbench.fixture";
 
 for (const { width, language, theme, words } of [
   { width: 420, language: "zh", theme: "light", words: zhCN },
@@ -1632,7 +1632,11 @@ for (const { width, height, language, theme, t } of [
       }),
     ).toBeVisible();
     await expect(recover).toBeDisabled();
-    await browse.click();
+    const selectRecovery = playback.getByRole("button", {
+      name: t["workbench.tools.selectRecoveryTarget"],
+      exact: true,
+    });
+    await selectRecovery.click();
     await expect(recover).toBeEnabled();
     await recover.focus();
     for (const key of [
@@ -1652,6 +1656,74 @@ for (const { width, height, language, theme, t } of [
       })
       .click();
     await expect(output).toHaveValue("first.jsonl");
+    const chooseOutput = playback.getByRole("button", {
+      name: t["workbench.tools.selectJsonlTarget"],
+      exact: true,
+    });
+    const recoveryPath = playback.getByRole("textbox", {
+      name: t["workbench.tools.recoveryDestinationFile"],
+      exact: true,
+    });
+    const pendingPicker =
+      width === 410
+        ? chooseSource
+        : width === 520
+          ? selectRecovery
+          : chooseOutput;
+    const hold = await holdNextFile(page, {
+      reference: { ...reference, id: "obsolete" },
+      name: "obsolete.swbc",
+      length: "0",
+      mime: "application/octet-stream",
+    });
+    await pendingPicker.press("Enter");
+    await hold.started();
+    await expect(pendingPicker).toBeFocused();
+    await pendingPicker.press("Enter");
+    await expect(recover).toBeDisabled();
+    await dialog.screenshot({ path: info.outputPath("capture-picking.png") });
+    if (width === 520) {
+      const advanced = dialog.getByRole("tab", {
+        name: t["workbench.tools.advanced"],
+        exact: true,
+      });
+      await advanced.click();
+      await expect(advanced).toBeFocused();
+      await expect(
+        dialog.getByRole("button", {
+          name: t["workbench.tools.startCapture"],
+          exact: true,
+        }),
+      ).toBeEnabled({ timeout: 2000 });
+      await playbackTab.click();
+    } else {
+      const stop = dialog.getByRole("button", {
+        name: t["workbench.stopWaiting"],
+        exact: true,
+      });
+      await expect(stop).toBeInViewport({ ratio: 1, timeout: 2000 });
+      await expect(stop).toHaveAccessibleDescription(
+        (width === 410
+          ? t["workbench.tools.selectCapture"]
+          : t["workbench.tools.selectJsonlTarget"]) + "…",
+      );
+      await stop.press("Space");
+      await expect(pendingPicker).toBeFocused();
+    }
+    await expect(recover).toBeEnabled();
+    await hold.release();
+    await expect(
+      playback.getByRole("textbox", {
+        name: t["workbench.tools.playbackFile"],
+        exact: true,
+      }),
+    ).toHaveValue("first.swbc");
+    await expect(recoveryPath).toHaveValue(name);
+    await expect(output).toHaveValue("first.jsonl");
+    await expect(recover).toBeEnabled();
+    await dialog.screenshot({
+      path: info.outputPath("capture-picked-stopped.png"),
+    });
     await chooseSource.press("Enter");
     await expect(chooseSource).toBeFocused();
     await expect(recover).toHaveCount(0);
@@ -1836,12 +1908,12 @@ for (const { width, height, language, theme, t } of [
       exact: true,
     });
     await verify.click();
-    await browse.click();
+    await selectRecovery.click();
     await expect(recover).toBeEnabled();
     await recover.focus();
     await expect(recover).toBeFocused();
     await page.keyboard.press("Enter");
-    await expect(browse).toBeDisabled();
+    await expect(selectRecovery).toBeDisabled();
     const retry = playback.getByRole("button", {
       name: t["workbench.tools.reverify"],
       exact: true,
@@ -1877,7 +1949,7 @@ for (const { width, height, language, theme, t } of [
         exact: true,
       }),
     ).toBeFocused();
-    await expect(browse).toBeEnabled();
+    await expect(selectRecovery).toBeEnabled();
     await expect(
       playback.getByRole("textbox", {
         name: t["workbench.tools.recoveryDestinationFile"],

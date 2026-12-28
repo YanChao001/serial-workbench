@@ -1,4 +1,12 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  type MouseEvent,
+  useEffect,
+  useLayoutEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { defaults } from "@serial-workbench/contracts";
 import type {
   ActionSpec,
@@ -33,6 +41,8 @@ import { nativeErrorCode } from "@/lib/native-error";
 import { pasteSeparatedLines } from "./single-line-paste";
 import { parseU64, U64_MAX } from "@/lib/u64";
 import { WorkbenchNotice } from "./workbench-notice";
+import { WorkbenchWait } from "./workbench-wait";
+import { useTransferSelection } from "./use-transfer-selection";
 import { WorkbenchFileField } from "./workbench-file-field";
 import { useToolAction, useToolDraft } from "./transfer-capture-actions";
 import type {
@@ -63,6 +73,9 @@ function storageBytes(text: string, minimum: bigint) {
 export type CaptureToolsLabels = Record<
   | "captureTools"
   | "selectTarget"
+  | "selectRecoveryTarget"
+  | "stopWaiting"
+  | "fileWaitStopped"
   | "selectCsvTarget"
   | "selectJsonlTarget"
   | "selectTextTarget"
@@ -693,7 +706,7 @@ function CaptureToolsForm({
   function verifySource() {
     if (!canVerify || !verifyParams || !onVerify) return;
     verificationRow.current?.focus();
-    void action.run(async (signal) => {
+    runTask(async (signal) => {
       setVerificationOperation(undefined);
       setRecoverySelection(undefined);
       setRecoveryTask(undefined);
@@ -704,28 +717,81 @@ function CaptureToolsForm({
   const firstFailedVolume = report?.volumeResults.find(
     (volume) => volume.status === "corrupt" || volume.status === "missing",
   );
-  async function chooseTarget(signal: AbortSignal, existing = false) {
-    setConfirmedScope(undefined);
-    setMetadataResult(undefined);
-    setTarget(undefined);
-    const selected = await pickFile!(
-      existing ? "captureExistingTarget" : "captureTarget",
-      signal,
-    );
-    if (!signal.aborted && selected) {
-      setTarget(selected);
-    }
+  const selection = useTransferSelection(
+    action,
+    !!disabled,
+    page === "recording" ? recordingScope : undefined,
+  );
+  const pickerKeys = {
+    recording: draft.writeMode,
+    source: "captureSource",
+    recovery: report?.recoverable
+      ? JSON.stringify([report.verificationId, report.sourceFingerprint])
+      : undefined,
+    export: exportFormat,
+  };
+  type Field = keyof typeof pickerKeys;
+  const [picker, setPicker] = useState<{
+    field: Field;
+    key?: string;
+    label: string;
+  }>();
+  // 切页以外，插件卸载或校验凭据变化也会让正在选择的目标失效。
+  const stale = picker && picker.key !== pickerKeys[picker.field];
+  const { stop } = selection;
+  useLayoutEffect(() => {
+    if (stale) stop();
+  }, [stale, stop]);
+  function filePicker(
+    field: Field,
+    role: FileResourceRole,
+    actionLabel: string,
+    accept: (file: SelectedFileResource) => void,
+    unavailable = false,
+  ) {
+    const waiting = selection.waiting && picker?.field === field;
+    const open = pickFile;
+    return {
+      actionLabel,
+      disabled: unavailable || (locked && !waiting),
+      ariaDisabled: waiting,
+      onChoose:
+        open &&
+        ((event: MouseEvent<HTMLButtonElement>) => {
+          if (locked) return;
+          selection.trigger.current = event.currentTarget;
+          setPicker({ field, key: pickerKeys[field], label: actionLabel });
+          selection.select("choose", async (signal) => {
+            if (field === "recording") {
+              setConfirmedScope(undefined);
+              setMetadataResult(undefined);
+              setTarget(undefined);
+            }
+            const selected = await open(role, signal);
+            if (!signal.aborted && selected) accept(selected);
+          });
+        }),
+    };
+  }
+  function runTask(task: (signal: AbortSignal) => Promise<void>) {
+    selection.clear();
+    void action.run(task);
   }
   return (
     <section
       onKeyDownCapture={guardControlActivation}
       aria-label={labels.captureTools}
-      aria-busy={action.busy}
+      aria-busy={action.busy && !selection.waiting}
       className="workbench-tool-form"
     >
       <Tabs
         value={page}
-        onValueChange={setPage}
+        onValueChange={(next) => {
+          if (next === page) return;
+          stop();
+          selection.clear();
+          setPage(next);
+        }}
         className="workbench-tool-pages"
       >
         <TabsList aria-label={labels.captureTools}>
@@ -734,7 +800,7 @@ function CaptureToolsForm({
           <TabsTrigger value="advanced">{labels.advanced}</TabsTrigger>
         </TabsList>
         <TabsContent value="recording" className="workbench-tool-page">
-          <fieldset disabled={locked}>
+          <fieldset disabled={locked && !selection.waiting}>
             <legend className="sr-only">{labels.startCapture}</legend>
             <div className="workbench-form-fields">
               {onRedactionPreview && (
@@ -769,16 +835,15 @@ function CaptureToolsForm({
               </label>
               <WorkbenchFileField
                 label={labels.targetFile}
-                actionLabel={labels.selectTarget}
                 filename={target?.name}
-                disabled={locked}
-                onChoose={
-                  pickFile &&
-                  (() =>
-                    void action.run((signal) =>
-                      chooseTarget(signal, draft.writeMode !== "create_new"),
-                    ))
-                }
+                {...filePicker(
+                  "recording",
+                  draft.writeMode === "create_new"
+                    ? "captureTarget"
+                    : "captureExistingTarget",
+                  labels.selectTarget,
+                  setTarget,
+                )}
               />
               {redactedAppend && (
                 <p className="text-muted-foreground">
@@ -791,7 +856,7 @@ function CaptureToolsForm({
                   <label className="workbench-inline-check min-w-0 flex-wrap">
                     <input
                       type="checkbox"
-                      disabled={!metadata || !recordingScope}
+                      disabled={locked || !metadata || !recordingScope}
                       checked={confirmed}
                       aria-label={labels.confirmReplacement}
                       aria-describedby={
@@ -842,29 +907,26 @@ function CaptureToolsForm({
           </fieldset>
         </TabsContent>
         <TabsContent value="playback" className="workbench-tool-page">
-          <fieldset disabled={locked}>
+          <fieldset disabled={locked && !selection.waiting}>
             <legend className="sr-only">{labels.recoveryPreview}</legend>
             <div className="workbench-form-fields">
               <WorkbenchFileField
                 label={labels.sourceFile}
-                actionLabel={labels.selectCapture}
                 filename={source?.name}
-                disabled={locked || recovering}
-                onChoose={
-                  pickFile &&
-                  (() =>
-                    void action.run(async (signal) => {
-                      const selected = await pickFile("captureSource", signal);
-                      if (!signal.aborted && selected) {
-                        setSource(selected);
-                        setRecoverySelection(undefined);
-                        setExportTargets(new Map());
-                        setVerificationOperation(undefined);
-                        setResult(undefined);
-                        setRecoveryTask(undefined);
-                      }
-                    }))
-                }
+                {...filePicker(
+                  "source",
+                  "captureSource",
+                  labels.selectCapture,
+                  (selected) => {
+                    setSource(selected);
+                    setRecoverySelection(undefined);
+                    setExportTargets(new Map());
+                    setVerificationOperation(undefined);
+                    setResult(undefined);
+                    setRecoveryTask(undefined);
+                  },
+                  recovering,
+                )}
               />
               <label>
                 <span>{labels.replayMode}</span>
@@ -967,25 +1029,20 @@ function CaptureToolsForm({
                 <>
                   <WorkbenchFileField
                     label={labels.recoveryDestinationFile}
-                    actionLabel={labels.selectTarget}
                     filename={recoveryTarget?.name}
-                    disabled={locked || !!recoveryTask}
-                    onChoose={
-                      pickFile &&
-                      (() =>
-                        void action.run(async (signal) => {
-                          const selected = await pickFile(
-                            "captureTarget",
-                            signal,
-                          );
-                          if (!signal.aborted && selected)
-                            setRecoverySelection({
-                              verificationId: report.verificationId,
-                              sourceFingerprint: report.sourceFingerprint,
-                              file: selected,
-                            });
-                        }))
-                    }
+                    {...filePicker(
+                      "recovery",
+                      "captureTarget",
+                      labels.selectRecoveryTarget,
+                      (file) => {
+                        setRecoverySelection({
+                          verificationId: report.verificationId,
+                          sourceFingerprint: report.sourceFingerprint,
+                          file,
+                        });
+                      },
+                      !!recoveryTask,
+                    )}
                   />
                   {!recoveryTask && recoveryError && (
                     <p role="status">
@@ -1041,7 +1098,7 @@ function CaptureToolsForm({
                           !canAct("capture.recover")
                         }
                         onClick={() =>
-                          void action.run(async (signal) => {
+                          runTask(async (signal) => {
                             if (
                               !recoverParams ||
                               !onRecover ||
@@ -1141,23 +1198,18 @@ function CaptureToolsForm({
               )}
               <WorkbenchFileField
                 label={labels.destinationFile}
-                actionLabel={exportPicker.label}
                 filename={exportTarget?.name}
-                disabled={locked || !source}
-                onChoose={
-                  pickFile &&
-                  (() =>
-                    void action.run(async (signal) => {
-                      const selected = await pickFile(
-                        exportPicker.role,
-                        signal,
-                      );
-                      if (!signal.aborted && selected)
-                        setExportTargets((targets) =>
-                          new Map(targets).set(exportFormat, selected),
-                        );
-                    }))
-                }
+                {...filePicker(
+                  "export",
+                  exportPicker.role,
+                  exportPicker.label,
+                  (selected) => {
+                    setExportTargets((targets) =>
+                      new Map(targets).set(exportFormat, selected),
+                    );
+                  },
+                  !source,
+                )}
               />
               {visibleExport && exportTask && (
                 <TaskStatus
@@ -1214,6 +1266,21 @@ function CaptureToolsForm({
           </fieldset>
         </TabsContent>
       </Tabs>
+      {selection.waiting && picker ? (
+        <WorkbenchWait
+          id={rulesId + "-picking"}
+          stopLabel={labels.stopWaiting}
+          message={picker.label + "…"}
+          trigger={selection.trigger}
+          onStop={stop}
+        />
+      ) : (
+        selection.phase === "stopped" && (
+          <p role="status" className="text-sm wrap-anywhere">
+            {labels.fileWaitStopped}
+          </p>
+        )
+      )}
       <div className="workbench-tool-footer">
         {currentResult && footerSubject && (
           <TaskStatus
@@ -1235,7 +1302,7 @@ function CaptureToolsForm({
                 !canAct(exportActionId)
               }
               onClick={() =>
-                void action.run(async (signal) => {
+                runTask(async (signal) => {
                   if (
                     exporting ||
                     !exportParams ||
@@ -1269,7 +1336,7 @@ function CaptureToolsForm({
               size="sm"
               disabled={!replayParams || !onReplay || !canAct("replay.open")}
               onClick={() =>
-                void action.run(async (signal) => {
+                runTask(async (signal) => {
                   if (!replayParams || !onReplay || !canAct("replay.open"))
                     return;
                   const operation = await onReplay(replayParams, signal);
@@ -1306,7 +1373,7 @@ function CaptureToolsForm({
               }
               disabled={!startParams || !onStart || !canAct("capture.start")}
               onClick={() =>
-                void action.run(async (signal) => {
+                runTask(async (signal) => {
                   if (!startParams || !onStart || !canAct("capture.start"))
                     return;
                   if (redacted) setSubmittedRules({ rules });
