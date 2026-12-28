@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { JSDOM } from "jsdom";
 import ts from "typescript";
 
 // 只盘点源码可见的注册点、标签和事件。运行时实例、权限及实际可用性另行验证。
@@ -11,6 +12,7 @@ const lists = new Map([
 
 const tags = new Map();
 for (const [kind, names] of Object.entries({
+  frame: "iframe",
   form: "form ConnectionForm",
   input:
     "input textarea Input Textarea WorkbenchFileField WorkbenchListFilter SendDraftEditor",
@@ -104,6 +106,7 @@ const listeners = new Set([
   "resize",
   "selectionchange",
   "fullscreenchange",
+  "pagehide",
   "beforeunload",
   "storage",
   "load",
@@ -120,7 +123,61 @@ function tagKind(name) {
   if (/(Button|Select|Trigger|Switch|DockHandle)$/.test(name)) return "control";
 }
 
+const liveRoles = new Set(["status", "alert", "log"]);
+
+function hasLiveRole(value) {
+  if (!value) return false;
+  if (ts.isStringLiteralLike(value)) return liveRoles.has(value.text);
+  if (ts.isJsxExpression(value) || ts.isParenthesizedExpression(value))
+    return hasLiveRole(value.expression);
+  return (
+    ts.isConditionalExpression(value) &&
+    (hasLiveRole(value.whenTrue) || hasLiveRole(value.whenFalse))
+  );
+}
+
+function isAnnouncement(key, value) {
+  return key === "aria-live" || (key === "role" && hasLiveRole(value));
+}
+
+function inspectHtml(file, source) {
+  // 只读原始标记和位置信息，不加载页面资源或执行插件脚本。
+  const dom = new JSDOM(source, { includeNodeLocations: true });
+  const sites = [];
+  function scan(root) {
+    for (const element of root.querySelectorAll("*")) {
+      const tag = element.localName;
+      const location = dom.nodeLocation(element);
+      if (location) {
+        const label = element.id ? tag + "#" + element.id : tag;
+        const { startLine: line, startCol: column } = location;
+        const add = (kind) => sites.push({ file, line, column, kind, label });
+        const kind = tagKind(tag);
+        if (kind) add(kind);
+        else if (
+          element.hasAttribute("tabindex") ||
+          element.hasAttribute("contenteditable")
+        )
+          add("interaction");
+        if (
+          element.hasAttribute("aria-live") ||
+          liveRoles.has(element.getAttribute("role"))
+        )
+          add("announcement");
+      }
+      if (tag === "template" && element.content) scan(element.content);
+    }
+  }
+  try {
+    scan(dom.window.document);
+    return sites;
+  } finally {
+    dom.window.close();
+  }
+}
+
 export function inspectUi(file, source) {
+  if (file.endsWith(".html")) return inspectHtml(file, source);
   const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest);
   const diagnostic = tree.parseDiagnostics[0];
   if (diagnostic) {
@@ -183,8 +240,39 @@ export function inspectUi(file, source) {
         );
       }
     }
+    if (
+      ts.isBinaryExpression(node) &&
+      node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+      ts.isPropertyAccessExpression(node.left) &&
+      node.left.name.text === "tabIndex"
+    )
+      add(node, "focusTarget", "tabIndex");
     if (ts.isCallExpression(node)) {
       const callee = node.expression;
+      if (
+        ts.isPropertyAccessExpression(callee) &&
+        callee.name.text === "setAttribute"
+      ) {
+        const [key, value] = node.arguments;
+        if (
+          key &&
+          ts.isStringLiteralLike(key) &&
+          isAnnouncement(key.text, value)
+        )
+          add(node, "announcement", key.text);
+      }
+      if (
+        ts.isPropertyAccessExpression(callee) &&
+        callee.name.text === "createElement" &&
+        ts.isIdentifier(callee.expression) &&
+        callee.expression.text === "document"
+      ) {
+        const tag = node.arguments[0];
+        if (tag && ts.isStringLiteralLike(tag)) {
+          const kind = tagKind(tag.text);
+          if (kind) add(node, kind, tag.text);
+        }
+      }
       if (
         ts.isIdentifier(callee) &&
         ["useRegisterCommands", "registerScopedCommands"].includes(callee.text)
@@ -221,6 +309,15 @@ export function inspectUi(file, source) {
       const name = node.tagName.getText(tree);
       const kind = tagKind(name);
       const props = node.attributes.properties;
+      if (
+        props.some(
+          (prop) =>
+            ts.isJsxAttribute(prop) &&
+            ts.isIdentifier(prop.name) &&
+            isAnnouncement(prop.name.text, prop.initializer),
+        )
+      )
+        add(node, "announcement", name);
       if (kind) add(node, kind, name);
       else if (
         props.some((prop) => {
@@ -270,17 +367,35 @@ export function reviewEntries(text) {
   return entries;
 }
 
+function* sources(root) {
+  yield "index.html";
+  for (const dir of [
+    "src",
+    "src-tauri/src",
+    "crates/host/src/ipc/browser",
+    "packages/plugin-sdk/examples",
+  ]) {
+    for (const path of readdirSync(join(root, dir), {
+      recursive: true,
+    }).sort()) {
+      if (
+        !/\.(?:html|[cm]?[jt]sx?)$/.test(path) ||
+        /\.(?:test|spec|d)\.[cm]?[jt]sx?$/.test(path)
+      )
+        continue;
+      yield dir + "/" + path.replaceAll("\\", "/");
+    }
+  }
+}
+
 if (import.meta.main) {
-  const root = resolve(import.meta.dirname, "../src");
+  const root = resolve(import.meta.dirname, "..");
   const counts = new Map();
   const list = process.argv.includes("--list");
-  for (const path of readdirSync(root, { recursive: true }).sort()) {
-    if (!/\.tsx?$/.test(path) || /\.(?:test|spec|d)\.tsx?$/.test(path))
-      continue;
-    const file = "src/" + path.replaceAll("\\", "/");
+  for (const file of sources(root)) {
     for (const site of inspectUi(
       file,
-      readFileSync(join(root, path), "utf8"),
+      readFileSync(join(root, file), "utf8"),
     )) {
       counts.set(site.kind, (counts.get(site.kind) ?? 0) + 1);
       if (list)
@@ -294,7 +409,7 @@ if (import.meta.main) {
   );
   for (const [kind, total] of [...counts].sort()) console.log(kind, total);
   const entries = reviewEntries(
-    readFileSync(resolve(root, "../docs/ui-layout.md"), "utf8"),
+    readFileSync(resolve(root, "docs/ui-layout.md"), "utf8"),
   );
   console.log("Documented operations", entries.length);
   for (const priority of ["P0", "P1", "P2"])

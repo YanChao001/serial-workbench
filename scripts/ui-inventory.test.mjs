@@ -2,6 +2,77 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { inspectUi, reviewEntries } from "./ui-inventory.mjs";
 
+test("finds the original HTML controls, announcements and focusable output without running scripts", () => {
+  const sites = inspectUi(
+    "examples/index.html",
+    [
+      "<!doctype html><title>Panel</title>",
+      "<!-- <button>skip</button> --><script>throw Error('never run')</script>",
+      '  <button id="hold" disabled>Hold</button>',
+      '<details><summary id="samples">Samples</summary></details>',
+      '<pre tabindex="0" id="receive"></pre>',
+      '<p role="status">Opening</p><span aria-live="polite"></span>',
+      '<template><iframe title="Plugin"></iframe></template>',
+    ].join("\r\n"),
+  );
+  assert.deepEqual(
+    sites.map(({ line, kind, label }) => [line, kind, label]),
+    [
+      [3, "control", "button#hold"],
+      [4, "control", "summary#samples"],
+      [5, "interaction", "pre#receive"],
+      [6, "announcement", "p"],
+      [6, "announcement", "span"],
+      [7, "frame", "iframe"],
+    ],
+  );
+  assert.equal(sites[0].column, 3);
+});
+
+test("locates native control creation, focus changes and plugin retirement", () => {
+  const sites = inspectUi(
+    "shell.js",
+    `
+    const follow = document.createElement("button");
+    const cursor = document.createElement("input");
+    document.createElement("span");
+    other.createElement("button");
+    status.tabIndex = 0;
+    if (status.tabIndex === 0) status.focus();
+    window.addEventListener("pagehide", stop);
+    document.createElement("iframe");
+    label.setAttribute("aria-live", focused ? "polite" : "off");
+  `,
+  );
+  assert.deepEqual(
+    sites.map(({ line, kind, label }) => [line, kind, label]),
+    [
+      [2, "control", "button"],
+      [3, "input", "input"],
+      [6, "focusTarget", "tabIndex"],
+      [8, "listener", "pagehide"],
+      [9, "frame", "iframe"],
+      [10, "announcement", "aria-live"],
+    ],
+  );
+});
+
+test("lists live JSX regions once even when both status and live level are specified", () => {
+  const sites = inspectUi(
+    "alerts.tsx",
+    '<><div role="alert" aria-live="assertive"/><p aria-live={mode}/><aside role="note"/><p role="status"/><small role={failure?"alert":loading?"status":undefined}/><section role={ok?"toolbar":undefined}/></>',
+  );
+  assert.deepEqual(
+    sites.map(({ kind, label }) => [kind, label]),
+    [
+      ["announcement", "div"],
+      ["announcement", "p"],
+      ["announcement", "p"],
+      ["announcement", "small"],
+    ],
+  );
+});
+
 test("classifies each JSX tag once and ignores markup in comments or strings", () => {
   const file = "src/demo.tsx";
   const sites = inspectUi(

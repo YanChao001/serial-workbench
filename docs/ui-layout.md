@@ -80,7 +80,7 @@
 
 [界面位置](#界面位置)按应用外壳、工作台、插件、设置与系统界面分区，另列共用行为和范围边界。下表按用户操作追踪优先级、结果、证据和接续条件。P0 先查误发、误删、目标错绑、状态失真与焦点阻塞，P1 优先高频操作，P2 补齐专业工具和低频入口。[实测](./gui-design.md#验收与证据)区分无头、配对和原生环境，表中有证据的操作仍可能有平台待验项。
 
-**回扫方法。** 从根目录运行 `node scripts/ui-inventory.mjs` 查看[入口统计](../scripts/ui-inventory.mjs)和表中缺 PR 的行。加 `--list` 定位到源码行列。标签、事件与属性转发可能指向同一个组件，不能相加或计作验收。对照变更新增或移除的入口，沿调用方检查显示条件、权限、键盘、等待、失败与恢复。共用控件抽查不同场景，更新对应行并保留未验条件。
+**回扫方法。** 从根目录运行 `node scripts/ui-inventory.mjs` 查看[入口统计](../scripts/ui-inventory.mjs)和表中缺 PR 的行。加 `--list` 定位到源码行列。清单覆盖主前端、启动页、插件 SDK 示例、桌面壳及配对端脚本。`announcement` 包含状态、警告、日志和 `aria-live` 设置，包括关闭播报的位置。核对实际可见性、焦点与更新频率。另查 [Rust 生成的窗口标记](../src-tauri/src/node_view/protocol.rs)、动态标签、原生菜单和安装包内的实际页面。标签、事件与属性转发可能指向同一个组件，不能相加或计作验收。对照变更新增或移除的入口，沿调用方检查显示条件、权限、键盘、等待、失败与恢复。共用控件抽查不同场景，更新对应行并保留未验条件。
 
 - `layerHandler` 标出 JSX 和对象字面量中的浮层处理，`focusTarget` 标出 JSX 指定的焦点目标。检查组字、长按和连续弹层，确认一次 Esc 只退出当前层，Tab 或外部点击后焦点不会跳回。原入口消失或禁用时检查实际落点。
 - `eventProp` 标出对象字面量里的交互属性、简写和方法，含捕获阶段。对照 `spread` 查定义和使用位置。动态属性名、主前端目录之外的插件壳和运行时生成的界面另查。
@@ -463,6 +463,8 @@
 | P1     | 插件 → 按住回车切换图表折叠项和终端按钮            | [#1755](https://github.com/YanChao001/serial-workbench/pull/1755) 暂停后移焦会意外展开样本和统计，已修[图表候选](./acceptance/extensions.md#图表参考包后台采样)。终端移到停止按钮保持读取。桌面随包 0.1.3 与配对端原生折叠项仍需宿主保护。                                                                                                                |
 
 ### 跨界面复验
+
+[#1756](https://github.com/YanChao001/serial-workbench/pull/1756) 原清单只遍历主前端，漏掉了独立页面和脚本创建的控件。[清单测试](../scripts/ui-inventory.test.mjs)核对 HTML 源码位置、模板、脚本控件、焦点与条件公告，不执行插件代码。沿[图表](../e2e/browser/chart-view.spec.ts)复验样本和统计标题、暂停与动态读数，前台只播报缺口等状态变化，失焦后关闭提醒。[终端](../e2e/browser/plugin-view.spec.ts)复验暂停、停止与选区，[配对端](../e2e/browser/paired-view.spec.ts)复验提示与焦点返回。无头测试核对页面状态和无障碍属性，原生读屏另验。
 
 [#1751](https://github.com/YanChao001/serial-workbench/pull/1751) [清单测试](../scripts/ui-inventory.test.mjs)补查共享事件、对象焦点配置及浏览器监听。沿[按住发送](../e2e/browser/hold-send.spec.ts)、[命令库拖放](../e2e/browser/command-library.spec.ts)、[接收选区](../e2e/browser/receive-context.spec.ts)、[侧栏调宽](../e2e/browser/window-layout-settings.spec.ts)和[壁纸预览](../e2e/browser/wallpaper-visibility.spec.ts)核对按压、取消与提交。复验[中键打开终端链接](../e2e/browser/ansi-interactions.spec.ts)、[全屏菜单](../e2e/browser/immersive-focus.spec.ts)、[取消离页保留草稿](../e2e/browser/connection-notice.spec.ts)及[配对端插件消息与退出](../e2e/browser/plugin-view.spec.ts)。[主题同步](../src/hooks/use-theme-switch.test.tsx)用单测核对，原生跨窗另验。
 
