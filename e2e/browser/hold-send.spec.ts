@@ -316,6 +316,9 @@ test("a released hold keeps its pending receipt and distinguishes unknown bytes 
   await details.click();
   await expect(receipt).toContainText("manual-tx-2");
   await expect(receipt).toContainText("Outcome unknown");
+  await expect(receipt).toContainText(
+    "before resending to avoid duplicate writes",
+  );
   await expect(receipt).not.toContainText(/Rejected|Completed/);
   await expect(receipt).toContainText("Requested bytes: [2, 6)");
   await expect(receipt).toContainText("Bytes accepted by backend: [2, 3)");
@@ -324,6 +327,12 @@ test("a released hold keeps its pending receipt and distinguishes unknown bytes 
   await expect(receipt).toContainText("No device acknowledgement provided");
   await page.setViewportSize({ width: 360, height: 660 });
   await page.clock.runFor(250);
+  await expect(receipt.getByText(/before resending/)).toBeInViewport({
+    ratio: 1,
+  });
+  await expect(receipt.getByText(/No device acknowledgement/)).toBeInViewport({
+    ratio: 1,
+  });
   await page.screenshot({
     path: info.outputPath("receipt-unknown.png"),
     animations: "disabled",

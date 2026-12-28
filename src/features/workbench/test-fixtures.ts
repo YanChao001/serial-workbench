@@ -328,6 +328,8 @@ export const labels: WorkbenchLabels = {
   holdingSend: "Repeating send while held.",
   sendPressInterrupted: "Not sent. Check the target and data, then confirm.",
   sendWaitFailed: "Could not confirm the write. Check the send receipt.",
+  transferUnknownHint:
+    "Transfer outcome unknown. Check which bytes the device received before resending to avoid duplicate writes.",
   receipt: "Receipt",
   previousReceipt: "Previous receipt",
   noReceipt: "No receipt",

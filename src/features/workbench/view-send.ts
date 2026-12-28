@@ -74,10 +74,10 @@ export function createViewSend(scope: string | null, watch?: WatchOperation) {
       snapshot = {};
     },
     stopWaiting() {
-      const { pending, receipt } = snapshot;
+      const { pending, receipt, previousReceipt } = snapshot;
       if (!pending) return;
       pending.abort();
-      update({ receipt });
+      update({ receipt, previousReceipt });
     },
   };
 }
