@@ -474,7 +474,6 @@ export function StreamView({
   const [viewBookmarks, setViewBookmarks] = useState<readonly StreamBookmark[]>(
     [],
   );
-  const [contextCopyFeedback, setContextCopyFeedback] = useState<string>();
   const currentBookmarks = bookmarks ?? viewBookmarks;
   const changeBookmarks = onBookmarksChange ?? setViewBookmarks;
   const [locationTarget, setLocationTarget] = useState<{
@@ -3212,7 +3211,6 @@ export function StreamView({
           readMessage={(event) =>
             readWholeMessage(locationSource ?? displayed, event)
           }
-          onCopyFeedback={setContextCopyFeedback}
           onBookmark={bookmark}
           onSplit={splitAt}
         >
@@ -3405,9 +3403,6 @@ export function StreamView({
         </StreamContextMenu>
         <div className="workbench-stream-totals" aria-live="off">
           <div className="workbench-stream-status">
-            {contextCopyFeedback && (
-              <span role="status">{contextCopyFeedback}</span>
-            )}
             {frozen && <span>{labels.displayPaused}</span>}
             {frozen && pendingCount > 0 && (
               <span className="workbench-pending-count">

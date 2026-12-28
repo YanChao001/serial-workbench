@@ -195,6 +195,8 @@ pnpm test:ui e2e/browser/ansi-interactions.spec.ts e2e/browser/ansi-screen.spec.
 
 ## 接收区右键操作（UX-08）
 
+[#1758](https://github.com/YanChao001/serial-workbench/pull/1758) 在[320 × 680 英文浅色窗](../../e2e/browser/receive-history.spec.ts)保留侧栏，按 Home 回看首条，再按 Shift+F10 复制文本。原反馈使宽 184 像素的状态行需要 211 像素。复验提示在统计行上方，回到最新按钮完整可见且位置不变。提示消失后焦点和首条可见记录不变，按 Enter 恢复跟随，全程零发送。[接收菜单](../../src/features/workbench/stream-context-menu.test.tsx)另验样本失效与撤权再授权后不恢复旧提示。
+
 [#1657](https://github.com/YanChao001/serial-workbench/pull/1657) 在 410 × 520 中文深色窗口中选 `4F 4B`，按 Shift+F10，[接收菜单](../../e2e/browser/receive-context.spec.ts)在选区下方显示。无选区时跟随焦点行。选「复制为」，按 ← 或 Esc 回到上级，长按 Esc 和组字不连退。再按 → 选 HEX，独立确认后仅复制一次。撤销读取权限应收起两层并回到接收区，不复制、不发送。恢复授权后旧菜单不自动打开。
 
 **逐行操作（UX-02／10／14）。** 在文本或 HEX 接收区按 Enter 暂停跟随，聚焦可见的定位结果，没有定位结果时从首个可见行开始。上下键逐行移动，Shift+F10 打开菜单，关闭后回到原行。再按 Esc 返回接收区，按 End 回到最新。非空选区仍可直接打开菜单，旧的折叠光标不能代替焦点行。用 `receive-context.spec.ts` 的只读分片报文和 `receive-history.spec.ts` 的 600 条记录验证复制、定位、回焦和零发送。

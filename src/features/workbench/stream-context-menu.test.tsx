@@ -52,7 +52,6 @@ function renderMenu() {
   const retained = vi.fn(
     (): typeof selection.sample | undefined => selection.sample,
   );
-  const onCopyFeedback = vi.fn();
   const menu = (available: boolean, destination = sender) => (
     <StreamContextMenu
       viewport={viewport}
@@ -63,7 +62,6 @@ function renderMenu() {
       sourceAvailable={available}
       read={read}
       retained={() => (available ? retained() : undefined)}
-      onCopyFeedback={onCopyFeedback}
       onBookmark={vi.fn()}
       onSplit={vi.fn()}
     >
@@ -77,12 +75,11 @@ function renderMenu() {
       </I18nContext.Provider>
     ),
   });
-  return { view, menu, read, sender, viewport, retained, onCopyFeedback };
+  return { view, menu, read, sender, viewport, retained };
 }
 
 it("does not resume the copy menu on access recovery or copy a replaced sample", async () => {
-  const { view, menu, viewport, sender, retained, onCopyFeedback } =
-    renderMenu();
+  const { view, menu, viewport, sender, retained } = renderMenu();
   async function openHex() {
     fireEvent.contextMenu(viewport.current!);
     const trigger = await screen.findByRole("menuitem", {
@@ -99,7 +96,11 @@ it("does not resume the copy menu on access recovery or copy a replaced sample",
   const sample = retained()!;
   retained.mockReturnValue({ ...sample, bytes: new Uint8Array([0x41, 0x43]) });
   fireEvent.click(hex);
-  expect(onCopyFeedback).toHaveBeenLastCalledWith(labels.selectionUnavailable);
+  const feedback = screen.getByText(labels.selectionUnavailable).parentElement!;
+  expect(feedback).toHaveAttribute("aria-live", "polite");
+  view.rerender(menu(false));
+  view.rerender(menu(true));
+  expect(feedback).toBeEmptyDOMElement();
   expect(sender.send).not.toHaveBeenCalled();
 });
 
