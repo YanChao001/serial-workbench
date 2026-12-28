@@ -3121,6 +3121,12 @@ export const en = {
   "workbench.tools.stop": "Stop",
   "workbench.tools.dropWithGap": "Drop with Gap",
   "workbench.tools.confirmReplacement": "Confirm replacement",
+  "workbench.tools.recordingSource":
+    "Source · {device} · Session {session} · Epoch {epoch}",
+  "workbench.tools.recordingReadOnly":
+    "This session is read-only. Select a writable session to record.",
+  "workbench.tools.recordingUnavailable":
+    "Open a writable live session to record.",
   "workbench.tools.startCapture": "Start capture",
   "workbench.tools.verify": "Verify capture",
   "workbench.tools.reverify": "Verify again",

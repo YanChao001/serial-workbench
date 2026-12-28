@@ -146,6 +146,8 @@ export type CaptureToolsProps = {
   watchActions: HostContextValue["watchActions"];
   labels: CaptureToolsLabels;
   sessionRefs: Target[];
+  recordingDeviceId?: string;
+  recordingSource?: string;
   disabled?: boolean;
   operations?: readonly Operation[];
   initialDraft?: CaptureToolsDraft;
@@ -221,6 +223,8 @@ function CaptureToolsForm({
   openPlayback,
   labels,
   sessionRefs,
+  recordingDeviceId,
+  recordingSource,
   disabled,
   operations,
   initialDraft,
@@ -280,7 +284,7 @@ function CaptureToolsForm({
       ? metadataResult.value
       : undefined;
   useEffect(() => {
-    setConfirmed(false);
+    setConfirmedScope(undefined);
     setMetadataResult(undefined);
     setMetadataFailure(undefined);
     if (!target || !readMetadata) return;
@@ -311,7 +315,25 @@ function CaptureToolsForm({
   const recovering = isOperationActive(recoveryTask?.state);
   const verificationRow = useRef<HTMLDivElement>(null);
   const recoveryRow = useRef<HTMLDivElement>(null);
-  const [confirmed, setConfirmed] = useState(false);
+  // 连接未切换时也可能更换设备、只读后恢复或重新打开同名会话。
+  // 确认随来源失效，保留保存位置、回放源和磁盘设置。
+  const recordingScope =
+    !disabled && sessionRefs.length
+      ? JSON.stringify([
+          recordingDeviceId,
+          sessionRefs.map(({ hostId, kind, id, sessionId, sessionEpoch }) => [
+            hostId,
+            kind,
+            id,
+            sessionId,
+            sessionEpoch,
+          ]),
+        ])
+      : undefined;
+  const [confirmedScope, setConfirmedScope] = useState<string>();
+  const confirmed =
+    confirmedScope !== undefined && confirmedScope === recordingScope;
+  if (confirmedScope !== undefined && !confirmed) setConfirmedScope(undefined);
   const [draft, setDraft] = useState<CaptureToolsDraft>(
     initialDraft ?? {
       writeMode: "create_new",
@@ -335,7 +357,7 @@ function CaptureToolsForm({
     )
       setTarget(undefined);
     setDraft(value);
-    setConfirmed(false);
+    setConfirmedScope(undefined);
   }
   useToolDraft(
     draft,
@@ -423,6 +445,15 @@ function CaptureToolsForm({
     page === "recording" && invalidLimit
       ? labels.advanced + " · " + invalidLimit
       : destinationHint;
+  const confirmHint =
+    page === "advanced" &&
+    target &&
+    draft.writeMode === "replace" &&
+    !confirmed &&
+    recordingScope
+      ? labels.recording + " · " + labels.confirmReplacement
+      : undefined;
+  const startDetails = recordingSource || startHint || confirmHint;
   const expectedFingerprint =
     draft.writeMode === "replace" ? metadata?.fingerprint : undefined;
   const startParams = useMemo<CaptureStartParams | undefined>(
@@ -674,7 +705,7 @@ function CaptureToolsForm({
     (volume) => volume.status === "corrupt" || volume.status === "missing",
   );
   async function chooseTarget(signal: AbortSignal, existing = false) {
-    setConfirmed(false);
+    setConfirmedScope(undefined);
     setMetadataResult(undefined);
     setTarget(undefined);
     const selected = await pickFile!(
@@ -715,7 +746,7 @@ function CaptureToolsForm({
                     disabled={locked}
                     onValueChange={(value) => {
                       setMode(value);
-                      setConfirmed(false);
+                      setConfirmedScope(undefined);
                     }}
                     options={[
                       { value: "raw", label: labels.raw },
@@ -757,10 +788,10 @@ function CaptureToolsForm({
 
               {draft.writeMode === "replace" && (
                 <div className="grid min-w-0 gap-1">
-                  <label className="workbench-inline-check">
+                  <label className="workbench-inline-check min-w-0 flex-wrap">
                     <input
                       type="checkbox"
-                      disabled={!metadata}
+                      disabled={!metadata || !recordingScope}
                       checked={confirmed}
                       aria-label={labels.confirmReplacement}
                       aria-describedby={
@@ -768,7 +799,11 @@ function CaptureToolsForm({
                           ? rulesId + "-destination " + rulesId + "-snapshot"
                           : undefined
                       }
-                      onChange={(event) => setConfirmed(event.target.checked)}
+                      onChange={(event) =>
+                        setConfirmedScope(
+                          event.target.checked ? recordingScope : undefined,
+                        )
+                      }
                     />
                     <span className="shrink-0">
                       {labels.confirmReplacement}
@@ -776,7 +811,7 @@ function CaptureToolsForm({
                     {target && (
                       <bdi
                         id={rulesId + "-destination"}
-                        className="font-mono wrap-anywhere"
+                        className="max-w-full font-mono wrap-anywhere whitespace-break-spaces"
                       >
                         {target.name}
                       </bdi>
@@ -1248,18 +1283,27 @@ function CaptureToolsForm({
         ) : (
           <>
             {" "}
-            {startHint && (
-              <p
+            {startDetails && (
+              <div
                 id={rulesId + "-start-hint"}
-                className="min-w-0 flex-1 basis-32 truncate text-sm text-muted-foreground"
-                title={startHint}
+                className="max-h-24 min-w-0 flex-1 basis-40 overflow-y-auto text-sm wrap-anywhere"
               >
-                {startHint}
-              </p>
+                {recordingSource && (
+                  <p role="status" className="font-medium">
+                    {recordingSource}
+                  </p>
+                )}
+                {startHint && (
+                  <p className="text-muted-foreground">{startHint}</p>
+                )}
+                {confirmHint && <p>{confirmHint}</p>}
+              </div>
             )}
             <Button
               size="sm"
-              aria-describedby={startHint ? rulesId + "-start-hint" : undefined}
+              aria-describedby={
+                startDetails ? rulesId + "-start-hint" : undefined
+              }
               disabled={!startParams || !onStart || !canAct("capture.start")}
               onClick={() =>
                 void action.run(async (signal) => {
@@ -1278,7 +1322,7 @@ function CaptureToolsForm({
                   );
                   if (!signal.aborted) {
                     setResult(operation);
-                    setConfirmed(false);
+                    setConfirmedScope(undefined);
                     if (redacted) setSubmittedRules({ rules, operation });
                   }
                 })

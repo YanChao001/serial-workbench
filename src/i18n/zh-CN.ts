@@ -2839,6 +2839,10 @@ export const zhCN = {
   "workbench.tools.stop": "停止",
   "workbench.tools.dropWithGap": "丢弃并记录 Gap",
   "workbench.tools.confirmReplacement": "确认替换",
+  "workbench.tools.recordingSource":
+    "来源 · {device} · 会话 {session} · 代次 {epoch}",
+  "workbench.tools.recordingReadOnly": "当前会话只读，请选择可写会话进行录制。",
+  "workbench.tools.recordingUnavailable": "请先打开可写的实时会话。",
   "workbench.tools.startCapture": "开始录制",
   "workbench.tools.verify": "校验录制",
   "workbench.tools.reverify": "重新校验",
