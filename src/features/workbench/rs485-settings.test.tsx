@@ -11,11 +11,17 @@ import { labels, operation, session } from "./test-fixtures";
 
 afterEach(cleanup);
 
-it("keeps echo folding local to the current session and out of TX parameters", async () => {
+it.each(["epoch", "device"])("resets RS-485 on %s change", async (change) => {
   const user = userEvent.setup();
-  function View({ epoch }: { epoch: string }) {
+  function View({
+    epoch,
+    deviceId = "device",
+  }: {
+    epoch: string;
+    deviceId?: string;
+  }) {
     const turnaround = useRs485(
-      { ...session(), sessionEpoch: epoch },
+      { ...session(), sessionEpoch: epoch, deviceId },
       "host",
       true,
     );
@@ -56,8 +62,19 @@ it("keeps echo folding local to the current session and out of TX parameters", a
   await user.click(enable());
   expect(echo()).not.toBeChecked();
   await user.click(echo());
-  rerender(<View epoch="2" />);
+  rerender(
+    change === "epoch" ? (
+      <View epoch="2" />
+    ) : (
+      <View epoch="1" deviceId="peer" />
+    ),
+  );
   expect(screen.getByRole("status")).toHaveTextContent("show");
+  expect(container.querySelector("code")).toBeEmptyDOMElement();
+  expect(screen.getByRole("button", { name: "RS-485" })).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  );
 });
 
 it("uses the new epoch's driver snapshot and never carries manual direction across a reopen", async () => {

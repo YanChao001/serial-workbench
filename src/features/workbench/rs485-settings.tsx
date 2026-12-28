@@ -78,6 +78,7 @@ export function useRs485(
     owner,
     session?.sessionId,
     session?.sessionEpoch,
+    session?.deviceId,
   ]);
   const initial = {
     scope,
