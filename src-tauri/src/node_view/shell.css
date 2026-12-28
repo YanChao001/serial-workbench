@@ -37,6 +37,7 @@ body > [role="status"] strong {
   margin-bottom: 0.375rem;
   font-size: 1rem;
   line-height: 1.35;
+  text-wrap: balance;
 }
 
 body > [role="status"] code {

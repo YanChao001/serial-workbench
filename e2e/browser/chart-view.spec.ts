@@ -144,6 +144,19 @@ async function chartFixture(
   return { session, sample, read, payloads, open, pulls: () => pulled };
 }
 
+async function deliverLate(page: Page, late: unknown) {
+  await page.evaluate((payload) => {
+    const shell: object = window;
+    if (
+      !("swbViewReceive" in shell) ||
+      typeof shell.swbViewReceive !== "function"
+    )
+      throw Error("Missing chart delivery");
+    shell.swbViewReceive(JSON.parse(payload));
+    document.dispatchEvent(new Event("visibilitychange"));
+  }, JSON.stringify(late));
+}
+
 async function switchToChinese(page: Page) {
   await page.evaluate(() => {
     const shellWindow: object = window;
@@ -463,6 +476,99 @@ for (const [error, title, localized] of [
   );
 }
 
+for (const [step, code, reason] of [
+  ["page", "FRAME_UNAVAILABLE", "等待插件页面就绪超时"],
+  ["session", "SESSION_TIMEOUT", "等待工作台返回会话信息超时"],
+  ["early stop", "STOPPED_BEFORE_SESSION", "插件在收到会话信息前已停止"],
+  ["batch", "UNACKNOWLEDGED", "插件确认数据超时，读取已停止"],
+] as const) {
+  test(
+    "plugin window waits for " + step + " without exposing an unready view",
+    async ({ page }, info) => {
+      await page.clock.install();
+      await page.setViewportSize({ width: 335, height: 204 });
+      let requests = 0;
+      const stops: string[] = [];
+      page.on("request", (request) => {
+        const url = new URL(request.url());
+        if (url.pathname === "/stop.js") stops.push(url.search);
+        if (url.pathname === "/next.js") requests++;
+      });
+      const { open, read, sample, payloads, session } = await chartFixture(
+        page,
+        () => ({
+          ...unsignedChart(),
+          script:
+            step === "page"
+              ? "/* no handshake */"
+              : `
+          const frameId = location.hash.slice(1).split(".")[0];
+          const channel = new MessageChannel();
+          channel.port1.onmessage = ({ data }) => {
+            if (data.reply) document.querySelector("#status").textContent = "Data received";
+          };
+          parent.postMessage(frameId, "*", [channel.port2]);
+      `,
+        }),
+        { desktop: true },
+      );
+      if (step === "batch") payloads.push(read("0", "0", [sample("1", 42)]));
+      else if (step !== "page")
+        await page.route(shellOrigin + "/next.js", (route) =>
+          route.fulfill({
+            contentType: "application/javascript",
+            body: "/* delayed reply */",
+          }),
+        );
+      const requested =
+        step === "session" || step === "early stop"
+          ? page.waitForRequest(shellOrigin + "/next.js")
+          : undefined;
+      const view = await open();
+      await requested;
+      const status = page.getByRole("status");
+      if (step === "batch") {
+        await expect(view.getByRole("status")).toHaveText("Data received");
+        await view.locator("#samples").focus();
+      } else if (step === "early stop") {
+        await view.locator("html").evaluate(() =>
+          parent.postMessage(
+            {
+              frameId: location.hash.slice(1).split(".")[0],
+              kind: "viewStopped",
+            },
+            "*",
+          ),
+        );
+      } else {
+        await page.screenshot({
+          path: info.outputPath("waiting-" + step + ".png"),
+        });
+        await expect(page.locator("iframe")).toBeHidden();
+        await expect(status).toHaveText(
+          step === "page" ? "Opening plugin view…" : "Checking the session…",
+        );
+        await page.keyboard.press("Tab");
+        await expect(page.locator("iframe")).not.toBeFocused();
+      }
+      await switchToChinese(page);
+      await page.clock.runFor(10500);
+      await expect(status.locator("code")).toHaveText(code);
+      await expect(status.locator("strong")).toHaveText(reason);
+      await expect(page.locator("iframe")).toHaveCount(0);
+      if (step === "batch") await expect(status).toBeFocused();
+      await page.screenshot({
+        path: info.outputPath("timeout-" + code + ".png"),
+      });
+      await deliverLate(page, { snapshot: session });
+      await page.clock.runFor(10500);
+      await expect(status.locator("code")).toHaveText(code);
+      await expect.poll(() => stops).toEqual(["?" + code]);
+      expect(requests).toBe(step === "page" ? 0 : step === "batch" ? 2 : 1);
+    },
+  );
+}
+
 test("chart counts stay quiet while only the focused view announces gaps", async ({
   page,
 }) => {
@@ -752,16 +858,7 @@ test("closing only the chart frame retires the shell and ignores a late page", a
   await stopped;
   const before = pulls();
   const late = read("128", "128", [sample("129", 42)]);
-  await page.evaluate((payload) => {
-    const shell: object = window;
-    if (
-      !("swbViewReceive" in shell) ||
-      typeof shell.swbViewReceive !== "function"
-    )
-      throw Error("Missing chart delivery");
-    shell.swbViewReceive(JSON.parse(payload));
-    document.dispatchEvent(new Event("visibilitychange"));
-  }, JSON.stringify(late));
+  await deliverLate(page, late);
   await page.clock.runFor(10500);
   await expect(view.getByRole("status")).toHaveText("Chart reading stopped");
   await expect(view.locator("#values tr").last().locator("td")).toHaveText([
