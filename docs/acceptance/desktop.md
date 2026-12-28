@@ -8,6 +8,8 @@
 
 ## 可访问性矩阵（UX-14）
 
+[#1749](https://github.com/YanChao001/serial-workbench/pull/1749) [工作区菜单](../../e2e/browser/workbench-tools-layout.spec.ts)。高 960 像素时下方有 896 像素，原先内容区只显示 286 像素。调整后英文 460 像素宽、中文 1024 像素宽均完整显示。高 340 像素时用 Home、End 定位可用项，滚轮可读到底部禁用项，菜单无横滚。Esc 回原入口，草稿保留且零发送。[会话页签](../../e2e/browser/session-window.spec.ts)换设备再切回后按 Shift+F10，重复 Esc 不关闭，独立按键回到原标签。没有发出跨窗请求，再次打开并确认才提交。
+
 [#1746](https://github.com/YanChao001/serial-workbench/pull/1746) [核对发布者](../../e2e/browser/plugins.spec.ts)时按住 Esc，重新打开后重复 Esc 和 229 尾键保留指纹。独立 Esc 回到核对按钮。直接点击版本框后列表接管焦点，退出列表回到版本框，未提交插件操作。[工作区图标](../../e2e/browser/workbench-tools-layout.spec.ts)组字取消或重复 Esc 后保留输入和焦点。复验[设置搜索](../../e2e/browser/desktop-ui.spec.ts)保留查询与结果，[自定义配色](../../e2e/browser/theme-colors.spec.ts)点到搜索框后不回抢焦点、不保存草稿。
 
 [#1743](https://github.com/YanChao001/serial-workbench/pull/1743) [下拉确认](../../e2e/browser/business-dropdowns.spec.ts)。按住回车打开数据位或行尾，方向键让焦点移到 7 或 CR。重复回车、空格、Esc 和组字边界均不提交，原值仍为 8 或无。重新按 Esc 后回到原控件，重新打开并独立确认可改值，全程零连接、零发送。复验[语言和字体](../../e2e/browser/appearance-input.spec.ts)以及[收发编码](../../e2e/browser/text-encoding.spec.ts)的选项、焦点与实际字节。

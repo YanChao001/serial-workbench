@@ -586,9 +586,16 @@ test("a device change during a tab drag cancels the offer even after switching b
   await assertNoTransmissionOrClose(page);
   expect(offers).toEqual([]);
   await tab.press("Shift+F10");
-  await page
-    .getByRole("menuitem", { name: "Open in another window" })
-    .press("Enter");
+  const offer = page.getByRole("menuitem", { name: "Open in another window" });
+  await expect(offer).toBeVisible();
+  await offer.dispatchEvent("keydown", { key: "Escape", repeat: true });
+  await expect(offer).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(tab).toBeFocused();
+  await expect(draft).toHaveValue("unsent sample");
+  expect(offers).toEqual([]);
+  await tab.press("Shift+F10");
+  await offer.press("Enter");
   await expect
     .poll(() => offers)
     .toEqual([{ command: "open_session_window", args: { target } }]);

@@ -454,6 +454,7 @@
 | P0     | 插件市场 → 核对发布者、工作区 → 视图图标           | [#1746](https://github.com/YanChao001/serial-workbench/pull/1746) 长按 Esc 曾关闭重开的发布者浮层，输入法取消曾关闭图标编辑。共享浮层只接纳独立的 Esc。[发布者、图标、搜索和配色回归](./acceptance/desktop.md#可访问性矩阵ux-14)。                                                                                                                        |
 | P1     | 插件市场 → 核对发布者 → 复制指纹                   | [#1747](https://github.com/YanChao001/serial-workbench/pull/1747) 单击指纹曾连同中英文说明一起选中。说明和原值分开，键盘也能复制。与帮助链接共用复制和失败反馈。[窄窗选区及失败重试](./acceptance/extensions.md#宿主市场目录与归档fut-07)。                                                                                                               |
 | P0     | 工作区菜单 → 无线串口、全屏应用菜单                | [#1748](https://github.com/YanChao001/serial-workbench/pull/1748) 一次 Esc 曾退出两层，组字取消也会关菜单。统一过滤重复与组字按键，先回无线父项再回工具栏。对照接收区「复制为」，保留设备、选区和草稿。[中英文菜单回归](./acceptance/connections.md#无硬件配置与设备回归)。                                                                               |
+| P1     | 工作区菜单 → 工具分区、回放与关闭视图              | [#1749](https://github.com/YanChao001/serial-workbench/pull/1749) 高窗只显示 286 像素，三项工具缺图标。长菜单按可用高度展开，区分定时、日历、回放与真实发送入口。短窗内滚，复验[首尾定位和会话页签回焦](./acceptance/desktop.md#可访问性矩阵ux-14)。                                                                                                      |
 
 ### 跨界面复验
 
