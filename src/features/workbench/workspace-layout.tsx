@@ -4311,7 +4311,8 @@ export function WorkspaceLayout({
             <Suspense
               fallback={panelFallback}
               key={JSON.stringify([
-                nativeOwnershipKey,
+                workspaceScope,
+                selected,
                 target.id,
                 target.sessionEpoch,
               ])}
@@ -4321,6 +4322,7 @@ export function WorkspaceLayout({
                 recordingName={selectedTab?.recordingName ?? labels.replay}
                 closed={session?.state === "closed"}
                 access={replayPeer}
+                draft={viewSend?.peerDraft}
               />
             </Suspense>
           ) : isReplay && replay && session ? (

@@ -12,6 +12,35 @@ function observer() {
   return { watch, stop };
 }
 
+it("keeps peer edits in their own view until removal, reconnect or session replacement", () => {
+  const tabs = (key: string) =>
+    new Map([
+      [{ id: "a" }, { sessionKey: key }],
+      [{ id: "b" }, { sessionKey: "other" }],
+    ]);
+  const view = renderHook(
+    ({ owner, id, key }) => useViewSend(owner, id, tabs(key)),
+    { initialProps: { owner: "one", id: "a", key: "epoch1" } },
+  );
+  const draft = () => view.result.current!.peerDraft;
+  draft().input = "0A 0";
+  view.rerender({ owner: "one", id: "b", key: "epoch1" });
+  expect(draft().input).toBe("");
+  draft().input = "02";
+  view.rerender({ owner: "one", id: "a", key: "epoch1" });
+  expect(draft().input).toBe("0A 0");
+  const old = draft();
+  view.rerender({ owner: "one", id: "a", key: "epoch2" });
+  expect(draft().input).toBe("");
+  expect(old.input).toBe("");
+  view.rerender({ owner: "two", id: "b", key: "epoch2" });
+  expect(draft().input).toBe("");
+  const last = draft();
+  last.input = "FF";
+  view.unmount();
+  expect(last.input).toBe("");
+});
+
 it("tracks the last send while its tab is hidden and releases it on session replacement", () => {
   const { watch, stop } = observer();
   const tabs = (key: string) =>

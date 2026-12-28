@@ -28,6 +28,7 @@ import type {
   HostContextValue,
 } from "@/providers/host-context";
 import { useI18n } from "@/providers/i18n";
+import type { PeerDraft } from "./view-send";
 import { useToolAction } from "./transfer-capture-actions";
 
 export type ReplayPeerAccess = Pick<
@@ -40,16 +41,24 @@ export type ReplayPeerAccess = Pick<
 export function ReplayPeerPanel({
   target,
   recordingName,
+  draft,
   closed,
   access,
 }: {
   target: Target;
   recordingName: string;
+  draft?: PeerDraft;
   closed: boolean;
   access: ReplayPeerAccess;
 }) {
   const { t } = useI18n();
   const title = useId();
+  useEffect(() => {
+    if (closed && draft) {
+      draft.input = "";
+      draft.submitted = undefined;
+    }
+  }, [closed, draft]);
   const inputs = useMemo(
     () => [{ actionId: "replay.peer.state", target, params: {} }],
     [target],
@@ -77,10 +86,10 @@ export function ReplayPeerPanel({
   const allowed = availability?.result?.allowed === true && !availability.error;
   return (
     <section
-      className="@container/recorded-peer grid min-h-0 min-w-0 gap-3 overflow-auto py-3"
+      className="@container/recorded-peer grid min-h-0 min-w-0 content-start gap-3 overflow-auto py-3"
       aria-labelledby={title}
     >
-      <header className="min-w-0">
+      <header className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
         <h2 id={title} className="text-base font-medium">
           {t("workbench.replayPeer.title")}
         </h2>
@@ -93,7 +102,7 @@ export function ReplayPeerPanel({
           {t("workbench.replayPeer.closed")}
         </p>
       ) : allowed ? (
-        <PeerExchange access={access} target={target} />
+        <PeerExchange access={access} target={target} draft={draft} />
       ) : (
         <p role="status" className="text-sm text-muted-foreground">
           {availability?.error || availability?.result
@@ -126,9 +135,11 @@ function blocksRead(code: string | undefined) {
 }
 
 function PeerExchange({
+  draft,
   target,
   access,
 }: {
+  draft?: PeerDraft;
   target: Target;
   access: ReplayPeerAccess;
 }) {
@@ -136,7 +147,7 @@ function PeerExchange({
   const id = useId();
   const editor = useRef<HTMLTextAreaElement>(null);
   const [edited, setEdited] = useState(false);
-  const [input, setInput] = useState("");
+  const [input, setInput] = useState(() => draft?.input ?? "");
   const [current, setCurrent] = useState<
     | { value: ReplayPeerState }
     | { error: unknown; submitted?: ReplayPeerProgress }
@@ -169,35 +180,50 @@ function PeerExchange({
   }
   const action = useToolAction(failureText);
   const { read, invoke, waitForOperation } = access;
+  const readProgress = useCallback(
+    async (signal: AbortSignal, submitted?: ReplayPeerProgress) => {
+      const latest = await read(target, signal);
+      signal.throwIfAborted();
+      // 切回标签的首次查询和手动重读都要覆盖当前进度及原来的提交回执。
+      for (const progress of [latest.progress, submitted]) {
+        if (
+          progress &&
+          (BigInt(progress.revision) > BigInt(latest.progress.revision) ||
+            BigInt(progress.responseStart) + BigInt(progress.responseCount) >
+              BigInt(latest.responses.length))
+        )
+          throw new ContractValidationError();
+      }
+      if (draft && submitted && draft.submitted === submitted)
+        draft.submitted = undefined;
+      return latest;
+    },
+    [draft, read, target],
+  );
+
   useEffect(() => {
     const controller = new AbortController();
-    void read(target, controller.signal).then(
+    const submitted = draft?.submitted;
+    void readProgress(controller.signal, submitted).then(
       (value) => {
         if (!controller.signal.aborted) updateState(value);
       },
       (error: unknown) => {
         if (!controller.signal.aborted)
-          setCurrent((previous) => previous ?? { error });
+          setCurrent((previous) => previous ?? { error, submitted });
       },
     );
     return () => controller.abort();
-  }, [read, target, updateState]);
+  }, [draft, readProgress, updateState]);
 
-  async function reload(signal: AbortSignal, progress?: ReplayPeerProgress) {
+  async function reload(signal: AbortSignal, submitted?: ReplayPeerProgress) {
     try {
-      const latest = await read(target, signal);
+      const latest = await readProgress(signal, submitted);
       signal.throwIfAborted();
-      if (
-        progress &&
-        (BigInt(progress.revision) > BigInt(latest.progress.revision) ||
-          BigInt(progress.responseStart) + BigInt(progress.responseCount) >
-            BigInt(latest.responses.length))
-      )
-        throw new ContractValidationError();
       updateState(latest);
     } catch (error) {
       signal.throwIfAborted();
-      setCurrent({ error, submitted: progress });
+      setCurrent({ error, submitted });
     }
   }
 
@@ -238,6 +264,8 @@ function PeerExchange({
           setEdited(false);
           void action.run(async (signal) => {
             try {
+              // 已发起的请求不能在切回时被当成未提交的输入。
+              if (draft) draft.input = "";
               const accepted = await invoke(
                 {
                   actionId: "replay.peer.submit",
@@ -254,11 +282,13 @@ function PeerExchange({
               if (receipt.result?.kind !== "replay_peer_progress")
                 throw new ContractValidationError();
               // 已确认的输入不能因后续读取失败而重新变为待提交草稿。
+              if (draft) draft.submitted = receipt.result.value;
               setInput("");
               await reload(signal, receipt.result.value);
             } catch (error: unknown) {
               signal.throwIfAborted();
               const code = nativeErrorCode(error);
+              if (draft && code === "REPLAY_PEER_MISMATCH") draft.input = input;
               if (blocksRead(code)) setCurrent({ error });
               else if (
                 code === "REVISION_CONFLICT" ||
@@ -284,6 +314,7 @@ function PeerExchange({
           aria-describedby={issue ? id + "-issue" : undefined}
           readOnly={action.busy}
           onChange={(event) => {
+            if (draft) draft.input = event.target.value;
             setInput(event.target.value);
             setEdited(true);
           }}

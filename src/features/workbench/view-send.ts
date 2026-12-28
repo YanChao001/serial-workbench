@@ -1,11 +1,17 @@
 import { useLayoutEffect, useMemo, useState } from "react";
-import type { Operation } from "@serial-workbench/contracts";
+import type {
+  Operation,
+  ReplayPeerProgress,
+} from "@serial-workbench/contracts";
 
 import type { HostContextValue } from "@/providers/host-context";
 import { matchesOperationUpdate } from "@/lib/host-target";
 import { isOperationTerminal } from "@/lib/operation-state";
 
 type WatchOperation = HostContextValue["watchOperation"];
+
+// 仅随当前工作区的视图、连接和会话代次保留。响应正文始终按当前权限重新读取。
+export type PeerDraft = { input: string; submitted?: ReplayPeerProgress };
 
 type SendSnapshot = {
   waitFailed?: boolean;
@@ -20,6 +26,7 @@ type SendSnapshot = {
 
 export function createViewSend(scope: string | null, watch?: WatchOperation) {
   let snapshot: SendSnapshot = {};
+  const peerDraft: PeerDraft = { input: "" };
   const listeners = new Set<() => void>();
   let stop: (() => void) | undefined;
   function observe(value: Operation) {
@@ -60,6 +67,7 @@ export function createViewSend(scope: string | null, watch?: WatchOperation) {
   }
   return {
     scope,
+    peerDraft,
     snapshot: () => snapshot,
     subscribe(listener: () => void) {
       listeners.add(listener);
@@ -72,6 +80,8 @@ export function createViewSend(scope: string | null, watch?: WatchOperation) {
       stop?.();
       stop = undefined;
       snapshot = {};
+      peerDraft.input = "";
+      peerDraft.submitted = undefined;
     },
     stopWaiting() {
       const { pending, receipt, previousReceipt } = snapshot;
