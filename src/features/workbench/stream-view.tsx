@@ -344,11 +344,13 @@ const AnsiScreen = lazy(() => import("./ansi-screen"));
 
 export type StreamReadings = Map<
   string,
-  {
-    sessionId: string;
-    position: ReadingPosition;
-    boundary: StreamReviewBoundary;
-  }
+  | {
+      sessionId: string;
+      kind: "log";
+      position: ReadingPosition;
+      boundary: StreamReviewBoundary;
+    }
+  | { kind: "ansi"; sessionId: string; convertEol: boolean }
 >;
 export type StreamViewProps = {
   reading?: { positions: StreamReadings; scope: string; sessionId: string };
@@ -482,7 +484,14 @@ export function StreamView({
     sourceOffset?: bigint;
   }>();
   const [split, setSplit] = useState(false);
-  const [localAnsiSelected, setLocalAnsiSelected] = useState(false);
+  const streamCode = nativeErrorCode(error);
+  const readDenied = streamCode === "PERMISSION_DENIED";
+  const [savedView] = useState(() =>
+    !readDenied && reading ? reading.positions.get(reading.scope) : undefined,
+  );
+  const [localAnsiSelected, setLocalAnsiSelected] = useState(
+    savedView?.kind === "ansi" && !mappedReceive,
+  );
   const ansiSelected = controlledAnsiSelected ?? localAnsiSelected;
   const setShowAnsi = onAnsiSelectedChange ?? setLocalAnsiSelected;
   const receiveRules = mappedReceive?.rules;
@@ -517,7 +526,9 @@ export function StreamView({
       return next;
     });
   }, []);
-  const [ansiConvertEol, setAnsiConvertEol] = useState(true);
+  const [ansiConvertEol, setAnsiConvertEol] = useState(
+    savedView?.kind === "ansi" ? savedView.convertEol : true,
+  );
   const [wrapReceiveText, setWrapReceiveText] = useState(true);
   const [showTransmitEcho, setShowTransmitEcho] = useState(true);
   const [hexFormat, setHexFormat] = useState(defaultHexFormat);
@@ -550,8 +561,6 @@ export function StreamView({
       localMode ??
       terminalSettings?.receiveMode ??
       initialMode);
-  const streamCode = nativeErrorCode(error);
-  const readDenied = streamCode === "PERMISSION_DENIED";
   const streamHelp = readDenied
     ? labels.streamPermissionHelp
     : streamCode === "CURSOR_EXPIRED"
@@ -594,8 +603,8 @@ export function StreamView({
   const frozen = freeze?.display ?? null;
   const rawItems = chartSourceItems ?? items;
   const [initialReading] = useState(() =>
-    !readDenied && !showAnsi && !showMapped && reading
-      ? reading.positions.get(reading.scope)
+    !showAnsi && !showMapped && savedView?.kind === "log"
+      ? savedView
       : undefined,
   );
   const [reviewed, setReviewed] = useState<StreamReviewBoundary | null>(
@@ -659,28 +668,29 @@ export function StreamView({
     | undefined
   >(undefined);
   const content = useRef<HTMLDivElement>(null);
-  // 只在视图离开时记录行标识、偏移和未读分界，不保留 DOM、接收正文或冻结快照。
+  // 只保留阅读位置或 ANSI 显示偏好。键盘发送、粘贴正文和冻结快照随视图销毁。
   const rememberReading = useEffectEvent(() => {
     if (!reading) return;
     const { positions, scope } = reading;
     positions.delete(scope);
-    if (
-      !reviewed ||
-      frozen ||
-      readDenied ||
-      showMapped ||
-      showAnsi ||
-      !viewport.current ||
-      !content.current
-    )
-      return;
-    const position = readingPosition(viewport.current, content.current);
-    if (!position) return;
-    positions.set(scope, {
-      sessionId: reading.sessionId,
-      position,
-      boundary: reviewed,
-    });
+    if (readDenied || showMapped) return;
+    if (showAnsi) {
+      positions.set(scope, {
+        kind: "ansi",
+        sessionId: reading.sessionId,
+        convertEol: ansiConvertEol,
+      });
+    } else {
+      if (!reviewed || frozen || !viewport.current || !content.current) return;
+      const position = readingPosition(viewport.current, content.current);
+      if (!position) return;
+      positions.set(scope, {
+        kind: "log",
+        sessionId: reading.sessionId,
+        position,
+        boundary: reviewed,
+      });
+    }
     const oldest = positions.keys().next().value;
     if (positions.size > 8 && oldest !== undefined) positions.delete(oldest);
   });
