@@ -195,6 +195,10 @@ IO-12 和 TERM-10 共用 Host 的 `transfer.paste`。在可写会话的接收区
 
 ## 命令库变量与行尾（IO-05、IO-07）
 
+[#1739](https://github.com/YanChao001/serial-workbench/pull/1739) [命令库按压复验](../../e2e/browser/command-library.spec.ts)。从 Modem 选中 Command 0，按住「放到组末尾」再用键盘切到 Controller。释放鼠标后未移动，焦点留在新组的落点，辅助说明包含命令、来源和目标。重新按回车后只移动一次。
+
+分别编辑分组和命令，按住保存、取消或确认删除期间改名，松开后仍聚焦名称并保留最新草稿。确认删除失焦后恢复普通删除，Tab 与 Shift+Tab 可依序往返。单独保存一次后显示最终名称，全程零发送。
+
 [#1710](https://github.com/YanChao001/serial-workbench/pull/1710) [命令库编辑](../../e2e/browser/command-library.spec.ts)在 420 × 580 中文深色窗口用 Page Down、↓ 和 Enter 编辑第二页命令。原先保存后跳回第一页，筛选清空。现等待回执后原位更新，保留筛选的大小写和空格，回焦已保存条目。再次点当前组不重读目录，往返翻页重开可见新备注。1060 × 640 英文浅色窗口同时翻到分组和命令第二页，原来分组栏的下一页单独换行。两栏现用带提示的前后翻页图标，四个按钮保持同高对齐。改名后仍匹配备注时保留筛选。406 像素窄窗改名后不再匹配时清除筛选并解释，保持第二页和新名称。每例一次保存、零发送。主动移焦到关闭按钮时不拉回。
 
 [存储回归](../../crates/host/src/storage/command_library.rs)用 34 条命令核对覆盖第 33 条的名称、备注、正文后分页边界及顺序保持，旧版本续读被拒，新版本返回修改后的条目和相邻命令。运行 `cargo test --locked -p serial-workbench-host --lib storage::command_library::tests -- --test-threads=1`。
