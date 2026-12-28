@@ -1,5 +1,6 @@
 import * as React from "react"
 import { cn } from "cn"
+import { onInitialEscape } from "@/commands/shortcuts"
 import { preserveMovedFocus } from "../popup-focus"
 import { Popover as PopoverPrimitive } from "radix-ui"
 
@@ -22,6 +23,7 @@ function PopoverContent({
   collisionPadding = 8,
   layout,
   onCloseAutoFocus,
+  onEscapeKeyDown,
   ...props
 }: React.ComponentProps<typeof PopoverPrimitive.Content> & {
   layout?: "actions" | "choices"
@@ -31,6 +33,7 @@ function PopoverContent({
       <PopoverPrimitive.Content
         data-slot="popover-content"
         onCloseAutoFocus={preserveMovedFocus(onCloseAutoFocus)}
+        onEscapeKeyDown={onInitialEscape(onEscapeKeyDown)}
         data-layout={layout}
         align={align}
         sideOffset={sideOffset}

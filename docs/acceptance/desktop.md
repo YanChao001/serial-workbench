@@ -8,6 +8,8 @@
 
 ## 可访问性矩阵（UX-14）
 
+[#1746](https://github.com/YanChao001/serial-workbench/pull/1746) [核对发布者](../../e2e/browser/plugins.spec.ts)时按住 Esc，重新打开后重复 Esc 和 229 尾键保留指纹。独立 Esc 回到核对按钮。直接点击版本框后列表接管焦点，退出列表回到版本框，未提交插件操作。[工作区图标](../../e2e/browser/workbench-tools-layout.spec.ts)组字取消或重复 Esc 后保留输入和焦点。复验[设置搜索](../../e2e/browser/desktop-ui.spec.ts)保留查询与结果，[自定义配色](../../e2e/browser/theme-colors.spec.ts)点到搜索框后不回抢焦点、不保存草稿。
+
 [#1743](https://github.com/YanChao001/serial-workbench/pull/1743) [下拉确认](../../e2e/browser/business-dropdowns.spec.ts)。按住回车打开数据位或行尾，方向键让焦点移到 7 或 CR。重复回车、空格、Esc 和组字边界均不提交，原值仍为 8 或无。重新按 Esc 后回到原控件，重新打开并独立确认可改值，全程零连接、零发送。复验[语言和字体](../../e2e/browser/appearance-input.spec.ts)以及[收发编码](../../e2e/browser/text-encoding.spec.ts)的选项、焦点与实际字节。
 
 [连接专项 `c5011802`](https://github.com/YanChao001/serial-workbench/actions/runs/51007684736)在 Windows x64、Linux x64、macOS Apple Silicon 和 Intel 各通过 669 项组件、95 项连接与配对、98 项交互测试。两组浏览器测试均为零重试，覆盖组字期间的全局发送、跨窗焦点、管道参数、撤权和延期安装。核对各平台来源、日志和 21 份 `keyboard/**/axe-*.json`，含中英文窄窗的许可清单不匹配、恢复及导出。[自动检查](../../e2e/browser/accessibility.ts)启用的 WCAG 2.0、2.1 A 和 AA 规则均未检出违规。系统输入法、原生读屏、缩放和实际焦点按下表另验。

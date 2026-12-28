@@ -286,6 +286,9 @@ test("settings search opens over the page without moving settings or stealing in
     await expect(suggestions).toBeVisible();
   }
   await search.dispatchEvent("compositionend", { data: "" });
+  await search.dispatchEvent("keydown", { key: "Escape", repeat: true });
+  await expect(suggestions).toBeVisible();
+  await expect(search).toHaveValue("font");
   await search.press("Escape");
   await expect(
     page.getByRole("dialog", { name: "Search settings", exact: true }),
