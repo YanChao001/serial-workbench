@@ -966,14 +966,37 @@ test("market searches, cites ratings, binds pagination and installs the selected
   const verifyPublisher = terminal.getByRole("button", {
     name: "Verify publisher",
   });
+  const publisher = page.getByRole("dialog", { name: "Verify publisher" });
+  const fingerprint = publisher.getByText(publicKeySha256, { exact: false });
   await verifyPublisher.click();
-  await expect(
-    page
-      .getByRole("dialog", { name: "Verify publisher" })
-      .getByText(publicKeySha256, { exact: false }),
-  ).toBeVisible();
+  await expect(fingerprint).toBeVisible();
+  await page.keyboard.down("Escape");
+  await expect(verifyPublisher).toBeFocused();
+  await verifyPublisher.press("Enter");
+  await expect(fingerprint).toBeVisible();
+  await page.keyboard.down("Escape");
+  await page.keyboard.up("Escape");
+  await expect(verifyPublisher).toHaveAttribute("aria-expanded", "true");
+  await publisher.dispatchEvent("keydown", { key: "Escape", keyCode: 229 });
+  await expect(fingerprint).toBeVisible();
+  await page.screenshot({
+    path: testInfo.outputPath("publisher-reopened.png"),
+  });
   await page.keyboard.press("Escape");
   await expect(verifyPublisher).toBeFocused();
+  await verifyPublisher.click();
+  await expect(fingerprint).toBeVisible();
+  const versionTrigger = terminal.getByRole("combobox", {
+    name: "Available version",
+  });
+  await versionTrigger.click();
+  await expect(publisher).toBeHidden();
+  await expect(page.getByRole("listbox")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(versionTrigger).toBeFocused();
+  expect(
+    await page.evaluate(() => window.workbenchFixture.pluginIntents),
+  ).toEqual([]);
   expect(await terminal.boundingBox()).toEqual(terminalBox);
   await expect(terminal.locator("time")).toHaveAttribute(
     "datetime",

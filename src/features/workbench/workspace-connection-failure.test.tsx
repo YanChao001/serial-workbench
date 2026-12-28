@@ -186,16 +186,22 @@ it("shows connection progress until Native confirms the session", async () => {
       }),
   );
   const view = render(<Shell adapter={adapter} />);
-  const button = screen.getByRole("button", { name: "Open COM14" });
-  fireEvent.click(button);
-  expect(button).toBeDisabled();
-  expect(button).toHaveAttribute("aria-busy", "true");
-  expect(button).not.toHaveAttribute("aria-pressed", "true");
+  // 按钮可用性变化时会替换节点，防止旧按压在新状态下生效。
+  const open = () => screen.getByRole("button", { name: "Open COM14" });
+  function expectOpening() {
+    const button = open();
+    expect(button).toBeDisabled();
+    expect(button).toHaveAttribute("aria-busy", "true");
+    expect(button).not.toHaveAttribute("aria-pressed", "true");
+  }
+  fireEvent.click(open());
+  expectOpening();
   adapter.state = { ...adapter.state, sessions: [session()] };
   view.rerender(<Shell adapter={adapter} />);
-  expect(button).toHaveAttribute("aria-busy", "true");
-  expect(button).not.toHaveAttribute("aria-pressed", "true");
+  expectOpening();
+  fireEvent.click(open());
   await act(async () => resolve(session()));
+  expect(adapter.trustedConnect).toHaveBeenCalledOnce();
   expect(
     screen.getByRole("button", { name: labels.closeSession }),
   ).toHaveAttribute("aria-pressed", "true");

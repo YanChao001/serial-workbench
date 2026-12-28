@@ -930,6 +930,10 @@ for (const gesture of ["repeat", "composition", "escape", "return"] as const) {
       await page.keyboard.down("Enter");
       await page.keyboard.up("Enter");
     }
+    if (gesture === "escape") {
+      await hex.dispatchEvent("keydown", { key: "Escape", repeat: true });
+      await expect(hex).toBeFocused();
+    }
     if (gesture === "composition" || gesture === "escape") {
       await hex.dispatchEvent("compositionstart", { data: "" });
       await page.keyboard.press(gesture === "escape" ? "Escape" : "Enter");
@@ -974,6 +978,14 @@ test("custom accent cancellation and base edits leave the active plugin in place
   await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await expect(trigger).toBeFocused();
+  expect(await writes()).toBe(count);
+  await openCustom(page);
+  await expect(hex).toHaveValue("#8A3957");
+  await hex.fill("#123456");
+  const search = page.getByRole("searchbox", { name: "Search settings" });
+  await search.click();
+  await expect(dialog).toHaveCount(0);
+  await expect(search).toBeFocused();
   expect(await writes()).toBe(count);
   await openCustom(page);
   await expect(hex).toHaveValue("#8A3957");

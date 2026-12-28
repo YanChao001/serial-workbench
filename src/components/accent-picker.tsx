@@ -121,9 +121,6 @@ export function AccentPicker() {
             align="end"
             collisionPadding={12}
             aria-label={t("settings.customAccent")}
-            onEscapeKeyDown={(event) => {
-              if (!isInitialShortcutPress(event)) event.preventDefault();
-            }}
             className="w-72 max-w-[calc(100vw-2rem)]"
           >
             <form

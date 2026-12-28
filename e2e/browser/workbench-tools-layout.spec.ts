@@ -1031,6 +1031,11 @@ for (const { appMotion, systemMotion, ...sample } of [
     });
     await expect(custom).toHaveValue("★");
     await custom.fill("☆");
+    await custom.dispatchEvent("keydown", { key: "Escape", isComposing: true });
+    await expect(icon).toHaveAttribute("aria-expanded", "true");
+    await custom.dispatchEvent("keydown", { key: "Escape", repeat: true });
+    await expect(custom).toBeFocused();
+    await expect(custom).toHaveValue("☆");
     // Keep the exiting picker mounted while replaying a quick reopen.
     const pausedExit = testExit
       ? await page.addStyleTag({
