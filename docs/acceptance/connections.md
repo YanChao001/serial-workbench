@@ -8,6 +8,8 @@
 
 ## 无硬件配置与设备回归
 
+[#1750](https://github.com/YanChao001/serial-workbench/pull/1750) [设备行替换](../../e2e/browser/connection-notice.spec.ts)。按住 Peer A，目录更新为同位置的 Peer B，分别静止和横移 1 像素后松开。列表保持打开，Esc 后仍选中 Virtual serial，原草稿保留。重新明确点选才能切到 Peer B，全程无连接和发送。
+
 [#1748](https://github.com/YanChao001/serial-workbench/pull/1748) [无线串口](../../e2e/browser/connection-notice.spec.ts)。820 像素中文深色和 460 像素英文浅色窗口，按右方向键展开后聚焦模拟端口。组字取消与 229 尾键不关闭列表。按住 Esc 只退回无线父项，松开再按回到「工作区菜单」。设备仍为 Virtual serial，草稿保留，无连接、无发送。枚举失败与恢复后分别按左方向键，紧接 Esc 即可关闭父菜单。复验[接收区复制子菜单](../../e2e/browser/receive-context.spec.ts)的原字节选区和[全屏应用菜单](../../e2e/browser/immersive-focus.spec.ts)的独立退出。
 
 [#1741](https://github.com/YanChao001/serial-workbench/pull/1741) [波特率预设](../../e2e/browser/business-dropdowns.spec.ts)与[在线参数](../../e2e/browser/configuration-events.spec.ts)。离线输入 31250，按住回车或 Esc 重新展开，重复键不得改成高亮的 1200 或关闭新列表。重新按 Esc 仅收起列表，Tab 到数据位，再按 Esc 返回参数入口，摘要仍为 31250。工作区点名称框后焦点留在该框，不打开设备、不保存工作区。[方向键和组字](../../src/features/workbench/serial-configuration-fields.test.tsx)保留连续浏览，只有独立回车选中一次。在线草稿 57600 在重复回车和退出预设后保留，未主动应用时不提交配置。

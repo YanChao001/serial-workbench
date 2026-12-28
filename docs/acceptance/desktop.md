@@ -8,6 +8,8 @@
 
 ## 可访问性矩阵（UX-14）
 
+[#1750](https://github.com/YanChao001/serial-workbench/pull/1750) [工作区菜单与快速操作](../../e2e/browser/workbench-command-search.spec.ts)。双视图各留一份草稿。按住「关闭其他视图」滚动到「关闭所有视图」，或按住后者增高窗口让前者移到指针下。[核实实际落点](../../e2e/browser/press-choice.ts)后松手，两份草稿与视图均保留。重新点击、从按钮拖选仍可关闭指定视图。快速操作按压期间连接晚到并切换目标，松手和回车都不关闭视图。[接收区](../../e2e/browser/receive-context.spec.ts)从 HEX 滑到其他复制格式松手，剪贴板不变，明确点选 HEX 才复制原选区。
+
 [#1749](https://github.com/YanChao001/serial-workbench/pull/1749) [工作区菜单](../../e2e/browser/workbench-tools-layout.spec.ts)。高 960 像素时下方有 896 像素，原先内容区只显示 286 像素。调整后英文 460 像素宽、中文 1024 像素宽均完整显示。高 340 像素时用 Home、End 定位可用项，滚轮可读到底部禁用项，菜单无横滚。Esc 回原入口，草稿保留且零发送。[会话页签](../../e2e/browser/session-window.spec.ts)换设备再切回后按 Shift+F10，重复 Esc 不关闭，独立按键回到原标签。没有发出跨窗请求，再次打开并确认才提交。
 
 [#1746](https://github.com/YanChao001/serial-workbench/pull/1746) [核对发布者](../../e2e/browser/plugins.spec.ts)时按住 Esc，重新打开后重复 Esc 和 229 尾键保留指纹。独立 Esc 回到核对按钮。直接点击版本框后列表接管焦点，退出列表回到版本框，未提交插件操作。[工作区图标](../../e2e/browser/workbench-tools-layout.spec.ts)组字取消或重复 Esc 后保留输入和焦点。复验[设置搜索](../../e2e/browser/desktop-ui.spec.ts)保留查询与结果，[自定义配色](../../e2e/browser/theme-colors.spec.ts)点到搜索框后不回抢焦点、不保存草稿。
