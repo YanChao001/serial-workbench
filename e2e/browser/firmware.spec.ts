@@ -1,4 +1,6 @@
 import { expect, test } from "@playwright/test";
+import { rejectSplitAddress } from "./firmware-receipt.fixture";
+import { releaseAfterEdit } from "./schedule-activation";
 import type {
   Operation,
   SerialToolRecipeSummary,
@@ -677,6 +679,28 @@ for (const scenario of [
       if (wholeFlash) {
         await expect(offset).toHaveCount(0);
       } else {
+        if (scenario === "wide") {
+          await offset.fill("0x1000");
+          await releaseAfterEdit(page, review, offset, "0x2000");
+          await expect(
+            page.getByRole("dialog", { name: "Review flash" }),
+          ).toHaveCount(0);
+        }
+        if (chinese || scenario === "wide") {
+          await rejectSplitAddress(
+            offset,
+            review,
+            fixtureRecipe ? "0x100" : "0x10000",
+          );
+          expect(
+            await page.evaluate(
+              () => Reflect.get(window, "firmwareFixture").starts,
+            ),
+          ).toBe(0);
+          await panel.screenshot({
+            path: info.outputPath("offset-rejected.png"),
+          });
+        }
         await offset.fill("1");
         await expect(review).toBeDisabled();
         await offset.fill(fixtureRecipe ? "0x100" : "0x10000");
