@@ -1,6 +1,7 @@
 import * as React from "react"
 import { ContextMenu as Primitive } from "radix-ui"
 import { cn } from "cn"
+import { onInitialEscape } from "@/commands/shortcuts"
 
 const ContextMenu = Primitive.Root
 const ContextMenuTrigger = Primitive.Trigger
@@ -8,11 +9,13 @@ const ContextMenuSub = Primitive.Sub
 
 function ContextMenuContent({
   className,
+  onEscapeKeyDown,
   ...props
 }: React.ComponentProps<typeof Primitive.Content>) {
   return (
     <Primitive.Portal>
       <Primitive.Content
+        onEscapeKeyDown={onInitialEscape(onEscapeKeyDown)}
         data-slot="context-menu-content"
         collisionPadding={8}
         className={cn(
@@ -59,11 +62,13 @@ function ContextMenuSubTrigger({
 
 function ContextMenuSubContent({
   className,
+  onEscapeKeyDown,
   ...props
 }: React.ComponentProps<typeof Primitive.SubContent>) {
   return (
     <Primitive.Portal>
       <Primitive.SubContent
+        onEscapeKeyDown={onInitialEscape(onEscapeKeyDown)}
         data-slot="context-menu-content"
         collisionPadding={8}
         className={cn(

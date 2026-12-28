@@ -348,6 +348,7 @@ export function WorkbenchConnection({
     if (disabled) onDeviceListOpenChange(false);
   }, [disabled, onDeviceListOpenChange]);
   const menuTrigger = useRef<HTMLButtonElement | null>(null);
+  const wirelessTrigger = useRef<HTMLDivElement | null>(null);
   // 同一设备 ID 可能被另一端口或另一块板复用。只关心打开设备所需的身份，忽略枚举顺序和描述更新。
   const [identity, setIdentity] = useState({ device, revision: 0 });
   if (!sameOpenDevice(identity.device, device))
@@ -1316,17 +1317,26 @@ export function WorkbenchConnection({
             !recovery &&
             (wireless.ports.length > 0 || wireless.adapters.length > 0) && (
               <DropdownMenuSub
+                open={menuOpen && choices.open}
                 onOpenChange={(open) => {
                   choices.toggle(open);
                   if (open && !restoreDisabled) onRefresh();
                 }}
               >
-                <DropdownMenuSubTrigger disabled={restoreDisabled}>
+                <DropdownMenuSubTrigger
+                  ref={wirelessTrigger}
+                  disabled={restoreDisabled}
+                >
                   <Network aria-hidden="true" />
                   {t("workbench.wireless.title")}
                 </DropdownMenuSubTrigger>
                 <DropdownMenuPortal>
                   <DropdownMenuSubContent
+                    onEscapeKeyDown={(event) => {
+                      event.preventDefault();
+                      choices.toggle(false);
+                      wirelessTrigger.current?.focus({ preventScroll: true });
+                    }}
                     aria-live="polite"
                     aria-describedby={
                       refreshHint ? refreshDescriptionId : undefined
