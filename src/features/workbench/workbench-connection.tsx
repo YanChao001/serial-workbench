@@ -12,6 +12,7 @@ import { paneShortcut } from "@/commands/view-navigation";
 import { CommandsContext } from "@/providers/commands-context";
 import type { LucideIcon } from "lucide-react";
 import {
+  Fragment,
   useCallback,
   useContext,
   useEffect,
@@ -31,6 +32,7 @@ import {
   MoreHorizontal,
   Network,
   Play,
+  Send,
   Save,
   Usb,
   FileUp,
@@ -53,6 +55,10 @@ import {
   X,
   Cable,
   CaseSensitive,
+  ListChecks,
+  Code2,
+  Repeat2,
+  CalendarClock,
   FlaskConical,
   TriangleAlert,
 } from "lucide-react";
@@ -86,6 +92,7 @@ import {
   DropdownMenuSubContent,
   DropdownMenuPortal,
   DropdownMenuLabel,
+  DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
 import type { WorkbenchLabels } from "./labels";
 import {
@@ -729,7 +736,7 @@ export function WorkbenchConnection({
     function add(
       tool: Tool,
       label: string | false | undefined,
-      icon?: LucideIcon,
+      icon: LucideIcon,
       unavailableReason?: string,
     ) {
       if (label) items.push({ tool, label, icon, unavailableReason });
@@ -748,12 +755,12 @@ export function WorkbenchConnection({
     add("liveComparison", toolLabels?.liveComparison, Columns2);
     add("repeatSend", toolLabels?.repeatSend, Timer);
     add("broadcastSend", toolLabels?.broadcastSend, Network);
-    add("calendarSchedule", toolLabels?.calendarSchedule, Timer);
+    add("calendarSchedule", toolLabels?.calendarSchedule, CalendarClock);
     add("commandSequence", toolLabels?.commandSequence, ListOrdered);
-    add("testSuite", toolLabels?.testSuite);
+    add("testSuite", toolLabels?.testSuite, ListChecks);
     add("characterRemap", toolLabels?.characterRemap, CaseSensitive);
-    add("trustedScript", toolLabels?.trustedScript);
-    add("loopback", toolLabels?.loopback);
+    add("trustedScript", toolLabels?.trustedScript, Code2);
+    add("loopback", toolLabels?.loopback, Repeat2);
     add("ruleTrigger", toolLabels?.ruleTrigger, Zap);
     add("sendHistory", labels.sendHistory, History, historyUnavailable);
     add("tasks", labels.tasks, ListTodo);
@@ -1296,6 +1303,7 @@ export function WorkbenchConnection({
           </WorkbenchIconButton>
         </DropdownMenuTrigger>
         <DropdownMenuContent
+          data-workspace-menu=""
           align="end"
           onCloseAutoFocus={(event) => {
             // 工具窗负责进入与退出焦点，菜单的退出动画可能更晚结束。
@@ -1408,21 +1416,26 @@ export function WorkbenchConnection({
               </DropdownMenuItem>
             ))}
           {menuTools.map(({ tool, label, icon: Icon, unavailableReason }) => (
-            <DropdownMenuItem
-              key={tool}
-              disabled={!!unavailableReason}
-              aria-description={unavailableReason}
-              onSelect={() => selectToolFromMenu(tool)}
-            >
-              {Icon && <Icon aria-hidden="true" />}
-              {label}
-              {unavailableReason && (
-                <span aria-hidden="true" className="ms-auto text-xs">
-                  {unavailableReason}
-                </span>
+            <Fragment key={tool}>
+              {(tool === "repeatSend" || tool === "sendHistory") && (
+                <DropdownMenuSeparator />
               )}
-            </DropdownMenuItem>
+              <DropdownMenuItem
+                disabled={!!unavailableReason}
+                aria-description={unavailableReason}
+                onSelect={() => selectToolFromMenu(tool)}
+              >
+                {Icon && <Icon aria-hidden="true" />}
+                {label}
+                {unavailableReason && (
+                  <span aria-hidden="true" className="ms-auto text-xs">
+                    {unavailableReason}
+                  </span>
+                )}
+              </DropdownMenuItem>
+            </Fragment>
           ))}
+          <DropdownMenuSeparator />
           {replayTools.map(({ id, label, icon: Icon, enabled, open }) => (
             <DropdownMenuItem
               key={id}
@@ -1442,7 +1455,7 @@ export function WorkbenchConnection({
               disabled={!toolsAvailable}
               onSelect={() => selectToolFromMenu("replayTransmit")}
             >
-              <Play aria-hidden="true" />
+              <Send aria-hidden="true" />
               {t("workbench.replayTransmit.title")}
             </DropdownMenuItem>
           )}
@@ -1455,6 +1468,7 @@ export function WorkbenchConnection({
               {toolLabels.offlineFixture}
             </DropdownMenuItem>
           ) : null}
+          <DropdownMenuSeparator />
           {closeTools.map(({ id, label, icon: Icon, enabled, run }) => (
             <DropdownMenuItem
               key={id}

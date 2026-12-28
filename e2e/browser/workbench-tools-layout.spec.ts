@@ -28,6 +28,78 @@ async function openTool(page: Page, name: string) {
   }
 }
 
+for (const language of ["zh", "en"] as const) {
+  test(`workspace menu uses available height and keeps both ends reachable (${language})`, async ({
+    page,
+  }, info) => {
+    const zh = language === "zh";
+    const t = zh ? zhCN : en;
+    const width = zh ? 1024 : 460;
+    await page.setViewportSize({ width, height: 960 });
+    await seedWorkbenchFixture(page, {
+      language,
+      theme: zh ? "dark" : "light",
+      sidebarCollapsed: true,
+    });
+    await page.goto("./#/");
+    const draft = page.getByRole("textbox", {
+      name: t["workbench.draft"],
+      exact: true,
+    });
+    await draft.fill("KEEP");
+    const trigger = page.getByRole("button", {
+      name: t["workbench.tools.more"],
+      exact: true,
+    });
+    const menu = page.getByRole("menu");
+    const items = menu.getByRole("menuitem");
+    await trigger.press("ArrowDown");
+    await expect(menu).toBeInViewport({ ratio: 1 });
+    await page.screenshot({
+      path: info.outputPath("workspace-tall-" + language + ".png"),
+      animations: "disabled",
+    });
+    const size = await menu.evaluate((el) => ({
+      content: el.scrollHeight,
+      shown: el.clientHeight,
+      space: innerHeight - el.getBoundingClientRect().top,
+    }));
+    expect(size.shown, size.content + " in " + size.space).toBe(size.content);
+    await expect(items.last()).toBeInViewport({ ratio: 1 });
+    await expect(items.filter({ hasNot: page.locator("svg") })).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(trigger).toBeFocused();
+    await page.setViewportSize({ width, height: 340 });
+    await trigger.press("ArrowDown");
+    await expect(menu).toBeInViewport({ ratio: 1 });
+    const focused = menu.locator(":focus");
+    await page.keyboard.press("End");
+    await expect
+      .poll(() => menu.evaluate((el) => el.scrollTop))
+      .toBeGreaterThan(0);
+    await expect(focused).toBeInViewport({ ratio: 1 });
+    await page.screenshot({
+      path: info.outputPath("workspace-short-" + language + ".png"),
+      animations: "disabled",
+    });
+    await page.keyboard.press("Home");
+    await expect(items.first()).toBeFocused();
+    await expect(items.first()).toBeInViewport({ ratio: 1 });
+    await menu.hover();
+    await page.mouse.wheel(0, 1500);
+    await expect(items.last()).toBeInViewport({ ratio: 1 });
+    expect(await menu.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(
+      0,
+    );
+    await page.keyboard.press("Escape");
+    await expect(trigger).toBeFocused();
+    await expect(draft).toHaveValue("KEEP");
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+  });
+}
+
 for (const language of ["en", "zh"] as const) {
   test(`restored views reconnect in place and keep independent drafts (${language})`, async ({
     page,

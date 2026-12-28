@@ -151,8 +151,11 @@
   overscroll-behavior: contain;
 }
 
-/* 合并后的应用菜单包含全部三组操作，优先利用标题栏下方的可用高度。 */
-[data-slot="dropdown-menu-content"][data-title-menu="compact"] {
+/* 工具入口较多的菜单优先使用可用高度，短窗仍由浮层边界限制。 */
+[data-slot="dropdown-menu-content"]:is(
+  [data-title-menu="compact"],
+  [data-workspace-menu]
+) {
   --menu-max-height: calc(100dvh - 1rem);
 }
 
