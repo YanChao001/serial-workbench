@@ -35,5 +35,5 @@ export function dispatchCommandShortcut(
 
 export const CommandsContext = createContext<CommandsContextValue | null>(null);
 export const ActivityNavigationContext = createContext<
-  ((pageId: string) => void) | undefined
+  ((pageId: string, history?: "push" | "replace") => void) | undefined
 >(undefined);

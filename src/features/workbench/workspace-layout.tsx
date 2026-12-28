@@ -204,6 +204,7 @@ import {
 } from "./manual-recording-controls";
 import { CredentialSendControl } from "./credential-send-control";
 import type { ClientDraftStore } from "./client-drafts";
+import type { ModbusTool, OpenModbus } from "./modbus-navigation";
 import { FrameDraftContext, useFrameDraft } from "./frame-draft";
 import { createDraftStore } from "./draft-store";
 import { useViewSend } from "./view-send";
@@ -495,6 +496,7 @@ export type WorkbenchToolContext = {
     sessions: ReadonlyMap<string, SessionSnapshot>;
   };
   beforeReplace: () => Promise<boolean>;
+  onOpenModbus?: OpenModbus;
   snapshotWorkspace?: (
     preservePresets?: boolean,
   ) => WorkspaceDocument | undefined;
@@ -3949,6 +3951,47 @@ export function WorkspaceLayout({
   );
   if (modbusPage && !openedModbus.includes(modbusPage))
     setOpenedModbus([...openedModbus, modbusPage]);
+  const pendingModbus = useRef<ModbusTool | undefined>(undefined);
+  const modbusNavigationRevision = useRef(0);
+  useLayoutEffect(
+    () => () => {
+      modbusNavigationRevision.current++;
+    },
+    [
+      dialog,
+      workspacePage,
+      workspaceVisible,
+      receiveViewKey,
+      choiceScope,
+      deviceId,
+      connectionSessionId,
+      connectionEpoch,
+      readDenied,
+    ],
+  );
+  // 目标页和具体工具可能分别懒加载。只有此次跳转可在工具就绪时移交一次焦点。
+  useLayoutEffect(
+    () => () => {
+      pendingModbus.current = undefined;
+    },
+    [receiveViewKey, deviceId, choiceScope, workspaceVisible],
+  );
+  const focusModbusTool = useCallback(
+    (root: HTMLDivElement | null) => {
+      const tool = pendingModbus.current;
+      if (!root || !tool || !modbusPage || dialog || !workspaceVisible) return;
+      pendingModbus.current = undefined;
+      if ((tool === "server") !== (modbusPage === "slave")) return;
+      const panel = root.querySelector<HTMLDetailsElement>(
+        `[data-protocol-tool="${tool}"]`,
+      );
+      if (panel) panel.open = true;
+      const destination = panel?.querySelector("summary") ?? root;
+      dialogTrigger.current = destination;
+      destination.focus();
+    },
+    [dialog, modbusPage, workspaceVisible],
+  );
   const terminalPage = workspacePage === "terminal";
   const liveTerminal = terminalPage && !isCapture && !isReplay && !isReplayPeer;
   const pageTitle = terminalPage
@@ -4362,6 +4405,7 @@ export function WorkspaceLayout({
           <Suspense fallback={panelFallback}>
             <ModbusPage
               page={page}
+              onReady={page === modbusPage ? focusModbusTool : undefined}
               cancel={
                 onCancelOperation
                   ? async (op, signal) => {
@@ -5501,6 +5545,32 @@ export function WorkspaceLayout({
                     ? connectionSession
                     : session,
                 beforeReplace,
+                onOpenModbus:
+                  revealActivityPage &&
+                  (dialog === "framing" ||
+                    (dialog === "sessionTemplates" &&
+                      connectionSession?.sessionId === session?.sessionId &&
+                      connectionSession?.sessionEpoch ===
+                        session?.sessionEpoch))
+                    ? (tool) => {
+                        const revision = modbusNavigationRevision.current;
+                        void beforeReplace().then((allowed) => {
+                          if (
+                            !allowed ||
+                            revision !== modbusNavigationRevision.current
+                          )
+                            return;
+                          pendingModbus.current = tool;
+                          setDialog(null);
+                          revealActivityPage(
+                            tool === "server"
+                              ? "modbus/slave"
+                              : "modbus/master",
+                            "push",
+                          );
+                        });
+                      }
+                    : undefined,
                 snapshotWorkspace,
                 monitorPosition: revealedOperation?.monitorPosition,
                 revealedOperationId:

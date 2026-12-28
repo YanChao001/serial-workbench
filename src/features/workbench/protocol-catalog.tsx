@@ -1,4 +1,5 @@
 import { useId, useState } from "react";
+import type { OpenModbus } from "./modbus-navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -180,7 +181,13 @@ function missing(need: Need, access: Access) {
   if (!access[need]) return need;
 }
 
-export default function ProtocolCatalog({ access }: { access: Access }) {
+export default function ProtocolCatalog({
+  access,
+  onOpenModbus,
+}: {
+  access: Access;
+  onOpenModbus?: OpenModbus;
+}) {
   const { t } = useI18n();
   const id = useId();
   const [search, setSearch] = useState("");
@@ -297,6 +304,15 @@ export default function ProtocolCatalog({ access }: { access: Access }) {
               disabled={!!reason}
               aria-describedby={id + "-hint"}
               onClick={(event) => {
+                const { tool } = current;
+                if (
+                  tool === "server" ||
+                  tool === "timeline" ||
+                  tool === "registers"
+                ) {
+                  onOpenModbus?.(tool);
+                  return;
+                }
                 const parent =
                   event.currentTarget.closest("details")?.parentElement;
                 const panel = parent?.querySelector<HTMLDetailsElement>(
