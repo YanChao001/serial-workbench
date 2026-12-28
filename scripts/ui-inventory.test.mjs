@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { inspectUi, reviewEntries } from "./ui-inventory.mjs";
 
-test("reports each JSX site once and ignores markup in comments or strings", () => {
+test("classifies each JSX tag once and ignores markup in comments or strings", () => {
   const file = "src/demo.tsx";
   const sites = inspectUi(
     file,
@@ -33,6 +33,44 @@ test("reports each JSX site once and ignores markup in comments or strings", () 
   );
   assert.equal(sites[0].file, file);
   assert.equal(sites[0].column, 1);
+});
+
+test("locates layer handlers and forwarded props on known controls and custom tags", () => {
+  const sites = inspectUi(
+    "src/layers.tsx",
+    `
+    const keys = { onEscapeKeyDown() {}, "onInteractOutside": prevent };
+    <DialogContent onOpenAutoFocus={open} onCloseAutoFocus={close} returnFocusRef={trigger} {...keys}>
+      <Button {...callbacks} onClick={save}/>
+      <Wrapper onDismiss={cancel} onFocusOutside={handle} />
+      <PopoverContent {...confirmationKeys(busy, cancel)} onPointerDownOutside={stop} />
+      <nav onPointerEnter={show} onPointerLeave={hide}/>
+      <div onTouchMoveCapture={pan}/><pre onScrollEnd={stop}/>
+    </DialogContent>;
+  `,
+  );
+  assert.deepEqual(
+    sites.map(({ line, kind, label }) => [line, kind, label]),
+    [
+      [2, "layerHandler", "onEscapeKeyDown"],
+      [2, "layerHandler", "onInteractOutside"],
+      [3, "popup", "DialogContent"],
+      [3, "layerHandler", "onOpenAutoFocus"],
+      [3, "layerHandler", "onCloseAutoFocus"],
+      [3, "focusTarget", "returnFocusRef"],
+      [3, "spread", "DialogContent ...keys"],
+      [4, "control", "Button"],
+      [4, "spread", "Button ...callbacks"],
+      [5, "layerHandler", "onDismiss"],
+      [5, "layerHandler", "onFocusOutside"],
+      [6, "popup", "PopoverContent"],
+      [6, "layerHandler", "onPointerDownOutside"],
+      [6, "spread", "PopoverContent ...confirmationKeys"],
+      [7, "interaction", "nav"],
+      [8, "interaction", "div"],
+      [8, "interaction", "pre"],
+    ],
+  );
 });
 
 test("keeps dynamic registrations visible without executing application code", () => {
@@ -112,6 +150,7 @@ test("tracks interaction containers, event listener registrations and spread can
       [5, "control", "ToggleGroup"],
       [6, "spread", "li ...style ...dropTarget"],
       [7, "interaction", "li"],
+      [7, "spread", "li ...dropTarget"],
       [8, "spread", "li ...bindings"],
       [9, "spread", "div ...props"],
       [10, "interaction", "details"],

@@ -22,6 +22,25 @@ for (const [kind, names] of Object.entries({
   for (const name of names.split(" ")) tags.set(name, kind);
 }
 
+// 单列浮层处理位置，避免已归类的控件和弹窗遮住按键与焦点逻辑。
+const layerHandlers = new Set([
+  "onOpenAutoFocus",
+  "onCloseAutoFocus",
+  "onEscapeKeyDown",
+  "onInteractOutside",
+  "onPointerDownOutside",
+  "onFocusOutside",
+  "onDismiss",
+]);
+
+const focusTargets = new Set([
+  "autoFocus",
+  "initialFocusRef",
+  "returnFocusRef",
+  "returnFocus",
+  "focusAfterSelection",
+]);
+
 const events = new Set([
   "onClick",
   "onDoubleClick",
@@ -36,14 +55,18 @@ const events = new Set([
   "onDrop",
   "onDragOver",
   "onDragEnd",
+  "onPointerEnter",
+  "onPointerLeave",
   "onPointerMove",
   "onMouseUp",
   "onMouseMove",
   "onTouchStart",
+  "onTouchMove",
   "onTouchEnd",
   "onPointerCancel",
   "onLostPointerCapture",
   "onScroll",
+  "onScrollEnd",
   "onWheel",
   "onFocus",
   "onBlur",
@@ -127,6 +150,14 @@ export function inspectUi(file, source) {
           .filter((p) => p.name)
           .map((p) => [p.name.getText(tree), p]),
       );
+      for (const prop of node.properties) {
+        if (
+          prop.name &&
+          (ts.isIdentifier(prop.name) || ts.isStringLiteral(prop.name)) &&
+          layerHandlers.has(prop.name.text)
+        )
+          add(prop, "layerHandler", prop.name.text);
+      }
       const id = keys.get("id");
       if (id && keys.has("labelKey") && keys.has("group") && keys.has("run")) {
         add(
@@ -177,21 +208,25 @@ export function inspectUi(file, source) {
         })
       )
         add(node, "interaction", name);
-      else {
-        // 展开属性可能只传样式或数据。单列待核对位置，不推断成已确认的控件。
-        const spreads = props.filter((prop) => !ts.isJsxAttribute(prop));
-        if (spreads.length) {
-          const labels = spreads.map(({ expression }) => {
-            const source = ts.isCallExpression(expression)
-              ? expression.expression
-              : expression;
-            return ts.isIdentifier(source) ||
-              ts.isPropertyAccessExpression(source)
-              ? source.getText(tree)
-              : "<dynamic>";
-          });
-          add(node, "spread", name + " ..." + labels.join(" ..."));
-        }
+      for (const prop of props) {
+        if (!ts.isJsxAttribute(prop) || !ts.isIdentifier(prop.name)) continue;
+        const key = prop.name.text;
+        if (layerHandlers.has(key)) add(prop, "layerHandler", key);
+        if (focusTargets.has(key)) add(prop, "focusTarget", key);
+      }
+      // 已知弹窗和控件也可能从调用方展开事件，位置与标签分开统计。
+      const spreads = props.filter((prop) => !ts.isJsxAttribute(prop));
+      if (spreads.length) {
+        const labels = spreads.map(({ expression }) => {
+          const source = ts.isCallExpression(expression)
+            ? expression.expression
+            : expression;
+          return ts.isIdentifier(source) ||
+            ts.isPropertyAccessExpression(source)
+            ? source.getText(tree)
+            : "<dynamic>";
+        });
+        add(node, "spread", name + " ..." + labels.join(" ..."));
       }
     }
     ts.forEachChild(node, visit);
