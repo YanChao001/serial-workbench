@@ -149,6 +149,8 @@ cargo test --locked -p serial-workbench-cli --test commands headless_offline_ --
 
 ## 规则触发（AUTO-07）
 
+[#1786](https://github.com/YanChao001/serial-workbench/pull/1786) [受控自动应答](../../e2e/browser/rule-trigger.spec.ts)提交 250 ms 延时，再把本地草稿改为 750 ms。取消退出保留草稿，放弃后切入空工作区，未选会话不能操作原任务。放弃临时视图不打断工作区切换。切回并选中原虚拟会话，摘要仍为 250 ms，只提交一次，只对原任务请求一次停止，未发送调试字节。摘要只在本窗口跟踪任务期间保留，[按任务和会话代次核验](../../src/features/workbench/rule-task-observations.test.ts)，不保存动作参数。未接真实设备。
+
 [#1702](https://github.com/YanChao001/serial-workbench/pull/1702) 用 `pnpm test:ui e2e/browser/rule-trigger.spec.ts --grep "auto-reply press expires|rule blocks pending configuration|a delayed stop reply|a late admission receipt|stopping while the rule|a stop during admission"` 复验[自动应答](#自动应答proto-14)。在 430 × 580 深色窗按住鼠标或空格，让配置进入待确认再恢复。松手零调用，草稿保留，目标处提示未提交。仅聚焦不误报，编辑中的焦点不被抢走。重新按 Enter 只武装一次，未匹配时零写入。
 
 第一次停止已获终态但取消请求的答复仍在路上时，延迟第二次武装的权限检查。准备期间焦点在状态区，停止可用，上次任务号和停止回执隐藏。接纳后只停止第二个任务，旧答复不结束当前等待。另让任务流先返回经核实的命中结果，延迟启动答复。等待启动回执时，新任务的编号与命中结果应及时可见。答复到达后清除等待提示、保留来源区间，后台提醒只记一次。

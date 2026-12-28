@@ -1,20 +1,32 @@
 import { useI18n } from "@/providers/i18n";
-import type { inspectRuleDefinition } from "./rule-definition";
+import type { SubmittedRule } from "./rule-definition";
 
 export function RulePreview({
   rule,
   invalid,
+  submitted = false,
 }: {
-  rule: ReturnType<typeof inspectRuleDefinition>;
+  rule: SubmittedRule | undefined;
+  submitted?: boolean;
   invalid: boolean;
 }) {
   const { t } = useI18n();
+  const title = t(submitted ? "ruleTrigger.submitted" : "ruleTrigger.preview");
   return (
-    <section className="min-w-0 rounded-md border p-2 text-sm">
-      <h3 className="mb-2 font-medium">{t("ruleTrigger.preview")}</h3>
+    <section
+      aria-label={title}
+      className="min-w-0 rounded-md border p-2 text-sm"
+    >
+      <h3 className="mb-2 font-medium">{title}</h3>
       {!rule ? (
         <p className="text-muted-foreground">
-          {t(invalid ? "ruleTrigger.invalidPreview" : "ruleTrigger.empty")}
+          {t(
+            submitted
+              ? "ruleTrigger.notRecorded"
+              : invalid
+                ? "ruleTrigger.invalidPreview"
+                : "ruleTrigger.empty",
+          )}
         </p>
       ) : (
         <>

@@ -13,7 +13,7 @@ import { validateActionSpec } from "../../packages/contracts/src/generated/valid
 import { en } from "../../src/i18n/en";
 import { zhCN } from "../../src/i18n/zh-CN";
 import { session } from "../../src/features/workbench/test-fixtures";
-import { builtinAutomation } from "./json-fixtures";
+import { builtinAutomation, defaults } from "./json-fixtures";
 import { workbenchStreamItems } from "./workbench-stream.fixture";
 import {
   fixtureDevice,
@@ -31,6 +31,11 @@ if (!validateActionSpec(action)) throw new Error("Missing signed rule action");
 
 async function openConnectedRuleMenu(page: Page, device = "Virtual serial") {
   await page.goto("./#/");
+  await selectVirtualSession(page, device);
+  return openRuleMenu(page);
+}
+
+async function selectVirtualSession(page: Page, device: string) {
   await page
     .getByRole("button", { name: "Open " + device, exact: true })
     .click();
@@ -38,7 +43,6 @@ async function openConnectedRuleMenu(page: Page, device = "Virtual serial") {
   await expect(
     page.getByRole("tab", { name: device, exact: true }),
   ).toHaveAttribute("aria-selected", "true");
-  return openRuleMenu(page);
 }
 
 async function openRule(page: Page) {
@@ -449,6 +453,121 @@ test("refuses a stale Raw cursor without submitting a rule", async ({
   expect(await invocations(page)).toHaveLength(0);
 });
 
+test("armed rule keeps the submitted version across a workspace switch and a discarded draft", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 1024, height: 720 });
+  await seedWorkbenchFixture(page, {
+    language: "en",
+    theme: "dark",
+    workspace: { ...defaults.workspace, name: "Bench A" },
+    captureTails: {
+      results: {},
+      workspaces: { other: { ...defaults.workspace, name: "Bench B" } },
+    },
+    automation: { action, state: "held" },
+  });
+  const dialog = await openConnectedRuleMenu(page);
+  await dialog
+    .getByRole("button", { name: en["ruleTrigger.responseExample"] })
+    .click();
+  const editor = dialog.getByRole("textbox", {
+    name: en["ruleTrigger.definition"],
+  });
+  const first = await editor.inputValue();
+  const next = first.replace(
+    '"responseDelayMs": 250',
+    '"responseDelayMs": 750',
+  );
+  expect(next).not.toBe(first);
+  const arm = dialog.getByRole("button", {
+    name: en["ruleTrigger.arm"],
+    exact: true,
+  });
+  await arm.click();
+  const submitted = dialog.getByRole("region", {
+    name: en["ruleTrigger.submitted"],
+  });
+  await expect(submitted).toContainText("250 ms");
+  await expect(submitted).toContainText("50 4F 4E 47");
+  await expect(editor).toBeHidden();
+  await dialog
+    .getByRole("button", { name: en["ruleTrigger.editDraft"] })
+    .press("Enter");
+  await expect(editor).toBeFocused();
+  await editor.fill(next);
+  await expect(submitted).toContainText("250 ms");
+  await expect(
+    dialog.getByRole("region", { name: en["ruleTrigger.preview"] }),
+  ).toContainText("750 ms");
+  await expect(arm).toBeDisabled();
+  await dialog.screenshot({ path: info.outputPath("armed-and-next.png") });
+  await page.keyboard.press("Escape");
+  const prompt = page.getByRole("dialog", { name: en["lifecycle.title"] });
+  await prompt.getByRole("button", { name: en["common.cancel"] }).click();
+  await expect(editor).toHaveValue(next);
+  await expect(submitted).toContainText("250 ms");
+  await page.keyboard.press("Escape");
+  await prompt.getByRole("button", { name: en["lifecycle.discard"] }).click();
+  await expect(dialog).toBeHidden();
+  const workspace = page.getByRole("dialog", {
+    name: "Workspace",
+    exact: true,
+  });
+  async function switchTo(name: string) {
+    await page.getByRole("button", { name: "Workspace", exact: true }).click();
+    await workspace
+      .getByRole("combobox", { name: "Choose workspace", exact: true })
+      .click();
+    await page.getByRole("option", { name, exact: true }).click();
+    if (await prompt.isVisible()) {
+      await expect(prompt).toContainText("Workspace editor");
+      await expect(prompt).not.toContainText(en["ruleTrigger.definition"]);
+      await prompt
+        .getByRole("button", { name: en["lifecycle.discard"] })
+        .click();
+    }
+    await expect(
+      workspace.getByRole("textbox", { name: "Workspace name", exact: true }),
+    ).toHaveValue(name);
+    await workspace.press("Escape");
+    await expect(workspace).toBeHidden();
+  }
+  await switchTo("Bench B");
+  await openRuleMenu(page);
+  await expect(editor).toHaveValue("");
+  await expect(submitted).toBeHidden();
+  await expect(arm).toBeDisabled();
+  await expect(
+    dialog.getByRole("button", { name: en["ruleTrigger.stop"] }),
+  ).toBeHidden();
+  await expect(dialog).not.toContainText("750 ms");
+  await dialog.screenshot({ path: info.outputPath("armed-switched.png") });
+  await page.keyboard.press("Escape");
+  await switchTo("Bench A");
+  await selectVirtualSession(page, "Virtual serial");
+  await openRuleMenu(page);
+  await expect(submitted).toContainText("250 ms");
+  await expect(editor).toBeHidden();
+  await dialog.screenshot({ path: info.outputPath("armed-returned.png") });
+  await dialog.getByRole("button", { name: en["ruleTrigger.stop"] }).click();
+  await waitForAutomationCancellation(page, "fixture-rule");
+  await page.evaluate(() =>
+    window.workbenchFixture.finishAutomationCancellation(),
+  );
+  await expect(editor).toHaveValue("");
+  expect(
+    (await invocations(page)).map((request) => request.params.definition),
+  ).toEqual([first]);
+  expect(
+    (await invocations(page, "operation.cancel")).map(
+      (request) => request.target.id,
+    ),
+  ).toEqual(["fixture-rule"]);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
 test("switching active rules persists across panel closes and stops only the selected task", async ({
   page,
 }, info) => {
@@ -482,7 +601,12 @@ test("switching active rules persists across panel closes and stops only the sel
   ).toBeGreaterThan(0);
   await openRuleMenu(page);
   await expect(status.getByText(original, { exact: true })).toBeVisible();
+  await expect(
+    dialog.getByRole("region", { name: en["ruleTrigger.submitted"] }),
+  ).toContainText("^ALARM$");
   await selectTask(peer);
+  await expect(dialog.getByText(en["ruleTrigger.notRecorded"])).toBeVisible();
+  await expect(dialog).not.toContainText("^ALARM$");
   await expect(task).toHaveText(peer);
   await expect(
     dialog.getByRole("textbox", { name: en["ruleTrigger.definition"] }),
@@ -549,6 +673,10 @@ test("a background match stays readable while another rule is selected", async (
   await task.click();
   await page.getByRole("option", { name: peer, exact: true }).click();
   await expect(status.getByText(peer, { exact: true })).toBeVisible();
+  await expect(dialog.getByText(en["ruleTrigger.notRecorded"])).toBeVisible();
+  await dialog
+    .getByRole("button", { name: en["ruleTrigger.viewDraft"] })
+    .click();
   const local = dialog.getByRole("textbox", {
     name: en["ruleTrigger.definition"],
   });
@@ -943,6 +1071,9 @@ test("rule blocks pending configuration and still stops an admitted auto-reply i
   await expect(status).toBeInViewport({ ratio: 1 });
   await dialog.screenshot({ path: info.outputPath("rule-running.png") });
   await page.setViewportSize({ width: 375, height: 420 });
+  await dialog
+    .getByRole("button", { name: en["ruleTrigger.viewDraft"] })
+    .click();
   await editor.focus();
   await editor.press("Control+End");
   await expect(destination).toBeInViewport({ ratio: 1 });
@@ -1864,7 +1995,10 @@ for (const viewport of [
     await dialog.getByRole("button", { name: "Arm rule", exact: true }).click();
     const status = dialog.getByRole("status");
     await expect(status).toContainText(en["ruleTrigger.backgroundAlert.armed"]);
-    await expect(alertSwitch).toBeDisabled();
+    await expect(alertSwitch).toBeHidden();
+    await expect(
+      dialog.getByRole("button", { name: en["ruleTrigger.muteAlert"] }),
+    ).toBeEnabled();
     await status.scrollIntoViewIfNeeded();
     await page.screenshot({
       path: info.outputPath(`tray-alert-${viewport.width}.png`),

@@ -5120,18 +5120,21 @@ export function WorkspaceLayout({
               : undefined
         }
         scopeKey={JSON.stringify(
-          dialog === "offlineFixture"
-            ? [workspaceKey, dialog]
-            : [
-                workspaceKey,
-                sessionId,
-                session?.sessionEpoch,
-                host.connection?.generation,
-                dialog,
-                dialog === "parameters" || dialog === "sessionTemplates"
-                  ? configurationKeyFor(deviceId)
-                  : undefined,
-              ],
+          // 放弃工作区视图草稿可能移除当前标签，切换协商仍属于原工作区。
+          dialog === "workspace"
+            ? [workspaceKey, host.connection?.generation, dialog]
+            : dialog === "offlineFixture"
+              ? [workspaceKey, dialog]
+              : [
+                  workspaceKey,
+                  sessionId,
+                  session?.sessionEpoch,
+                  host.connection?.generation,
+                  dialog,
+                  dialog === "parameters" || dialog === "sessionTemplates"
+                    ? configurationKeyFor(deviceId)
+                    : undefined,
+                ],
         )}
         title={
           scriptHistory

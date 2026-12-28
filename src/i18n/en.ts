@@ -3852,9 +3852,15 @@ export const en = {
   "ruleTrigger.task": "Rule task",
   "ruleTrigger.arm": "Arm rule",
   "ruleTrigger.stop": "Stop rule",
+  "ruleTrigger.submitted": "Submitted rule",
+  "ruleTrigger.notRecorded":
+    "This window has no record of the selected rule’s settings.",
+  "ruleTrigger.hideDraft": "Hide local draft",
+  "ruleTrigger.viewDraft": "View local draft",
+  "ruleTrigger.editDraft": "Edit next draft",
   "ruleTrigger.localDraft":
-    "Local draft and preview. Switching tasks does not load their definitions.",
-  "ruleTrigger.preview": "Rule preview",
+    "Local draft only. Edits do not change a submitted rule.",
+  "ruleTrigger.preview": "Draft preview",
   "ruleTrigger.empty": "Enter a rule or load an example to preview it.",
   "ruleTrigger.invalidPreview": "Fix the rule definition to see its preview.",
   "ruleTrigger.condition": "Condition",

@@ -64,7 +64,11 @@ import {
 } from "./use-schedule-admission";
 import { RulePreview } from "./rule-preview";
 import { ChartFieldRule } from "./chart-field-rule";
-import { inspectRuleDefinition, ruleDefinitionLimit } from "./rule-definition";
+import {
+  inspectRuleDefinition,
+  ruleDefinitionLimit,
+  submittedRule,
+} from "./rule-definition";
 
 import {
   useRuleTaskObservations,
@@ -161,6 +165,7 @@ export function RuleTriggerTool({
   const observations = useRuleTaskObservations();
   const id = useId();
   const [definition, setDraft] = useState("");
+  const [draftFor, setDraftFor] = useState<string>();
   const [backgroundAlert, setBackgroundAlert] = useState(false);
   const [saved, setSaved] = useState("");
   const [saving, setSaving] = useState(false);
@@ -306,12 +311,25 @@ export function RuleTriggerTool({
     starting !== undefined ||
     refreshing ||
     (shown ? isOperationActive(shown.state) && !finished?.terminal : false);
-  const following = Boolean(watched && busy && !hasDefinition);
+  const tracking = !!receipt && busy && !starting;
+  const submitted =
+    receipt && access ? observations?.submission(access, receipt) : undefined;
+  const draftOpen = tracking && draftFor === receipt.operationId;
+  const following = tracking && !draftOpen;
+  const draftLocked =
+    !!starting || saving || (tracking && (!submitted || !!restriction));
+  const focusDraft = useRef(false);
   const editor = useDraftInput(
     !following &&
       monitorPosition === undefined &&
       (!revealedOperationId || !!watched),
   );
+  useLayoutEffect(() => {
+    if (draftOpen && focusDraft.current) {
+      focusDraft.current = false;
+      editor.current?.focus();
+    }
+  }, [draftOpen, editor]);
   function loadExample(value: string) {
     if (hasDefinition || busy || saving) return;
     setDefinition(value);
@@ -387,6 +405,7 @@ export function RuleTriggerTool({
       stopRequested: false,
     };
     const { signal } = current.controller;
+    setDraftFor(undefined);
     request.current = current;
     admitted.current = undefined;
     stopRequest.current?.controller.abort();
@@ -430,6 +449,7 @@ export function RuleTriggerTool({
         access,
         operation,
         enableBackgroundAlert && backgroundAlert,
+        submittedRule(validated),
       );
       if (!signal.aborted) {
         setBackgroundAlert(false);
@@ -514,7 +534,7 @@ export function RuleTriggerTool({
   }
 
   async function save() {
-    if (!validated || saving || busy) return;
+    if (!validated || saving || starting || following) return;
     setNotice(undefined);
     setSaving(true);
     try {
@@ -587,6 +607,75 @@ export function RuleTriggerTool({
         {!actionId ? (
           <p className="text-sm">{t("ruleTrigger.unavailable")}</p>
         ) : null}
+        {watched && alternatives.length > 0 ? (
+          <Select
+            value={watched.operationId}
+            disabled={
+              Boolean(starting) || (cancelling === observedId && !finished)
+            }
+            onValueChange={(value) => {
+              const next = alternatives.find(
+                (item) => item.operationId === value,
+              );
+              if (!next) return;
+              setUnavailableId(undefined);
+              setNotice(undefined);
+              admitted.current = undefined;
+              setInterrupted(false);
+              setDraftFor(undefined);
+              setSelected(next);
+            }}
+          >
+            <SelectTrigger
+              className="w-full min-w-0"
+              aria-label={t("ruleTrigger.task")}
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {[watched, ...alternatives].map((task) => (
+                <SelectItem key={task.operationId} value={task.operationId}>
+                  <span className="whitespace-normal wrap-anywhere">
+                    {t(
+                      tasks?.matches.has(task.operationId)
+                        ? "ruleTrigger.matchedTask"
+                        : tasks?.interrupted.has(task.operationId)
+                          ? "ruleTrigger.interruptedTask"
+                          : "repeatSend.task",
+                      { id: task.operationId },
+                    )}
+                  </span>
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        ) : null}
+        {tracking && (
+          <>
+            <RulePreview submitted rule={submitted} invalid={false} />
+            {(hasDefinition || draftOpen || definition !== saved) && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="justify-self-start"
+                aria-expanded={draftOpen}
+                onClick={() => {
+                  focusDraft.current = !draftOpen;
+                  setDraftFor(draftOpen ? undefined : receipt.operationId);
+                }}
+              >
+                {t(
+                  draftOpen
+                    ? "ruleTrigger.hideDraft"
+                    : draftLocked
+                      ? "ruleTrigger.viewDraft"
+                      : "ruleTrigger.editDraft",
+                )}
+              </Button>
+            )}
+          </>
+        )}
         {!following && chart && !hasDefinition && actionId && (
           <ChartFieldRule
             key={JSON.stringify([chart.format, chart.definition, chart.fields])}
@@ -610,7 +699,7 @@ export function RuleTriggerTool({
                   className="workbench-sequence-source min-w-0 font-mono text-xs"
                   spellCheck={false}
                   value={definition}
-                  readOnly={busy || saving}
+                  readOnly={draftLocked}
                   aria-invalid={Boolean(definitionError) || undefined}
                   aria-describedby={
                     definitionError
@@ -637,7 +726,7 @@ export function RuleTriggerTool({
             <RulePreview rule={validated} invalid={!!definitionError} />
           </div>
         )}
-        {offerBackgroundAlert && (
+        {offerBackgroundAlert && !tracking && (
           <div className="grid gap-1 text-sm">
             <div className="flex flex-wrap items-center gap-2">
               <Switch
@@ -666,48 +755,6 @@ export function RuleTriggerTool({
             </p>
           </div>
         )}
-        {watched && alternatives.length > 0 ? (
-          <Select
-            value={watched.operationId}
-            disabled={
-              Boolean(starting) || (cancelling === observedId && !finished)
-            }
-            onValueChange={(value) => {
-              const next = alternatives.find(
-                (item) => item.operationId === value,
-              );
-              if (!next) return;
-              setUnavailableId(undefined);
-              setNotice(undefined);
-              admitted.current = undefined;
-              setInterrupted(false);
-              setSelected(next);
-            }}
-          >
-            <SelectTrigger
-              className="w-full min-w-0"
-              aria-label={t("ruleTrigger.task")}
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {[watched, ...alternatives].map((task) => (
-                <SelectItem key={task.operationId} value={task.operationId}>
-                  <span className="whitespace-normal wrap-anywhere">
-                    {t(
-                      tasks?.matches.has(task.operationId)
-                        ? "ruleTrigger.matchedTask"
-                        : tasks?.interrupted.has(task.operationId)
-                          ? "ruleTrigger.interruptedTask"
-                          : "repeatSend.task",
-                      { id: task.operationId },
-                    )}
-                  </span>
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        ) : null}
         {!following && !hasDefinition && (
           <div className="flex flex-wrap items-start gap-2 [&>button]:h-auto [&>button]:min-h-(--control-height) [&>button]:max-w-full [&>button]:py-1 [&>button]:whitespace-normal">
             <Button
@@ -831,7 +878,7 @@ export function RuleTriggerTool({
                 size="sm"
                 variant="outline"
                 onClick={() => void save()}
-                disabled={!validated || busy}
+                disabled={!validated || !!starting}
                 aria-disabled={saving || undefined}
               >
                 {t(

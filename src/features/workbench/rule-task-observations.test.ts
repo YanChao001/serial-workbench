@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import * as desktop from "@/lib/tauri";
 import * as notifications from "@/lib/notifications";
 import * as rules from "./rule-trigger-model";
+import { inspectRuleDefinition, submittedRule } from "./rule-definition";
 import { getRuleShortcuts } from "./rule-shortcuts";
 import {
   createRuleTaskObservations,
@@ -22,6 +23,56 @@ function runningRule(): Operation {
     target: { ...operation().target, sessionId: "session", sessionEpoch: "1" },
   };
 }
+it("binds late previews to the submitted task and excludes raw action parameters", async () => {
+  const observations = createRuleTaskObservations();
+  const task = runningRule();
+  const access: RuleTaskAccess = {
+    scope: "source",
+    target: task.target,
+    waitForOperation: vi.fn(async (op: Operation): Promise<Operation> => ({
+      ...op,
+      state: "cancelled",
+    })),
+    readFile: vi.fn(),
+  };
+  const input = inspectRuleDefinition(
+    JSON.stringify({
+      version: 1,
+      condition: { kind: "regex", pattern: "ALARM" },
+      effect: {
+        kind: "action",
+        actionId: "session.tx",
+        params: { private: "do not retain" },
+      },
+    }),
+  );
+  if (!input) throw Error("invalid fixture");
+  const first = submittedRule(input);
+  if (first.effect !== "action") throw Error("not an action");
+  expect(first.action).toEqual({ actionId: "session.tx" });
+  await observations.observe(access, task);
+  expect(observations.submission(access, task)).toBeUndefined();
+  await observations.observe(access, task, false, first);
+  await observations.observe(access, task, false, {
+    ...first,
+    observationMs: 1234,
+  });
+  expect(observations.submission(access, task)).toEqual(first);
+  expect(
+    observations.submission({ ...access, scope: "other" }, task),
+  ).toBeUndefined();
+  expect(
+    observations.submission(access, { ...task, operationId: "peer" }),
+  ).toBeUndefined();
+  expect(
+    observations.submission(access, {
+      ...task,
+      target: { ...task.target, sessionEpoch: "2" },
+    }),
+  ).toBeUndefined();
+  observations.dispose();
+  expect(observations.submission(access, task)).toBeUndefined();
+});
 
 it("returns to the exact alert once even for identical messages, ignores skipped and evicted observations", async () => {
   const observations = createRuleTaskObservations();

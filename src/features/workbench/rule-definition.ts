@@ -75,6 +75,15 @@ function fieldComparison(condition: Record<string, unknown>) {
   };
 }
 
+export function submittedRule(
+  rule: NonNullable<ReturnType<typeof inspectRuleDefinition>>,
+) {
+  // 任务回看只保留预览用到的值，动作参数可能包含本地路径和凭据。
+  return rule.effect === "action"
+    ? { ...rule, action: { actionId: rule.action.actionId } }
+    : rule;
+}
+export type SubmittedRule = ReturnType<typeof submittedRule>;
 export function inspectRuleDefinition(definition: string) {
   if (definition.length > ruleDefinitionLimit || !definition.trim()) return;
   try {
