@@ -126,6 +126,31 @@ it("selects baud presets by keyboard while IME confirmation does not choose an o
   expect(screen.getByRole("combobox", { name: "Data bits" })).toHaveFocus();
 });
 
+it("allows held navigation but requires a new press to accept or close a preset", async () => {
+  const user = userEvent.setup();
+  const changed = vi.fn();
+  render(<Example changed={changed} />);
+  const input = screen.getByLabelText("Baud rate");
+  await user.click(input);
+  await user.keyboard("{ArrowDown}");
+  await screen.findByRole("listbox");
+  fireEvent.keyDown(input, { key: "ArrowDown", repeat: true });
+  expect(screen.getByRole("option", { name: "19200" })).toHaveAttribute(
+    "id",
+    input.getAttribute("aria-activedescendant"),
+  );
+  for (const key of ["Enter", "Escape"]) {
+    fireEvent.keyDown(input, { key, repeat: true });
+    expect(screen.getByRole("listbox")).toBeVisible();
+    expect(input).toHaveFocus();
+    expect(input).toHaveValue("9600");
+    expect(changed).not.toHaveBeenCalled();
+  }
+  await user.keyboard("{Enter}");
+  expect(input).toHaveValue("19200");
+  expect(changed).toHaveBeenCalledTimes(1);
+});
+
 it.each(["Enter", "Escape"])(
   "ignores the IME keyCode 229 %s boundary after compositionEnd",
   async (key) => {

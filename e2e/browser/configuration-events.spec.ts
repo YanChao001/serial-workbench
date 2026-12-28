@@ -107,6 +107,16 @@ test("online edits keep the new session values available for a local reset", asy
   const apply = dialog.getByRole("button", { name: "Apply configuration" });
   await expect(baud).toHaveValue("115200");
   await baud.fill("57600");
+  await baud.press("ArrowDown");
+  const presets = page.getByRole("listbox", { name: "Baud presets" });
+  await expect(presets).toBeVisible();
+  await baud.press("ArrowUp");
+  await baud.dispatchEvent("keydown", { key: "Enter", repeat: true });
+  await expect(baud).toHaveValue("57600");
+  await expect(presets).toBeVisible();
+  await baud.press("Escape");
+  await expect(presets).toBeHidden();
+  await expect(baud).toBeFocused();
   await expect(apply).toBeEnabled();
   await publishSessionChange(page, 2, {
     configurationRevision: "2",

@@ -187,6 +187,62 @@ test("the workspace directory widens for a long name and wraps it inside a narro
   await expect(picker).toBeFocused();
 });
 
+for (const key of ["Enter", "Escape"] as const) {
+  test(`holding ${key} cannot change a custom baud rate or dismiss a reopened list`, async ({
+    page,
+  }, info) => {
+    await seedWorkbenchFixture(page, {
+      language: "en",
+      sidebarCollapsed: true,
+    });
+    await page.goto("./#/");
+    const name = en["workbench.tools.parameters"];
+    const dialog = await openTool(page, name);
+    const baud = dialog.getByRole("combobox", {
+      name: "Baud rate",
+      exact: true,
+    });
+    await baud.fill("31250");
+    await baud.press("ArrowDown");
+    const list = page.getByRole("listbox", { name: "Baud presets" });
+    await expect(list).toBeVisible();
+    await page.keyboard.down(key);
+    await expect(list).toBeHidden();
+    await expect(baud).toBeFocused();
+    await expect(baud).toHaveValue(key === "Enter" ? "1200" : "31250");
+    await baud.fill("31250");
+    await baud.press("ArrowDown");
+    await expect(list).toBeVisible();
+    await page.keyboard.down(key);
+    await page.keyboard.up(key);
+    await page.screenshot({ path: info.outputPath("repeat-" + key + ".png") });
+    await expect(baud).toHaveValue("31250");
+    await expect(baud).toHaveAttribute("aria-expanded", "true");
+    await expect(list).toBeVisible();
+    await expect(baud).toBeFocused();
+    await baud.press("Escape");
+    await expect(list).toBeHidden();
+    await expect(baud).toBeFocused();
+    await baud.press("ArrowDown");
+    await expect(list).toBeVisible();
+    const next = dialog.getByRole("combobox", { name: "Data bits" });
+    await baud.press("Tab");
+    await expect(list).toBeHidden();
+    await expect(next).toBeFocused();
+    await next.press("Escape");
+    await expect(dialog).toBeHidden();
+    const trigger = page.getByRole("button", { name, exact: true });
+    await expect(trigger).toBeFocused();
+    await expect(trigger).toHaveAccessibleDescription(/^31250 /);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.connectRequests),
+    ).toEqual([]);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.workspaceWrites),
+    ).toEqual([]);
+  });
+}
+
 test("workspace baud presets align with the field in a wide wallpaper window", async ({
   page,
 }, info) => {
@@ -228,6 +284,23 @@ test("workspace baud presets align with the field in a wide wallpaper window", a
   await expect(presets).toBeHidden();
   await expect(baud).toBeFocused();
   await expect(baud).toHaveValue("115200");
+  await baud.press("ArrowDown");
+  await expect(presets).toBeVisible();
+  await baud.press("ArrowUp");
+  await baud.dispatchEvent("keydown", { key: "Enter", repeat: true });
+  await expect(baud).toHaveValue("115200");
+  await expect(presets).toBeVisible();
+  const other = dialog.getByRole("textbox", {
+    name: zhCN["workbench.tools.workspaceName"],
+    exact: true,
+  });
+  await other.click();
+  await expect(presets).toBeHidden();
+  await expect(other).toBeFocused();
+  await expect(baud).toHaveValue("115200");
+  expect(
+    await page.evaluate(() => window.workbenchFixture.workspaceWrites),
+  ).toEqual([]);
 });
 
 for (const sample of [
