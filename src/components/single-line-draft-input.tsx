@@ -1,4 +1,9 @@
-import { type ComponentProps, useLayoutEffect, useRef } from "react";
+import {
+  type ComponentProps,
+  type RefObject,
+  useLayoutEffect,
+  useRef,
+} from "react";
 import { Input } from "@/components/ui/input";
 
 // number 在触发 input 前会把 "1\n2" 和 "1A2" 都过滤成 "12"。
@@ -12,6 +17,8 @@ function accepts(type: "number" | "text", text: string) {
 export function SingleLineDraftInput({
   type,
   onValueChange,
+  ref,
+  onRejected,
   ...props
 }: Omit<
   ComponentProps<typeof Input>,
@@ -20,8 +27,11 @@ export function SingleLineDraftInput({
   type: "number" | "text";
   value: string;
   onValueChange: (value: string) => void;
+  ref?: RefObject<HTMLInputElement | null>;
+  onRejected?: () => void;
 }) {
-  const input = useRef<HTMLInputElement>(null);
+  const local = useRef<HTMLInputElement>(null);
+  const input = ref ?? local;
   useLayoutEffect(() => {
     const field = input.current;
     if (!field) return;
@@ -33,16 +43,17 @@ export function SingleLineDraftInput({
         event.isComposing ||
         !event.cancelable ||
         !text ||
-        text.length < 2 ||
+        (type === "number" && text.length < 2) ||
         accepts(type, text)
       )
         return;
       event.preventDefault();
       onValueChange("");
+      onRejected?.();
     }
     field.addEventListener("beforeinput", inspect);
     return () => field.removeEventListener("beforeinput", inspect);
-  }, [onValueChange, type]);
+  }, [input, onRejected, onValueChange, type]);
 
   function inspectTransfer(
     event: { preventDefault(): void },
@@ -55,6 +66,7 @@ export function SingleLineDraftInput({
       return;
     event.preventDefault();
     onValueChange("");
+    onRejected?.();
   }
   return (
     <Input

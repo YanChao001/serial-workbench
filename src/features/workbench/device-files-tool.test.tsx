@@ -115,17 +115,17 @@ it("uses the selected session and a fresh cursor for directory and binary reads"
     />,
   );
   const user = userEvent.setup();
-  const listing = screen.getByRole("button", { name: "List directory" });
+  const listing = () => screen.getByRole("button", { name: "List directory" });
   const confirm = screen.getByRole("checkbox", { name: /blank MicroPython/ });
   expect(confirm).toBeDisabled();
   act(() => permissions.publish(permissions.subscriptions[0]!, () => true));
-  expect(listing).toBeDisabled();
+  expect(listing()).toBeDisabled();
   const path = screen.getByRole("textbox", { name: "Device path" });
   await user.clear(path);
   await user.type(path, "/flash");
   await user.click(confirm);
   expect(invoke).not.toHaveBeenCalled();
-  await user.click(listing);
+  await user.click(listing());
   expect(invoke).toHaveBeenNthCalledWith(
     1,
     {
@@ -302,10 +302,11 @@ it("validates desktop file selection before invoking one session-scoped creation
   await user.clear(path);
   await user.type(path, "/flash/empty");
   const pick = screen.getByRole("button", { name: "Select source file" });
-  const submit = screen.getByRole("button", { name: "Create device file" });
+  const submit = () =>
+    screen.getByRole("button", { name: "Create device file" });
   await user.click(pick);
   expect(await screen.findByRole("alert")).toHaveTextContent("4 KiB or less");
-  expect(submit).toBeDisabled();
+  expect(submit()).toBeDisabled();
   await user.click(pick);
   const filename = screen.getByRole("textbox", { name: "Local source file" });
   await waitFor(() => expect(filename).toHaveValue("empty.bin"));
@@ -315,13 +316,13 @@ it("validates desktop file selection before invoking one session-scoped creation
   expect(readMetadata).not.toHaveBeenCalled();
   await user.click(consent);
   expect(invoke).not.toHaveBeenCalled();
-  await user.click(submit);
+  await user.click(submit());
   await screen.findByRole("alert");
   expect(invoke).not.toHaveBeenCalled();
   expect(readCursor).not.toHaveBeenCalled();
   expect(consent).not.toBeChecked();
   await user.click(consent);
-  await user.click(submit);
+  await user.click(submit());
   expect(await screen.findByText("Created and verified 0 B.")).toBeVisible();
   expect(invoke).toHaveBeenCalledExactlyOnceWith(
     {
@@ -347,7 +348,7 @@ it("validates desktop file selection before invoking one session-scoped creation
     ),
   );
   expect(screen.queryByText("Created and verified 0 B.")).toBeNull();
-  expect(submit).toBeDisabled();
+  expect(submit()).toBeDisabled();
 });
 
 it("verifies the creation's path and byte count before trusting a result", () => {
@@ -433,7 +434,8 @@ it("reads a paired-browser source only when the user submits the binary creation
   await user.type(path, "/flash/browser.bin");
   await user.upload(input, file);
   const consent = screen.getByRole("checkbox", { name: /blank MicroPython/ });
-  const submit = screen.getByRole("button", { name: "Create device file" });
+  const submit = () =>
+    screen.getByRole("button", { name: "Create device file" });
   await user.click(consent);
   await user.type(path, "2");
   expect(consent).not.toBeChecked();
@@ -451,7 +453,7 @@ it("reads a paired-browser source only when the user submits the binary creation
   await user.click(consent);
   expect(arrayBuffer).not.toHaveBeenCalled();
   expect(invoke).not.toHaveBeenCalled();
-  await user.click(submit);
+  await user.click(submit());
   await waitFor(() =>
     expect(invoke).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({
@@ -476,7 +478,7 @@ it("reads a paired-browser source only when the user submits the binary creation
   arrayBuffer.mockReturnValueOnce(late);
   await waitFor(() => expect(consent).toBeEnabled());
   await user.click(consent);
-  await user.click(submit);
+  await user.click(submit());
   await waitFor(() => expect(arrayBuffer).toHaveBeenCalledTimes(2));
   act(() => permissions.publish(permissions.subscriptions[0]!, () => false));
   act(() => permissions.publish(permissions.subscriptions[0]!, () => true));
@@ -490,7 +492,7 @@ it("reads a paired-browser source only when the user submits the binary creation
     }),
   );
   await user.click(consent);
-  await user.click(submit);
+  await user.click(submit());
   await waitFor(() => expect(arrayBuffer).toHaveBeenCalledTimes(3));
   unmount();
   await act(async () => finishRead(source.buffer));
@@ -613,24 +615,24 @@ it.each(["submit", "revoke", "unmount"])(
     dialog = within(
       await screen.findByRole("dialog", { name: "Delete device file" }),
     );
-    const confirm = dialog.getByRole("button", { name: "Delete file" });
+    const confirm = () => dialog.getByRole("button", { name: "Delete file" });
     await user.type(
       dialog.getByRole("textbox", { name: inputName }),
       "/flash/wave.bin",
     );
-    expect(confirm).toBeDisabled();
+    expect(confirm()).toBeDisabled();
     await user.click(dialog.getByRole("checkbox"));
-    expect(confirm).toBeEnabled();
+    expect(confirm()).toBeEnabled();
     act(() =>
       permissions.publish(
         permissions.subscriptions[0]!,
         (input) => input.actionId !== deviceFilesDelete,
       ),
     );
-    expect(confirm).toBeDisabled();
+    expect(confirm()).toBeDisabled();
     expect(invoke).toHaveBeenCalledTimes(1);
     act(() => permissions.publish(permissions.subscriptions[0]!, () => true));
-    expect(confirm).toBeDisabled();
+    expect(confirm()).toBeDisabled();
     expect(dialog.getByRole("textbox", { name: inputName })).toHaveValue("");
     expect(dialog.getByRole("checkbox")).not.toBeChecked();
     await user.type(
@@ -638,7 +640,7 @@ it.each(["submit", "revoke", "unmount"])(
       "/flash/wave.bin",
     );
     await user.click(dialog.getByRole("checkbox"));
-    await user.click(confirm);
+    await user.click(confirm());
     expect(invoke).toHaveBeenCalledTimes(1);
     if (step === "revoke") {
       act(() =>

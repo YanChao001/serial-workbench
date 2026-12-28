@@ -2876,6 +2876,10 @@ export const en = {
     "I confirmed the device is at a blank MicroPython REPL prompt",
   "workbench.deviceFiles.unavailable":
     "A writable byte stream and access to this device action are required.",
+  "workbench.deviceFiles.pathMismatch":
+    "The path must match exactly. Check spaces and capitalization.",
+  "workbench.deviceFiles.rejectedPath":
+    "Path cleared. Enter a single line without control characters and confirm again.",
   "workbench.deviceFiles.invalidPath":
     "Enter a complete absolute path on the device.",
   "workbench.deviceFiles.invalidRange":

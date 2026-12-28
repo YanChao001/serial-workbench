@@ -2617,6 +2617,10 @@ export const zhCN = {
   "workbench.deviceFiles.idle":
     "我已确认设备停在空白的 MicroPython REPL 提示符",
   "workbench.deviceFiles.unavailable": "需要可写的字节流会话及设备动作授权。",
+  "workbench.deviceFiles.pathMismatch":
+    "路径与目标不一致，请核对空格和大小写。",
+  "workbench.deviceFiles.rejectedPath":
+    "路径已清空。请重新输入不含控制字符的单行路径，再次确认。",
   "workbench.deviceFiles.invalidPath": "请输入设备中的完整绝对路径。",
   "workbench.deviceFiles.invalidRange":
     "偏移从 0 开始，读取 1 至 4096 字节，合计不超过 2147483647。请勿加前导零。",
