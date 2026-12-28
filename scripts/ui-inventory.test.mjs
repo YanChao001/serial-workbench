@@ -73,6 +73,52 @@ test("locates layer handlers and forwarded props on known controls and custom ta
   );
 });
 
+test("includes shared props and browser UI listeners without counting transport callbacks", () => {
+  const sites = inspectUi(
+    "src/gestures.tsx",
+    `
+ const gesture = {
+   onPointerDownCapture(event) {},
+   "onPointerUpCapture": release,
+   onLostPointerCapture,
+   onDragLeave: cancel,
+   onKeyDownOutside: ignore,
+   onFrame: message,
+   returnFocusRef,
+ };
+ <section onAuxClick={open} {...gesture}/>;
+ <Button onClick={save}/>;
+ document.addEventListener("auxclick",open);
+ document.addEventListener("fullscreenchange",sync);
+ window.addEventListener("beforeunload",warn);
+ window.addEventListener("storage",theme);
+ frame.addEventListener("load",ready);
+ window.addEventListener("message",plugin);
+ socket.addEventListener("message",transport);
+ worker.addEventListener("message",reply);
+ signal.addEventListener("abort",cleanup);`,
+  );
+  assert.deepEqual(
+    sites.map(({ line, kind, label }) => [line, kind, label]),
+    [
+      [3, "eventProp", "onPointerDownCapture"],
+      [4, "eventProp", "onPointerUpCapture"],
+      [5, "eventProp", "onLostPointerCapture"],
+      [6, "eventProp", "onDragLeave"],
+      [9, "focusTarget", "returnFocusRef"],
+      [11, "interaction", "section"],
+      [11, "spread", "section ...gesture"],
+      [12, "control", "Button"],
+      [13, "listener", "auxclick"],
+      [14, "listener", "fullscreenchange"],
+      [15, "listener", "beforeunload"],
+      [16, "listener", "storage"],
+      [17, "listener", "load"],
+      [18, "listener", "message"],
+    ],
+  );
+});
+
 test("keeps dynamic registrations visible without executing application code", () => {
   const sites = inspectUi(
     "src/list.ts",
@@ -145,6 +191,7 @@ test("tracks interaction containers, event listener registrations and spread can
   assert.deepEqual(
     sites.map(({ line, kind, label }) => [line, kind, label]),
     [
+      [2, "eventProp", "onKeyDown"],
       [3, "interaction", "div"],
       [4, "popup", "ContextMenuSubContent"],
       [5, "control", "ToggleGroup"],

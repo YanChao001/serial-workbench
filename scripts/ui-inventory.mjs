@@ -44,6 +44,7 @@ const focusTargets = new Set([
 const events = new Set([
   "onClick",
   "onDoubleClick",
+  "onAuxClick",
   "onContextMenu",
   "onPointerDown",
   "onPointerUp",
@@ -54,6 +55,8 @@ const events = new Set([
   "onDragStart",
   "onDrop",
   "onDragOver",
+  "onDragEnter",
+  "onDragLeave",
   "onDragEnd",
   "onPointerEnter",
   "onPointerLeave",
@@ -63,6 +66,7 @@ const events = new Set([
   "onTouchStart",
   "onTouchMove",
   "onTouchEnd",
+  "onTouchCancel",
   "onPointerCancel",
   "onLostPointerCapture",
   "onScroll",
@@ -75,8 +79,11 @@ const events = new Set([
   "onCheckedChange",
   "onOpenChange",
   "onToggle",
+  "onPressedChange",
+  "onInvalid",
   "onSelect",
   "onPaste",
+  "onCut",
   "onCopy",
   "onBeforeInput",
   "onInput",
@@ -96,7 +103,15 @@ const listeners = new Set([
   "visibilitychange",
   "resize",
   "selectionchange",
+  "fullscreenchange",
+  "beforeunload",
+  "storage",
+  "load",
 ]);
+
+function interactionProp(key) {
+  return events.has(key) || events.has(key.replace(/Capture$/, ""));
+}
 
 function tagKind(name) {
   const known = tags.get(name);
@@ -151,12 +166,13 @@ export function inspectUi(file, source) {
           .map((p) => [p.name.getText(tree), p]),
       );
       for (const prop of node.properties) {
-        if (
-          prop.name &&
-          (ts.isIdentifier(prop.name) || ts.isStringLiteral(prop.name)) &&
-          layerHandlers.has(prop.name.text)
-        )
-          add(prop, "layerHandler", prop.name.text);
+        const name = prop.name;
+        if (!name || !(ts.isIdentifier(name) || ts.isStringLiteral(name)))
+          continue;
+        const key = name.text;
+        if (layerHandlers.has(key)) add(prop, "layerHandler", key);
+        else if (focusTargets.has(key)) add(prop, "focusTarget", key);
+        else if (interactionProp(key)) add(prop, "eventProp", key);
       }
       const id = keys.get("id");
       if (id && keys.has("labelKey") && keys.has("group") && keys.has("run")) {
@@ -185,7 +201,13 @@ export function inspectUi(file, source) {
       ) {
         const event = node.arguments[0];
         if (event && ts.isStringLiteral(event)) {
-          if (listeners.has(event.text)) add(node, "listener", event.text);
+          // 插件浮层通过窗口消息请求关闭。Worker 和 WebSocket 同名消息由数据层处理。
+          if (
+            listeners.has(event.text) ||
+            (event.text === "message" &&
+              callee.expression.getText(tree) === "window")
+          )
+            add(node, "listener", event.text);
         } else if (event) {
           add(
             node,
@@ -203,8 +225,7 @@ export function inspectUi(file, source) {
       else if (
         props.some((prop) => {
           if (!ts.isJsxAttribute(prop)) return false;
-          const key = prop.name.getText(tree);
-          return events.has(key) || events.has(key.replace(/Capture$/, ""));
+          return interactionProp(prop.name.getText(tree));
         })
       )
         add(node, "interaction", name);
