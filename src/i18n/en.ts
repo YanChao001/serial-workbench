@@ -893,6 +893,8 @@ export const en = {
   "workbench.browserTakeoverEffect":
     "Pausing stops navigation only. Taking control requires desktop approval to revoke write access for {client}.",
   "workbench.takeoverPort": "Take control of {port}",
+  "workbench.takeoverWaitingFor":
+    "Waiting for the previous takeover ({client} · {port}) before you can take control.",
   "workbench.takeoverPending": "Waiting for serial writes to settle…",
   "workbench.browserTakeoverPending":
     "Waiting for desktop confirmation and serial writes to settle…",

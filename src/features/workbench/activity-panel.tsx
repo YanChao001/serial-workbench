@@ -114,38 +114,45 @@ export function ActivityPanel({
       <div className="workbench-toolbar">
         <h2 className="sr-only">{labels.activity}</h2>
         {clients.size > 0 && (
-          <Select
-            value={mcpClient?.actorId ?? "none"}
-            onValueChange={(actorId) => {
-              const name = clients.get(actorId);
-              onMcpChange(name ? { actorId, name } : undefined);
-            }}
-          >
-            <SelectTrigger
-              size="sm"
-              aria-label={labels.mcpClient}
-              className="max-w-full"
+          <div className="flex min-w-0 max-w-full items-center gap-(--workbench-gap)">
+            <Select
+              value={mcpClient?.actorId ?? "none"}
+              onValueChange={(actorId) => {
+                const name = clients.get(actorId);
+                onMcpChange(name ? { actorId, name } : undefined);
+              }}
             >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="none">{labels.mcpUnbound}</SelectItem>
-              {[...clients].map(([actorId, name]) => (
-                <SelectItem key={actorId} value={actorId}>
-                  {name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        )}
-        {mcpClient && (
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => onFollowChange(!following)}
-          >
-            {following ? labels.pauseFollow : labels.follow}
-          </Button>
+              <SelectTrigger
+                size="sm"
+                aria-label={labels.mcpClient}
+                className="min-w-0 max-w-full shrink [&_[data-slot=select-value]]:min-w-0"
+                title={mcpClient?.name}
+              >
+                <SelectValue>
+                  <span className="truncate">
+                    {mcpClient?.name ?? labels.mcpUnbound}
+                  </span>
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="none">{labels.mcpUnbound}</SelectItem>
+                {[...clients].map(([actorId, name]) => (
+                  <SelectItem key={actorId} value={actorId}>
+                    {name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {mcpClient && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => onFollowChange(!following)}
+              >
+                {following ? labels.pauseFollow : labels.follow}
+              </Button>
+            )}
+          </div>
         )}
         {scopedOperations.some((operation) =>
           isBackgroundOperation(operation.actionId),

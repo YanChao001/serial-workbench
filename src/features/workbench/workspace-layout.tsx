@@ -945,16 +945,14 @@ export function WorkspaceLayout({
     (!host.connection || mcpSelection.lanScope === lanFollowScope);
   const [lastFollowedActivity, setLastFollowedActivity] = useState<string>();
   const [takeoverReceipt, setTakeoverReceipt] = useState<
-    | { scope: string; state: "pending" }
-    | {
-        scope: string;
-        state: "done";
-        client: string;
-        port?: string;
-        affected: number;
-      }
+    {
+      scope: string;
+      owner: string;
+      client: string;
+      port?: string;
+    } & ({ state: "pending" } | { state: "done"; affected: number })
   >();
-  const takeoverInProgress = useRef(false);
+  const takeoverInProgress = useRef<{ owner: string } | undefined>(undefined);
   const [pendingReplay, setPendingReplay] = useState<{
     operationId: string;
     focus: number;
@@ -3596,7 +3594,13 @@ export function WorkspaceLayout({
   activeTakeoverScope.current = takeoverScope;
   const receipt =
     takeoverReceipt?.scope === takeoverScope ? takeoverReceipt : undefined;
-  const takeoverState = receipt?.state;
+  // 切换客户端或会话时，旧请求仍在原连接结算。保留入口并说明正在等谁。
+  const waitingForOther =
+    !receipt &&
+    takeoverReceipt?.state === "pending" &&
+    takeoverReceipt.owner === nativeOwnershipKey
+      ? takeoverReceipt
+      : undefined;
   const describeTarget = useMemo(
     () =>
       dialog === "activity"
@@ -3623,12 +3627,18 @@ export function WorkspaceLayout({
       !target ||
       !mcpClient ||
       !host.takeover ||
-      takeoverInProgress.current
+      takeoverInProgress.current?.owner === nativeOwnershipKey
     )
       return;
-    takeoverInProgress.current = true;
+    const request = {
+      scope: takeoverScope,
+      owner: nativeOwnershipKey,
+      client: mcpClient.name,
+      port: takeoverPort,
+    };
+    takeoverInProgress.current = request;
     setFollowing(false);
-    setTakeoverReceipt({ scope: takeoverScope, state: "pending" });
+    setTakeoverReceipt({ ...request, state: "pending" });
     const takeControl = host.takeover;
     const actorId = mcpClient.actorId;
     void act(
@@ -3640,19 +3650,19 @@ export function WorkspaceLayout({
             settled.result?.kind !== "takeover"
           )
             throw settled.error ?? new Error("Missing takeover receipt");
-          if (!signal.aborted)
+          if (!signal.aborted && takeoverInProgress.current === request)
             setTakeoverReceipt({
-              scope: takeoverScope,
+              ...request,
               state: "done",
-              client: mcpClient.name,
-              port: takeoverPort,
               affected: settled.result.value.affectedOperationIds.length,
             });
         } catch (error) {
-          if (!signal.aborted) setTakeoverReceipt(undefined);
+          if (!signal.aborted && takeoverInProgress.current === request)
+            setTakeoverReceipt(undefined);
           throw error;
         } finally {
-          takeoverInProgress.current = false;
+          if (takeoverInProgress.current === request)
+            takeoverInProgress.current = undefined;
         }
       },
       "connection",
@@ -5352,10 +5362,7 @@ export function WorkspaceLayout({
                 labels={labels}
                 following={following}
                 takeover={
-                  canTakeover &&
-                  host.takeover &&
-                  (takeoverReceipt?.state !== "pending" ||
-                    takeoverState === "pending")
+                  canTakeover && host.takeover
                     ? {
                         label: takeoverPort
                           ? (browserTakeover
@@ -5365,11 +5372,16 @@ export function WorkspaceLayout({
                         effect: (browserTakeover
                           ? labels.browserTakeoverEffect
                           : labels.takeoverEffect)(mcpClient.name),
-                        pendingLabel: browserTakeover
-                          ? labels.browserTakeoverPending
-                          : labels.takeoverPending,
+                        pendingLabel: waitingForOther
+                          ? t("workbench.takeoverWaitingFor", {
+                              client: waitingForOther.client,
+                              port: waitingForOther.port ?? labels.sessionLabel,
+                            })
+                          : browserTakeover
+                            ? labels.browserTakeoverPending
+                            : labels.takeoverPending,
                         start: takeover,
-                        state: takeoverState,
+                        state: waitingForOther ? "pending" : receipt?.state,
                         detail:
                           receipt?.state === "done"
                             ? labels.takeoverDetail(
