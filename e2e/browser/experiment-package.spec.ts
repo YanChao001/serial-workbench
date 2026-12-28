@@ -1,3 +1,4 @@
+import { writeFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 import { repeatEnterAfterTab } from "./keyboard";
 import { pasteLines } from "./automation-hex";
@@ -104,6 +105,21 @@ const inspection: ExperimentInspection = {
   },
   parserStatus: ["changed"],
   recordingStatus: ["other_host"],
+};
+
+const replacement: ExperimentInspection = {
+  ...inspection,
+  experiment: {
+    ...inspection.experiment,
+    firmware: [{ binding: 1, version: "v2.5.0" }],
+    workspace: {
+      ...inspection.experiment.workspace,
+      bindings: inspection.experiment.workspace.bindings.map((binding) => ({
+        ...binding,
+        configuration: { ...binding.configuration, baudRate: "38400" },
+      })),
+    },
+  },
 };
 
 const exportPackage: ExperimentInspection["experiment"] = {
@@ -468,6 +484,59 @@ for (const { width, height, columns, language, theme, dictionary } of [
       await page.evaluate(() => window.workbenchFixture.workspaceWrites.length),
     ).toBe(0);
     await expect(confirm).toBeFocused();
+    const picker = tool.locator('input[type="file"]');
+    const archive = info.outputPath("bench.json");
+    await writeFile(archive, JSON.stringify(inspection.experiment));
+    await picker.setInputFiles(archive);
+    await expect(review).toBeFocused();
+    await expect(tool.getByText("v1.4.2", { exact: true })).toBeVisible();
+    await writeFile(archive, JSON.stringify(replacement.experiment, null, 2));
+    await confirm.press("Enter");
+    await expect(confirm).toHaveCount(0);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.workspaceWrites),
+    ).toEqual([]);
+    await expect(tool.getByRole("alert")).toHaveText(
+      dictionary["workbench.experiment.fileChanged"],
+    );
+    await expect(
+      tool.getByRole("button", {
+        name: dictionary["workbench.experiment.chooseFile"],
+      }),
+    ).toBeFocused();
+    await dialog.screenshot({
+      path: info.outputPath("experiment-reselect.png"),
+    });
+
+    // 同名重选也要重新检查，直到再次确认才替换工作区。
+    await picker.setInputFiles({
+      name: "bench.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify(inspection.experiment)),
+    });
+    await expect(tool.getByText("v1.4.2", { exact: true })).toBeVisible();
+    await page.evaluate(
+      (value) =>
+        window.workbenchFixture.setExtensionQueryReply(
+          "workspace.experiment.inspect",
+          { kind: "experiment_inspection", value },
+        ),
+      replacement,
+    );
+    await picker.setInputFiles(archive);
+    await expect(tool.getByText("v2.5.0", { exact: true })).toBeVisible();
+    await expect(tool).not.toContainText("v1.4.2");
+    await expect(tool).toContainText("38400");
+    await expect(review).toBeFocused();
+    await expect(
+      tool.getByText(dictionary["workbench.experiment.replaceNotice"]),
+    ).toBeInViewport();
+    await dialog.screenshot({
+      path: info.outputPath("experiment-replaced.png"),
+    });
+    expect(
+      await page.evaluate(() => window.workbenchFixture.workspaceWrites),
+    ).toEqual([]);
     await confirm.press("Enter");
     await expect(
       tool.getByText(dictionary["workbench.experiment.imported"]),
@@ -476,7 +545,7 @@ for (const { width, height, columns, language, theme, dictionary } of [
       await page.evaluate(() => window.workbenchFixture.workspaceWrites),
     ).toEqual([
       {
-        ...inspection.experiment.workspace,
+        ...replacement.experiment.workspace,
         name: workspace.name,
         captures: workspace.captures,
       },
