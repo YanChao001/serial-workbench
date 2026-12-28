@@ -3741,14 +3741,30 @@
   overflow-wrap: anywhere;
 }
 @container workbench-tool (max-width: 28rem) {
-  .workbench-operation-heading {
+  .workbench-operation-heading:not(.workbench-task-heading) {
     grid-template-columns: minmax(0, 1fr) auto;
   }
-  .workbench-operation-heading > :last-child {
+  .workbench-operation-heading:not(.workbench-task-heading) > :last-child {
     grid-column: 2;
   }
-  .workbench-operation-heading > span:nth-child(2) {
+  .workbench-operation-heading:not(.workbench-task-heading)
+    > span:nth-child(2) {
     grid-column: 1 / -1;
+  }
+  .workbench-task-heading {
+    grid-template-columns: minmax(0, 1fr) fit-content(48%) auto;
+    column-gap: 0.5rem;
+  }
+  .workbench-task-meta {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) fit-content(50%);
+    row-gap: 0.25rem;
+  }
+  .workbench-task-identity {
+    display: contents;
+  }
+  .workbench-task-target {
+    grid-area: 2 / 1 / auto / -1;
   }
   .workbench-dialog-body
     :is(

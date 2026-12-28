@@ -34,8 +34,12 @@ export type OperationText = {
   receiptsSealed: string;
   receiptsLive: string;
   filterTasks: string;
+  searchTasks: string;
+  allStates: string;
+  activeTasks: string;
+  finishedTasks: string;
   noMatchingTasks: string;
-  taskCount: (shown: number, total: number, active: number) => string;
+  taskCount: (total: number, active: number) => string;
   taskTarget: (target: Operation["target"], device?: string) => string;
   otherAction: string;
   thisClient: string;
@@ -169,9 +173,13 @@ export function operationText(
     receiptsSealed: t("workbench.operation.receiptsSealed"),
     receiptsLive: t("workbench.operation.receiptsLive"),
     filterTasks: t("workbench.operation.filterTasks"),
+    searchTasks: t("workbench.operation.searchTasks"),
+    allStates: t("workbench.operation.allStates"),
+    activeTasks: t("workbench.operation.activeTasks"),
+    finishedTasks: t("workbench.operation.finishedTasks"),
     noMatchingTasks: t("workbench.operation.noMatchingTasks"),
-    taskCount: (shown, total, active) =>
-      t("workbench.operation.taskCount", { shown, total, active }),
+    taskCount: (total, active) =>
+      t("workbench.operation.taskCount", { total, active }),
     taskTarget: (target, device) => {
       const session =
         target.sessionId ?? (target.kind === "session" ? target.id : undefined);
