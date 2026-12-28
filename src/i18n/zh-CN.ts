@@ -808,6 +808,8 @@ export const zhCN = {
   "workbench.browserTakeoverEffect":
     "暂停跟随仅停止自动定位。申请接管需经桌面确认，确认后将收回 {client} 在此串口的写入权限。",
   "workbench.takeoverPort": "接管 {port}",
+  "workbench.takeoverWaitingFor":
+    "正在等待上一次接管结果（{client} · {port}），请稍后再操作。",
   "workbench.takeoverPending": "正在等待当前串口的写入结算…",
   "workbench.browserTakeoverPending": "正在等待桌面确认及串口写入结算…",
   "workbench.requestTakeoverPort": "请求接管 {port}",

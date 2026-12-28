@@ -5028,6 +5028,70 @@ function mcpQuery(
     observedAt: "2026-11-20T00:00:00Z",
   };
 }
+it.each(["reconnect", "remount"])(
+  "isolates late takeover results after %s",
+  async (change) => {
+    const adapter = host();
+    adapter.connection = await namedSessionConnection();
+    adapter.state.activities = [mcpQuery("one", "Bench assistant", "session")];
+    const first = deferredOperation(),
+      second = deferredOperation();
+    vi.mocked(adapter.takeover!)
+      .mockReturnValueOnce(first.promise)
+      .mockReturnValueOnce(second.promise);
+    const layout = () => <WorkspaceLayout host={adapter} labels={labels} />;
+    const view = render(layout());
+    async function openActivity() {
+      fireEvent.click(
+        screen.getByRole("button", { name: "Open Virtual serial" }),
+      );
+      await screen.findByRole("tab", { name: "Virtual serial" });
+      fireEvent.click(screen.getByRole("button", { name: "Activity" }));
+      fireEvent.keyDown(
+        await screen.findByRole("combobox", { name: labels.mcpClient }),
+        { key: "ArrowDown" },
+      );
+      fireEvent.click(
+        await screen.findByRole("option", { name: "Bench assistant" }),
+      );
+    }
+    await openActivity();
+    const control = () =>
+      screen.getByRole("button", { name: "Take control of Virtual serial" });
+    fireEvent.click(control());
+    expect(control()).toBeDisabled();
+    if (change === "remount") {
+      const signal = vi.mocked(adapter.takeover!).mock.calls[0]?.[2];
+      view.unmount();
+      expect(signal?.aborted).toBe(true);
+      render(layout());
+      await openActivity();
+    } else {
+      adapter.connection = await namedSessionConnection({ generation: "2" });
+      view.rerender(layout());
+    }
+    expect(control()).toBeEnabled();
+    fireEvent.click(control());
+    expect(adapter.takeover).toHaveBeenCalledTimes(2);
+    const done = (id: string, affectedOperationIds: string[]): Operation => ({
+      ...operation(id),
+      actionId: "session.takeover",
+      state: "succeeded",
+      result: { kind: "takeover", value: { affectedOperationIds } },
+    });
+    await act(async () => first.resolve(done("old", ["old"])));
+    expect(screen.getByText(labels.takeoverPending)).toBeInTheDocument();
+    expect(screen.queryByText(labels.takeoverDone)).not.toBeInTheDocument();
+    expect(control()).toBeDisabled();
+    await act(async () => second.resolve(done("new", [])));
+    expect(
+      screen.getByText(
+        labels.takeoverDetail("Bench assistant", "Virtual serial", 0),
+      ),
+    ).toBeInTheDocument();
+    expect(adapter.send).not.toHaveBeenCalled();
+  },
+);
 it.each([false, true])(
   "keeps late takeover failures with the requesting MCP selection (switched: %s)",
   async (switched) => {
