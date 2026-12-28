@@ -367,6 +367,110 @@ export function reviewEntries(text) {
   return entries;
 }
 
+const stages = ["待修", "待复验", "待审", "待环境", "已验"];
+
+function tableRows(text, heading) {
+  const rows = [];
+  let active = false;
+  for (const line of text.split(/\r?\n/)) {
+    if (line.startsWith("## ")) {
+      active = line.trim() === "## " + heading;
+      continue;
+    }
+    if (!active || !line.startsWith("|")) continue;
+    const cells = line
+      .trim()
+      .slice(1, -1)
+      .split("|")
+      .map((value) => value.trim());
+    if (!["区域", "分区"].includes(cells[0]) && !/^[-:]+$/.test(cells[0]))
+      rows.push(cells);
+  }
+  return rows;
+}
+
+// 队列只跟踪明确的检查条件，源码命中数和历史 PR 数均不参与完成率计算。
+export function auditReviewQueue(text) {
+  const areas = new Set(
+    tableRows(text, "界面位置")
+      .map(([name]) => name)
+      .filter((name) => !name.startsWith("范围边界／")),
+  );
+  const issues = [];
+  const key = (value) => value.normalize("NFKC").replace(/\s+/g, "");
+  const history = new Map();
+  for (const entry of reviewEntries(text)) {
+    const id = key(entry.name);
+    if (history.has(id)) issues.push("历史操作重名：" + entry.name);
+    history.set(id, entry);
+  }
+  const seen = new Set();
+  const covered = new Set();
+  const tasks = [];
+  if (!areas.size) issues.push("缺少界面分区");
+  for (const row of tableRows(text, "分区复查队列")) {
+    const [area, priority, name, scenario, status] = row;
+    if (
+      row.length !== 5 ||
+      row.some((value) => !value) ||
+      !/^P[012]$/.test(priority) ||
+      !stages.includes(status)
+    ) {
+      issues.push("无效的复查行：" + row.join(" / "));
+      continue;
+    }
+    if (!areas.has(area)) issues.push("未知分区：" + area);
+    const ref = history.get(key(name));
+    if (!ref && !name.startsWith("新增／"))
+      issues.push("找不到对照操作：" + name);
+    if (status === "已验" && !ref?.linked)
+      issues.push("已验项缺少证据：" + name);
+    const id = key(name) + "\n" + key(scenario);
+    if (seen.has(id)) issues.push("重复场景：" + name + " / " + scenario);
+    seen.add(id);
+    covered.add(area);
+    tasks.push({ area, priority, name, scenario, status });
+  }
+  if (!tasks.length) issues.push("缺少复查场景");
+  for (const area of areas)
+    if (!covered.has(area)) issues.push("分区未安排复查：" + area);
+  // 同优先级内先处理已知缺陷和回归，再依表中顺序检查新条件。
+  const ready = tasks
+    .filter((task) => ["待修", "待复验", "待审"].includes(task.status))
+    .sort(
+      (a, b) =>
+        a.priority.localeCompare(b.priority) ||
+        stages.indexOf(a.status) - stages.indexOf(b.status),
+    );
+  return { tasks, ready, issues };
+}
+
+function printQueue(text, details) {
+  const { tasks, ready, issues } = auditReviewQueue(text);
+  console.log("复查条件（仅已登记场景）", tasks.length);
+  for (const status of stages) {
+    const subset = tasks.filter((task) => task.status === status);
+    console.log(
+      status,
+      subset.length,
+      ...["P0", "P1", "P2"].map(
+        (p) => p + "=" + subset.filter((t) => t.priority === p).length,
+      ),
+    );
+  }
+  for (const task of details ? ready : ready.slice(0, 1))
+    console.log(
+      task.priority,
+      task.status,
+      task.area,
+      task.name,
+      "→",
+      task.scenario,
+    );
+  for (const issue of issues) console.error(issue);
+  if (issues.length) process.exitCode = 1;
+}
+
 function* sources(root) {
   yield "index.html";
   for (const dir of [
@@ -390,6 +494,7 @@ function* sources(root) {
 
 if (import.meta.main) {
   const root = resolve(import.meta.dirname, "..");
+  const document = readFileSync(resolve(root, "docs/ui-layout.md"), "utf8");
   const counts = new Map();
   const list = process.argv.includes("--list");
   for (const file of sources(root)) {
@@ -408,9 +513,7 @@ if (import.meta.main) {
     "Source sites only. Review spread candidates, dynamic and native UI separately.",
   );
   for (const [kind, total] of [...counts].sort()) console.log(kind, total);
-  const entries = reviewEntries(
-    readFileSync(resolve(root, "docs/ui-layout.md"), "utf8"),
-  );
+  const entries = reviewEntries(document);
   console.log("Documented operations", entries.length);
   for (const priority of ["P0", "P1", "P2"])
     console.log(
@@ -419,4 +522,5 @@ if (import.meta.main) {
     );
   for (const entry of entries)
     if (!entry.linked) console.log("No PR link:", entry.priority, entry.name);
+  printQueue(document, process.argv.includes("--queue"));
 }
