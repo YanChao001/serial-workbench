@@ -1,5 +1,4 @@
 import { useId, useMemo } from "react";
-import { guardControlActivation } from "@/commands/guard-action-enter";
 import { formatHex } from "@serial-workbench/host-client";
 import type { TextEncoding } from "@serial-workbench/contracts";
 import {
@@ -114,7 +113,6 @@ export function TextEncodingSelect({
             : ENCODING_NAMES[value]
         }
         aria-description={hint}
-        onKeyDownCapture={guardControlActivation}
       >
         <SelectValue>
           {value === null
@@ -125,7 +123,6 @@ export function TextEncodingSelect({
       <SelectContent
         aria-describedby={evidence ? sampleId : undefined}
         className={evidence ? "workbench-encoding-menu" : undefined}
-        onKeyDownCapture={guardControlActivation}
       >
         {automatic && <SelectItem value="auto">{automatic}</SelectItem>}
         {evidence && (

@@ -488,11 +488,10 @@ export default function Settings() {
                 className="w-40"
                 size="sm"
                 aria-label={t("settings.font")}
-                onKeyDownCapture={guardControlActivation}
               >
                 <SelectValue />
               </SelectTrigger>
-              <SelectContent onKeyDownCapture={guardControlActivation}>
+              <SelectContent>
                 {FONTS.map((font) => (
                   <SelectItem key={font} value={font}>
                     {t(FONT_LABELS[font])}
