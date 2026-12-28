@@ -60,7 +60,7 @@ function expectUnreadRange() {
   const table = screen.getByRole("table", {
     name: en["workbench.registers.preview"],
   });
-  expect(table).toHaveTextContent(en["workbench.registers.unread"]);
+  expect(screen.getByText(en["workbench.registers.unread"])).toBeVisible();
   expect(table.querySelector("tbody td")).toHaveTextContent("—");
 }
 function registerPanel(source: ReturnType<typeof access>) {
@@ -71,6 +71,9 @@ function registerPanel(source: ReturnType<typeof access>) {
   );
   const panel = render(tool("1"));
   fireEvent.click(screen.getByText(en["workbench.registers.title"]));
+  fireEvent.click(
+    screen.getByRole("button", { name: en["workbench.registers.edit"] }),
+  );
   return (revision = "2") => panel.rerender(tool(revision));
 }
 
@@ -129,17 +132,23 @@ it.each([
     const refresh = registerPanel(source);
     const value = screen.getByLabelText("Value to write");
     const address = screen.getByLabelText("Write address");
-    const unit = screen.getByLabelText(en["workbench.registers.unit"]);
     fireEvent.change(value, { target: { value: "17" } });
     fireEvent.click(reviewWrite());
-    expect(screen.getByRole("dialog")).toHaveTextContent("0011");
+    expect(screen.getByRole("dialog", { name: /FC06$/ })).toHaveTextContent(
+      "0011",
+    );
     const oldConfirm = confirmWrite();
     expect(
       screen.getByRole("button", { name: en["common.cancel"] }),
     ).toHaveFocus();
     if (cause === "unit") {
+      fireEvent.click(
+        screen.getByLabelText(en["workbench.registers.settings"]),
+      );
+      const unit = screen.getByLabelText(en["workbench.registers.unit"]);
       fireEvent.change(unit, { target: { value: "7" } });
-      expect(value).toHaveValue("");
+      fireEvent.click(screen.getByLabelText(en["workbench.registers.edit"]));
+      expect(screen.getByLabelText("Value to write")).toHaveValue("");
     } else if (cause === "address" || cause === "value") {
       fireEvent.change(cause === "address" ? address : value, {
         target: { value: "18" },
@@ -151,7 +160,7 @@ it.each([
         source.target = { ...source.target, sessionEpoch: "2" };
       refresh(cause === "configuration" ? "2" : "1");
     }
-    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByRole("dialog", { name: /FC06$/ })).toBeNull();
     fireEvent.click(oldConfirm);
     await act(async () => {});
     expect(source.requireAllowed).not.toHaveBeenCalled();
@@ -207,6 +216,7 @@ it("stops polling and ignores a read settling after a configuration change in th
     }),
   );
   const reconfigure = registerPanel(source);
+  fireEvent.click(screen.getByLabelText(en["workbench.registers.settings"]));
   const address = screen.getByLabelText("Register address");
   fireEvent.change(address, { target: { value: "22" } });
   const watch = screen.getByRole("button", { name: "Start watching" });
@@ -230,6 +240,7 @@ it("shows the previous sample without a false success after a failed poll, then 
     .mockRejectedValueOnce(new Error("failed"))
     .mockResolvedValue(matched());
   registerPanel(access());
+  fireEvent.click(screen.getByLabelText(en["workbench.registers.settings"]));
   fireEvent.change(screen.getByLabelText(en["workbench.registers.interval"]), {
     target: { value: "250" },
   });
@@ -238,13 +249,16 @@ it("shows the previous sample without a false success after a failed poll, then 
   expect(await screen.findByRole("alert")).toBeVisible();
   expect(read).toHaveBeenCalledTimes(2);
   expect(screen.getByRole("table")).toHaveTextContent("42");
-  expect(screen.getByRole("table")).toHaveTextContent(
-    en["workbench.fieldTable.previous"],
-  );
+  expect(
+    screen.getByText(en["workbench.fieldTable.previous"], {
+      selector: ".modbus-state",
+    }),
+  ).toBeVisible();
   expect(
     screen.getByRole("region", { name: "Register reading" }),
   ).toHaveTextContent(en["workbench.instrument.previous"]);
   expect(screen.queryByText(/Matched response|Skipped frames/)).toBeNull();
+  fireEvent.click(screen.getByLabelText(en["workbench.registers.settings"]));
   fireEvent.change(screen.getByLabelText("Register address"), {
     target: { value: "2" },
   });
@@ -253,9 +267,11 @@ it("shows the previous sample without a false success after a failed poll, then 
   await act(async () => {
     fireEvent.click(screen.getByRole("button", { name: "Read once · FC03" }));
   });
-  expect(screen.getByRole("table")).toHaveTextContent(
-    en["workbench.fieldTable.confirmed"],
-  );
+  expect(
+    screen.getByText(en["workbench.fieldTable.confirmed"], {
+      selector: ".modbus-state",
+    }),
+  ).toBeVisible();
   expect(read).toHaveBeenCalledTimes(3);
 });
 

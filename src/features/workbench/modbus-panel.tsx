@@ -1,8 +1,84 @@
 import { useId, useState, type ReactNode } from "react";
-import { ChevronDown, ChevronRight } from "lucide-react";
+import { ChevronDown, ChevronRight, X } from "lucide-react";
 import { guardControlActivation } from "@/commands/guard-action-enter";
 import { Button } from "@/components/ui/button";
+import {
+  Popover,
+  PopoverTrigger,
+  PopoverContent,
+  PopoverTitle,
+} from "@/components/ui/popover";
+import { WorkbenchIconButton } from "./workbench-icon-button";
+import { useI18n } from "@/providers/i18n";
 
+export function ModbusPopup({
+  label,
+  icon,
+  open,
+  onOpenChange,
+  children,
+  align = "end",
+  meter,
+  onOpen,
+  keepTarget,
+}: {
+  label: string;
+  icon: ReactNode;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  children: ReactNode;
+  align?: "start" | "end";
+  meter?: boolean;
+  onOpen?: () => void;
+  keepTarget?: boolean;
+}) {
+  const { t } = useI18n();
+  return (
+    <Popover open={open} onOpenChange={onOpenChange}>
+      <PopoverTrigger asChild>
+        <WorkbenchIconButton
+          label={label}
+          variant={open ? "secondary" : "ghost"}
+          {...(meter ? { role: "checkbox", "aria-checked": open } : {})}
+          onKeyDown={guardControlActivation}
+        >
+          {icon}
+        </WorkbenchIconButton>
+      </PopoverTrigger>
+      <PopoverContent
+        className="modbus-popup"
+        align={align}
+        aria-label={label}
+        onOpenAutoFocus={(event) => {
+          if (onOpen) {
+            event.preventDefault();
+            onOpen();
+          }
+        }}
+        onInteractOutside={(event) => {
+          if (
+            keepTarget &&
+            event.target instanceof Element &&
+            event.target.closest(".modbus-value, [data-modbus-read]")
+          )
+            event.preventDefault();
+        }}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <PopoverTitle>{label}</PopoverTitle>
+          <WorkbenchIconButton
+            label={t("common.close")}
+            onKeyDown={guardControlActivation}
+            onClick={() => onOpenChange(false)}
+          >
+            <X aria-hidden="true" />
+          </WorkbenchIconButton>
+        </div>
+        {children}
+      </PopoverContent>
+    </Popover>
+  );
+}
 export function ModbusPanel({
   tool,
   title,
@@ -45,7 +121,7 @@ export function ModbusPanel({
           }}
         >
           <Chevron aria-hidden="true" />
-          <span>{title}</span>
+          <span className={open ? "sr-only" : undefined}>{title}</span>
         </Button>
         {open && (
           <>

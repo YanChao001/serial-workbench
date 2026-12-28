@@ -4820,9 +4820,14 @@ export const en = {
     "Pending value outside the scale. Check the value before writing.",
   "workbench.registers.preview": "Register range",
   "workbench.registers.unread": "Not read",
-  "workbench.registers.settings": "Address base, format and timing",
-  "workbench.registers.select": "Edit",
+  "workbench.registers.settings": "Read settings",
+  "workbench.registers.target":
+    "{transport} · Unit {unit} · FC{code} · Address {address} × {count}",
   "workbench.modbusServer.map": "Address map",
+  "workbench.modbusServer.rebuild": "New range",
+  "workbench.modbusServer.replace": "Replace table",
+  "workbench.modbusServer.replaceHint":
+    "The new table clears initial values in all areas, simulation results and fault rules. Cancel to keep the current table.",
   "workbench.modbusServer.create": "Create local table",
   "workbench.modbusServer.invalidRange":
     "Use unit 0–255 and 1–2,000 addresses in the range 0–65,535.",
@@ -4834,8 +4839,11 @@ export const en = {
   "workbench.modbusServer.area.coils": "Coils · FC01",
   "workbench.modbusServer.area.discreteInputs": "Discrete · FC02",
   "workbench.modbusServer.edit": "Edit initial value at {address}",
-  "workbench.modbusServer.editCell": "Edit",
   "workbench.modbusServer.apply": "Update local model",
+  "workbench.registers.edit": "Write register",
+  "workbench.modbusServer.options": "Server settings",
+  "workbench.modbusServer.local": "Simulate a request",
+  "workbench.modbusServer.advanced": "Advanced editor",
   "workbench.registers.title": "Modbus registers and watch",
   "workbench.registers.unavailable":
     "Enable the bundled Modbus master to use this session.",

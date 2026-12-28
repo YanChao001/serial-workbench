@@ -1,5 +1,11 @@
-import { FileCode2, FlaskConical, RotateCcw } from "lucide-react";
-import { ModbusPanel } from "./modbus-panel";
+import {
+  FileCode2,
+  FlaskConical,
+  RotateCcw,
+  Braces,
+  SlidersHorizontal,
+} from "lucide-react";
+import { ModbusPanel, ModbusPopup } from "./modbus-panel";
 import {
   useId,
   useLayoutEffect,
@@ -87,10 +93,21 @@ export default function ModbusServerTool({
 }) {
   const { t } = useI18n();
   const id = useId();
+  const rebuild = useRef<HTMLButtonElement>(null);
   const [draft, setDraft] = useState(initial);
   const [model, setModel] = useState<Model>();
   const [result, setResult] = useState<Result>();
   const [issue, setIssue] = useState<SimulatorIssue>();
+  const [popup, setPopup] = useState<"settings" | "model" | "simulate">();
+  const advanced = popup === "model";
+  const simulate = popup === "simulate";
+  function toggle(kind: NonNullable<typeof popup>) {
+    return (open: boolean) =>
+      setPopup((previous) =>
+        open ? kind : previous === kind ? undefined : previous,
+      );
+  }
+
   const [duration, setDuration] = useState(15_000);
   const [requestLimit, setRequestLimit] = useState(16);
   const [replyDelay, setReplyDelay] = useState(0);
@@ -104,6 +121,7 @@ export default function ModbusServerTool({
   const trigger = useRef<HTMLButtonElement>(null);
   const checking = useRef(false);
   useBeforeWorkbenchLeave(() => {
+    setPopup(undefined);
     setReview(undefined);
     if (checking.current) live.invalidate();
   });
@@ -153,8 +171,17 @@ export default function ModbusServerTool({
     if (patch.definition !== undefined) setModel(undefined);
   }
 
-  const modelEditor = useDraftInput();
-  const requestEditor = useDraftInput();
+  const modelEditor = useDraftInput(advanced);
+  const requestEditor = useDraftInput(simulate);
+  function focusModel() {
+    const overflow = issue?.field === "model" && "textLimit" in issue;
+    focusDraftIssue(
+      modelEditor.current,
+      overflow
+        ? { start: issue.textLimit, end: draft.definition.length }
+        : undefined,
+    );
+  }
   const sample = useMemo(() => {
     const { unitId } = definition;
     const packet = {
@@ -175,6 +202,7 @@ export default function ModbusServerTool({
       : modbusFrameLimits.ascii * 3;
     if (value.length <= textLimit) return false;
     setIssue({ field, textLimit });
+    if (modelField) setPopup("model");
     focusDraftIssue(modelField ? modelEditor.current : requestEditor.current, {
       start: textLimit,
       end: value.length,
@@ -182,6 +210,7 @@ export default function ModbusServerTool({
     return true;
   }
   function reportError(error: unknown) {
+    if (!(error instanceof HexInputError)) setPopup("model");
     if (error instanceof HexInputError) {
       setIssue({ field: "request", path: "request.hex" });
       focusDraftIssue(requestEditor.current, error);
@@ -251,6 +280,7 @@ export default function ModbusServerTool({
         (parsed.unitId < 1 || parsed.unitId > 247)
       ) {
         setIssue({ field: "model", path: "model.unitId" });
+        setPopup("model");
         modelEditor.current?.focus();
         return;
       }
@@ -391,71 +421,256 @@ export default function ModbusServerTool({
     Number.isInteger(replyDelay) && replyDelay >= 0 && replyDelay <= 2000;
 
   const validSettings = validTime && validLimit && validDelay;
+  const settingsError = !validSettings && (
+    <p id={id + "-limits"} role="status" className="text-destructive">
+      {t("workbench.modbusServer.live.limits")}
+    </p>
+  );
   const direct = draft.transport === "tcp" && draft.routing === "direct";
   return (
     <ModbusPanel
       tool="server"
       title={t("workbench.modbusServer.title")}
       initiallyExpanded={initiallyExpanded}
-      collapse={() => setReview(undefined)}
+      collapse={() => {
+        setReview(undefined);
+        setPopup(undefined);
+      }}
       controls={
-        <fieldset disabled={live.busy} className="modbus-primary">
-          <label className="grid gap-1.5 text-sm" htmlFor={id + "-transport"}>
-            <span className="sr-only">{t("workbench.modbus.transport")}</span>
-            <OptionsSelect<ModbusTransport>
-              id={id + "-transport"}
-              value={draft.transport}
-              options={[
-                { value: "rtu", label: "RTU" },
-                { value: "ascii", label: "ASCII" },
-                { value: "tcp", label: "TCP" },
-              ]}
-              onValueChange={(transport) => change({ transport })}
-            />
-          </label>
-          {draft.transport === "tcp" ? (
-            <label className="grid gap-1.5 text-sm" htmlFor={id + "-routing"}>
-              <span className="sr-only">{t("workbench.modbus.routing")}</span>
-              <OptionsSelect<ModbusUnitRouting>
-                id={id + "-routing"}
-                value={draft.routing}
-                options={[
-                  {
-                    value: "gateway",
-                    label: t("workbench.modbus.gateway"),
-                  },
-                  {
-                    value: "direct",
-                    label: t("workbench.modbus.direct"),
-                  },
-                ]}
-                onValueChange={(routing) => change({ routing })}
-              />
-            </label>
-          ) : null}
-        </fieldset>
+        <>
+          <ModbusPopup
+            label={t("workbench.modbusServer.options")}
+            icon={<SlidersHorizontal aria-hidden="true" />}
+            open={popup === "settings"}
+            onOpenChange={toggle("settings")}
+            align="start"
+          >
+            <fieldset disabled={live.busy} className="modbus-options">
+              <label
+                className="grid gap-1.5 text-sm"
+                htmlFor={id + "-transport"}
+              >
+                {t("workbench.modbus.transport")}
+                <OptionsSelect<ModbusTransport>
+                  id={id + "-transport"}
+                  value={draft.transport}
+                  options={[
+                    { value: "rtu", label: "RTU" },
+                    { value: "ascii", label: "ASCII" },
+                    { value: "tcp", label: "TCP" },
+                  ]}
+                  onValueChange={(transport) => change({ transport })}
+                />
+              </label>
+              {draft.transport === "tcp" ? (
+                <label
+                  className="grid gap-1.5 text-sm"
+                  htmlFor={id + "-routing"}
+                >
+                  {t("workbench.modbus.routing")}
+                  <OptionsSelect<ModbusUnitRouting>
+                    id={id + "-routing"}
+                    value={draft.routing}
+                    options={[
+                      {
+                        value: "gateway",
+                        label: t("workbench.modbus.gateway"),
+                      },
+                      {
+                        value: "direct",
+                        label: t("workbench.modbus.direct"),
+                      },
+                    ]}
+                    onValueChange={(routing) => change({ routing })}
+                  />
+                </label>
+              ) : null}
+              {access?.available && (
+                <>
+                  <label className="grid gap-1 text-sm">
+                    {t("workbench.modbusServer.live.duration")}
+                    <NumericDraftInput
+                      min={100}
+                      aria-invalid={!validTime || undefined}
+                      aria-describedby={!validTime ? id + "-limits" : undefined}
+                      max={120000}
+                      value={Number.isNaN(duration) ? "" : String(duration)}
+                      onValueChange={(value) =>
+                        setDuration(value === "" ? Number.NaN : Number(value))
+                      }
+                    />
+                  </label>
+                  <label className="grid gap-1 text-sm">
+                    {t("workbench.modbusServer.live.limit")}
+                    <NumericDraftInput
+                      min={1}
+                      aria-invalid={!validLimit || undefined}
+                      aria-describedby={
+                        !validLimit ? id + "-limits" : undefined
+                      }
+                      max={64}
+                      value={
+                        Number.isNaN(requestLimit) ? "" : String(requestLimit)
+                      }
+                      onValueChange={(value) =>
+                        setRequestLimit(
+                          value === "" ? Number.NaN : Number(value),
+                        )
+                      }
+                    />
+                  </label>
+                  <label className="grid gap-1 text-sm">
+                    {t("workbench.modbusServer.live.delay")}
+                    <NumericDraftInput
+                      min={0}
+                      aria-invalid={!validDelay || undefined}
+                      aria-describedby={
+                        !validDelay ? id + "-limits" : undefined
+                      }
+                      max={2000}
+                      value={Number.isNaN(replyDelay) ? "" : String(replyDelay)}
+                      onValueChange={(value) =>
+                        setReplyDelay(value === "" ? Number.NaN : Number(value))
+                      }
+                    />
+                  </label>
+                </>
+              )}
+            </fieldset>
+            {settingsError}
+          </ModbusPopup>
+          <span className="modbus-target">
+            {draft.transport.toUpperCase()}
+            {draft.transport === "tcp" && (
+              <>
+                {" "}
+                ·{" "}
+                {t(
+                  draft.routing === "gateway"
+                    ? "workbench.modbus.gateway"
+                    : "workbench.modbus.direct",
+                )}
+              </>
+            )}
+          </span>
+        </>
       }
       actions={
-        <fieldset disabled={live.busy} className="modbus-primary">
-          <Button
-            type="submit"
-            form={id + "-local"}
-            size="icon-sm"
-            className="workbench-icon-button"
-            title={t("workbench.modbusServer.run")}
-            aria-label={t("workbench.modbusServer.run")}
-            variant="outline"
-            onKeyDown={guardControlActivation}
-            disabled={!draft.request.trim() || !draft.definition.trim()}
+        <fieldset disabled={live.busy} className="flex items-center gap-1">
+          <ModbusPopup
+            label={t("workbench.modbusServer.local")}
+            icon={<FlaskConical aria-hidden="true" />}
+            open={simulate}
+            onOpenChange={toggle("simulate")}
           >
-            <FlaskConical aria-hidden="true" />
-          </Button>
+            <form onSubmit={submit}>
+              <fieldset className="min-w-0 space-y-2" disabled={live.busy}>
+                <label
+                  className="grid gap-1.5 text-sm"
+                  htmlFor={id + "-request"}
+                >
+                  {t("workbench.modbus.requestFrame")}
+                  <Textarea
+                    ref={requestEditor}
+                    id={id + "-request"}
+                    value={draft.request}
+                    className="h-14 min-h-12 resize-y font-mono text-xs"
+                    spellCheck={false}
+                    aria-invalid={issue?.field === "request"}
+                    aria-describedby={
+                      id + (issue?.field === "request" ? "-error" : "-help")
+                    }
+                    onChange={(event) =>
+                      change({ request: event.currentTarget.value })
+                    }
+                  />
+                </label>
+                {issue?.field === "request" && feedback}
+                <p id={id + "-help"} className="text-xs text-muted-foreground">
+                  {t("workbench.modbusServer.help")}
+                </p>
+                <Button
+                  type="submit"
+                  size="sm"
+                  onKeyDown={guardControlActivation}
+                  disabled={!draft.request.trim() || !draft.definition.trim()}
+                >
+                  {t("workbench.modbusServer.run")}
+                </Button>
+              </fieldset>
+            </form>
+            {result ? (
+              <div className="space-y-2">
+                <p role="status" className="text-sm">
+                  {result.status === "exception"
+                    ? t("workbench.modbusServer.exception", {
+                        code: result.exceptionCode,
+                      })
+                    : result.status === "discarded"
+                      ? t("workbench.modbusServer.discarded", {
+                          path: result.path,
+                        })
+                      : t(`workbench.modbusServer.result.${result.status}`)}
+                </p>
+                {"responseBytes" in result ? (
+                  <output
+                    aria-label={t("workbench.modbus.responseFrame")}
+                    className="block wrap-anywhere rounded-md border p-2 font-mono text-xs"
+                  >
+                    {formatHex(result.responseBytes)}
+                  </output>
+                ) : null}
+              </div>
+            ) : null}
+          </ModbusPopup>
+          <ModbusPopup
+            label={t("workbench.modbusServer.advanced")}
+            icon={<Braces aria-hidden="true" />}
+            open={advanced}
+            onOpenChange={toggle("model")}
+            onOpen={focusModel}
+          >
+            <fieldset className="min-w-0 space-y-2" disabled={live.busy}>
+              <label className="grid gap-1.5 text-sm" htmlFor={id + "-model"}>
+                {t("workbench.modbusServer.model")}
+                <Textarea
+                  ref={modelEditor}
+                  id={id + "-model"}
+                  value={draft.definition}
+                  className="h-56 min-h-16 resize-y font-mono text-xs"
+                  spellCheck={false}
+                  aria-invalid={issue?.field === "model"}
+                  aria-describedby={
+                    issue?.field === "model" ? id + "-error" : undefined
+                  }
+                  onChange={(event) =>
+                    change({ definition: event.currentTarget.value })
+                  }
+                />
+              </label>
+              {issue?.field === "model" && feedback}
+            </fieldset>
+            {model && advanced ? (
+              <details>
+                <summary className="cursor-pointer text-sm font-medium">
+                  {t("workbench.modbusServer.current")}
+                </summary>
+                <pre
+                  tabIndex={0}
+                  aria-label={t("workbench.modbusServer.current")}
+                  className="mt-2 max-h-52 overflow-auto rounded-md border p-2 text-xs"
+                >
+                  {JSON.stringify(model, null, 2)}
+                </pre>
+              </details>
+            ) : null}
+          </ModbusPopup>
           <ProtocolDraftButton
             icon={<FileCode2 aria-hidden="true" />}
             label={t("workbench.modbusServer.example")}
             affected={[
               changedDraft(
-                t("workbench.modbusServer.model"),
+                t("workbench.modbusServer.map"),
                 draft.definition,
                 exampleDefinition,
               ),
@@ -478,7 +693,7 @@ export default function ModbusServerTool({
             <ProtocolDraftButton
               icon={<RotateCcw aria-hidden="true" />}
               label={t("workbench.modbusServer.reset")}
-              destination={modelEditor}
+              destination={rebuild}
               affected={[t("workbench.modbusServer.current")]}
               onApply={() => {
                 setModel(undefined);
@@ -491,296 +706,143 @@ export default function ModbusServerTool({
     >
       <div className="modbus-server-body">
         <ModbusServerTable
+          rebuild={rebuild}
           definition={draft.definition}
           current={model}
           disabled={live.busy}
           onDefinition={(definition) => change({ definition })}
         />
-        <div className="min-w-0 space-y-2">
-          <form id={id + "-local"} onSubmit={submit}>
-            <fieldset className="min-w-0 space-y-2" disabled={live.busy}>
-              <label className="grid gap-1.5 text-sm" htmlFor={id + "-model"}>
-                {t("workbench.modbusServer.model")}
-                <Textarea
-                  ref={modelEditor}
-                  id={id + "-model"}
-                  value={draft.definition}
-                  className="h-28 min-h-16 resize-y font-mono text-xs"
-                  spellCheck={false}
-                  aria-invalid={issue?.field === "model"}
-                  aria-describedby={
-                    id + (issue?.field === "model" ? "-error" : "-help")
-                  }
-                  onChange={(event) =>
-                    change({ definition: event.currentTarget.value })
-                  }
-                />
-              </label>
-              {issue?.field === "model" && feedback}
-              <label className="grid gap-1.5 text-sm" htmlFor={id + "-request"}>
-                {t("workbench.modbus.requestFrame")}
-                <Textarea
-                  ref={requestEditor}
-                  id={id + "-request"}
-                  value={draft.request}
-                  className="h-14 min-h-12 resize-y font-mono text-xs"
-                  spellCheck={false}
-                  aria-invalid={issue?.field === "request"}
-                  aria-describedby={
-                    id + (issue?.field === "request" ? "-error" : "-help")
-                  }
-                  onChange={(event) =>
-                    change({ request: event.currentTarget.value })
-                  }
-                />
-              </label>
-              {issue?.field === "request" && feedback}
-              <p id={id + "-help"} className="text-xs text-muted-foreground">
-                {t("workbench.modbusServer.help")}
-              </p>
-            </fieldset>
-          </form>
-          {access ? (
-            <section
-              className="space-y-2 border-t pt-3 text-sm wrap-anywhere"
-              aria-label={t("workbench.modbusServer.live.title")}
-            >
-              <h3 className="font-medium">
-                {t("workbench.modbusServer.live.title")} ·{" "}
-                {access.sourceName ??
-                  access.target.sessionId ??
-                  access.target.id}
-              </h3>
-              {access.available ? (
-                <>
-                  <fieldset
-                    className="workbench-form-grid [&>label]:content-end"
-                    disabled={live.busy}
+        {access ? (
+          <section
+            className="modbus-live space-y-2 text-sm wrap-anywhere"
+            aria-label={t("workbench.modbusServer.live.title")}
+          >
+            <h3 className="font-medium">
+              {t("workbench.modbusServer.live.title")} ·{" "}
+              {access.sourceName ?? access.target.sessionId ?? access.target.id}
+            </h3>
+            {access.available ? (
+              <>
+                {popup !== "settings" && settingsError}
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    aria-haspopup="dialog"
+                    ref={trigger}
+                    onKeyDown={guardControlActivation}
+                    onClick={reviewLive}
+                    aria-disabled={live.busy || stop.busy || undefined}
+                    disabled={!draft.definition.trim() || !validSettings}
                   >
-                    <label className="grid gap-1 text-sm">
-                      {t("workbench.modbusServer.live.duration")}
-                      <NumericDraftInput
-                        min={100}
-                        aria-invalid={!validTime || undefined}
-                        aria-describedby={
-                          !validTime ? id + "-limits" : undefined
-                        }
-                        max={120000}
-                        value={Number.isNaN(duration) ? "" : String(duration)}
-                        onValueChange={(value) =>
-                          setDuration(value === "" ? Number.NaN : Number(value))
-                        }
-                      />
-                    </label>
-                    <label className="grid gap-1 text-sm">
-                      {t("workbench.modbusServer.live.limit")}
-                      <NumericDraftInput
-                        min={1}
-                        aria-invalid={!validLimit || undefined}
-                        aria-describedby={
-                          !validLimit ? id + "-limits" : undefined
-                        }
-                        max={64}
-                        value={
-                          Number.isNaN(requestLimit) ? "" : String(requestLimit)
-                        }
-                        onValueChange={(value) =>
-                          setRequestLimit(
-                            value === "" ? Number.NaN : Number(value),
-                          )
-                        }
-                      />
-                    </label>
-                    <label className="grid gap-1 text-sm">
-                      {t("workbench.modbusServer.live.delay")}
-                      <NumericDraftInput
-                        min={0}
-                        aria-invalid={!validDelay || undefined}
-                        aria-describedby={
-                          !validDelay ? id + "-limits" : undefined
-                        }
-                        max={2000}
-                        value={
-                          Number.isNaN(replyDelay) ? "" : String(replyDelay)
-                        }
-                        onValueChange={(value) =>
-                          setReplyDelay(
-                            value === "" ? Number.NaN : Number(value),
-                          )
-                        }
-                      />
-                    </label>
-                  </fieldset>
-                  {!validSettings && (
-                    <p
-                      id={id + "-limits"}
-                      role="status"
-                      className="text-destructive"
-                    >
-                      {t("workbench.modbusServer.live.limits")}
-                    </p>
-                  )}
-                  <div className="flex flex-wrap gap-2">
+                    {t("workbench.modbusServer.live.start")}
+                  </Button>
+                  {access.cancel && running ? (
                     <Button
                       type="button"
-                      aria-haspopup="dialog"
-                      ref={trigger}
+                      variant="outline"
                       onKeyDown={guardControlActivation}
-                      onClick={reviewLive}
-                      aria-disabled={live.busy || stop.busy || undefined}
-                      disabled={!draft.definition.trim() || !validSettings}
+                      onClick={stopLive}
+                      aria-disabled={stop.busy || stopRequested || undefined}
                     >
-                      {t("workbench.modbusServer.live.start")}
+                      {t("workbench.modbusServer.live.stop")}
                     </Button>
-                    {access.cancel && running ? (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        onKeyDown={guardControlActivation}
-                        onClick={stopLive}
-                        aria-disabled={stop.busy || stopRequested || undefined}
-                      >
-                        {t("workbench.modbusServer.live.stop")}
-                      </Button>
-                    ) : null}
-                  </div>
-                </>
-              ) : (
-                <p className="text-sm">
-                  {t("workbench.modbusServer.live.unavailable")}
-                </p>
-              )}
-              {review && access.available && (
-                <ModbusWriteReview
-                  title={t("workbench.modbusServer.live.review")}
-                  confirmLabel={t("workbench.modbusServer.live.confirm")}
-                  trigger={trigger}
-                  transport={draft.transport}
-                  routing={draft.routing}
-                  access={access}
-                  unit={review.unitId}
-                  onCancel={() => setReview(undefined)}
-                  onConfirm={startLive}
-                >
-                  <dt>{t("workbench.modbusServer.live.scope")}</dt>
-                  <dd className="font-medium">
-                    {direct
-                      ? t("workbench.modbusServer.live.allUnits")
-                      : draft.transport === "tcp"
-                        ? t("workbench.modbusServer.live.onlyUnit", {
-                            unit: review.unitId,
-                          })
-                        : t("workbench.modbusServer.live.serial", {
-                            unit: review.unitId,
-                          })}
-                  </dd>
-                  <dt>{t("workbench.modbusServer.live.model")}</dt>
-                  <dd>
-                    {model
-                      ? t("workbench.modbusServer.current")
-                      : t("workbench.modbusServer.model")}
-                  </dd>
-                  <dt>{t("workbench.modbusServer.live.duration")}</dt>
-                  <dd>{duration}</dd>
-                  <dt>{t("workbench.modbusServer.live.limit")}</dt>
-                  <dd>{requestLimit}</dd>
-                  <dt>{t("workbench.modbusServer.live.delay")}</dt>
-                  <dd>{replyDelay}</dd>
-                  <dt>{t("workbench.modbusServer.live.behavior")}</dt>
-                  <dd>{t("workbench.modbusServer.live.independent")}</dd>
-                </ModbusWriteReview>
-              )}
-              {live.busy ? (
-                <p role="status">
-                  {t(
-                    running && stopRequested
-                      ? "workbench.modbusServer.live.stopping"
-                      : running && stop.busy
-                        ? "workbench.modbusServer.live.requestingStop"
-                        : `workbench.modbusServer.live.${phase}`,
-                  )}
-                </p>
-              ) : null}
-              {cancelled ? (
-                <p role="status">
-                  {t("workbench.modbusServer.live.cancelled")}
-                </p>
-              ) : null}
-              {live.error || (running && stop.error) ? (
-                <p role="alert" className="text-destructive">
-                  {live.error ?? stop.error}
-                </p>
-              ) : null}
-              {liveReport ? (
-                <>
-                  <p role="status">
-                    {t(
-                      `workbench.modbusServer.live.reason.${liveReport.reason}`,
-                    )}{" "}
-                    · {liveReport.processed.length}
-                  </p>
-                  <p className="text-xs tabular-nums">
-                    {slaveDiscardText(t, liveReport)}
-                  </p>
-                  <ol className="space-y-1 text-xs">
-                    {liveReport.processed.map((frame) => (
-                      <li key={String(frame.byteStart)}>
-                        {t(`workbench.modbusServer.live.frame.${frame.status}`)}
-                        {frame.checksum && ` (${frame.checksum})`}{" "}
-                        <code>
-                          #{String(frame.eventStart)}..{String(frame.eventEnd)}{" "}
-                          · [{String(frame.byteStart)}, {String(frame.byteEnd)})
-                        </code>
-                        {frame.confirmed !== undefined
-                          ? ` · ${t(frame.confirmed ? "workbench.modbusServer.live.txConfirmed" : "workbench.modbusServer.live.txUnknown")}`
-                          : null}
-                      </li>
-                    ))}
-                  </ol>
-                </>
-              ) : null}
-            </section>
-          ) : live.busy ? (
-            <p role="status">{t("workbench.modbusServer.live.previous")}</p>
-          ) : null}
-          {result ? (
-            <div className="space-y-2">
-              <p role="status" className="text-sm">
-                {result.status === "exception"
-                  ? t("workbench.modbusServer.exception", {
-                      code: result.exceptionCode,
-                    })
-                  : result.status === "discarded"
-                    ? t("workbench.modbusServer.discarded", {
-                        path: result.path,
-                      })
-                    : t(`workbench.modbusServer.result.${result.status}`)}
+                  ) : null}
+                </div>
+              </>
+            ) : (
+              <p className="text-sm">
+                {t("workbench.modbusServer.live.unavailable")}
               </p>
-              {"responseBytes" in result ? (
-                <output
-                  aria-label={t("workbench.modbus.responseFrame")}
-                  className="block wrap-anywhere rounded-md border p-2 font-mono text-xs"
-                >
-                  {formatHex(result.responseBytes)}
-                </output>
-              ) : null}
-            </div>
-          ) : null}
-          {model ? (
-            <details>
-              <summary className="cursor-pointer text-sm font-medium">
-                {t("workbench.modbusServer.current")}
-              </summary>
-              <pre
-                tabIndex={0}
-                aria-label={t("workbench.modbusServer.current")}
-                className="mt-2 max-h-52 overflow-auto rounded-md border p-2 text-xs"
+            )}
+            {review && access.available && (
+              <ModbusWriteReview
+                title={t("workbench.modbusServer.live.review")}
+                confirmLabel={t("workbench.modbusServer.live.confirm")}
+                trigger={trigger}
+                transport={draft.transport}
+                routing={draft.routing}
+                access={access}
+                unit={review.unitId}
+                onCancel={() => setReview(undefined)}
+                onConfirm={startLive}
               >
-                {JSON.stringify(model, null, 2)}
-              </pre>
-            </details>
-          ) : null}
-        </div>
+                <dt>{t("workbench.modbusServer.live.scope")}</dt>
+                <dd className="font-medium">
+                  {direct
+                    ? t("workbench.modbusServer.live.allUnits")
+                    : draft.transport === "tcp"
+                      ? t("workbench.modbusServer.live.onlyUnit", {
+                          unit: review.unitId,
+                        })
+                      : t("workbench.modbusServer.live.serial", {
+                          unit: review.unitId,
+                        })}
+                </dd>
+                <dt>{t("workbench.modbusServer.live.model")}</dt>
+                <dd>
+                  {model
+                    ? t("workbench.modbusServer.current")
+                    : t("workbench.modbusServer.initialValues")}
+                </dd>
+                <dt>{t("workbench.modbusServer.live.duration")}</dt>
+                <dd>{duration}</dd>
+                <dt>{t("workbench.modbusServer.live.limit")}</dt>
+                <dd>{requestLimit}</dd>
+                <dt>{t("workbench.modbusServer.live.delay")}</dt>
+                <dd>{replyDelay}</dd>
+                <dt>{t("workbench.modbusServer.live.behavior")}</dt>
+                <dd>{t("workbench.modbusServer.live.independent")}</dd>
+              </ModbusWriteReview>
+            )}
+            {live.busy ? (
+              <p role="status">
+                {t(
+                  running && stopRequested
+                    ? "workbench.modbusServer.live.stopping"
+                    : running && stop.busy
+                      ? "workbench.modbusServer.live.requestingStop"
+                      : `workbench.modbusServer.live.${phase}`,
+                )}
+              </p>
+            ) : null}
+            {cancelled ? (
+              <p role="status">{t("workbench.modbusServer.live.cancelled")}</p>
+            ) : null}
+            {live.error || (running && stop.error) ? (
+              <p role="alert" className="text-destructive">
+                {live.error ?? stop.error}
+              </p>
+            ) : null}
+            {liveReport ? (
+              <>
+                <p role="status">
+                  {t(`workbench.modbusServer.live.reason.${liveReport.reason}`)}{" "}
+                  · {liveReport.processed.length}
+                </p>
+                <p className="text-xs tabular-nums">
+                  {slaveDiscardText(t, liveReport)}
+                </p>
+                <ol className="space-y-1 text-xs">
+                  {liveReport.processed.map((frame) => (
+                    <li key={String(frame.byteStart)}>
+                      {t(`workbench.modbusServer.live.frame.${frame.status}`)}
+                      {frame.checksum && ` (${frame.checksum})`}{" "}
+                      <code>
+                        #{String(frame.eventStart)}..{String(frame.eventEnd)} ·
+                        [{String(frame.byteStart)}, {String(frame.byteEnd)})
+                      </code>
+                      {frame.confirmed !== undefined
+                        ? ` · ${t(frame.confirmed ? "workbench.modbusServer.live.txConfirmed" : "workbench.modbusServer.live.txUnknown")}`
+                        : null}
+                    </li>
+                  ))}
+                </ol>
+              </>
+            ) : null}
+          </section>
+        ) : live.busy ? (
+          <p role="status">{t("workbench.modbusServer.live.previous")}</p>
+        ) : null}
       </div>
     </ModbusPanel>
   );

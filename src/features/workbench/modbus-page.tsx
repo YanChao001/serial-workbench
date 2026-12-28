@@ -53,11 +53,11 @@ export default function ModbusPage({
         {t(page === "master" ? "nav.modbusMaster" : "nav.modbusSlave")}
       </h2>
       <Suspense fallback={<p role="status">{t("common.loading")}</p>}>
-        <div tabIndex={-1} ref={onReady}>
+        <div className="modbus-stage" tabIndex={-1} ref={onReady}>
           {page === "slave" ? (
             <Server key={deviceKey} access={slave} initiallyExpanded />
           ) : timeline && (timeline.available || timeline.followOnly) ? (
-            <div className="space-y-1" key={key}>
+            <div className="modbus-master-stage" key={key}>
               <Registers access={timeline} initiallyExpanded />
               {!timeline.followOnly && (
                 <Timeline key={deviceKey} access={timeline} />
