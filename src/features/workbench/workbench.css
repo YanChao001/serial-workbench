@@ -3058,6 +3058,10 @@
   color: var(--muted-foreground);
   font-size: 0.8rem;
 }
+.workbench-dialog:has(.workbench-command-editor[data-editor="group"]) {
+  --workbench-dialog-width: 34rem;
+  --workbench-dialog-height: auto;
+}
 .workbench-dialog-body:has(.workbench-command-editor),
 .workbench-dialog-body:has([data-state="active"] .workbench-file-protocol) {
   scroll-padding-block-end: calc(2 * var(--workbench-control-size) + 1.75rem);

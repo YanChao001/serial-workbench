@@ -1084,11 +1084,15 @@ export default function CommandLibraryPanel({
                 <p>{t("commandLibrary.chooseGroup")}</p>
               )}
               {visibleCommands?.length === 0 && (
-                <p role="status">
+                <p role="status" className="text-muted-foreground">
                   {t(
                     filter
                       ? "commandLibrary.noMatch"
-                      : "commandLibrary.noCommands",
+                      : !writable || !group
+                        ? "commandLibrary.noCommands"
+                        : moveSource
+                          ? "commandLibrary.emptyDestination"
+                          : "commandLibrary.firstCommand",
                   )}
                   {filter && commandPages && (
                     <span className="mt-1 block">
@@ -1173,6 +1177,7 @@ export default function CommandLibraryPanel({
       {editor && (
         <form
           className="workbench-command-editor grid gap-3"
+          data-editor={editor.kind}
           onBlur={() => {
             setHistory((current) =>
               current?.typing ? { ...current, typing: undefined } : current,
@@ -1196,6 +1201,23 @@ export default function CommandLibraryPanel({
           }}
         >
           <fieldset className="grid gap-3" disabled={busy || !writable}>
+            {editor.kind === "group" && (
+              <legend className="max-w-full wrap-anywhere">
+                {t(
+                  editor.isNew
+                    ? "commandLibrary.addGroup"
+                    : "commandLibrary.editGroup",
+                )}
+                {!editor.isNew && history?.baseline.editor.kind === "group" && (
+                  <>
+                    {" "}
+                    <bdi className="font-normal text-muted-foreground">
+                      {history.baseline.editor.value.name}
+                    </bdi>
+                  </>
+                )}
+              </legend>
+            )}
             <label className="grid gap-1 text-sm">
               {t("commandLibrary.name")}
               <Input

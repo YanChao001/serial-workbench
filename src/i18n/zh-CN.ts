@@ -5796,6 +5796,10 @@ export const zhCN = {
   "commandLibrary.noGroups": "暂无分组",
   "commandLibrary.addCommand": "新建命令",
   "commandLibrary.noCommands": "此分组暂无命令",
+  "commandLibrary.firstCommand":
+    "此分组暂无命令。可新建命令，或从其他分组移入。",
+  "commandLibrary.emptyDestination":
+    "此分组暂无命令。选择「放到组末尾」将命令移到这里。",
   "commandLibrary.previous": "上一页",
   "commandLibrary.next": "下一页",
   "commandLibrary.backToList": "返回列表",

@@ -586,6 +586,67 @@ async function letSaveFinish(page: Page, operations: number) {
 }
 
 for (const language of ["zh", "en"] as const) {
+  test(`group editor fits the form and restores its entry (${language})`, async ({
+    page,
+  }, info) => {
+    const zh = language === "zh";
+    await page.setViewportSize(
+      zh ? { width: 1400, height: 925 } : { width: 375, height: 360 },
+    );
+    const group = zh
+      ? "生产线 L03 / 温控器固件参数校验工装 / 站位 A"
+      : "Controller-" + "X".repeat(55);
+    const { entry, dialog } = await mockLibrary(page, {
+      language,
+      groupNames: [group],
+    });
+    const button = (name: string) =>
+      dialog.getByRole("button", { name, exact: true });
+    await entry.click();
+    await button(group).click();
+    const listHeight = await dialog.evaluate((el) => el.clientHeight);
+    for (const [create, label] of [
+      [false, zh ? "编辑分组" : "Edit group"],
+      [true, zh ? "新建分组" : "New group"],
+    ] as const) {
+      await button(label).click();
+      const input = dialog.getByRole("textbox", {
+        name: zh ? "名称" : "Name",
+        exact: true,
+      });
+      await expect(input).toBeFocused();
+      await expect(
+        dialog.getByRole("group", {
+          name: create ? label : label + " " + group,
+          exact: true,
+        }),
+      ).toBeVisible();
+      const back = button(zh ? "返回列表" : "Back to list");
+      await expect(back).toBeInViewport({ ratio: 1 });
+      await expect(input).toBeInViewport({ ratio: 1 });
+      await expect
+        .poll(() => dialog.evaluate((el) => el.clientHeight))
+        .toBeLessThan(listHeight * 0.9);
+      expect(
+        await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth),
+      ).toBe(true);
+      await dialog.screenshot({
+        path: info.outputPath(create ? "new-group.png" : "edit-group.png"),
+      });
+      await back.press("Enter");
+      await expect(button(label)).toBeFocused();
+      await expect
+        .poll(() => dialog.evaluate((el) => el.clientHeight))
+        .toBe(listHeight);
+    }
+    expect(
+      await page.evaluate(() => window.commandLibraryFixture.acceptedWrites),
+    ).toBe(0);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+  });
+
   test(`command lists keep notes and actions aligned (${language})`, async ({
     page,
   }, info) => {
@@ -642,7 +703,7 @@ for (const language of ["zh", "en"] as const) {
       .getByRole("button", { name: "Controller", exact: true })
       .click();
     await expect(
-      dialog.getByText(wide ? "此分组暂无命令" : "This group has no commands"),
+      dialog.getByText(wide ? "从其他分组移入" : "move one from another group"),
     ).toBeVisible();
     expect(
       await page.evaluate(() => window.commandLibraryFixture.acceptedWrites),
@@ -868,6 +929,9 @@ test("a held place at end action cannot follow the selected destination", async 
   await expect(end).toHaveAccessibleDescription(
     /Move Command 0 from Modem.*Controller/,
   );
+  await expect(
+    dialog.getByText(/Select “Place at end of group”/),
+  ).toBeVisible();
   await dialog.screenshot({ path: info.outputPath("held-destination.png") });
   expect(
     await page.evaluate(() => window.commandLibraryFixture.lastMove),
