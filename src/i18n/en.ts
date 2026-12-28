@@ -56,7 +56,7 @@ export const en = {
   "plugins.market.publisher": "Publisher: {source}",
   "plugins.market.verifyPublisher": "Verify publisher",
   "plugins.market.source": "Publisher {source} / {key}",
-  "plugins.market.fingerprint": "Public key fingerprint {digest}",
+  "plugins.market.copyFingerprint": "Copy fingerprint",
   "plugins.market.sourceRequired":
     "Trust this exact publisher key in Manage sources before installing.",
   "plugins.market.submitting": "Submitting installation…",

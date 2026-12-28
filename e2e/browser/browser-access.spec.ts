@@ -7,22 +7,11 @@ import {
 } from "../browser-takeover-locators";
 import { en } from "../../src/i18n/en";
 import { zhCN } from "../../src/i18n/zh-CN";
-import { fixtureDevice, seedWorkbenchFixture } from "./workbench.fixture";
-
-async function delayPairingCopy(page: Page) {
-  const gate = await page.evaluateHandle(() => {
-    let finish!: (fail: boolean) => void;
-    window.workbenchFixture.clipboardGate = new Promise<void>(
-      (resolve, reject) => {
-        finish = (fail) =>
-          fail ? reject({ code: "CLIPBOARD_WRITE_FAILED" }) : resolve();
-      },
-    );
-    return { finish };
-  });
-  return (fail = false) =>
-    gate.evaluate((pending, failed) => pending.finish(failed), fail);
-}
+import {
+  delayClipboardWrite,
+  fixtureDevice,
+  seedWorkbenchFixture,
+} from "./workbench.fixture";
 
 for (const language of ["en", "zh"] as const) {
   test(`pairing clipboard accepts one request and leaves revoke available (${language})`, async ({
@@ -59,7 +48,7 @@ for (const language of ["en", "zh"] as const) {
     const initial = await code.boundingBox();
     const writes = () =>
       page.evaluate(() => window.workbenchFixture.copiedLanInfo.length);
-    const finish = await delayPairingCopy(page);
+    const finish = await delayClipboardWrite(page);
     await page.keyboard.press("Tab");
     await expect(copy).toBeFocused();
     await page.keyboard.press("Enter");
@@ -90,7 +79,7 @@ for (const language of ["en", "zh"] as const) {
     await expect(copy).toHaveText(t["browserAccess.copied"]);
     await expect(copy).toBeFocused();
     await expect(dialog.getByRole("alert")).toHaveCount(0);
-    const late = await delayPairingCopy(page);
+    const late = await delayClipboardWrite(page);
     await copy.press("Enter");
     await expect.poll(writes).toBe(zh ? 3 : 2);
     await revoke.press("Enter");
@@ -579,7 +568,7 @@ test("cached settings never reopen a previous pairing code after leaving during 
   });
   await configure.click();
   await dialog.getByRole("button", { name: en["browserAccess.pair"] }).click();
-  const finish = await delayPairingCopy(page);
+  const finish = await delayClipboardWrite(page);
   await copy.press("Enter");
   await expect
     .poll(() =>

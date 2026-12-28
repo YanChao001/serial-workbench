@@ -48,7 +48,7 @@ export const zhCN = {
   "plugins.market.publisher": "发布者：{source}",
   "plugins.market.verifyPublisher": "核对发布者",
   "plugins.market.source": "发布来源 {source} / {key}",
-  "plugins.market.fingerprint": "公钥指纹 {digest}",
+  "plugins.market.copyFingerprint": "复制指纹",
   "plugins.market.sourceRequired": "请先在「管理来源」中信任此公钥。",
   "plugins.market.submitting": "正在提交安装…",
   "plugins.market.installing": "正在下载并验证安装包…",
