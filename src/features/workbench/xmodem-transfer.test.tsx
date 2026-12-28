@@ -8,6 +8,7 @@ import { createTranslator } from "@/i18n/translate";
 import type { HostContextValue } from "@/providers/host-context";
 import { operationText } from "./operation-text";
 import { operation } from "./test-fixtures";
+import { WorkbenchBeforeLeave } from "./workbench-dialog-exit";
 import { xmodemReceive, xmodemSend } from "./file-protocol-actions";
 import { allowControlActions } from "./session-controls.test-fixtures";
 import { XmodemTransfer } from "./xmodem-transfer";
@@ -75,7 +76,14 @@ function fixture(actionId: string) {
       operationText={operationText(t, (code) => code ?? "Failed")}
     />
   );
-  const view = render(panel([]));
+  const listeners = new Set<() => void>();
+  const view = render(panel([]), {
+    wrapper: ({ children }) => (
+      <WorkbenchBeforeLeave.Provider value={listeners}>
+        {children}
+      </WorkbenchBeforeLeave.Provider>
+    ),
+  });
   return {
     user,
     file,
@@ -83,10 +91,64 @@ function fixture(actionId: string) {
     readCursor,
     admitted,
     cancel,
+    leave: () => listeners.forEach((stop) => stop()),
     refresh: (operations: Operation[], disabled = false, revision = "21") =>
       view.rerender(panel(operations, disabled, revision)),
   };
 }
+
+it.each(["restricted", "revision", "competing", "leave"] as const)(
+  "discards a late replacement after %s without unlocking the next picker",
+  async (change) => {
+    const { user, host, file, admitted, refresh, leave } = fixture(xmodemSend);
+    const choose = screen.getByRole("button", { name: "Select source file" });
+    const send = screen.getByRole("button", { name: "Send with XMODEM" });
+    const source = screen.getByRole("textbox", { name: "Source file" });
+    await user.click(choose);
+    let release!: (file: SelectedFileResource) => void;
+    let retry!: (file: SelectedFileResource) => void;
+    host.pickFile
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          release = resolve;
+        }),
+      )
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          retry = resolve;
+        }),
+      );
+    await user.click(choose);
+    const signal = host.pickFile.mock.calls[1]?.[1];
+    if (change === "leave") act(() => leave());
+    else
+      refresh(
+        change === "competing"
+          ? [
+              {
+                ...admitted,
+                actionId: "swb.builtin.file-protocol.kermit-receive",
+              },
+            ]
+          : [],
+        change === "restricted",
+        change === "revision" ? "22" : "21",
+      );
+    refresh([]);
+    expect(signal?.aborted).toBe(true);
+    expect(source).toHaveValue(file.name);
+    expect(send).toBeEnabled();
+    await user.click(choose);
+    await act(async () => release({ ...file, name: "late.bin" }));
+    expect(source).toHaveValue(file.name);
+    expect(send).toBeDisabled();
+    expect(choose).toHaveAttribute("aria-disabled", "true");
+    await act(async () => retry({ ...file, name: "current.bin" }));
+    expect(source).toHaveValue("current.bin");
+    expect(send).toBeEnabled();
+    expect(host.invoke).not.toHaveBeenCalled();
+  },
+);
 
 it.each(["restricted", "revision", "competing"] as const)(
   "retires a pending cursor after %s even if the session becomes ready again",

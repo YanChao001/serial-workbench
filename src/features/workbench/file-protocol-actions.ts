@@ -128,18 +128,25 @@ export function useFileProtocolTask(
   const blocked = disabled || !!active || occupied;
   const busy = work.busy || blocked;
   const noticeId = useId();
-  const cursorWait = useRef<AbortSignal | null>(null);
-  const [phase, setPhase] = useState<"preparing" | "interrupted">();
+  const preparation = useRef<AbortSignal | null>(null);
+  const [phase, setPhase] = useState<
+    | "preparing"
+    | "interrupted"
+    | "pickerStopped"
+    | { trigger: { current: HTMLButtonElement } }
+  >();
   const { cancelWait } = work;
   const invalidate = useCallback(() => {
-    const signal = cursorWait.current;
+    const signal = preparation.current;
     if (!signal) return;
-    cursorWait.current = null;
+    preparation.current = null;
     cancelWait(signal);
-    setPhase("interrupted");
+    setPhase((waiting) =>
+      typeof waiting === "object" ? "pickerStopped" : "interrupted",
+    );
   }, [cancelWait]);
   useBeforeWorkbenchLeave(invalidate);
-  // 只撤回读取流位置的准备阶段。发起后继续观察原任务，是否接纳由 Host 决定。
+  // 只撤回选文件或读取流位置的准备阶段。发起后继续观察原任务，是否接纳由 Host 决定。
   useLayoutEffect(
     () => invalidate,
     [
@@ -156,6 +163,7 @@ export function useFileProtocolTask(
     if (active) return;
     if (disabled) return writeNotice ?? t(`workbench.${kind}.unavailable`);
     if (occupied) return t("workbench.fileProtocol.occupied");
+    if (typeof phase === "object") return t("workbench.fileProtocol.picking");
     if (phase) return t(`workbench.fileProtocol.${phase}`);
   }
 
@@ -306,18 +314,21 @@ export function useFileProtocolTask(
     if (busy) return;
     const document = button.ownerDocument;
     const returnFocus = document.activeElement === button;
-    void work
-      .run(async (signal) => {
+    void work.run(async (signal) => {
+      preparation.current = signal;
+      setPhase({ trigger: { current: button } });
+      try {
         const picked = await host.pickFile(role, signal);
         signal.throwIfAborted();
-        if (picked) {
+        if (picked) accept(picked);
+      } finally {
+        if (preparation.current === signal) {
+          preparation.current = null;
           setPhase(undefined);
-          accept(picked);
+          if (returnFocus) restorePickerFocus(button);
         }
-      })
-      .then(() => {
-        if (returnFocus) restorePickerFocus(button);
-      });
+      }
+    });
   }
 
   function start(actionId: string, params: Call["params"]) {
@@ -325,18 +336,18 @@ export function useFileProtocolTask(
     void work.run(async (signal) => {
       let startEventSeq: string | undefined;
       if (kind !== "ascii" && kind !== "readback") {
-        cursorWait.current = signal;
+        preparation.current = signal;
         setPhase("preparing");
         try {
           startEventSeq = await readCursor(signal);
           signal.throwIfAborted();
         } finally {
-          if (cursorWait.current === signal) {
-            cursorWait.current = null;
+          if (preparation.current === signal) {
+            preparation.current = null;
             setPhase(undefined);
           }
         }
-      }
+      } else setPhase(undefined);
       const accepted = await host.invoke(
         {
           actionId,
@@ -371,6 +382,10 @@ export function useFileProtocolTask(
     work,
     notice: hint,
     noticeId: hint ? noticeId : undefined,
+    picker:
+      typeof phase === "object"
+        ? { trigger: phase.trigger, stop: invalidate }
+        : undefined,
     operation,
     active,
     fromForm: !!operationId && operationId === startedId,

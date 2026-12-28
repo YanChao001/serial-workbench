@@ -2428,6 +2428,9 @@ export const zhCN = {
   "workbench.xmodem.modes": "传输方式",
   "workbench.xmodem.scrollLeft": "向左查看传输方式",
   "workbench.xmodem.scrollRight": "向右查看传输方式",
+  "workbench.fileProtocol.picking": "正在选择文件或保存位置…",
+  "workbench.fileProtocol.pickerStopped":
+    "已停止等待，选择未更改。若文件窗口仍打开，请先关闭再重选。",
   "workbench.fileProtocol.preparing": "正在读取传输起点…",
   "workbench.fileProtocol.interrupted": "传输未启动。请核对会话后重新开始。",
   "workbench.fileProtocol.occupied": "其他文件协议正在使用此会话。",
@@ -2468,7 +2471,7 @@ export const zhCN = {
   "workbench.firmware.dfuTarget": "USB 目标",
   "workbench.firmware.dfuSelect": "选择设备",
   "workbench.firmware.dfuScan": "扫描 USB",
-  "workbench.firmware.stopWaiting": "停止等待",
+  "workbench.stopWaiting": "停止等待",
   "workbench.firmware.probeWaitStopped":
     "已停止等待。工具可能仍在运行，请重新扫描并核对目标。",
   "workbench.firmware.dfuScanning": "正在扫描 USB…",
