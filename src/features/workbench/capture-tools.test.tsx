@@ -15,6 +15,7 @@ import { Toaster } from "sonner";
 import { clearUserLog, getUserLog } from "@/lib/user-log";
 import userEvent from "@testing-library/user-event";
 import { defaults, type ActionSpec } from "@serial-workbench/contracts";
+import { WorkbenchBeforeLeave } from "./workbench-dialog-exit";
 import { CaptureTools } from "./capture-tools";
 import type { RedactionPreview } from "./capture-redaction-fields";
 import { operation, verification } from "./test-fixtures";
@@ -451,7 +452,7 @@ it("shows actual corrupt and discontinuous evidence then recovers only the verif
   expect(screen.getByText("volume · Damaged")).toBeVisible();
   expect(screen.getByText(toolLabels.recoveryPreservesSource)).toBeVisible();
   fireEvent.click(
-    screen.getByRole("button", { name: "Select capture target" }),
+    screen.getByRole("button", { name: toolLabels.selectRecoveryTarget }),
   );
   await waitFor(() =>
     expect(
@@ -515,7 +516,7 @@ it("retires recovery and all export targets on source replacement but not picker
   await user.click(screen.getByRole("tab", { name: "Playback" }));
   await choose();
   await user.click(button("Verify capture"));
-  await user.click(button("Select capture target"));
+  await user.click(button(toolLabels.selectRecoveryTarget));
   await user.click(button("Select JSONL destination"));
   await selectOption("Export format", "CSV");
   await user.click(button("Select CSV destination"));
@@ -789,6 +790,54 @@ it("uses a separately picked CSV destination and keeps the JSONL destination", a
     ),
   );
 });
+it("leaves the playback page usable after cancelling close and ignores an old source during retry", async () => {
+  const listeners = new Set<() => void>();
+  let finish!: (file: typeof selectedFile) => void;
+  let retry!: (file: typeof selectedFile) => void;
+  const pickFile = vi
+    .fn()
+    .mockResolvedValueOnce(selectedFile)
+    .mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    )
+    .mockReturnValueOnce(
+      new Promise((resolve) => {
+        retry = resolve;
+      }),
+    );
+  const replay = vi.fn();
+  render(
+    <WorkbenchBeforeLeave.Provider value={listeners}>
+      <CaptureTools
+        openPlayback
+        contextKey="host:1"
+        labels={toolLabels}
+        sessionRefs={[]}
+        pickFile={pickFile}
+        watchActions={allowControlActions}
+        onReplay={replay}
+      />
+    </WorkbenchBeforeLeave.Provider>,
+  );
+  const choose = screen.getByRole("button", { name: toolLabels.selectCapture });
+  fireEvent.click(choose);
+  await screen.findByDisplayValue(selectedFile.name);
+  fireEvent.click(choose);
+  fireEvent.click(choose);
+  expect(pickFile).toHaveBeenCalledTimes(2);
+  act(() => listeners.forEach((stop) => stop()));
+  expect(pickFile.mock.calls[1]![1].aborted).toBe(true);
+  fireEvent.click(choose);
+  await act(async () => finish({ ...selectedFile, name: "obsolete.swbc" }));
+  expect(screen.getByDisplayValue(selectedFile.name)).toBeVisible();
+  expect(choose).toHaveAttribute("aria-disabled", "true");
+  await act(async () => retry({ ...selectedFile, name: "current.swbc" }));
+  expect(screen.getByDisplayValue("current.swbc")).toBeVisible();
+  expect(replay).not.toHaveBeenCalled();
+});
+
 it("uses the enabled SQLite formatter and drops its destination when that formatter disappears", async () => {
   const actionId = "swb.market.sqlite-log.export";
   const spec: ActionSpec = {
@@ -887,6 +936,25 @@ it("uses the enabled SQLite formatter and drops its destination when that format
   expect(screen.queryByDisplayValue(destination.name)).toBeNull();
   expect(exportButton).toBeDisabled();
   expect(props.onExport).not.toHaveBeenCalled();
+  let finish!: (file: typeof destination) => void;
+  props.pickFile.mockReturnValueOnce(
+    new Promise((done) => {
+      finish = done;
+    }),
+  );
+  const chooseExport = screen.getByRole("button", {
+    name: "Select export destination",
+  });
+  fireEvent.click(chooseExport);
+  const pending = props.pickFile.mock.calls.at(-1)?.[1] as AbortSignal;
+  view.rerender(<CaptureTools {...props} catalog={[]} />);
+  view.rerender(<CaptureTools {...props} catalog={[spec]} />);
+  await act(async () => finish(destination));
+  await selectOption("Export format", "SQLite");
+  expect(screen.queryByDisplayValue(destination.name)).toBeNull();
+  expect(pending.aborted).toBe(true);
+  expect(exportButton).toBeDisabled();
+  expect(props.onPluginExport).toHaveBeenCalledTimes(1);
 });
 it("tracks the actual verification operation and retains its report when recovery fails", async () => {
   const selected = { ...operation("verify"), state: "running" as const };
@@ -941,7 +1009,7 @@ it("tracks the actual verification operation and retains its report when recover
     />,
   );
   fireEvent.click(
-    screen.getByRole("button", { name: "Select capture target" }),
+    screen.getByRole("button", { name: toolLabels.selectRecoveryTarget }),
   );
   await waitFor(() =>
     expect(
@@ -1011,10 +1079,10 @@ it("locks the accepted recovery to its destination and requires a fresh verifica
   const button = (name: string) => screen.getByRole("button", { name });
   await user.click(button(toolLabels.selectCapture));
   await user.click(button(toolLabels.verify));
-  await user.click(button(toolLabels.selectTarget));
+  await user.click(button(toolLabels.selectRecoveryTarget));
   await user.click(button(toolLabels.recoverPrefix));
   await screen.findByText("Running");
-  expect(button(toolLabels.selectTarget)).toBeDisabled();
+  expect(button(toolLabels.selectRecoveryTarget)).toBeDisabled();
   expect(button(toolLabels.verify)).toBeDisabled();
   expect(button(toolLabels.selectCapture)).toBeDisabled();
   view.rerender(
@@ -1034,7 +1102,7 @@ it("locks the accepted recovery to its destination and requires a fresh verifica
       ]}
     />,
   );
-  expect(button(toolLabels.selectTarget)).toBeDisabled();
+  expect(button(toolLabels.selectRecoveryTarget)).toBeDisabled();
   expect(button(toolLabels.selectCapture)).toBeEnabled();
   expect(screen.getByDisplayValue(target.name)).toBeVisible();
   const retry = button("Verify again");
@@ -1046,7 +1114,7 @@ it("locks the accepted recovery to its destination and requires a fresh verifica
   ).toBeNull();
   expect(button(toolLabels.recoverPrefix)).toBeDisabled();
   expect(props.onRecover).toHaveBeenCalledOnce();
-  await user.click(button(toolLabels.selectTarget));
+  await user.click(button(toolLabels.selectRecoveryTarget));
   await user.click(button(toolLabels.recoverPrefix));
   expect(props.onRecover).toHaveBeenLastCalledWith(
     expect.objectContaining({
@@ -1055,7 +1123,7 @@ it("locks the accepted recovery to its destination and requires a fresh verifica
     }),
     expect.any(AbortSignal),
   );
-  expect(button(toolLabels.selectTarget)).toBeDisabled();
+  expect(button(toolLabels.selectRecoveryTarget)).toBeDisabled();
   expect(screen.getByDisplayValue(target.name)).toBeVisible();
   expect(
     screen.getByRole("group", { name: toolLabels.recoverPrefix }),
@@ -1290,10 +1358,10 @@ it("observes a complete recovery token and selected destination without starting
   fireEvent.click(screen.getByRole("button", { name: "Verify capture" }));
   await screen.findByLabelText("Container complete");
   expect(
-    screen.getByRole("button", { name: "Select capture target" }),
+    screen.getByRole("button", { name: toolLabels.selectRecoveryTarget }),
   ).toBeEnabled();
   fireEvent.click(
-    screen.getByRole("button", { name: "Select capture target" }),
+    screen.getByRole("button", { name: toolLabels.selectRecoveryTarget }),
   );
   await screen.findByDisplayValue("recovery-target");
   expect(recover).not.toHaveBeenCalled();

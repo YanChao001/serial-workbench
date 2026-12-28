@@ -90,6 +90,8 @@ export const toolLabels = {
     invalidRule: "Invalid redaction rule",
   },
   selectTarget: "Select capture target",
+  selectRecoveryTarget: "Select recovery destination",
+  fileWaitStopped: "Stopped waiting. This selection will be ignored.",
   selectCapture: "Select capture source",
   writeMode: "Write mode",
   createNew: "Create new",

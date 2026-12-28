@@ -5,11 +5,11 @@ import { useBeforeWorkbenchLeave } from "./workbench-dialog-exit";
 
 type SourceKind = "choose" | "drop";
 
-// 只撤回尚在选取的源文件。发送与回执也使用同一个 action，不能一起取消。
+// 只撤回尚在选取的文件。已提交任务与回执也使用同一个 action，不能一起取消。
 export function useTransferSelection(
   { run, cancelWait }: ReturnType<typeof useToolAction>,
   blocked: boolean,
-  revision?: string,
+  scope?: string,
 ) {
   const trigger = useRef<HTMLButtonElement>(null);
   const pending = useRef<AbortSignal | null>(null);
@@ -23,7 +23,7 @@ export function useTransferSelection(
   }, [cancelWait]);
   useBeforeWorkbenchLeave(stop);
   // 会话、设备和连接代次由外层 contextKey 隔离。
-  useLayoutEffect(() => stop, [stop, blocked, revision]);
+  useLayoutEffect(() => stop, [stop, blocked, scope]);
 
   function select(
     kind: SourceKind,

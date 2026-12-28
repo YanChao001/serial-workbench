@@ -7,6 +7,7 @@ import { repeatEnterAfterTab } from "./keyboard";
 import { holdWorkbenchChunk } from "./hold-workbench-chunk";
 import { openProtocolTransfer, transferFile } from "./file-transfer.fixture";
 import {
+  holdNextFile,
   publishSessionChange,
   seedWorkbenchFixture,
 } from "./workbench.fixture";
@@ -66,17 +67,7 @@ for (const kind of ["choose", "drop"] as const) {
     await dialog.getByRole("tab", { name: "General", exact: true }).click();
     const range = dialog.getByLabel("Bytes to send", { exact: true });
     await expect(range).toHaveText("[2, 5) / 10");
-    await page.evaluate(
-      (old) => {
-        const fixture = window.workbenchFixture;
-        fixture.holdSource = () =>
-          new Promise((resolve) => {
-            delete fixture.holdSource;
-            fixture.releaseSource = () => resolve(old);
-          });
-      },
-      transferFile("old", "old.bin", "20"),
-    );
+    const hold = await holdNextFile(page, transferFile("old", "old.bin", "20"));
     if (kind === "choose") await pick.press("Enter");
     else {
       await dialog
@@ -89,9 +80,7 @@ for (const kind of ["choose", "drop"] as const) {
           );
         });
     }
-    await expect
-      .poll(() => page.evaluate(() => !!window.workbenchFixture.releaseSource))
-      .toBe(true);
+    await hold.started();
     await expect(send).toBeDisabled();
     await dialog.screenshot({
       path: info.outputPath("raw-" + kind + "-pending.png"),
@@ -116,7 +105,7 @@ for (const kind of ["choose", "drop"] as const) {
       await expect(pick).toBeFocused();
     }
     await expect(send).toBeEnabled();
-    await page.evaluate(() => window.workbenchFixture.releaseSource?.());
+    await hold.release();
     await expect(dialog.getByLabel("Source file", { exact: true })).toHaveValue(
       "payload.bin",
     );

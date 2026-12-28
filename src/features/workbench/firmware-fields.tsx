@@ -382,7 +382,7 @@ export function FirmwareFilePicker({
         >
           {file
             ? t("workbench.firmware.fileKept", { name: file.name })
-            : t("workbench.firmware.fileWaitStopped")}
+            : t("workbench.fileWaitStopped")}
         </p>
       )}
       {pickError && (

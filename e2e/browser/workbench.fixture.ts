@@ -179,8 +179,8 @@ export type WorkbenchFixture = {
   offerSessionWindow: (payload: unknown) => number;
   dropTransferFile: (x: number, y: number, generation?: string) => number;
   transferDropClaims: string[];
-  holdSource?: () => Promise<SelectedFileResource>;
-  releaseSource?: () => void;
+  holdFile?: () => Promise<SelectedFileResource>;
+  releaseFile?: () => void;
   sourceReadCount: number;
   rejectSourceRead?: boolean;
   receiptStarts: string[];
@@ -555,6 +555,27 @@ export async function holdSessionClose(page: Page) {
   return async () => {
     await page.evaluate(() => window.workbenchFixture.finishSessionClose!());
     await expect.poll(pending).toBe(false);
+  };
+}
+
+export async function holdNextFile(page: Page, file: SelectedFileResource) {
+  await page.evaluate((selected) => {
+    const fixture = window.workbenchFixture;
+    fixture.holdFile = () =>
+      new Promise((resolve) => {
+        delete fixture.holdFile;
+        fixture.releaseFile = () => {
+          delete fixture.releaseFile;
+          resolve(selected);
+        };
+      });
+  }, file);
+  return {
+    started: () =>
+      expect
+        .poll(() => page.evaluate(() => !!window.workbenchFixture.releaseFile))
+        .toBe(true),
+    release: () => page.evaluate(() => window.workbenchFixture.releaseFile?.()),
   };
 }
 
@@ -3231,7 +3252,7 @@ export async function seedWorkbenchFixture(
               )
                 throw new Error("Invalid drop claim");
               fixture.transferDropClaims.push(args.ticket);
-              if (fixture.holdSource) return fixture.holdSource();
+              if (fixture.holdFile) return fixture.holdFile();
               return transferSource ?? null;
             case "choose_file_resource": {
               fixture.filePickerCalls.push({
@@ -3239,6 +3260,7 @@ export async function seedWorkbenchFixture(
                 generation: String(args.generation),
                 captureNameHint: args.captureNameHint as CaptureNameHint | null,
               });
+              if (fixture.holdFile) return fixture.holdFile();
               if (args.role === "captureSource" && fixture.captureSources)
                 return fixture.captureSources.shift() ?? null;
               if (
@@ -3285,8 +3307,6 @@ export async function seedWorkbenchFixture(
                 return batchDirectory ?? null;
               if (args.role === "source" && batchSources)
                 return batchSources.shift() ?? null;
-              if (args.role === "source" && fixture.holdSource)
-                return fixture.holdSource();
               if (args.role === "source" && transferSource)
                 return transferSource;
               if (args.role === "source" && plugin) {

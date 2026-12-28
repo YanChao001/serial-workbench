@@ -2799,7 +2799,7 @@ export const en = {
   "workbench.firmware.listFailed": "Could not load flash tools.",
   "workbench.firmware.fileKept":
     "Stopped waiting. Kept {name}. Close any open file dialog before choosing again.",
-  "workbench.firmware.fileWaitStopped":
+  "workbench.fileWaitStopped":
     "Stopped waiting. This selection will be ignored. Close any open file dialog before choosing again.",
   "workbench.firmware.filePicking": "Choosing firmware…",
   "workbench.firmware.fileHostMismatch":
@@ -3110,6 +3110,8 @@ export const en = {
     "Complete or correct the rules on the Edit rules tab.",
   "workbench.tools.redaction.invalidRule":
     "Check the expression and replacement for this rule.",
+  "workbench.tools.selectRecoveryTarget":
+    "Choose where to save the recovered copy",
   "workbench.tools.selectTarget": "Select capture destination",
   "workbench.tools.selectCapture": "Select capture file",
   "workbench.tools.writeMode": "Write mode",
