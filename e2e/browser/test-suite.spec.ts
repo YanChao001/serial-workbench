@@ -436,6 +436,112 @@ function singleCaseSuite(name: string) {
   });
 }
 
+test("JSON colors follow the native suite draft through edits, wrapping and scroll", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 420, height: 560 });
+  await seedWorkbenchFixture(page, {
+    language: "zh",
+    theme: "dark",
+    automation: { action, state: "ready" },
+  });
+  const dialog = await openSuite(page, true);
+  const editor = dialog.getByRole("textbox", { name: "套件定义（JSON）" });
+  const layer = dialog.locator(".workbench-json-ink");
+  const name = '温度 "A" <b>01</b> 🌡';
+  const text = JSON.stringify(
+    {
+      version: 1,
+      name,
+      cases: [
+        {
+          name: "读取电压",
+          skip: false,
+          sequence: {
+            version: 1,
+            steps: [{ kind: "send", hex: "53", expect: { hex: "53" } }],
+          },
+        },
+      ],
+    },
+    null,
+    2,
+  );
+  await editor.fill(text);
+  await editor.press("Control+Home");
+  await expect(layer).toHaveAttribute("aria-hidden", "true");
+  expect(await layer.textContent()).toBe(text);
+  await expect(layer.locator("b")).toHaveCount(0);
+  const colors = await layer.evaluate((el) =>
+    ["property", "string", "number", "boolean"].map((kind) => {
+      const node = el.querySelector('[data-token="' + kind + '"]');
+      if (!node) throw Error(kind);
+      return getComputedStyle(node).color;
+    }),
+  );
+  expect(new Set(colors).size).toBe(4);
+  await dialog.screenshot({ path: info.outputPath("json-suite-zh.png") });
+  await editor.press("Control+End");
+  await page.keyboard.type("x");
+  await expect(editor).toHaveValue(text + "x");
+  await editor.press("Control+z");
+  await expect(editor).toHaveValue(text);
+  await editor.press("Control+a");
+  await expect(editor).toBeFocused();
+  await editor.dispatchEvent("compositionstart", { data: "中" });
+  await expect(layer).toHaveCount(0);
+  await expect(editor).not.toHaveCSS("color", "rgba(0, 0, 0, 0)");
+  await editor.dispatchEvent("compositionend", { data: "中" });
+  await expect(layer).toBeVisible();
+  expect(
+    await editor.evaluate((node: HTMLTextAreaElement) => [
+      node.selectionStart,
+      node.selectionEnd,
+    ]),
+  ).toEqual([0, text.length]);
+  const longText =
+    Array.from({ length: 18 }, (_, n) =>
+      JSON.stringify({
+        index: n,
+        enabled: true,
+        tag: null,
+        description: name.repeat(4),
+      }),
+    ).join("\n") + "\n";
+  await editor.fill(longText);
+  for (const width of [420, 1024]) {
+    await page.setViewportSize({ width, height: 560 });
+    await editor.press("Control+End");
+    await expect
+      .poll(() =>
+        editor.evaluate((node: HTMLTextAreaElement) => {
+          const mirror = node.previousElementSibling;
+          if (!mirror) return null;
+          return [
+            node.clientWidth - mirror.clientWidth,
+            node.scrollHeight - mirror.scrollHeight,
+            node.scrollTop - mirror.scrollTop,
+            node.scrollTop > 0,
+          ];
+        }),
+      )
+      .toEqual([0, 0, 0, true]);
+  }
+  await editor.fill('{"unfinished":"中文');
+  expect(await layer.textContent()).toBe('{"unfinished":"中文');
+  await editor.fill("[]".repeat(4096));
+  await expect(layer).toHaveCount(0);
+  await expect(editor).toHaveValue("[]".repeat(4096));
+  await editor.fill(text);
+  await page.emulateMedia({ forcedColors: "active" });
+  await expect(layer).toBeHidden();
+  await expect(editor).not.toHaveCSS("color", "rgba(0, 0, 0, 0)");
+  expect(await suiteCalls(page)).toHaveLength(0);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
 test("Chinese narrow results keep a long case name, timeout and operation together", async ({
   page,
 }, info) => {

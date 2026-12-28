@@ -2252,6 +2252,9 @@ test("auto-reply preview exposes the exact request, response, and delay before a
   });
   await expect(editor).toBeFocused();
   const original = await editor.inputValue();
+  await expect(
+    dialog.locator(".workbench-json-ink [data-token=boolean]"),
+  ).toHaveText("true");
   const arm = dialog.getByRole("button", { name: "Arm rule", exact: true });
   const preview = dialog
     .locator("dl")

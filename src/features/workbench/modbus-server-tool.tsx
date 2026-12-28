@@ -31,6 +31,7 @@ import { Button } from "@/components/ui/button";
 import { ModbusServerTable } from "./modbus-server-table";
 import { NumericDraftInput } from "./numeric-draft-input";
 import { Textarea } from "@/components/ui/textarea";
+import { JsonTextarea } from "./json-textarea";
 import { useI18n } from "@/providers/i18n";
 import { useUnsavedWork } from "@/providers/unsaved-work";
 import { changedDraft, ProtocolDraftButton } from "./protocol-draft-button";
@@ -631,14 +632,15 @@ export default function ModbusServerTool({
             onOpen={focusModel}
           >
             <fieldset className="min-w-0 space-y-2" disabled={live.busy}>
-              <label className="grid gap-1.5 text-sm" htmlFor={id + "-model"}>
-                {t("workbench.modbusServer.model")}
-                <Textarea
+              <div className="grid gap-1.5 text-sm">
+                <label htmlFor={id + "-model"}>
+                  {t("workbench.modbusServer.model")}
+                </label>
+                <JsonTextarea
                   ref={modelEditor}
                   id={id + "-model"}
                   value={draft.definition}
-                  className="h-56 min-h-16 resize-y font-mono text-xs"
-                  spellCheck={false}
+                  className="h-56 min-h-16 resize-y"
                   aria-invalid={issue?.field === "model"}
                   aria-describedby={
                     issue?.field === "model" ? id + "-error" : undefined
@@ -647,7 +649,7 @@ export default function ModbusServerTool({
                     change({ definition: event.currentTarget.value })
                   }
                 />
-              </label>
+              </div>
               {issue?.field === "model" && feedback}
             </fieldset>
             {model && advanced ? (

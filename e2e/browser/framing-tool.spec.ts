@@ -1502,6 +1502,13 @@ for (const language of ["zh", "en"] as const) {
     expect(
       JSON.parse(await model.inputValue()).tables.holdingRegisters[0].values[3],
     ).toBe(4660);
+    const ink = page
+      .locator(".workbench-json-source")
+      .filter({ has: model })
+      .locator(".workbench-json-ink");
+    await expect(ink.locator('[data-token="property"]').first()).toBeVisible();
+    expect(await ink.textContent()).toBe(await model.inputValue());
+    await photo("slave-json");
     const advancedToggle = page.getByRole("button", {
       name: t["workbench.modbusServer.advanced"],
     });

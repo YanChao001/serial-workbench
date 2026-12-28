@@ -27,7 +27,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import { Textarea } from "@/components/ui/textarea";
+import { JsonTextarea } from "./json-textarea";
 import { nativeErrorText } from "@/lib/native-error";
 import { rpcJsonObject } from "@/lib/rpc-json";
 import { isTauri, saveTextExport } from "@/lib/tauri";
@@ -692,12 +692,14 @@ export function RuleTriggerTool({
         {!following && (
           <div className="workbench-form-grid workbench-sequence-form">
             <div className="grid min-w-0 content-start gap-1">
-              <label className="grid gap-2 text-sm">
-                {t("ruleTrigger.definition")}
-                <Textarea
+              <div className="grid min-w-0 gap-2 text-sm">
+                <label htmlFor={id + "-definition"}>
+                  {t("ruleTrigger.definition")}
+                </label>
+                <JsonTextarea
+                  id={id + "-definition"}
                   ref={editor}
-                  className="workbench-sequence-source min-w-0 font-mono text-xs"
-                  spellCheck={false}
+                  className="workbench-sequence-source"
                   value={definition}
                   readOnly={draftLocked}
                   aria-invalid={Boolean(definitionError) || undefined}
@@ -713,7 +715,7 @@ export function RuleTriggerTool({
                     setNotice(undefined);
                   }}
                 />
-              </label>
+              </div>
               {definitionError && (
                 <p
                   id={id + "-invalid"}
