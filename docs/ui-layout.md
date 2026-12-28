@@ -473,6 +473,7 @@
 | P1     | 固件 → 选取文件与重试                              | [#1766](https://github.com/YanChao001/serial-workbench/pull/1766) 切换 USB 设备后曾被旧选择锁住。可停止等待并保留原文件，换设备则清除选取。旧文件与错误不再影响新请求。[换目标与交错返回](./acceptance/firmware.md#工作台烧录配方发现与确认auto-18xfer-07)。                                                                                              |
 | P0     | 文件传输 → 协议源文件与保存位置                    | [#1767](https://github.com/YanChao001/serial-workbench/pull/1767) 只读恢复后选取曾被旧请求锁住。支持停止等待，离开或会话变化后丢弃旧选择，重选不被旧结果解锁。[源文件、保存位置与零提交](./acceptance/transfer.md#文件协议独占会话xfer-10)。                                                                                                              |
 | P0     | 文件传输 → 原始文件选取与拖放                      | [#1768](https://github.com/YanChao001/serial-workbench/pull/1768) 选取时转为只读曾锁住重试，拖放加载时缺少退出入口。停止后保留本机文件与已编辑范围，晚到的局域网凭据单独释放。[权限恢复、预览与重选](./acceptance/transfer.md#文件发送与原始流传输)。                                                                                                     |
+| P0     | 录制工具 → 录制来源与替换确认                      | [#1769](https://github.com/YanChao001/serial-workbench/pull/1769) 只读恢复曾保留旧勾选。设备、会话或代次变更及连接不可用时撤销确认，保留目录和参数。录制与高级页均可核对来源。[中英复验](./acceptance/logging.md#追加与覆盖log-05)。                                                                                                                      |
 
 ### 跨界面复验
 
