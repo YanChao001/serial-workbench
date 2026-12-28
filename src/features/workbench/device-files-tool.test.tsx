@@ -13,6 +13,7 @@ import type { FileReadParams } from "@serial-workbench/contracts";
 import { en } from "@/i18n/en";
 import { createTranslator } from "@/i18n/translate";
 import type { HostInvocation } from "@/providers/host-context";
+import { WorkbenchBeforeLeave } from "./workbench-dialog-exit";
 import { DeviceFilesTool } from "./device-files-tool";
 import {
   deviceFilesCreate,
@@ -407,6 +408,18 @@ it("validates desktop file selection before invoking one session-scoped creation
   await user.click(pick);
   expect(filename).toHaveValue("empty.bin");
   expect(readMetadata).not.toHaveBeenCalled();
+  let finishPicker!: (value: typeof source) => void;
+  pickFile.mockReturnValueOnce(
+    new Promise<typeof source>((resolve) => {
+      finishPicker = resolve;
+    }),
+  );
+  await user.click(pick);
+  act(() => permissions.publish(permissions.subscriptions[0]!, () => false));
+  act(() => permissions.publish(permissions.subscriptions[0]!, () => true));
+  expect(consent).toBeEnabled();
+  await act(async () => finishPicker({ ...source, name: "stale.bin" }));
+  expect(filename).toHaveValue("empty.bin");
   await user.click(consent);
   expect(invoke).not.toHaveBeenCalled();
   await user.click(submit());
@@ -575,10 +588,9 @@ it("reads a paired-browser source only when the user submits the binary creation
   await waitFor(() => expect(arrayBuffer).toHaveBeenCalledTimes(2));
   act(() => permissions.publish(permissions.subscriptions[0]!, () => false));
   act(() => permissions.publish(permissions.subscriptions[0]!, () => true));
-  await act(async () => finishRead(source.buffer));
-  expect(invoke).toHaveBeenCalledTimes(1);
-  await waitFor(() => expect(consent).toBeEnabled());
+  expect(consent).toBeEnabled();
   expect(consent).not.toBeChecked();
+  const previous = finishRead!;
   arrayBuffer.mockReturnValueOnce(
     new Promise<ArrayBuffer>((resolve) => {
       finishRead = resolve;
@@ -587,12 +599,15 @@ it("reads a paired-browser source only when the user submits the binary creation
   await user.click(consent);
   await user.click(submit());
   await waitFor(() => expect(arrayBuffer).toHaveBeenCalledTimes(3));
+  await act(async () => previous(source.buffer));
+  expect(consent).toBeDisabled();
+  expect(invoke).toHaveBeenCalledTimes(1);
   unmount();
   await act(async () => finishRead(source.buffer));
   expect(invoke).toHaveBeenCalledTimes(1);
 });
 
-it.each(["submit", "revoke", "unmount"])(
+it.each(["submit", "revoke", "leave", "unmount"])(
   "requires a fresh path and current access through cursor resolution before deletion (%s)",
   async (step) => {
     const t = createTranslator(en);
@@ -631,6 +646,7 @@ it.each(["submit", "revoke", "unmount"])(
         fingerprint: createHash("sha256").update(bytes).digest("hex"),
       };
     });
+    const listeners = new Set<() => void>();
     let finishCursor!: (cursor: string) => void;
     const pendingCursor = new Promise<string>((resolve) => {
       finishCursor = resolve;
@@ -671,6 +687,13 @@ it.each(["submit", "revoke", "unmount"])(
           readFile: fileRead,
         }}
       />,
+      {
+        wrapper: ({ children }) => (
+          <WorkbenchBeforeLeave.Provider value={listeners}>
+            {children}
+          </WorkbenchBeforeLeave.Provider>
+        ),
+      },
     );
     act(() => permissions.publish(permissions.subscriptions[0]!, () => true));
     const user = userEvent.setup();
@@ -735,6 +758,11 @@ it.each(["submit", "revoke", "unmount"])(
     await user.click(dialog.getByRole("checkbox"));
     await user.click(confirm());
     expect(invoke).toHaveBeenCalledTimes(1);
+    expect(
+      screen.getByRole("button", { name: "Cancel" }),
+    ).toHaveAccessibleDescription(
+      /Delete \/flash\/wave\.bin.*Reading the stream position/,
+    );
     if (step === "revoke") {
       act(() =>
         permissions.publish(
@@ -743,6 +771,15 @@ it.each(["submit", "revoke", "unmount"])(
         ),
       );
       act(() => permissions.publish(permissions.subscriptions[0]!, () => true));
+    }
+    if (step === "leave") act(() => listeners.forEach((stop) => stop()));
+    if (step === "revoke" || step === "leave") {
+      expect(
+        screen.getByText("The file command was never sent."),
+      ).toBeVisible();
+      expect(
+        screen.getByRole("checkbox", { name: /blank MicroPython/ }),
+      ).toBeEnabled();
     }
     if (step === "unmount") unmount();
     await act(async () => finishCursor("55"));

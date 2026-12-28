@@ -466,6 +466,7 @@
 | P0     | 命令库 → 保存、导出 → 新建、移动与替换草稿         | [#1759](https://github.com/YanChao001/serial-workbench/pull/1759) 新编辑和选落点时清除上一笔成功提示，取消不恢复旧提示。按住替换或使用空值时改动对应输入，松手不覆盖草稿或清空新值。核对[命令库回执与焦点](./acceptance/io.md#命令库变量与行尾io-05io-07)。                                                                                               |
 | P0     | 发送历史 → 批次中断 → 重新预览与重发               | [#1760](https://github.com/YanChao001/serial-workbench/pull/1760) 清空选择、重新预览和新提交未接纳时保留中断回执。重发按钮关联上次操作号，恢复写权限不自动续发。见[发送历史](./acceptance/io.md#发送历史io-06)。                                                                                                                                          |
 | P0     | 设备文件 → 终态与回执                              | [#1761](https://github.com/YanChao001/serial-workbench/pull/1761) 取消等终态曾持续锁住表单，删除结果查询失败只剩排队或服务忙。现按原任务核对路径与回执，刷新不重发，撤权恢复后重新确认。[中断与恢复复验](./acceptance/transfer.md#设备文件工作台xfer-06)。                                                                                                |
+| P0     | 设备文件 → 选源与提交前等待                        | [#1762](https://github.com/YanChao001/serial-workbench/pull/1762) 撤权后选源、文件读取或接收游标仍占住表单。准备时可取消，离开或撤权即停止等待。旧响应不改源、不解锁新请求、不发命令。[窄窗与交错返回](./acceptance/transfer.md#设备文件工作台xfer-06)。                                                                                                  |
 
 ### 跨界面复验
 

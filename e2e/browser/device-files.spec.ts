@@ -6,7 +6,10 @@ import { readFileSync } from "node:fs";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { validateNodePackageManifest } from "../../packages/contracts/src/generated/validators.mjs";
 import { operation } from "../../src/features/workbench/test-fixtures";
-import { seedWorkbenchFixture } from "./workbench.fixture";
+import {
+  publishSessionChange,
+  seedWorkbenchFixture,
+} from "./workbench.fixture";
 
 async function rejectSplitPath(
   page: Page,
@@ -193,8 +196,13 @@ async function openDeviceFiles(
   language: "en" | "zh",
   {
     withSource,
+    watchSessionChanges,
     fileName = "wave.bin",
-  }: { withSource?: boolean; fileName?: string } = {},
+  }: {
+    withSource?: boolean;
+    watchSessionChanges?: boolean;
+    fileName?: string;
+  } = {},
 ) {
   const chinese = language === "zh";
   const dialogName = chinese ? "文件传输" : "File transfer";
@@ -231,6 +239,7 @@ async function openDeviceFiles(
         fingerprint,
       },
     }),
+    watchSessionChanges,
     deviceFilesReports: {
       [list]: result({
         outcome: "completed",
@@ -364,6 +373,70 @@ test("transfer tabs scroll without changing the active task or its draft", async
   ).toEqual([]);
 });
 
+test("device files release the form before an obsolete cursor returns", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 390, height: 540 });
+  const { dialog, tool } = await openDeviceFiles(page, "zh", {
+    watchSessionChanges: true,
+  });
+  const path = tool.getByRole("textbox", { name: "设备路径" });
+  await path.fill("/flash");
+  const idle = tool.getByRole("checkbox", { name: /MicroPython/ });
+  await idle.click();
+  const listButton = tool.getByRole("button", { name: "列目录" });
+  const initial = await page.evaluate(() => {
+    const fixture = window.workbenchFixture;
+    fixture.rawCursorGate = new Promise((resolve) => {
+      fixture.releaseRawCursor = resolve;
+    });
+    return fixture.hostQueries.filter((x) => x === "stream.cursor").length;
+  });
+  await listButton.press("Enter");
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          window.workbenchFixture.hostQueries.filter(
+            (x) => x === "stream.cursor",
+          ).length,
+      ),
+    )
+    .toBeGreaterThan(initial);
+  await expect(listButton).toBeDisabled();
+  const cancel = tool.getByRole("button", { name: "取消", exact: true });
+  await expect(cancel).toHaveAccessibleDescription(/正在读取传输起点/);
+  await dialog.screenshot({ path: info.outputPath("list-pending.png") });
+  await cancel.press("Enter");
+  await expect(path).toBeFocused();
+  await expect(idle).not.toBeChecked();
+  await idle.press("Space");
+  await listButton.press("Enter");
+  await expect(cancel).toBeEnabled();
+  await publishSessionChange(page, 2, { readOnly: true });
+  await expect(tool.getByText(/需要可写的字节流/)).toBeVisible();
+  await publishSessionChange(page, 3);
+  await expect(idle).toBeEnabled({ timeout: 3000 });
+  await expect(idle).not.toBeChecked();
+  await expect(path).toHaveValue("/flash");
+  await expect(tool.getByText("未发送文件命令。")).toBeInViewport();
+  await dialog.screenshot({ path: info.outputPath("list-interrupted.png") });
+  await page.evaluate(() => window.workbenchFixture.releaseRawCursor?.());
+  const calls = () =>
+    page.evaluate(() =>
+      window.workbenchFixture.invocations
+        .map((x) => x.actionId)
+        .filter((x) => x.startsWith("swb.reference.device-files.")),
+    );
+  expect(await calls()).toEqual([]);
+  await idle.press("Space");
+  await listButton.press("Enter");
+  await expect(
+    tool.getByRole("button", { name: "wave.bin", exact: true }),
+  ).toBeVisible();
+  expect(await calls()).toEqual([list]);
+});
+
 for (const failure of ["operation", "report"] as const) {
   test(`checking an unread deletion ${failure} retrieves only the original result`, async ({
     page,
@@ -380,11 +453,21 @@ for (const failure of ["operation", "report"] as const) {
       .fill("/flash/wave.bin");
     await popup.getByRole("checkbox").click();
     await page.evaluate((which) => {
-      window.workbenchFixture.failDeviceFileRead = which;
+      const fixture = window.workbenchFixture;
+      fixture.failDeviceFileRead = which;
+      fixture.rawCursorGate = new Promise((resolve) => {
+        fixture.releaseRawCursor = resolve;
+      });
     }, failure);
     await popup
       .getByRole("button", { name: "Delete file", exact: true })
       .press("Enter");
+    const cancel = tool.getByRole("button", { name: "Cancel", exact: true });
+    await expect(cancel).toHaveAccessibleDescription(
+      /Delete \/flash\/wave\.bin.*Reading the stream position/,
+    );
+    await dialog.screenshot({ path: info.outputPath("delete-pending.png") });
+    await page.evaluate(() => window.workbenchFixture.releaseRawCursor?.());
     const check = tool.getByRole("button", { name: "Refresh", exact: true });
     await expect(check).toBeEnabled({ timeout: 3500 });
     await expect(tool).toContainText("fixture-device-file-2");
