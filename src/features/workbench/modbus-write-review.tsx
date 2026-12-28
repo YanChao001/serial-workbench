@@ -17,6 +17,24 @@ import type { ModbusTransactionAccess } from "./modbus-transaction";
 import type { ModbusTransport } from "../../../packages/plugin-sdk/examples/reference-protocol-fields/modbus-frame";
 import type { ModbusUnitRouting } from "../../../packages/plugin-sdk/examples/reference-protocol-fields/modbus-exchange";
 
+export function ModbusWriteDestination({
+  access,
+  transport,
+  unit,
+}: {
+  access: Pick<ModbusTransactionAccess, "sourceName" | "target">;
+  transport: ModbusTransport;
+  unit: number | undefined;
+}) {
+  const { t } = useI18n();
+  const { sourceName, target } = access;
+  return t("workbench.registers.destination", {
+    device: sourceName ?? target.sessionId ?? target.id,
+    transport: transport.toUpperCase(),
+    unit: unit ?? "—",
+  });
+}
+
 export function ModbusWriteReview({
   access,
   transport,
@@ -37,14 +55,14 @@ export function ModbusWriteReview({
   confirmLabel?: string;
   title: string;
   broadcast?: boolean;
-  trigger: RefObject<HTMLButtonElement | null>;
+  trigger: RefObject<HTMLElement | null>;
   onCancel: () => void;
   onConfirm: () => void;
   children: ReactNode;
 }) {
   const { t } = useI18n();
   const cancelButton = useRef<HTMLButtonElement>(null);
-  const { target, sourceName } = access;
+  const { target } = access;
   return (
     <Dialog
       open
@@ -63,11 +81,11 @@ export function ModbusWriteReview({
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription className="wrap-anywhere">
-            {t("workbench.registers.destination", {
-              device: sourceName ?? target.sessionId ?? target.id,
-              transport: transport.toUpperCase(),
-              unit,
-            })}
+            <ModbusWriteDestination
+              access={access}
+              transport={transport}
+              unit={unit}
+            />
             {broadcast && (
               <strong className="mt-1 block text-destructive">
                 {t("workbench.timeline.broadcastWarning")}

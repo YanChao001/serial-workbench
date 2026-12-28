@@ -27,6 +27,7 @@ export type ModbusTransactionAccess = Pick<
 > & {
   target: Target;
   sourceName?: string;
+  deviceId?: string;
   configurationRevision: string;
   feed?: RegisterFeed;
   followOnly?: boolean;
@@ -39,11 +40,15 @@ export type ModbusTransactionAccess = Pick<
 export function useModbusAction(access?: ModbusTransactionAccess) {
   const { t } = useI18n();
   const action = useToolAction((reason) => nativeErrorText(reason, t));
-  const scope = JSON.stringify([
+  const identity = JSON.stringify([
     access?.target.hostId,
     access?.target.sessionId,
     access?.target.sessionEpoch,
     access?.feed?.instanceEpoch,
+    access?.deviceId,
+  ]);
+  const scope = JSON.stringify([
+    identity,
     access?.followOnly,
     access?.configurationRevision,
     access?.available,
@@ -56,6 +61,7 @@ export function useModbusAction(access?: ModbusTransactionAccess) {
   }, [scope]);
   return {
     scope,
+    identity,
     busy: action.busy,
     error: started === scope ? action.error : undefined,
     clearError: () => setStarted(undefined),
