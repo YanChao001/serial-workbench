@@ -372,6 +372,8 @@ PROTO-17 已通过软件验收。主站按下节事务用例核对，三种封�
 
 ## Modbus 主站事务参考动作（PROTO-09、PROTO-17、PROTO-20）
 
+[#1778](https://github.com/YanChao001/serial-workbench/pull/1778) [主站从广播改回单站](../../e2e/browser/framing-tool.spec.ts)时，先取消 RTU 单元 0 的 FC06 广播，再换成单元 1 的新地址和值。广播警告和无应答提示消失，恢复等待配置。确认前零请求，确认后仅提交修改过的报文，核对不重试和匹配应答。
+
 [#1613](https://github.com/YanChao001/serial-workbench/pull/1613) 向超时与迟到窗口分别粘贴两行数字，输入框提示范围，发送禁用，按 Enter 不提交。更正后再验最小窗口、重试总时限与广播不带等待参数。
 
 [#1608](https://github.com/YanChao001/serial-workbench/pull/1608) 主站时间线输入有效请求后补至 2048 个字符，再追加一位。提交应选中超限段，不启动事务。更正后核对收发、只读重试与写入复核。
@@ -405,6 +407,8 @@ TCP 单元 0 的 FC15 按直连模式核对事务 ID 65535，预览 1968 个线�
 Modbus 主站和从站分别从 0.1.0 升到 0.1.1。通过 `pnpm plugin-sdk:fixture` 重建两份入口，用 `sign_reference_modbus` 和 `sign_reference_modbus_slave` 各自签名，并执行 `node --test scripts/product-modbus.test.mjs` 核对编译产物、清单及归档摘要。原签名包作为已知前驱，`node_packages::product::tests::known_predecessor_upgrades_and_preserves_the_profile_decision` 覆盖已启用、已停用与已卸载三种配置及再次启动不重复安装。隔离原生启动用例核对新版归档在两个 Host 实例代次的实际激活，并执行主站 TX 和从站分块请求应答。实体线路和正式安装包仍按各专项验收。
 
 ## Modbus 寄存器与监视（PROTO-10、PROTO-20）
+
+[#1778](https://github.com/YanChao001/serial-workbench/pull/1778) [确认中改变单元号](../../src/features/workbench/modbus-transaction.test.tsx)后旧按钮不得进入授权检查。[中英双设备](../../e2e/browser/framing-tool.spec.ts)先取消单元 7 的确认，改为单元 1。按住确认键时换成同名设备，保持会话号与代次不变。松键后无请求，焦点回到新目标写入组，按 Tab 核对地址。重新输入并确认只发一帧 FC06，单元 1、PDU 101、值 42。切回原设备清除旧应答与待回读提示。设备在授权检查期间变化则不提交，已接纳的操作仍按原目标结算。
 
 [#1613](https://github.com/YanChao001/serial-workbench/pull/1613) [寄存器监视](../../e2e/browser/framing-tool.spec.ts)分别核对读取地址、写地址、写值与仪表范围。分行写地址让旧值失效，分行浮点值保留分隔，均不能打开写入确认。更正后核对 Float32 舍入、线缆字和取消零写入。量程无效时撤下滑块。
 
