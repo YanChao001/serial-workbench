@@ -59,6 +59,7 @@ export function FirmwareReview({
           file.reference,
           file.name,
           file.length,
+          file.fingerprint,
           description,
           destination,
           tool,
@@ -119,6 +120,7 @@ export function FirmwareReview({
           destination={destination}
           fileName={file.name}
           fileBytes={file.length}
+          fingerprint={file.fingerprint}
           eraseBytes={range.end - range.start}
           range={rangeLabel}
           trigger={review}

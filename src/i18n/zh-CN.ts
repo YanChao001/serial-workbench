@@ -2569,6 +2569,9 @@ export const zhCN = {
   "workbench.fileWaitStopped":
     "已停止等待，本次选择不会生效。如文件窗口仍打开，请先关闭再重选。",
   "workbench.firmware.filePicking": "正在选择固件…",
+  "workbench.firmware.checkFile": "核对文件",
+  "workbench.firmware.imageDigest": "固件 SHA-256",
+  "workbench.firmware.fileChanged": "固件信息已变化，请重新选择文件。",
   "workbench.firmware.fileHostMismatch":
     "文件来自其他主机。请在目标主机上重新选择固件。",
   "workbench.firmware.filePermission":

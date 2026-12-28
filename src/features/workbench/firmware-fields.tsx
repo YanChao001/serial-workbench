@@ -27,6 +27,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { useHost } from "@/providers/host-context";
 import type { Translate } from "@/i18n/translate";
 import { nativeErrorCode } from "@/lib/native-error";
 import { chooseFileResource, type SelectedFileResource } from "@/lib/tauri";
@@ -271,12 +272,16 @@ export function readFlashAddress(value: string) {
 }
 
 export function useFirmwareFile(generation: string, hostId: string) {
-  const picker = useRef<symbol | undefined>(undefined);
-  const [file, setFile] = useState<SelectedFileResource>();
+  const { fileMetadata } = useHost();
+  const picker = useRef<AbortController | undefined>(undefined);
+  const [file, setFile] = useState<
+    SelectedFileResource & { fingerprint: string }
+  >();
   const [pickError, setPickError] = useState<string>();
   const [phase, setPhase] = useState<"waiting" | "stopped">();
   const stopWaiting = useCallback(() => {
     if (!picker.current) return;
+    picker.current.abort();
     picker.current = undefined;
     setPhase("stopped");
   }, []);
@@ -284,6 +289,7 @@ export function useFirmwareFile(generation: string, hostId: string) {
 
   useEffect(
     () => () => {
+      picker.current?.abort();
       picker.current = undefined;
     },
     [],
@@ -299,7 +305,7 @@ export function useFirmwareFile(generation: string, hostId: string) {
   async function pick() {
     if (picker.current) return;
     // 原生窗口和后续文件登记都可能晚于下一次选取。只由本次请求回填和解锁。
-    const owner = Symbol();
+    const owner = new AbortController();
     picker.current = owner;
     setPhase("waiting");
     setPickError(undefined);
@@ -307,7 +313,15 @@ export function useFirmwareFile(generation: string, hostId: string) {
       const selected = await chooseFileResource("source", generation);
       if (picker.current !== owner || !selected) return;
       if (selected.reference.hostId !== hostId) throw { code: "HOST_MISMATCH" };
-      setFile(selected);
+      // 使用宿主登记的文件摘要，确认时不读回镜像，也不把工具包摘要当作固件摘要。
+      const metadata = await fileMetadata(selected.reference, owner.signal);
+      if (picker.current !== owner) return;
+      if (
+        metadata.purpose !== "read_file" ||
+        metadata.length !== selected.length
+      )
+        throw { code: "SOURCE_CHANGED" };
+      setFile({ ...selected, fingerprint: metadata.fingerprint });
     } catch (error: unknown) {
       const code = nativeErrorCode(error);
       if (picker.current !== owner || code === "USER_CANCELLED") return;
@@ -334,6 +348,8 @@ export function useFirmwareFile(generation: string, hostId: string) {
 
 function fileSelectionError(t: Translate, code: string) {
   switch (code) {
+    case "SOURCE_CHANGED":
+      return t("workbench.firmware.fileChanged");
     case "HOST_MISMATCH":
       return t("workbench.firmware.fileHostMismatch");
     case "PERMISSION_DENIED":
@@ -401,6 +417,7 @@ export function FirmwareConfirmation({
   destination,
   fileName,
   fileBytes,
+  fingerprint,
   eraseBytes,
   range,
   trigger,
@@ -413,6 +430,7 @@ export function FirmwareConfirmation({
   destination?: string;
   fileName: string;
   fileBytes: string;
+  fingerprint: string;
   eraseBytes: number;
   range: string;
   trigger: RefObject<HTMLButtonElement | null>;
@@ -455,6 +473,15 @@ export function FirmwareConfirmation({
           <dt>{t("workbench.firmware.fileLabel")}</dt>
           <dd>
             <p>{fileName}</p>
+            <details className="text-xs">
+              <summary className="cursor-pointer text-muted-foreground">
+                {t("workbench.firmware.checkFile")}
+              </summary>
+              <span>{t("workbench.firmware.imageDigest")}</span>
+              <code className="block max-w-[32ch] select-all break-all">
+                {fingerprint}
+              </code>
+            </details>
           </dd>
           <dt>{t("workbench.tools.fileSize")}</dt>
           <dd className="tabular-nums">
