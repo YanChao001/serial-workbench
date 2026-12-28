@@ -508,6 +508,10 @@ Windows 双 Host 还用 65,553 字节文件核对「传输选项」。预览从 
 
 ### 本机接管
 
+**接管期间切换。** [#1791](https://github.com/YanChao001/serial-workbench/pull/1791) 在下方中英文场景延迟接管结果。同一连接仍有请求时，切换客户端或重新连接串口，接管按钮保持可见并禁用，等待提示标明原客户端和端口。收到回执后，只在原客户端和会话代次显示结果。关闭活动面板后发送草稿可继续编辑，重新打开时保留内容。切换与等待期间零发送。
+
+[工作台组件测试](../../src/features/workbench/workspace-layout.test.tsx)另验连接代次更新、卸载后重新挂载。前一个请求迟到时不能解除新请求的等待或替它报告成功。窗口卸载结束本地等待，主机侧权限变化仍以实际回执为准。
+
 [#1625](https://github.com/YanChao001/serial-workbench/pull/1625) 打开「活动」，[加载中关闭并重开](../../e2e/browser/workbench-startup.spec.ts)应看到活动记录状态，Esc 返回入口。无记录、所选客户端暂无活动和[只有后台操作](../../src/features/workbench/activity-panel.test.tsx)分别提示。可选客户端存在时，[选择前说明自动跟随](../../e2e/browser/activity-takeover.spec.ts)，切换后核对跟随状态、原接管回执消失且不新增接管请求。
 
 [#1544](https://github.com/YanChao001/serial-workbench/pull/1544) 用 `pnpm test:ui e2e/browser/activity-takeover.spec.ts` 验证 420 px 中文深色和 1240 px 英文浅色。选择客户端，按住回车再用 Tab 移到接管，模拟主机收到零次接管请求。暂停跟随也不修改写权。独立按下回车仅向选中客户端和当前串口代次发起一次请求。等主机结算后核对影响数量，再选另一客户端，原回执消失。
