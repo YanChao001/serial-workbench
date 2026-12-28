@@ -166,6 +166,16 @@ Windows 另用[固定 Node 测试](../../crates/host/src/node_actions/activation
 
 用 `cargo test --locked -p serial-workbench-host --test shared_documents_host workspace_startup_plan -- --test-threads=1` 核对独立 IPC 客户端只读恢复。配置固定 Node 运行时后运行 `cargo test --locked -p serial-workbench-host --lib native_node_workspace_startup_pins_revision_package_and_receipt -- --ignored --test-threads=1`，覆盖并发保存、签名包摘要、重复请求和撤销。用 `pnpm test:ui e2e/browser/workspace-workflow.spec.ts e2e/browser/workspace-configuration.spec.ts --workers=1` 核对实际工作台入口及独立选择。独立原生桌面、已接线串口和签名候选就绪后，复验工作区重开、系统焦点、实际线路参数、无先行写入和回执。RFC 2217 在已保存的非默认线路下只填写端点，核对实际接纳参数，对当前传输不支持的保存流控明确重新选择。
 
+### 调试页切换
+
+[#1781](https://github.com/YanChao001/serial-workbench/pull/1781) [独立页面回归](../../e2e/browser/framing-tool.spec.ts)覆盖中英文与受控虚拟会话。
+
+- 在「收发调试」保留草稿并暂停显示，切至「终端」恢复显示。主动开启键盘发送后进入插件再返回，键盘发送应关闭。
+- 在「Modbus 主站」修改寄存器地址，切到插件再返回，随后到「Modbus 从站」编辑模型。往返两页保留各自输入。420 px 窄窗表单纵向滚动。回到收发页核对原输入框、草稿和单份原始流订阅。全程无寄存器事务、串口发送或工作区写入。
+- 未连接时直接进入终端，按地址进入主站和从站再后退、重载。缺少主站动作时可进入插件管理。从站保留离线模拟。仅导航不得打开设备。
+- [全局发送](../../e2e/browser/global-send.spec.ts)在终端、主站、从站逐一注入之前和当前的快捷键事件，收发页草稿仍在，写入数不增加。返回收发页后重新发布新目标。
+- [窗口路由保存](../../src/hooks/use-workspace.test.tsx)与[桌面路由白名单](../../src-tauri/src/system_commands.rs)接受三个新路径，拒绝未注册的子路径或带发送参数的路径。原生重启时分别复验主次窗的落点和无自动收发。
+
 ## 布局恢复（SESS-08）
 
 [#1724](https://github.com/YanChao001/serial-workbench/pull/1724) [侧栏快捷折叠](../../e2e/browser/sidebar-dock.spec.ts)在中英文、左侧和右侧停靠下，分别从标题手柄和调宽分隔条按 Ctrl+B，焦点应到「展开侧栏」。直接按 Enter 展开，原停靠侧不变，焦点仍在开关。快速往返按 Shift+Tab 和 Tab，停靠与折叠提示不重叠，Esc 撤下当前提示。导航链接在折叠前后保留焦点。草稿中按 Ctrl+B 不折叠、不改文，整个流程没有发送或保存工作区。

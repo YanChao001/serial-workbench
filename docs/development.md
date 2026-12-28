@@ -565,6 +565,8 @@ serial-workbench-cli fixture run --fixture shared-case.json
 
 ## 契约与功能接线
 
+复用当前连接的整页工具在[路由表](../src/routes.tsx)声明 `workspacePage`，沿用工作区入口和缓存，侧栏、窄窗选择器及快速操作从同一张表取名。页面内复用当前会话和授权，避免另开连接或重复订阅原始流。按[调试页切换](./acceptance/clients.md#调试页切换)验证。
+
 Rust 包、共享 profile 和默认成员读取根 [Cargo.toml](../Cargo.toml)，共用 Cargo.lock 与 [.cargo/config.toml](../.cargo/config.toml) 的 target。只检查无头 Rust 包时无需前端产物。桌面 Rust 检查和 Native 绑定生成先准备 `dist/`，浏览器用的 `dist-web/` 不能替代它。
 
 1. 对照[需求](./requirements.md#归属与阶段)和[共用任务](./plan.md#合并与暂缓)，选一个可验收的操作。按[基座、内置和市场分工](./architecture.md#宿主随包和市场插件)复用已有接口，分别核对相关编号的成功与失败结果。页面放 `src/pages/`，有独立业务规则时建立 `src/features/<domain>/`。
