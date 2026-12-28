@@ -457,6 +457,7 @@
 | P0     | 工作区菜单 → 无线串口、全屏应用菜单                | [#1748](https://github.com/YanChao001/serial-workbench/pull/1748) 一次 Esc 曾退出两层，组字取消也会关菜单。统一过滤重复与组字按键，先回无线父项再回工具栏。对照接收区「复制为」，保留设备、选区和草稿。[中英文菜单回归](./acceptance/connections.md#无硬件配置与设备回归)。                                                                               |
 | P1     | 工作区菜单 → 工具分区、回放与关闭视图              | [#1749](https://github.com/YanChao001/serial-workbench/pull/1749) 高窗只显示 286 像素，三项工具缺图标。长菜单按可用高度展开，区分定时、日历、回放与真实发送入口。短窗内滚，复验[首尾定位和会话页签回焦](./acceptance/desktop.md#可访问性矩阵ux-14)。                                                                                                      |
 | P0     | 工作区菜单、快速操作、接收区复制、设备选择         | [#1750](https://github.com/YanChao001/serial-workbench/pull/1750) 滚轮或缩放曾把关闭操作交给另一项，设备更新后轻移鼠标可能错选新端口。按压跨行失效，保留从按钮拖选。[双视图、复制和命令](./acceptance/desktop.md#可访问性矩阵ux-14) · [设备替换](./acceptance/connections.md#无硬件配置与设备回归)。                                                      |
+| P1     | 插件 → 独立视图停止                                | [#1752](https://github.com/YanChao001/serial-workbench/pull/1752) 主动停止再重载曾出现空窗，中断原因也只能靠错误码区分。现分行显示原因、重开步骤和可选取的代码。已验深浅色、中英、窄窗键盘阅读、未知码及[图表重开](./acceptance/extensions.md#终端参考包验收)。原生窗口另验。                                                                             |
 
 ### 跨界面复验
 

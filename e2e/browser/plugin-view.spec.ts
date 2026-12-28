@@ -408,7 +408,7 @@ async function checkMonitor(
       });
       await expect(page.locator("iframe")).toHaveCount(0);
       await expect(page.getByRole("status")).toContainText(
-        "视图已停止（CONNECTION）",
+        "视图与工作台的连接已中断",
       );
       await expect(page.getByRole("status")).toContainText(
         "从工作台重新打开视图",
@@ -655,6 +655,14 @@ async function checkMonitor(
     );
     await page.clock.runFor(10500);
     await checkRetained();
+    await expect(page.getByRole("status")).toHaveCount(0);
+    await view.locator("html").evaluate(() => location.reload());
+    await expect(page.locator("iframe")).toHaveCount(0);
+    await page.screenshot({ path: info.outputPath("stop-then-reload.png") });
+    await expect(page.getByRole("status").locator("code")).toHaveText(
+      "FRAME_CHANGED",
+    );
+    await page.clock.runFor(10500);
     expect(pulls).toBe(before);
     expect(stops).toBe(1);
     return;
@@ -662,7 +670,9 @@ async function checkMonitor(
 
   await view.locator("html").evaluate(() => location.reload());
   const stopped = page.getByRole("status");
-  await expect(stopped).toContainText("视图已停止（FRAME_CHANGED）");
+  await expect(stopped).toContainText("插件页面发生变化，已停止读取");
+  const code = stopped.locator("code");
+  await expect(code).toHaveText("FRAME_CHANGED");
   await expect(stopped).toContainText("请关闭此窗口，再从工作台重新打开视图。");
   await expect(page.locator("iframe")).toHaveCount(0);
   const narrow = await stopped.boundingBox();
@@ -676,7 +686,10 @@ async function checkMonitor(
 
   await page.setViewportSize({ width: 1000, height: 600 });
   await changeShellLanguage("en");
-  await expect(stopped).toContainText("View stopped (FRAME_CHANGED)");
+  await expect(stopped).toContainText(
+    "Reading stopped because the plugin page changed.",
+  );
+  await expect(code).toHaveText("FRAME_CHANGED");
   await expect(stopped).toContainText(
     "Close this window and reopen the view from the workbench.",
   );
@@ -684,5 +697,20 @@ async function checkMonitor(
   if (!wide) throw new Error("Missing plugin view status at wide width");
   expect(wide.width).toBeLessThanOrEqual(480);
   expect(wide.x + wide.width / 2).toBeCloseTo(500, 0);
+  await page.setViewportSize({ width: 285, height: 136 });
+  await page.keyboard.press("Tab");
+  await expect(stopped).toBeFocused();
+  await page.keyboard.press("End");
+  await expect(code).toBeInViewport({ ratio: 1 });
+  await code.click();
+  expect(await page.evaluate(() => window.getSelection()?.toString())).toBe(
+    "FRAME_CHANGED",
+  );
+  expect(await stopped.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(
+    0,
+  );
+  await page.screenshot({
+    path: info.outputPath("plugin-window-code-285.png"),
+  });
   await expect.poll(() => stops).toBe(1);
 }

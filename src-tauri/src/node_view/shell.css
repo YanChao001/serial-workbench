@@ -28,6 +28,32 @@ body > [role="status"] {
   white-space: pre-line;
 }
 
+body > [role="status"] strong,
+body > [role="status"] code {
+  display: block;
+}
+
+body > [role="status"] strong {
+  margin-bottom: 0.375rem;
+  font-size: 1rem;
+  line-height: 1.35;
+}
+
+body > [role="status"] code {
+  margin-top: 0.625rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid color-mix(in srgb, CanvasText 18%, Canvas);
+  font:
+    0.8125rem/1.5 ui-monospace,
+    monospace;
+  user-select: all;
+}
+
+body > [role="status"]:focus-visible {
+  outline: 2px solid Highlight;
+  outline-offset: 2px;
+}
+
 #chart-precision {
   grid-area: 2/1;
   margin: 0;
