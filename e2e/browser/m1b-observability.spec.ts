@@ -750,6 +750,68 @@ async function openTwinSession(page: Page) {
   ).toBeVisible();
 }
 
+test("purging queues drops a held confirmation when the same port reopens", async ({
+  page,
+}, info) => {
+  await openTwinSession(page);
+  const panel = await openTool(page, "Control lines and receipts");
+  await page.setViewportSize({ width: 420, height: 540 });
+  const purge = panel.getByRole("button", {
+    name: "Purge queues",
+    exact: true,
+  });
+  await purge.click();
+  const review = page.getByRole("dialog", { name: "Purge queued data?" });
+  const confirm = review.getByRole("button", {
+    name: "Purge queues",
+    exact: true,
+  });
+  await confirm.focus();
+  await page.keyboard.down("Space");
+  if (observations.inputs === "unsupported")
+    throw new Error("Missing input samples");
+  await publishSessionChange(
+    page,
+    2,
+    { sessionEpoch: "2" },
+    {
+      ...observations.inputs,
+      sessionEpoch: "2",
+      cts: false,
+      sampledAt: "2026-11-08T12:00:02Z",
+      sampledMonoNs: "1123456789",
+    },
+  );
+  await expect(review).toBeHidden();
+  await page.keyboard.up("Space");
+  await expect(panel).toContainText("Virtual serial · device");
+  await expect(panel).toContainText("Epoch 2");
+  await expect(
+    panel
+      .getByRole("region", { name: "Actual input samples", exact: true })
+      .getByRole("row", { name: /^Status/ })
+      .getByRole("cell"),
+  ).toHaveText(["Off", "Off", "On", "Off"]);
+  await expect(panel.getByRole("alert")).toHaveCount(0);
+  await expect
+    .poll(() => panel.evaluate((el) => el.contains(document.activeElement)))
+    .toBe(true);
+  await panel.screenshot({ path: info.outputPath("purge-new-epoch.png") });
+  await purge.click();
+  await expect(
+    review.getByRole("button", { name: "Cancel", exact: true }),
+  ).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(purge).toBeFocused();
+  expect(
+    await page.evaluate(() =>
+      window.workbenchFixture.invocations.filter(
+        (c) => c.actionId === "session.purge",
+      ),
+    ),
+  ).toEqual([]);
+});
+
 test("twin devices invalidate queue review even when the session number and epoch stay the same", async ({
   page,
 }, info) => {
@@ -786,6 +848,174 @@ test("twin devices invalidate queue review even when the session number and epoc
       ),
     ),
   ).toEqual([]);
+});
+
+async function holdConfigurationCheck(page: Page, panel: Locator) {
+  const baud = panel.getByRole("combobox", { name: "Baud rate" });
+  await baud.fill("57600");
+  const apply = panel.getByRole("button", { name: "Apply configuration" });
+  await expect(apply).toBeEnabled();
+  await page.evaluate(() => {
+    const fixture = window.workbenchFixture;
+    const gate = new Promise<void>((resolve) => {
+      fixture.releaseConfigureCheck = () => {
+        delete fixture.holdConfigureCheck;
+        delete fixture.releaseConfigureCheck;
+        resolve();
+      };
+    });
+    fixture.holdConfigureCheck = () => gate;
+  });
+  const count = () =>
+    page.evaluate(
+      () =>
+        window.workbenchFixture.queryInputs.filter(
+          (query) =>
+            query.actionId === "action.check" &&
+            query.params.actionId === "session.configure",
+        ).length,
+    );
+  const before = await count();
+  await apply.click();
+  await expect.poll(count).toBeGreaterThan(before);
+  return {
+    baud,
+    apply,
+    release: () =>
+      page.evaluate(() => window.workbenchFixture.releaseConfigureCheck?.()),
+    calls: () =>
+      page.evaluate(() =>
+        window.workbenchFixture.invocations.filter((c) =>
+          ["session.configure", "operation.cancel", "session.tx"].includes(
+            c.actionId,
+          ),
+        ),
+      ),
+  };
+}
+
+test("leaving an online configuration check cannot submit behind the draft prompt", async ({
+  page,
+}, info) => {
+  await openTwinSession(page);
+  const panel = await openTool(page, "Connection parameters");
+  const check = await holdConfigurationCheck(page, panel);
+  await panel.screenshot({
+    path: info.outputPath("checking-configuration.png"),
+  });
+  await page.keyboard.press("Escape");
+  const prompt = page.getByRole("dialog", {
+    name: en["lifecycle.title"],
+    exact: true,
+  });
+  await expect(prompt).toBeVisible();
+  await check.release();
+  await expect(
+    prompt.getByRole("button", { name: "Cancel", exact: true }),
+  ).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(prompt).toBeHidden();
+  await expect(check.baud).toHaveValue("57600");
+  await expect(check.apply).toBeEnabled();
+  expect(await check.calls()).toEqual([]);
+});
+
+test("stop an online configuration check or revise the draft without writing", async ({
+  page,
+}, info) => {
+  await openTwinSession(page);
+  const panel = await openTool(page, "Connection parameters");
+  const stop = panel.getByRole("button", {
+    name: en["workbench.stopWaiting"],
+    exact: true,
+  });
+  await page.setViewportSize({ width: 380, height: 425 });
+  const check = await holdConfigurationCheck(page, panel);
+  await expect(stop).toHaveAccessibleDescription(
+    en["workbench.tools.checkingConfiguration"],
+  );
+  await expect(stop).toBeFocused();
+  await expect(stop).toBeInViewport({ ratio: 1 });
+  await expect(check.apply).toBeInViewport({ ratio: 1 });
+  await panel.screenshot({ path: info.outputPath("checking-narrow.png") });
+  await stop.press("Enter");
+  await expect(check.apply).toBeFocused();
+  await expect(check.baud).toHaveValue("57600");
+  await check.release();
+  const edited = await holdConfigurationCheck(page, panel);
+  await expect(stop).toBeVisible();
+  await edited.baud.fill("19200");
+  await expect(stop).toBeHidden();
+  await edited.release();
+  await expect(edited.apply).toBeEnabled();
+  await expect(edited.baud).toBeFocused();
+  await expect(edited.baud).toHaveValue("19200");
+  expect(await edited.calls()).toEqual([]);
+});
+
+test("online configuration check ends at submission and later edits stay local", async ({
+  page,
+}, info) => {
+  await openTwinSession(page);
+  const panel = await openTool(page, "Connection parameters");
+  const check = await holdConfigurationCheck(page, panel);
+  await page.evaluate(() => {
+    const fixture = window.workbenchFixture;
+    fixture.configurationReply = new Promise<void>((resolve) => {
+      fixture.releaseConfigurationReply = resolve;
+    });
+  });
+  await check.release();
+  await expect.poll(check.calls).toEqual([
+    expect.objectContaining({
+      actionId: "session.configure",
+      params: expect.objectContaining({
+        requested: expect.objectContaining({ baudRate: "57600" }),
+      }),
+    }),
+  ]);
+  await expect(
+    panel.getByRole("button", { name: en["workbench.stopWaiting"] }),
+  ).toHaveCount(0);
+  const submitted = panel.getByText(
+    en["workbench.tools.applyingConfiguration"],
+  );
+  await expect(submitted).toBeVisible();
+  await check.baud.fill("38400");
+  await expect(submitted).toContainText("Baud rate 57600");
+  await expect(check.apply).toBeDisabled();
+  await panel.screenshot({
+    path: info.outputPath("configuration-submitted.png"),
+  });
+  await page.evaluate(() =>
+    window.workbenchFixture.releaseConfigurationReply?.(),
+  );
+  await expect(submitted).toBeHidden();
+  await expect(check.baud).toBeFocused();
+  await expect(check.baud).toHaveValue("38400");
+  await expect(check.apply).toBeEnabled();
+  expect(await check.calls()).toHaveLength(1);
+});
+
+test("online configuration check expires on a switch between twin devices", async ({
+  page,
+}, info) => {
+  await openTwinSession(page);
+  const panel = await openTool(page, "Connection parameters");
+  const check = await holdConfigurationCheck(page, panel);
+  await publishSessionChange(page, 2, { deviceId: "peer" });
+  await expect(panel).toContainText("Virtual serial · peer");
+  await expect(check.baud).toHaveValue("115200");
+  await check.baud.fill("38400");
+  await check.release();
+  await expect(check.baud).toBeFocused();
+  await expect(check.apply).toBeEnabled();
+  await panel.screenshot({ path: info.outputPath("configuration-peer.png") });
+  await publishSessionChange(page, 3);
+  await expect(panel).toContainText("Virtual serial · device");
+  await expect(check.baud).toHaveValue("57600");
+  await expect(check.apply).toBeEnabled();
+  expect(await check.calls()).toEqual([]);
 });
 
 test("twin devices keep unsaved serial settings with their own target", async ({

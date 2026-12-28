@@ -1806,6 +1806,8 @@ export const zhCN = {
   "workbench.tools.writeWaitFixed": "固定时限（高级）",
   "workbench.tools.reconnectBackoffMs": "重连间隔（毫秒）",
   "workbench.tools.applyConfiguration": "应用参数",
+  "workbench.tools.applyingConfiguration": "已提交，等待结果",
+  "workbench.tools.checkingConfiguration": "正在核对权限，尚未提交参数。",
   "workbench.tools.cancelConfiguration": "请求取消配置",
   "workbench.tools.pendingConfigurationHint":
     "发送已暂停。请核对各项参数后重新应用完整配置。全部确认后才能发送。",
