@@ -371,6 +371,7 @@ export function WorkbenchTools({
           host={host}
           configuration={context.configuration}
           revealedOperationId={context.revealedOperationId}
+          returnToActivity={context.returnToActivity}
           device={context.connectionSequence.device}
           canOpen={context.connectionSequence.canOpen}
           beforeInspect={context.beforeReplace}
@@ -641,6 +642,7 @@ export function WorkbenchTools({
     return (
       <Suspense>
         <ReplayTransmitTool
+          returnToActivity={context.returnToActivity}
           key={JSON.stringify([attachmentKey, context.revealedOperationId])}
           host={host}
           revealedOperationId={context.revealedOperationId}

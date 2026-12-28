@@ -1,5 +1,5 @@
 ﻿import { useMemo, useState, type Ref } from "react";
-import type { Operation } from "@serial-workbench/contracts";
+import type { OperationSummary } from "@serial-workbench/contracts";
 import { Button } from "@/components/ui/button";
 import { guardControlActivation } from "@/commands/guard-action-enter";
 import { cancelInput, operationControlKey } from "@/lib/operation-cancel";
@@ -17,7 +17,7 @@ export type OperationActionsLabels = Record<
   string
 >;
 export type OperationActionsProps = {
-  operation: Operation;
+  operation: OperationSummary;
   watchActions: HostContextValue["watchActions"];
   labels: OperationActionsLabels;
   formatError?: (code: string | undefined) => string;
@@ -35,20 +35,19 @@ export function OperationActions(props: OperationActionsProps) {
     />
   );
 }
-function OperationActionsView({
-  operation,
-  labels,
-  disabled,
-  describedBy,
-  cancelRef,
-  inTaskList,
-  onCancel,
-  watchActions,
-  formatError,
-}: OperationActionsProps) {
-  const action = useToolAction(
-    (reason) => formatError?.(nativeErrorCode(reason)) ?? labels.operation,
-  );
+export function useOperationCancellation(
+  {
+    operation,
+    watchActions,
+    disabled,
+    onCancel,
+  }: Pick<
+    OperationActionsProps,
+    "operation" | "watchActions" | "disabled" | "onCancel"
+  >,
+  formatError: (reason: unknown) => string,
+) {
+  const action = useToolAction(formatError);
   const [requested, setRequested] = useState(false);
   const { executionHostId, operationId } = operation;
   const inputs = useMemo<HostActionCheckInput[]>(
@@ -58,13 +57,6 @@ function OperationActionsView({
   const allowed = useToolActionAvailability(inputs, watchActions);
   const cancellable =
     operation.state === "queued" || operation.state === "running";
-  if (inTaskList && operation.state === "cancel_requested") return null;
-  const error =
-    cancellable && action.error ? (
-      <span role="alert" className="block text-destructive wrap-anywhere">
-        {action.error}
-      </span>
-    ) : null;
   const canCancel =
     !disabled &&
     !action.busy &&
@@ -72,6 +64,30 @@ function OperationActionsView({
     cancellable &&
     !!onCancel &&
     allowed(inputs[0]);
+  function request() {
+    if (!canCancel || !onCancel) return;
+    void action.run(async (signal) => {
+      await onCancel(operationId, signal);
+      if (!signal.aborted) setRequested(true);
+    });
+  }
+  return { action, canCancel, request, requested, cancellable };
+}
+function OperationActionsView(props: OperationActionsProps) {
+  const { operation, labels, describedBy, cancelRef, inTaskList, formatError } =
+    props;
+  const { action, canCancel, request, requested, cancellable } =
+    useOperationCancellation(
+      props,
+      (reason) => formatError?.(nativeErrorCode(reason)) ?? labels.operation,
+    );
+  if (inTaskList && operation.state === "cancel_requested") return null;
+  const error =
+    cancellable && action.error ? (
+      <span role="alert" className="block text-destructive wrap-anywhere">
+        {action.error}
+      </span>
+    ) : null;
   return (
     <div className="space-y-2">
       <Button
@@ -81,13 +97,7 @@ function OperationActionsView({
         aria-describedby={describedBy}
         onKeyDownCapture={guardControlActivation}
         disabled={!canCancel}
-        onClick={() => {
-          if (!canCancel || !onCancel) return;
-          void action.run(async (signal) => {
-            await onCancel(operationId, signal);
-            if (!signal.aborted) setRequested(true);
-          });
-        }}
+        onClick={request}
       >
         {labels.cancel}
       </Button>

@@ -16,7 +16,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SingleTokenInput } from "./single-token-input";
 import { nativeErrorText } from "@/lib/native-error";
-import { requestOperationCancel } from "@/lib/operation-cancel";
+import {
+  ToolOperationStatus,
+  ToolOperationHistory,
+} from "./tool-operation-status";
 import { rpcJsonObject } from "@/lib/rpc-json";
 import type { HostContextValue } from "@/providers/host-context";
 import { useI18n } from "@/providers/i18n";
@@ -186,6 +189,7 @@ export default function ConnectionSequenceTool({
   configuration,
   canOpen,
   revealedOperationId,
+  returnToActivity,
   beforeInspect,
   inspectSession,
 }: {
@@ -194,6 +198,7 @@ export default function ConnectionSequenceTool({
   configuration: SerialConfiguration;
   canOpen: boolean;
   revealedOperationId?: string;
+  returnToActivity?: () => void;
   beforeInspect: () => Promise<boolean>;
   inspectSession?: (target: Target, snapshot?: SessionSnapshot) => void;
 }) {
@@ -214,7 +219,6 @@ export default function ConnectionSequenceTool({
     error?: string;
   }>();
   const start = useToolAction((error) => nativeErrorText(error, t));
-  const cancel = useToolAction((error) => nativeErrorText(error, t));
   const input = useMemo(
     () => draftPlan(draft, configuration),
     [draft, configuration],
@@ -337,13 +341,6 @@ export default function ConnectionSequenceTool({
       : undefined;
 
   const historical = revealedOperationId !== undefined;
-  const resultDevice =
-    current &&
-    host.state.devices.find(
-      (item) =>
-        item.hostId === current.target.hostId &&
-        item.deviceId === current.target.id,
-    )?.systemName;
   const terminal = current !== undefined && !isOperationActive(current.state);
   const ownTask = current?.actorId === actorId;
   const receipts = terminal
@@ -434,6 +431,26 @@ export default function ConnectionSequenceTool({
     setDraft({ ...draft, steps });
   }
 
+  const receipt = current && (
+    <ToolOperationStatus
+      host={host}
+      operation={current}
+      stopLabel={ownTask ? t("workbench.cancel") : undefined}
+    >
+      {shown?.result
+        ? t(`connectionSequence.outcome.${shown.result.outcome}`)
+        : current.state === "succeeded"
+          ? t(
+              completed && !shown
+                ? "common.loading"
+                : "connectionSequence.finished",
+            )
+          : operationText(t, () => "").states[current.state]}
+      {!terminal &&
+        current.progress &&
+        ` · ${current.progress.completed} / ${current.progress.total ?? "?"}`}
+    </ToolOperationStatus>
+  );
   return (
     <section
       onKeyDownCapture={guardControlActivation}
@@ -471,6 +488,14 @@ export default function ConnectionSequenceTool({
         </div>
       )}
       <div className="workbench-tool-page grid flex-1 content-start">
+        {revealedOperationId && (
+          <ToolOperationHistory
+            operationId={revealedOperationId}
+            returnToActivity={returnToActivity}
+          >
+            {receipt}
+          </ToolOperationHistory>
+        )}
         {!historical && (
           <section
             className="grid min-w-0 gap-2"
@@ -715,29 +740,13 @@ export default function ConnectionSequenceTool({
             {problem}
           </p>
         )}
-        {current && (
-          <p role="status" className="workbench-sequence-message">
-            {historical && resultDevice && `${resultDevice} · `}
-            {shown?.result
-              ? t(`connectionSequence.outcome.${shown.result.outcome}`)
-              : current.state === "succeeded"
-                ? t(
-                    completed && !shown
-                      ? "common.loading"
-                      : "connectionSequence.finished",
-                  )
-                : operationText(t, () => "").states[current.state]}
-            {!terminal &&
-              current.progress &&
-              ` · ${current.progress.completed} / ${current.progress.total ?? "?"}`}
-          </p>
-        )}
-        {(cancel.error ?? start.error ?? shown?.error) && (
+        {!historical && receipt}
+        {(start.error ?? shown?.error) && (
           <p
             role="alert"
             className="workbench-sequence-message text-destructive"
           >
-            {cancel.error ?? start.error ?? shown?.error}
+            {start.error ?? shown?.error}
           </p>
         )}
         {!historical && (
@@ -797,20 +806,6 @@ export default function ConnectionSequenceTool({
               }}
             />
           )}
-        {current && isOperationActive(current.state) && ownTask && (
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={cancel.busy || current.state === "cancel_requested"}
-            onClick={() =>
-              void cancel.run((signal) =>
-                requestOperationCancel(host, current, signal),
-              )
-            }
-          >
-            {t("workbench.cancel")}
-          </Button>
-        )}
         {!historical && (
           <Button
             size="sm"

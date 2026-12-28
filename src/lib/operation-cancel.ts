@@ -1,9 +1,9 @@
-import type { Operation } from "@serial-workbench/contracts";
+import type { OperationSummary } from "@serial-workbench/contracts";
 import type { HostContextValue } from "@/providers/host-context";
 
-type CancelTarget = Pick<Operation, "operationId" | "executionHostId">;
+type CancelTarget = Pick<OperationSummary, "operationId" | "executionHostId">;
 
-export function operationControlKey(operation: Operation) {
+export function operationControlKey(operation: OperationSummary) {
   const { target } = operation;
   return JSON.stringify([
     operation.executionHostId,

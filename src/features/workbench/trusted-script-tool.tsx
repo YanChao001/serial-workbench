@@ -718,7 +718,7 @@ function ScriptSession({
                 id={id + "-task"}
                 className="text-xs text-muted-foreground select-text wrap-anywhere"
               >
-                {t("trustedScript.task")} ·{" "}
+                {t("workbench.operation.task")} ·{" "}
                 <span>{operation?.operationId ?? revealedOperationId}</span>
               </p>
             </div>
@@ -760,7 +760,7 @@ function ScriptSession({
             tabIndex={-1}
             className="me-auto min-w-0 flex-1 basis-36 text-sm wrap-anywhere"
           >
-            {stop?.pending && t("trustedScript.requestingStop") + " · "}
+            {stop?.pending && t("workbench.operation.requestingStop") + " · "}
             {debugStatus ??
               operationText(t, (code) => code ?? "").states[operation.state]}
           </p>
@@ -777,7 +777,7 @@ function ScriptSession({
         )}
         {historical && returnToActivity && (
           <Button variant="outline" onClick={returnToActivity}>
-            {t("trustedScript.backToActivity")}
+            {t("workbench.operation.backToActivity")}
           </Button>
         )}
         {active && cancel && (
