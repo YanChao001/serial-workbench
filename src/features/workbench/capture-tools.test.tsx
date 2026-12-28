@@ -408,6 +408,62 @@ it("requires the current original fingerprint confirmation before a raw replace"
     ),
   );
 });
+it.each([
+  {
+    report: {
+      ...verification,
+      containerComplete: true,
+      sourceContinuous: true,
+      volumeResults: [],
+      unsettledOperations: [],
+    },
+    expected: "Container complete · Source continuous · Recoverable",
+  },
+  {
+    report: {
+      ...verification,
+      recoverable: false,
+      verifiedPrefix: "0",
+      sourceContinuous: true,
+      volumeResults: [
+        { volumeId: "A", status: "missing", verifiedPrefix: "0" },
+      ],
+    },
+    expected: "Container incomplete · Source continuous · Not recoverable",
+  },
+  { report: undefined, expected: toolLabels.missingVerification },
+])(
+  "reports $expected without inferring recovery from a successful task",
+  async ({ report, expected }) => {
+    const user = userEvent.setup();
+    const verify = vi.fn().mockResolvedValue({
+      ...operation("verify"),
+      actionId: "capture.verify",
+      result: report && { kind: "capture_verification", value: report },
+    });
+    render(
+      <CaptureTools
+        watchActions={allowControlActions}
+        contextKey="host:verdict"
+        labels={toolLabels}
+        sessionRefs={[]}
+        pickFile={async () => selectedFile}
+        onVerify={verify}
+      />,
+    );
+    await user.click(screen.getByRole("tab", { name: "Playback" }));
+    await user.click(
+      screen.getByRole("button", { name: toolLabels.selectCapture }),
+    );
+    await user.click(screen.getByRole("button", { name: toolLabels.verify }));
+    expect(await screen.findByText(expected)).toHaveAttribute("role", "status");
+    const target = screen.queryByRole("button", {
+      name: toolLabels.selectRecoveryTarget,
+    });
+    if (report?.recoverable) expect(target).toBeEnabled();
+    else expect(target).toBeNull();
+  },
+);
 it("shows actual corrupt and discontinuous evidence then recovers only the verified prefix to a separately picked target", async () => {
   const destination = {
     ...selectedFile,
@@ -446,9 +502,13 @@ it("shows actual corrupt and discontinuous evidence then recovers only the verif
     ).toBeEnabled(),
   );
   fireEvent.click(screen.getByRole("button", { name: "Verify capture" }));
-  await screen.findByLabelText("Container complete");
-  expect(screen.getByLabelText("Container complete")).toHaveTextContent("No");
-  expect(screen.getByLabelText("Source continuous")).toHaveTextContent("No");
+  await screen.findByText(/Container incomplete/);
+  expect(
+    screen.getByRole("group", { name: toolLabels.verify }),
+  ).toHaveTextContent(
+    "Container incomplete · Source discontinuous · Recoverable",
+  );
+  expect(screen.getByText(/Source discontinuous/)).toBeVisible();
   expect(screen.getByText("volume · Damaged")).toBeVisible();
   expect(screen.getByText(toolLabels.recoveryPreservesSource)).toBeVisible();
   fireEvent.click(
@@ -525,7 +585,7 @@ it("retires recovery and all export targets on source replacement but not picker
   expect(button("Export text as")).toBeEnabled();
   await choose();
   expect(screen.getByDisplayValue("source-B")).toBeVisible();
-  expect(screen.queryByLabelText("Container complete")).not.toBeInTheDocument();
+  expect(screen.queryByText(/Container incomplete/)).not.toBeInTheDocument();
   expect(screen.queryByDisplayValue("A.csv")).not.toBeInTheDocument();
   expect(button("Export text as")).toBeDisabled();
   await selectOption("Export format", "JSONL");
@@ -1026,7 +1086,7 @@ it("tracks the actual verification operation and retains its report when recover
   expect(getUserLog().some((entry) => entry.code === "TARGET_EXISTS")).toBe(
     true,
   );
-  expect(screen.getByLabelText("Source continuous")).toHaveTextContent("No");
+  expect(screen.getByText(/Source discontinuous/)).toBeVisible();
   expect(
     screen.getByText(toolLabels.recoveryVolumeCorrupt, { exact: false }),
   ).toBeVisible();
@@ -1175,7 +1235,7 @@ it("aborts verification and drops a late report when attachment generation chang
       result: { kind: "capture_verification", value: verification },
     }),
   );
-  expect(screen.queryByLabelText("Container complete")).not.toBeInTheDocument();
+  expect(screen.queryByText(/Container incomplete/)).not.toBeInTheDocument();
   await userEvent.setup().click(screen.getByRole("tab", { name: "Playback" }));
   expect(
     screen.queryByRole("button", { name: "Save verified prefix as" }),
@@ -1356,7 +1416,7 @@ it("observes a complete recovery token and selected destination without starting
     ).toBeEnabled(),
   );
   fireEvent.click(screen.getByRole("button", { name: "Verify capture" }));
-  await screen.findByLabelText("Container complete");
+  await screen.findByText(/Container incomplete/);
   expect(
     screen.getByRole("button", { name: toolLabels.selectRecoveryTarget }),
   ).toBeEnabled();

@@ -1631,6 +1631,20 @@ for (const { width, height, language, theme, t } of [
         exact: false,
       }),
     ).toBeVisible();
+    const verifyRow = playback.getByRole("group", {
+      name: t["workbench.tools.verify"],
+      exact: true,
+    });
+    const verdict = verifyRow.getByRole("status");
+    await expect(verdict).toBeInViewport();
+    await dialog.screenshot({ path: info.outputPath("capture-verdict.png") });
+    await expect(verdict).toHaveText(
+      [
+        t["workbench.tools.containerIncomplete"],
+        t["workbench.tools.sourceDiscontinuous"],
+        t["workbench.tools.recoverable"],
+      ].join(" · "),
+    );
     await expect(recover).toBeDisabled();
     const selectRecovery = playback.getByRole("button", {
       name: t["workbench.tools.selectRecoveryTarget"],
@@ -1726,6 +1740,7 @@ for (const { width, height, language, theme, t } of [
     });
     await chooseSource.press("Enter");
     await expect(chooseSource).toBeFocused();
+    await expect(verdict).toHaveCount(0);
     await expect(recover).toHaveCount(0);
     await expect(output).toHaveValue("");
     await expect(
@@ -1939,16 +1954,27 @@ for (const { width, height, language, theme, t } of [
       window.workbenchFixture.captureVerification = {
         ...report,
         verificationId: "fresh-proof",
+        containerComplete: true,
+        volumeResults: [],
+        unsettledOperations: [],
       };
     });
     await retry.press("Enter");
     await expect(retry).toHaveCount(0);
+    await expect(verifyRow).toBeFocused();
+    await expect(verdict).toHaveText(
+      [
+        t["workbench.tools.containerComplete"],
+        t["workbench.tools.sourceDiscontinuous"],
+        t["workbench.tools.recoverable"],
+      ].join(" · "),
+    );
     await expect(
-      playback.getByRole("group", {
-        name: t["workbench.tools.verify"],
-        exact: true,
-      }),
-    ).toBeFocused();
+      playback.getByText(t["workbench.tools.recoveryFailedVolume"]),
+    ).toHaveCount(0);
+    await dialog.screenshot({
+      path: info.outputPath("capture-verdict-fresh.png"),
+    });
     await expect(selectRecovery).toBeEnabled();
     await expect(
       playback.getByRole("textbox", {

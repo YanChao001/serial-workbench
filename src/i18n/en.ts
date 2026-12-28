@@ -3168,8 +3168,10 @@ export const en = {
   "workbench.tools.sourceContinuous": "Source continuous",
   "workbench.tools.recoverable": "Recoverable",
   "workbench.tools.unsettledOperations": "Sends missing receipts",
-  "workbench.tools.yes": "Yes",
-  "workbench.tools.no": "No",
+  "workbench.tools.containerIncomplete": "Container incomplete",
+  "workbench.tools.sourceDiscontinuous": "Source discontinuous",
+  "workbench.tools.notRecoverable": "Not recoverable",
+  "workbench.tools.missingVerification": "No report received. Verify again.",
   "workbench.tools.encodingHelp": "Switch to HEX to inspect original bytes",
   "workbench.tools.gapHelp": "Inspect reader or capture queue limits",
   "workbench.tools.disconnectHelp":
