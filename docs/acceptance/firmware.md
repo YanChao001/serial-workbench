@@ -531,6 +531,8 @@ USB DFU 和 OpenOCD 对照写入、读回退出码和两份摘要。USB DFU 核�
 
 **更换工具与文件。** USB DFU 和 OpenOCD 按包 ID、归档摘要、工具 ID 与探测配方 ID 保留当前选择。刷新换序或仅安装修订变化不得改变工具。原项移除或同名包替换后手动重选，再扫描设备。核对刷新不自动探测、读取芯片或提交，键盘焦点留在刷新按钮。用 `pnpm test:ui e2e/browser/usb-dfu.spec.ts e2e/browser/openocd.spec.ts` 验证同名替换、焦点和 375 像素下选中项完整显示。[#1508](https://github.com/YanChao001/serial-workbench/pull/1508) 确认框同时核对工具名称、版本、包与配方、设备、文件和擦除范围。
 
+**停止等待。** [#1765](https://github.com/YanChao001/serial-workbench/pull/1765) [USB DFU](../../e2e/browser/usb-dfu.spec.ts) 和 [OpenOCD](../../e2e/browser/openocd.spec.ts) 分别延迟设备扫描、探针扫描和芯片读取。用回车、鼠标和空格停止等待，焦点回到扫描入口。旧目标不能用于烧录，工具仍可能在后台运行。手动重扫后释放旧应答，旧设备、旧芯片编号或错误都不能替换新结果。焦点在停止按钮时，扫描自行完成也要回到扫描入口。
+
 **扫描与目标切换。** 用上面的两组无头场景延迟扫描返回。按 Enter 启动后焦点留在扫描按钮，等待时显示忙碌状态，重复按 Enter 或空格不新增请求。DFU 换工具后的旧扫描、OpenOCD 重扫前的芯片读取都不得覆盖当前目标。[#1509](https://github.com/YanChao001/serial-workbench/pull/1509)
 
 USB DFU 切换目标或重新扫描时清空文件，起始地址恢复配方基址，即使设备序列号相同或重选原路径也须重新选取文件。文件选择尚未返回时切换目标，旧选择结束后应仍为空且确认不可用。
