@@ -440,6 +440,8 @@
 | P0     | 串口网络桥 → 启停切换与按住授权                    | [#1737](https://github.com/YanChao001/serial-workbench/pull/1737) 外部停止后松手曾重新启动，编辑允许列表也能继承旧按压。启停和写入许可绑定当时的范围，客户端进出不打断停止。[轮询、改稿与授权复验](./acceptance/network.md#串口网络桥net-07)。                                                                                                            |
 | P0     | 设备文件 → 路径与提交范围                          | [#1738](https://github.com/YanChao001/serial-workbench/pull/1738) 分行文本曾变成含空格的有效路径。拒绝整段输入并撤销确认，保留源文件。按住列目录或读取时改目标，松手不提交。[目录与新建复验](./acceptance/transfer.md#工作台新建设备文件xfer-06)。                                                                                                        |
 | P0     | 设备文件 → 逐字确认删除                            | [#1738](https://github.com/YanChao001/serial-workbench/pull/1738) 按住删除后改错再改回曾提交。旧按压失效，文件名与回执保留连续空格，路径不符时给出核对提示。[中英文窄宽窗复验](./acceptance/transfer.md#工作台删除设备文件xfer-06)。                                                                                                                      |
+| P0     | 命令库 → 按住移动切换目标分组                      | [#1739](https://github.com/YanChao001/serial-workbench/pull/1739) 按住「放到组末尾」后切组曾立即移动。按压绑定命令和目标，操作说明关联来源与当前分组。[移动复验](./acceptance/io.md#命令库变量与行尾io-05io-07)。                                                                                                                                         |
+| P0     | 命令库 → 保存、取消与删除确认                      | [#1739](https://github.com/YanChao001/serial-workbench/pull/1739) 按住保存再改名曾写入新内容。改稿使旧按压失效，焦点留在编辑框，离开删除确认仍可按原顺序返回。[编辑复验](./acceptance/io.md#命令库变量与行尾io-05io-07)。                                                                                                                                 |
 
 ### 跨界面复验
 
