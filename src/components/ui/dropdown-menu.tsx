@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { cn } from "cn"
+import { onInitialEscape } from "@/commands/shortcuts"
 import { preserveMovedFocus } from "../popup-focus"
 import { DropdownMenu as DropdownMenuPrimitive } from "radix-ui"
 import { CheckIcon, ChevronRightIcon } from "lucide-react"
@@ -37,11 +38,13 @@ function DropdownMenuContent({
   sideOffset = 4,
   collisionPadding = 8,
   onCloseAutoFocus,
+  onEscapeKeyDown,
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Content>) {
   return (
     <DropdownMenuPrimitive.Portal>
       <DropdownMenuPrimitive.Content
+        onEscapeKeyDown={onInitialEscape(onEscapeKeyDown)}
         data-slot="dropdown-menu-content"
         onCloseAutoFocus={preserveMovedFocus(onCloseAutoFocus)}
         sideOffset={sideOffset}
@@ -243,13 +246,16 @@ function DropdownMenuSubTrigger({
 
 function DropdownMenuSubContent({
   className,
+  onEscapeKeyDown,
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.SubContent>) {
   return (
+    // 子菜单立即卸载，方向键返回后紧接的 Esc 交给父菜单。
     <DropdownMenuPrimitive.SubContent
+      onEscapeKeyDown={onInitialEscape(onEscapeKeyDown)}
       data-slot="dropdown-menu-sub-content"
       collisionPadding={8}
-      className={cn("z-50 origin-(--radix-dropdown-menu-content-transform-origin) rounded-lg shadow-lg  duration-100 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95", className )}
+      className={cn("z-50 origin-(--radix-dropdown-menu-content-transform-origin) rounded-lg shadow-lg  duration-100 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95", className )}
       {...props}
     />
   )

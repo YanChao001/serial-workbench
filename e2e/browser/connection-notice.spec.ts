@@ -6,6 +6,82 @@ import { en } from "../../src/i18n/en";
 import { auditAccessibility } from "./accessibility";
 import { workbenchStreamItems } from "./workbench-stream.fixture";
 
+for (const language of ["zh", "en"] as const) {
+  test(`wireless Escape restores the parent menu before the toolbar (${language})`, async ({
+    page,
+  }, info) => {
+    const t = language === "zh" ? zhCN : en;
+    await page.setViewportSize({
+      width: language === "zh" ? 820 : 460,
+      height: 570,
+    });
+    await seedWorkbenchFixture(page, {
+      language,
+      theme: language === "zh" ? "dark" : "light",
+      motion: language === "zh" ? "reduced" : "full",
+      sidebarCollapsed: true,
+      secondDevice: {
+        ...fixtureDevice,
+        deviceId: "mapped",
+        systemName: "COM11",
+        fingerprint: { transport: "serial", evidence: "unreliable" },
+      },
+    });
+    await page.goto("./#/");
+    const draft = page.getByRole("textbox", {
+      name: t["workbench.draft"],
+      exact: true,
+    });
+    await draft.fill("KEEP EDIT");
+    const trigger = page.getByRole("button", {
+      name: t["workbench.tools.more"],
+      exact: true,
+    });
+    const wireless = page.getByRole("menuitem", {
+      name: t["workbench.wireless.title"],
+      exact: true,
+    });
+    const device = page.getByRole("menuitem", { name: /COM11/ });
+    await trigger.press("ArrowDown");
+    await wireless.press("ArrowRight");
+    await expect(device).toBeFocused();
+    await device.dispatchEvent("keydown", {
+      key: "Escape",
+      isComposing: true,
+    });
+    await expect(device).toBeFocused();
+    await device.dispatchEvent("keydown", { key: "Escape", keyCode: 229 });
+    await expect(device).toBeFocused();
+    await page.screenshot({
+      path: info.outputPath("wireless-open-" + language + ".png"),
+    });
+    await page.keyboard.down("Escape");
+    await expect(device).toBeHidden();
+    await expect(wireless).toBeFocused();
+    await page.keyboard.down("Escape");
+    await page.keyboard.up("Escape");
+    await expect(wireless).toBeFocused();
+    await page.screenshot({
+      path: info.outputPath("wireless-parent-" + language + ".png"),
+    });
+    await page.keyboard.press("Escape");
+    await expect(trigger).toBeFocused();
+    await expect(draft).toHaveValue("KEEP EDIT");
+    await expect(
+      page.getByRole("combobox", {
+        name: t["workbench.tools.chooseDevice"],
+        exact: true,
+      }),
+    ).toContainText("Virtual serial");
+    expect(
+      await page.evaluate(() => window.workbenchFixture.connectCalls),
+    ).toEqual([]);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+  });
+}
+
 for (const wireless of [false, true]) {
   test(`device discovery denied in the ${wireless ? "wireless menu" : "port list"} keeps the current draft`, async ({
     page,

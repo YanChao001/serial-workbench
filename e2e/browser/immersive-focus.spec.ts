@@ -109,7 +109,10 @@ test("the same Escape that closes the menu cannot also leave fullscreen", async 
   });
   await expect(menu).toBeFocused();
   await menu.press("ArrowDown");
-  await expect(page.getByRole("menu")).toBeVisible();
+  const opened = page.getByRole("menu");
+  await expect(opened).toBeVisible();
+  await opened.dispatchEvent("keydown", { key: "Escape", keyCode: 229 });
+  await expect(menu).toHaveAttribute("aria-expanded", "true");
   await page.screenshot({ path: info.outputPath("top-menu.png") });
   await page.keyboard.down("Escape");
   await expect(menu).toBeFocused();

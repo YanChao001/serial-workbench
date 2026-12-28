@@ -1,8 +1,5 @@
 import { guardControlActivation } from "@/commands/guard-action-enter";
-import {
-  isContextMenuShortcut,
-  isInitialShortcutPress,
-} from "@/commands/shortcuts";
+import { isContextMenuShortcut } from "@/commands/shortcuts";
 import {
   useEffect,
   useId,
@@ -302,9 +299,6 @@ export function StreamContextMenu({
         </ContextMenuTrigger>
         <ContextMenuContent
           onKeyDownCapture={guardControlActivation}
-          onEscapeKeyDown={(event) => {
-            if (!isInitialShortcutPress(event)) event.preventDefault();
-          }}
           aria-label={labels.receiveContext}
           aria-describedby={describedBy}
           onCloseAutoFocus={(event) => {
@@ -338,7 +332,6 @@ export function StreamContextMenu({
               onKeyDownCapture={guardControlActivation}
               onEscapeKeyDown={(event) => {
                 event.preventDefault();
-                if (!isInitialShortcutPress(event)) return;
                 setMenu("actions");
                 copyTrigger.current?.focus({ preventScroll: true });
               }}
