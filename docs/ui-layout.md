@@ -459,6 +459,7 @@
 | P0     | 工作区菜单、快速操作、接收区复制、设备选择         | [#1750](https://github.com/YanChao001/serial-workbench/pull/1750) 滚轮或缩放曾把关闭操作交给另一项，设备更新后轻移鼠标可能错选新端口。按压跨行失效，保留从按钮拖选。[双视图、复制和命令](./acceptance/desktop.md#可访问性矩阵ux-14) · [设备替换](./acceptance/connections.md#无硬件配置与设备回归)。                                                      |
 | P1     | 插件 → 独立视图停止                                | [#1752](https://github.com/YanChao001/serial-workbench/pull/1752) 主动停止再重载曾出现空窗，中断原因也只能靠错误码区分。现分行显示原因、重开步骤和可选取的代码。已验深浅色、中英、窄窗键盘阅读、未知码及[图表重开](./acceptance/extensions.md#终端参考包验收)。原生窗口另验。                                                                             |
 | P1     | 配对端 → 插件视图加载与重开                        | [#1753](https://github.com/YanChao001/serial-workbench/pull/1753) 页面重载和加载超时都曾提示检查连接后重试，窗口里却无重试按钮。现分别提示从插件详情重开或先检查运行状态。已验[加载与中断](./acceptance/extensions.md#终端参考包验收)、语言控件焦点、关闭及返回入口。                                                                                     |
+| P1     | 插件 → 独立视图首次加载和超时                      | [#1754](https://github.com/YanChao001/serial-workbench/pull/1754) 会话未核对就显示图表及等待样本，容易误判设备状态。现逐步显示打开和核对会话，收到快照再开放控件。已验[会话迟到、提前停止、确认超时与焦点](./acceptance/extensions.md#终端参考包验收)。原生窗口另验。                                                                                     |
 
 ### 跨界面复验
 

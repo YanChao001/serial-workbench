@@ -348,6 +348,10 @@ async function checkMonitor(
     await expectTitle('Serial "Monitor" <RX>');
     await expect(page.locator("html")).toHaveAttribute("lang", "en");
     await expect(view.locator("html")).toHaveAttribute("lang", "zh-CN");
+    if (finish === "reload")
+      await page.screenshot({ path: info.outputPath("await-session.png") });
+    await expect(page.getByRole("status")).toHaveText("Checking the session…");
+    await expect(page.locator("iframe")).toBeHidden();
   } finally {
     releaseSnapshot();
   }

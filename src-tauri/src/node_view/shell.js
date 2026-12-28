@@ -59,9 +59,23 @@ const reasons = new Map([
     ["等待插件页面就绪超时", "The plugin page did not respond in time."],
   ],
   [
+    "SESSION_TIMEOUT",
+    [
+      "等待工作台返回会话信息超时",
+      "The workbench did not return session details in time.",
+    ],
+  ],
+  [
+    "STOPPED_BEFORE_SESSION",
+    [
+      "插件在收到会话信息前已停止",
+      "The plugin stopped before it received session details.",
+    ],
+  ],
+  [
     "UNACKNOWLEDGED",
     [
-      "插件未及时确认接收数据，读取已停止",
+      "插件确认数据超时，读取已停止",
       "Reading stopped because the plugin did not acknowledge the data in time.",
     ],
   ],
@@ -116,6 +130,9 @@ globalThis.swbViewSetLocale = (value) => {
   }
   if (retirementCode !== undefined) {
     if (retirementCode !== "VIEW_STOPPED") showFailure();
+  } else if (port && !snapshotSent && !retired) {
+    status.textContent =
+      locale === "zh-CN" ? "正在核对会话…" : "Checking the session…";
   } else if (!port && !retired) {
     status.textContent =
       locale === "zh-CN" ? "正在打开插件视图…" : "Opening plugin view…";
@@ -125,11 +142,18 @@ globalThis.swbViewSetLocale = (value) => {
 };
 
 function replaceView(code) {
+  const wasFocused = document.activeElement === frame;
   retirementCode = code;
   frame.remove();
   precision?.remove();
   status.hidden = false;
   showFailure();
+  if (wasFocused) status.focus();
+}
+
+function watch(code) {
+  clearTimeout(watchdog);
+  watchdog = setTimeout(() => retire(code), 10000);
 }
 
 function retire(code) {
@@ -152,6 +176,8 @@ function pull() {
   if (legacyChart) checkChartScale();
   // 短暂隐藏后立即恢复拉取，撤掉上次空响应留下的轮询。
   clearTimeout(timer);
+  // 隐藏期间可能尚未发出首次请求，实际开始核对会话时才计时。
+  if (!snapshotSent && watchdog === undefined) watch("SESSION_TIMEOUT");
   script = document.createElement("script");
   script.src = "next.js";
   script.onerror = () => retire("CONNECTION");
@@ -177,14 +203,18 @@ globalThis.swbViewReceive = (message) => {
       delete value.capabilities.driverRs485;
     }
     port.postMessage({ ok: true, result: { kind: "session", value } });
+    clearTimeout(watchdog);
     snapshotSent = true;
+    status.hidden = true;
+    frame.hidden = false;
+    if (precision) precision.hidden = false;
     if (localeUpdates) port.postMessage({ kind: "viewLocale", locale });
     pull();
     return;
   }
   if (message.derived) {
     awaiting = message.derived.reply.result.value.nextPosition;
-    watchdog = setTimeout(() => retire("UNACKNOWLEDGED"), 10000);
+    watch("UNACKNOWLEDGED");
     port.postMessage(message.derived);
     return;
   }
@@ -195,7 +225,7 @@ globalThis.swbViewReceive = (message) => {
   }
   if (wire.body.type === "rawBatch") {
     awaiting = wire.body.batch.cursor.position;
-    watchdog = setTimeout(() => retire("UNACKNOWLEDGED"), 10000);
+    watch("UNACKNOWLEDGED");
     port.postMessage(wire);
   } else {
     retire(wire.body.error?.code ?? "STREAM_ENDED");
@@ -213,7 +243,7 @@ window.addEventListener("message", (event) => {
     event.data?.frameId === frameId &&
     event.data.kind === "viewStopped"
   ) {
-    retire("VIEW_STOPPED");
+    retire(snapshotSent ? "VIEW_STOPPED" : "STOPPED_BEFORE_SESSION");
     return;
   }
   const wantsLocale =
@@ -227,6 +257,7 @@ window.addEventListener("message", (event) => {
   port = event.ports[0];
   localeUpdates = wantsLocale;
   clearTimeout(watchdog);
+  watchdog = undefined;
   port.onmessage = ({ data }) => {
     if (awaiting === undefined || data !== awaiting) return;
     awaiting = undefined;
@@ -234,8 +265,7 @@ window.addEventListener("message", (event) => {
     pull();
   };
   port.onmessageerror = () => retire("INVALID_MESSAGE");
-  status.hidden = true;
-  if (precision) precision.hidden = false;
+  globalThis.swbViewSetLocale(locale);
   pull();
 });
 frame.addEventListener("load", () => {
@@ -269,6 +299,7 @@ globalThis.swbViewSetLocale(locale);
 const source = new URL(frame.dataset.src);
 const [identifier, , scheme, capability] = source.hash.slice(1).split(".");
 source.hash = [identifier, locale, scheme, capability].join(".");
+frame.hidden = true;
 frame.src = source.href;
 document.body.append(frame);
-watchdog = setTimeout(() => retire("FRAME_UNAVAILABLE"), 10000);
+watch("FRAME_UNAVAILABLE");
