@@ -3505,9 +3505,14 @@ export const zhCN = {
   "ruleTrigger.task": "规则任务",
   "ruleTrigger.arm": "武装规则",
   "ruleTrigger.stop": "停止规则",
-  "ruleTrigger.localDraft":
-    "下方是本地草稿和预览。切换任务不会载入该任务的规则定义。",
-  "ruleTrigger.preview": "规则预览",
+  "ruleTrigger.submitted": "已提交的规则",
+  "ruleTrigger.notRecorded":
+    "当前窗口没有这条任务的提交记录，无法显示规则内容。",
+  "ruleTrigger.hideDraft": "收起本地草稿",
+  "ruleTrigger.viewDraft": "查看本地草稿",
+  "ruleTrigger.editDraft": "编辑下一条草稿",
+  "ruleTrigger.localDraft": "下方为本地草稿。编辑草稿不会更改已提交的规则。",
+  "ruleTrigger.preview": "草稿预览",
   "ruleTrigger.empty": "输入规则定义或载入示例后可预览。",
   "ruleTrigger.invalidPreview": "修正规则定义后即可预览。",
   "ruleTrigger.condition": "触发条件",

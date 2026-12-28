@@ -4,6 +4,7 @@ import {
   type Operation,
   type Target,
 } from "@serial-workbench/contracts";
+import type { SubmittedRule } from "./rule-definition";
 import type { ThresholdTask } from "./threshold-task";
 import { isOperationActive } from "@/lib/operation-state";
 import { notifyMessage } from "@/lib/notifications";
@@ -40,6 +41,7 @@ type Entry = {
   operation: Operation;
   controller: AbortController;
   pending: boolean;
+  submitted?: SubmittedRule;
   alert?: BackgroundAlert;
   activationId?: string;
   outcome?: Promise<RuleObservation>;
@@ -94,11 +96,14 @@ export function createRuleTaskObservations() {
   const entries = new Map<string, Entry>();
   let revision = 0;
   const alertListeners = new Set<() => void>();
-  function alertEntry(access: RuleTaskAccess, operation: Operation) {
+  function taskEntry(access: RuleTaskAccess, operation: Operation) {
     const entry = entries.get(
       JSON.stringify([access.scope, operation.operationId]),
     );
-    return entry && sameRule(entry.operation, access.target)
+    return entry &&
+      entry.operation.actionId === operation.actionId &&
+      sameRule(entry.operation, access.target) &&
+      sameRule(operation, access.target)
       ? entry
       : undefined;
   }
@@ -247,6 +252,7 @@ export function createRuleTaskObservations() {
       access: RuleTaskAccess,
       operation: Operation,
       backgroundAlert = false,
+      submitted?: SubmittedRule,
     ) {
       const key = JSON.stringify([access.scope, operation.operationId]);
       const entry: Entry = entries.get(key) ?? {
@@ -258,6 +264,15 @@ export function createRuleTaskObservations() {
       // Reopening a previously observed task changes the selection, not its observer.
       entries.delete(key);
       entries.set(key, entry);
+      // 事件流可先于提交答复出现。只由已核验的提交补全一次，切换查看不改版本。
+      if (
+        submitted &&
+        !entry.submitted &&
+        taskEntry(access, operation) === entry
+      ) {
+        entry.submitted = submitted;
+        announceChange();
+      }
       if (!entry.outcome) {
         entry.pending = true;
         entry.outcome = observeRule(
@@ -288,11 +303,14 @@ export function createRuleTaskObservations() {
         void entry.outcome.then((outcome) => requestAlert(entry, outcome));
       return entry.outcome;
     },
+    submission(access: RuleTaskAccess, operation: Operation) {
+      return taskEntry(access, operation)?.submitted;
+    },
     backgroundAlert(access: RuleTaskAccess, operation: Operation) {
-      return alertEntry(access, operation)?.alert;
+      return taskEntry(access, operation)?.alert;
     },
     muteBackgroundAlert(access: RuleTaskAccess, operation: Operation) {
-      const entry = alertEntry(access, operation);
+      const entry = taskEntry(access, operation);
       if (entry?.alert === "armed") setAlert(entry, "muted");
     },
     subscribeBackgroundAlerts(listener: () => void) {
