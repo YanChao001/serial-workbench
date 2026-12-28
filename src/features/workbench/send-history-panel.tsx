@@ -108,6 +108,11 @@ export function SendHistoryPanel({
   >();
   const [confirmed, setConfirmed] = useState(0);
   const [lastAccepted, setLastAccepted] = useState<string>();
+  const [previousStop, setPreviousStop] = useState<{
+    id: string;
+    count: number;
+  }>();
+  const previousStopId = useId();
   const pending = useRef<AbortController | null>(null);
   const previewButton = useRef<HTMLButtonElement>(null);
   const batchButton = useRef<HTMLButtonElement>(null);
@@ -208,9 +213,18 @@ export function SendHistoryPanel({
     else focusSearch();
   });
 
+  // 预览不产生写入。中断批次的核对依据保留到下一笔实际接纳。
+  function resetResult() {
+    if (status === "stopped" && lastAccepted)
+      setPreviousStop({ id: lastAccepted, count: confirmed });
+    setStatus(undefined);
+    setConfirmed(0);
+    setLastAccepted(undefined);
+  }
+
   function toggle(id: string) {
     setPreview(undefined);
-    setStatus(undefined);
+    resetResult();
     setSelected((before) =>
       before.includes(id)
         ? before.filter((value) => value !== id)
@@ -227,9 +241,7 @@ export function SendHistoryPanel({
     pending.current = controller;
     if (phase === "sending") setBatchScope(confirmScope);
     setPhase(phase);
-    setStatus(undefined);
-    setConfirmed(0);
-    setLastAccepted(undefined);
+    resetResult();
     try {
       if (phase === "reading") {
         const payloads: HistoryPayload[] = [];
@@ -246,7 +258,9 @@ export function SendHistoryPanel({
           send: destination.send,
           wait: destination.wait,
           onAccepted: (id) => {
-            if (pending.current === controller) setLastAccepted(id);
+            if (pending.current !== controller) return;
+            setPreviousStop(undefined);
+            setLastAccepted(id);
           },
           onConfirmed: () => {
             if (pending.current === controller)
@@ -271,6 +285,15 @@ export function SendHistoryPanel({
     }
   }
 
+  const previousReceipt = previousStop && (
+    <div id={previousStopId} className="text-sm wrap-anywhere">
+      <strong>{labels.previousReceipt}</strong>
+      {" · "}
+      {t("sendHistory.lastAccepted", { id: previousStop.id })}
+      <div>{t("sendHistory.stopped", { count: previousStop.count })}</div>
+    </div>
+  );
+  const showPreview = preview && sourceAvailable;
   const result = (
     <div role="status" className="text-sm">
       {phase === "reading" && t("sendHistory.reading")}
@@ -286,6 +309,7 @@ export function SendHistoryPanel({
           {t("sendHistory.lastAccepted", { id: lastAccepted })}
         </span>
       )}
+      {!showPreview && previousReceipt}
     </div>
   );
   if (revoked) return result;
@@ -504,7 +528,7 @@ export function SendHistoryPanel({
             else focusSearch();
             setSelected([]);
             setPreview(undefined);
-            setStatus(undefined);
+            resetResult();
           }}
         >
           {t("sendHistory.clearSelection")}
@@ -515,7 +539,7 @@ export function SendHistoryPanel({
           {t("sendHistory.unavailable")}
         </p>
       )}
-      {preview && sourceAvailable && (
+      {showPreview && (
         <div className="grid gap-2 rounded-md border p-3">
           <p id={destinationId} tabIndex={-1} className="wrap-anywhere">
             {destination
@@ -542,12 +566,17 @@ export function SendHistoryPanel({
             ))}
           </ol>
           {issue && <p role="status">{issue}</p>}
+          {previousReceipt}
           <GuardedActionButton
             size="sm"
             ref={batchButton}
             focusTargetId={destinationId}
             scope={phase === "sending" ? batchScope : confirmScope}
-            aria-describedby={destinationId}
+            aria-describedby={
+              previousStop
+                ? `${destinationId} ${previousStopId}`
+                : destinationId
+            }
             onInterrupt={() => {
               if (phase === "idle") setStatus("interrupted");
             }}

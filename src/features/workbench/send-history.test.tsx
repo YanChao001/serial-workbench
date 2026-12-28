@@ -416,6 +416,45 @@ it.each(["partial", "unknown"])(
   },
 );
 
+it("keeps an interrupted receipt through selection and preview until a new write is admitted", async () => {
+  const { user, send, wait } = setup();
+  const submit = await preview(user);
+  wait.mockImplementationOnce(async (operation) =>
+    tx(operation.operationId, { state: "unknown" }),
+  );
+  await user.click(submit);
+  const status = screen.getByRole("status");
+  await waitFor(() =>
+    expect(status).toHaveTextContent("Last admitted operation new-1"),
+  );
+  await user.click(screen.getByRole("button", { name: "Clear selection" }));
+  expect(status).toHaveTextContent("Previous receipt");
+  expect(status).toHaveTextContent("Batch stopped after 0 confirmed writes");
+  const retry = await preview(user);
+  expect(retry).toHaveAccessibleDescription(
+    /Previous receipt.*Last admitted operation new-1/,
+  );
+  expect(send).toHaveBeenCalledOnce();
+  send.mockRejectedValueOnce(new Error("not admitted"));
+  await user.click(retry);
+  expect(status).toHaveTextContent("Last admitted operation new-1");
+  await user.click(
+    screen.getByRole("button", { name: "Preview selected bytes" }),
+  );
+  wait.mockImplementationOnce(async (operation) =>
+    tx(operation.operationId, { state: "unknown" }),
+  );
+  await user.click(
+    await screen.findByRole("button", { name: "Resend in preview order" }),
+  );
+  await waitFor(() =>
+    expect(status).toHaveTextContent("Last admitted operation new-2"),
+  );
+  expect(status).not.toHaveTextContent("Previous receipt");
+  expect(status).not.toHaveTextContent("new-1");
+  expect(send).toHaveBeenCalledTimes(3);
+});
+
 it("revalidates previewed contents and sends nothing when the input has changed", async () => {
   const { user, read, send } = setup();
   const submit = await preview(user);
