@@ -452,6 +452,7 @@
 | P0     | 插件市场 → 管理已安装插件 → 卸载确认               | [#1744](https://github.com/YanChao001/serial-workbench/pull/1744) 长按 Esc 曾在取消卸载后继续关闭已安装详情。共享弹窗和下拉统一忽略重复与组字 Esc，逐层回焦。[三层返回和零插件操作](./acceptance/extensions.md#宿主市场目录与归档fut-07)。                                                                                                                |
 | P1     | 插件市场 → 切换版本与管理已安装插件                | [#1745](https://github.com/YanChao001/serial-workbench/pull/1745) 同一归档曾重复显示安装状态和禁用的安装按钮。版本旁只留当前操作，切换归档时保留升级、降级和冲突依据。[中英布局与受控安装回归](./acceptance/extensions.md#宿主市场目录与归档fut-07)。                                                                                                     |
 | P0     | 插件市场 → 核对发布者、工作区 → 视图图标           | [#1746](https://github.com/YanChao001/serial-workbench/pull/1746) 长按 Esc 曾关闭重开的发布者浮层，输入法取消曾关闭图标编辑。共享浮层只接纳独立的 Esc。[发布者、图标、搜索和配色回归](./acceptance/desktop.md#可访问性矩阵ux-14)。                                                                                                                        |
+| P1     | 插件市场 → 核对发布者 → 复制指纹                   | [#1747](https://github.com/YanChao001/serial-workbench/pull/1747) 单击指纹曾连同中英文说明一起选中。说明和原值分开，键盘也能复制。与帮助链接共用复制和失败反馈。[窄窗选区及失败重试](./acceptance/extensions.md#宿主市场目录与归档fut-07)。                                                                                                               |
 
 ### 跨界面复验
 
