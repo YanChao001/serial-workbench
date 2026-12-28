@@ -5,6 +5,7 @@ import { rxSource } from "./workbench-stream.fixture";
 import { quickActions } from "./quick-actions";
 import { en } from "../../src/i18n/en";
 import { zhCN } from "../../src/i18n/zh-CN";
+import { releaseAfterRowChange } from "./press-choice";
 import { fixtureDevice, seedWorkbenchFixture } from "./workbench.fixture";
 
 test.describe("native editing shortcuts", () => {
@@ -1227,7 +1228,17 @@ test("quick actions do not close other views after a late connection switches th
   });
   await search.fill("Close other views");
   await expect(close).toHaveAttribute("aria-selected", "true");
-  await gate.evaluate(({ release }) => release());
+  await close.hover();
+  await page.mouse.down();
+  try {
+    await gate.evaluate(({ release }) => release());
+    await expect(page.getByRole("tab", { includeHidden: true })).toHaveCount(3);
+    await expect(search).toHaveAccessibleDescription(
+      en["commands.selectionChanged"],
+    );
+  } finally {
+    await page.mouse.up();
+  }
   await expect(page.getByRole("tab", { includeHidden: true })).toHaveCount(3);
   await expect(close).toBeVisible();
   await expect(search).toHaveAccessibleDescription(
@@ -1320,6 +1331,79 @@ test("workspace menu view buttons ignore held Enter after tabbing from the selec
     await page.evaluate(() => window.workbenchFixture.connectCalls),
   ).toEqual([fixtureDevice.deviceId]);
 });
+
+for (const change of ["wheel", "resize"] as const) {
+  test(`workspace menu never closes a different view on release after ${change}`, async ({
+    page,
+  }, info) => {
+    const width = 840;
+    const height = 540;
+    await page.setViewportSize({ width, height });
+    const { tabs, command } = await openViewCommands(page);
+    const draft = page.getByRole("textbox", {
+      name: "Send draft",
+      exact: true,
+    });
+    await draft.fill("FIRST");
+    await command("New view");
+    await draft.fill("SECOND");
+    const trigger = page.getByRole("button", {
+      name: "Workspace menu",
+      exact: true,
+    });
+    const other = page.getByRole("menuitem", {
+      name: "Close other views",
+      exact: true,
+    });
+    const all = page.getByRole("menuitem", {
+      name: "Close all views",
+      exact: true,
+    });
+    await trigger.press("ArrowDown");
+    await page.keyboard.press("End");
+    await expect(all).toBeFocused();
+    await expect(all).toBeInViewport({ ratio: 1 });
+    if (change === "wheel")
+      await other.evaluate((el) => el.scrollIntoView({ block: "end" }));
+    const [pressed, released] =
+      change === "wheel" ? [other, all] : [all, other];
+    await releaseAfterRowChange(pressed, released, async (rowHeight) => {
+      if (change === "wheel") await page.mouse.wheel(0, 300);
+      else
+        await page.setViewportSize({
+          width,
+          height: height + Math.round(rowHeight),
+        });
+    });
+    await page.screenshot({
+      path: info.outputPath("release-" + change + ".png"),
+    });
+    await expect(page.getByRole("tab", { includeHidden: true })).toHaveCount(2);
+    await expect(all).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(trigger).toBeFocused();
+    await expect(draft).toHaveValue("SECOND");
+    await tabs.first().click();
+    await expect(draft).toHaveValue("FIRST");
+    if (change === "wheel") {
+      await trigger.click();
+      await other.click();
+    } else {
+      await trigger.hover();
+      await page.mouse.down();
+      try {
+        await other.hover();
+      } finally {
+        await page.mouse.up();
+      }
+    }
+    await expect(tabs).toHaveCount(1);
+    await expect(draft).toHaveValue("FIRST");
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+  });
+}
 
 test("workspace menu returns keyboard focus after closing other views and all views", async ({
   page,

@@ -2,6 +2,7 @@ import * as React from "react"
 import { ContextMenu as Primitive } from "radix-ui"
 import { cn } from "cn"
 import { onInitialEscape } from "@/commands/shortcuts"
+import { choicePointerHandlers } from "../choice-pointer"
 
 const ContextMenu = Primitive.Root
 const ContextMenuTrigger = Primitive.Trigger
@@ -23,6 +24,7 @@ function ContextMenuContent({
           className,
         )}
         {...props}
+        {...choicePointerHandlers(props)}
       />
     </Primitive.Portal>
   )

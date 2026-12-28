@@ -1,10 +1,78 @@
 /// <reference lib="dom" />
 import { expect, test } from "@playwright/test";
+import { releaseAfterRowChange } from "./press-choice";
 import { fixtureDevice, seedWorkbenchFixture } from "./workbench.fixture";
 import { zhCN } from "../../src/i18n/zh-CN";
 import { en } from "../../src/i18n/en";
 import { auditAccessibility } from "./accessibility";
 import { workbenchStreamItems } from "./workbench-stream.fixture";
+
+for (const offset of [0, 1])
+  test(`device picker cannot choose a new port that replaces a pressed row (${offset}px)`, async ({
+    page,
+  }, info) => {
+    const before = {
+      ...fixtureDevice,
+      deviceId: "peer-old",
+      systemName: "Peer A",
+    };
+    const after = {
+      ...fixtureDevice,
+      deviceId: "peer-new",
+      systemName: "Peer B",
+    };
+    await seedWorkbenchFixture(page, {
+      language: "en",
+      watchDeviceDirectory: true,
+      secondDevice: before,
+      sidebarCollapsed: true,
+    });
+    await page.goto("./#/");
+    const trigger = page.getByRole("combobox", {
+      name: "Choose device",
+      exact: true,
+    });
+    const draft = page.getByRole("textbox", {
+      name: "Send draft",
+      exact: true,
+    });
+    await draft.fill("TARGET A");
+    await trigger.click();
+    const first = page.getByRole("option", { name: /Peer A/ });
+    const next = page.getByRole("option", { name: /Peer B/ });
+    await releaseAfterRowChange(
+      first,
+      next,
+      async () => {
+        expect(
+          await page.evaluate(
+            (devices) =>
+              window.workbenchFixture.publishDeviceDirectory(devices),
+            [fixtureDevice, after],
+          ),
+        ).toBe(1);
+        await expect(next).toBeVisible();
+        await expect(next).toBeEnabled();
+      },
+      offset,
+    );
+    await page.screenshot({
+      path: info.outputPath("device-change-release.png"),
+    });
+    await expect(next).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(trigger).toContainText("Virtual serial");
+    await expect(draft).toHaveValue("TARGET A");
+    await trigger.click();
+    await next.click();
+    await expect(trigger).toContainText("Peer B");
+    expect(
+      await page.evaluate(() => window.workbenchFixture.connectCalls),
+    ).toEqual([]);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+  });
 
 for (const language of ["zh", "en"] as const) {
   test(`wireless Escape restores the parent menu before the toolbar (${language})`, async ({
