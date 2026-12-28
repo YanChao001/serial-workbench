@@ -53,7 +53,7 @@
 | 工作台／命令库与发送历史 | 发送区 → 命令库／历史 | 分组、搜索、命令条目、正文、变量、预览、使用 | 列表先行，点选后进入编辑，返回保留草稿来源 | [入口](../src/features/workbench/command-library.tsx) · [面板](../src/features/workbench/command-library-panel.tsx) · [模板](../src/features/workbench/command-template-application.tsx) |
 | 工作台／发送配置 | 发送区的配置菜单 | 行尾、编码、转义、字符映射、校验及前处理和最终样本 | 步序纵列，错误紧跟单步，预览与回执收进本组 | [发送前处理设置](../src/features/workbench/send-preprocess-settings.tsx) |
 | 工作台／分帧与协议定义 | 当前会话工具 → 协议分帧 | 分帧、字段、校验、模板、样本、未解析数据 | 配置先行，原字节与解析结果分别在内部滚动 | [分帧](../src/features/workbench/framing-tool.tsx) · [字段编辑](../src/features/workbench/protocol-field-preview.tsx) |
-| 工作台／Modbus | 侧栏 → Modbus 主站或从站，协议分帧保留原入口 | 报文、主站时序、寄存器与监视、从站模拟 | 保留页签顺序，实时写入、模拟和离线输出各有目标 | [主站事务验收](./acceptance/protocols.md#modbus-主站事务参考动作proto-09proto-17proto-20) |
+| 工作台／Modbus | 侧栏 → Modbus 主站或从站，协议分帧与目录直达独立页 | 报文、主站时序、寄存器与监视、从站模拟 | 保留页签顺序，实时写入、模拟和离线输出各有目标 | [主站事务验收](./acceptance/protocols.md#modbus-主站事务参考动作proto-09proto-17proto-20) |
 | 工作台／协议候选与草案 | 协议分帧或回放字段图 → 协议学习模式 | 选样、定位证据、按帧长编辑与保存草案 | 宽窗并排显示候选与证据，窄窗纵排。编辑区独立于选样 | [对照](../src/features/workbench/protocol-learning-tool.tsx) |
 | 工作台／文件传输 | 工作区菜单 → 文件传输，发送区保留同源快捷入口 | 源文件、字节范围、协议或裸传、速率、预览、进度 | 文件行与范围降列。当前目标、范围和短样本或样本状态与确认一起可见 | [文件拖放验收](./acceptance/transfer.md#文件拖放发送io-18) |
 | 工作台／设备文件与烧录 | 工作区菜单 → 文件传输 → 设备文件（当前会话支持时）。本机原生串口在同一工具选择「固件」 | 设备文件选择目录与文件；烧录选择工具、固件及擦除范围，并查看结果 | 各自先显示目标。文件操作在当前列表反馈，烧录回执位于表单上方 | [烧录交接基础](../crates/host/src/transmission/tool_handoff.rs) |
@@ -490,6 +490,7 @@
 | P0     | 发送区 → RS-485 手动换向跨会话和设备               | [#1779](https://github.com/YanChao001/serial-workbench/pull/1779) 会话号和代次不变时，旧设备的 RTS 极性、延时与回显折叠会沿用。已验[按住空格跨标签与同名设备替换](./acceptance/connections.md#rs-485-方向控制line-09)，换设备后关闭手动控制，新单发无换向参数。                                                                                           |
 | P1     | 侧栏 → 跨页拖动与停靠                              | [#1780](https://github.com/YanChao001/serial-workbench/pull/1780) 从工作台进入插件页会跳回左侧并失去拖动手柄。已验[插件页双向停靠与设置页键盘换边](./acceptance/clients.md#工作区打开与恢复sess-02)，返回后保留工作区宽度和草稿。                                                                                                                         |
 | P1     | 调试导航 → 收发、终端和 Modbus 主从站              | [#1781](https://github.com/YanChao001/serial-workbench/pull/1781) 终端藏在显示选项中，主从站与其他协议工具挤在分帧弹窗。新增[独立调试页](./acceptance/clients.md#调试页切换)，核对会话复用、输入保留、键盘授权、未连接及窄窗。                                                                                                                            |
+| P0     | 协议分帧、目录与模板 → Modbus 独立页               | [#1782](https://github.com/YanChao001/serial-workbench/pull/1782) 原主站页地址 42 在分帧中另开为 0。改为[定位同一工具](./acceptance/clients.md#调试页切换)，核对保留草稿、停止原读取、离开确认和无隐式收发。                                                                                                                                              |
 
 ### 跨界面复验
 
@@ -529,6 +530,7 @@
 | 工作台／终端 | P0 | ANSI 终端 → 粘贴确认期间切换会话 | 粘贴确认期间切换会话再返回，核对预览和目标是否仍匹配 | 已验 |
 | 工作台／字段与寄存器 | P0 | Modbus 寄存器 → 换站号和同名设备 | 寄存器写入确认期间换站号，核对地址和值的归属 | 已验 |
 | 工作台／发送区 | P0 | 发送区 → RS-485 手动换向跨会话和设备 | 连续切换半双工和普通会话，确认按下时的方向控制没有沿用 | 已验 |
+| 工作台／Modbus | P0 | 协议分帧、目录与模板 → Modbus 独立页 | 返回同一地址、模型和任务，确认离开并核对只发起一次读取 | 已验 |
 | 工作台／Modbus | P0 | Modbus 主站 → 取消广播后改回单站 | 广播地址改回单站时核对写入警告、回执期望和确认内容 | 已验 |
 | 工作台／设备文件与烧录 | P0 | 文件传输 → 固件 → 确认烧录 | 烧录确认展开时更换同名镜像，核对摘要和确认失效 | 待审 |
 | 工作台／发送任务与自动化 | P0 | 工作区菜单 → 规则触发 → 示例、预览和已武装任务 | 编辑已武装规则时切换工作区，核对实际执行版本与草案 | 待审 |
