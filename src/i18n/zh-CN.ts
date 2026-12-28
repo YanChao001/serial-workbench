@@ -2766,6 +2766,11 @@ export const zhCN = {
     "对端发送了意外的块，请检查 XMODEM 模式后重试。",
   "workbench.xmodem.lengthMismatch": "收到的长度与预计大小不同。",
   "workbench.xmodem.destinationLimit": "收到的文件超过允许大小。",
+  "workbench.tools.choosingSource": "正在选择源文件…",
+  "workbench.tools.loadingDrop": "正在加载拖入的文件…",
+  "workbench.tools.sourceWaitStopped":
+    "已停止等待，请核对源文件。若文件窗口仍打开，请先关闭再重选。",
+  "workbench.tools.dropWaitStopped": "已停止等待，未加载拖入的文件。",
   "workbench.tools.selectSource": "选择源文件",
   "workbench.tools.dropSource": "拖入一个文件",
   "workbench.tools.source": "源文件",

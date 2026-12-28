@@ -179,6 +179,8 @@ export type WorkbenchFixture = {
   offerSessionWindow: (payload: unknown) => number;
   dropTransferFile: (x: number, y: number, generation?: string) => number;
   transferDropClaims: string[];
+  holdSource?: () => Promise<SelectedFileResource>;
+  releaseSource?: () => void;
   sourceReadCount: number;
   rejectSourceRead?: boolean;
   receiptStarts: string[];
@@ -3229,6 +3231,7 @@ export async function seedWorkbenchFixture(
               )
                 throw new Error("Invalid drop claim");
               fixture.transferDropClaims.push(args.ticket);
+              if (fixture.holdSource) return fixture.holdSource();
               return transferSource ?? null;
             case "choose_file_resource": {
               fixture.filePickerCalls.push({
@@ -3282,6 +3285,8 @@ export async function seedWorkbenchFixture(
                 return batchDirectory ?? null;
               if (args.role === "source" && batchSources)
                 return batchSources.shift() ?? null;
+              if (args.role === "source" && fixture.holdSource)
+                return fixture.holdSource();
               if (args.role === "source" && transferSource)
                 return transferSource;
               if (args.role === "source" && plugin) {
