@@ -3041,6 +3041,12 @@ export const en = {
     "The received length differs from the expected size.",
   "workbench.xmodem.destinationLimit":
     "The received file exceeds the allowed size.",
+  "workbench.tools.choosingSource": "Choosing source file…",
+  "workbench.tools.loadingDrop": "Loading dropped file…",
+  "workbench.tools.sourceWaitStopped":
+    "Stopped waiting. Check the source before sending. Close any open file dialog before choosing again.",
+  "workbench.tools.dropWaitStopped":
+    "Stopped waiting. The dropped file was not loaded.",
   "workbench.tools.selectSource": "Select source file",
   "workbench.tools.dropSource": "Drop one file here",
   "workbench.tools.source": "Source file",

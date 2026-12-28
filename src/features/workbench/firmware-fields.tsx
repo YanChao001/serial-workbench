@@ -368,7 +368,7 @@ export function FirmwareFilePicker({
       />
       {picking && (
         <WorkbenchWait
-          t={t}
+          stopLabel={t("workbench.stopWaiting")}
           id={statusId}
           trigger={choose}
           message={t("workbench.firmware.filePicking")}

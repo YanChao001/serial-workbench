@@ -30,6 +30,8 @@ import { nativeErrorCode } from "@/lib/native-error";
 import { parseU64, U64_MAX } from "@/lib/u64";
 import { useTransferSample, type TransferSource } from "./use-transfer-sample";
 import { WorkbenchNotice } from "./workbench-notice";
+import { WorkbenchWait } from "./workbench-wait";
+import { useTransferSelection } from "./use-transfer-selection";
 import { WorkbenchFileField } from "./workbench-file-field";
 import type { OperationText } from "./operation-text";
 import { OperationActions } from "./operation-actions";
@@ -89,6 +91,11 @@ export type TransferOptionsLabels = Record<
   | "cancelRequested",
   string
 > & {
+  stopWaiting: string;
+  sourceSelection: Record<
+    "choose" | "drop" | "stopped" | "dropStopped",
+    string
+  >;
   basic: string;
   advanced: string;
   fileSize: string;
@@ -333,6 +340,11 @@ function TransferOptionsForm({
     (lanFileTransfer && handoff.denied && !accessLost
       ? labels.writeRestricted
       : undefined);
+  const selection = useTransferSelection(
+    action,
+    Boolean(disabled || active || handoff.denied),
+    sessionRevision,
+  );
   const canPickBrowser = isBrowser && allowed && !locked && !needsReceipt;
   const canSend =
     !locked &&
@@ -361,7 +373,7 @@ function TransferOptionsForm({
   }
   useTransferFileDrop(dropZone, !!pickDroppedSource, (drop) => {
     if (locked || !pickDroppedSource) return;
-    void action.run(async (signal) => {
+    selection.select("drop", async (signal) => {
       acceptSource(await pickDroppedSource(drop, signal), signal);
     });
   });
@@ -406,6 +418,7 @@ function TransferOptionsForm({
   }
   function send() {
     if (!canSend) return;
+    selection.clear();
     void action.run(async (wait) => {
       setFeedback(undefined);
       if (browserFile && browserSource && target) {
@@ -480,9 +493,10 @@ function TransferOptionsForm({
               : undefined
           }
           value={draft[field] ?? ""}
-          onValueChange={(value) =>
-            setDraft((current) => ({ ...current, [field]: value }))
-          }
+          onValueChange={(value) => {
+            selection.clear();
+            setDraft((current) => ({ ...current, [field]: value }));
+          }}
         />
       </label>
     ));
@@ -524,7 +538,7 @@ function TransferOptionsForm({
   return (
     <section
       aria-label={labels.transferOptions}
-      aria-busy={action.busy}
+      aria-busy={action.busy && !selection.waiting}
       onKeyDownCapture={guardControlActivation}
       className="workbench-tool-form workbench-raw-transfer"
     >
@@ -551,6 +565,7 @@ function TransferOptionsForm({
             <TabsContent value="basic" className="workbench-tool-page">
               {isBrowser && (
                 <input
+                  key={JSON.stringify([sessionRevision, canPickBrowser])}
                   className="hidden"
                   type="file"
                   ref={fileInput}
@@ -571,18 +586,20 @@ function TransferOptionsForm({
                       ? labels.dropSource
                       : labels.selectSource
                   }
+                  buttonRef={selection.trigger}
+                  ariaDisabled={selection.waiting}
                   selectionRef={dropZone}
                   dragging={dragging}
                   disabled={
                     isBrowser
                       ? !canPickBrowser
-                      : locked ||
+                      : (locked && !selection.waiting) ||
                         (lanFileTransfer ? !allowed || !target : !pickSource)
                   }
                   onChoose={() => {
                     if (isBrowser) fileInput.current?.click();
                     else if (lanFileTransfer && target)
-                      void action.run((wait) =>
+                      selection.select("choose", (wait) =>
                         handoff.select(wait, async (signal) => {
                           const selected = await lanFileTransfer.choose(
                             target,
@@ -598,7 +615,7 @@ function TransferOptionsForm({
                         }),
                       );
                     else if (pickSource)
-                      void action.run(async (signal) => {
+                      selection.select("choose", async (signal) => {
                         acceptSource(await pickSource(signal), signal);
                       });
                   }}
@@ -682,6 +699,27 @@ function TransferOptionsForm({
       {(!active || fromDraft) && preview}
       {!active &&
         !browserProgress &&
+        selection.phase &&
+        !restriction &&
+        (selection.waiting ? (
+          <WorkbenchWait
+            trigger={selection.trigger}
+            stopLabel={labels.stopWaiting}
+            message={labels.sourceSelection[selection.phase]}
+            id={issueId + "-selection"}
+            onStop={selection.stop}
+          />
+        ) : (
+          <p
+            role="status"
+            id={issueId + "-selection"}
+            className="text-sm wrap-anywhere"
+          >
+            {labels.sourceSelection[selection.phase]}
+          </p>
+        ))}
+      {!active &&
+        !browserProgress &&
         (!validOptions ? (
           <div role="status" className="text-sm text-destructive wrap-anywhere">
             {(
@@ -702,7 +740,7 @@ function TransferOptionsForm({
               );
             })}
           </div>
-        ) : pacing && !restriction ? (
+        ) : pacing && !restriction && !selection.phase ? (
           <p
             role="status"
             className="text-sm tabular-nums text-muted-foreground wrap-anywhere"
@@ -777,7 +815,13 @@ function TransferOptionsForm({
             type="button"
             size="sm"
             disabled={!canSend}
-            aria-describedby={restriction ? issueId + "-write" : undefined}
+            aria-describedby={
+              restriction
+                ? issueId + "-write"
+                : selection.phase
+                  ? issueId + "-selection"
+                  : undefined
+            }
             onClick={send}
           >
             {labels.sendFile}

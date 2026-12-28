@@ -10,6 +10,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import userEvent from "@testing-library/user-event";
 import type { FileReadResult, Target } from "@serial-workbench/contracts";
 import type { HostContextValue } from "@/providers/host-context";
+import { WorkbenchBeforeLeave } from "./workbench-dialog-exit";
 import { TransferOptions } from "./transfer-options";
 import { operation } from "./test-fixtures";
 import { selectedFile, toolLabels } from "./transfer-capture-test-helpers";
@@ -23,6 +24,146 @@ import {
   type UnsavedWork,
 } from "@/providers/unsaved-work-context";
 afterEach(cleanup);
+it("drops an old browser input across permission loss without clearing an accepted file", async () => {
+  const browserFile = {
+    hasPending: () => false,
+    recover: vi.fn(),
+    send: vi.fn(),
+  };
+  const panel = (disabled: boolean) => (
+    <TransferOptions
+      labels={toolLabels}
+      contextKey="browser:1"
+      watchActions={allowControlActions}
+      target={target}
+      writeWaitMs="1000"
+      browserFile={browserFile}
+      browserTransferAvailable
+      disabled={disabled}
+    />
+  );
+  const view = render(panel(false));
+  const input = () =>
+    view.container.querySelector<HTMLInputElement>('input[type="file"]')!;
+  await waitFor(() => expect(input()).toBeEnabled());
+  const user = userEvent.setup();
+  await user.upload(input(), new File(["abc"], "keep.bin"));
+  const previous = input();
+  view.rerender(panel(true));
+  view.rerender(panel(false));
+  await waitFor(() => expect(input()).toBeEnabled());
+  expect(previous).not.toBeInTheDocument();
+  fireEvent.change(previous, {
+    target: {
+      files: { length: 1, item: () => new File(["late"], "late.bin") },
+    },
+  });
+  expect(screen.getByLabelText(toolLabels.source)).toHaveValue("keep.bin");
+  await user.upload(input(), new File(["abc"], "new.bin"));
+  expect(screen.getByLabelText(toolLabels.source)).toHaveValue("new.bin");
+  expect(browserFile.send).not.toHaveBeenCalled();
+});
+
+it("discards a pending source on a cancelled leave and keeps submitted work alive", async () => {
+  const listeners = new Set<() => void>();
+  let finish!: (file: typeof selectedFile) => void;
+  const pick = vi
+    .fn()
+    .mockReturnValueOnce(
+      new Promise((done) => {
+        finish = done;
+      }),
+    )
+    .mockResolvedValue(selectedFile);
+  let settle!: (operation: null) => void;
+  const transfer = vi.fn().mockReturnValue(
+    new Promise((done) => {
+      settle = done;
+    }),
+  );
+  render(
+    <WorkbenchBeforeLeave.Provider value={listeners}>
+      <TransferOptions
+        labels={toolLabels}
+        contextKey="session:1"
+        target={target}
+        watchActions={allowControlActions}
+        writeWaitMs="1000"
+        pickSource={pick}
+        onTransfer={transfer}
+      />
+    </WorkbenchBeforeLeave.Provider>,
+  );
+  const select = screen.getByRole("button", { name: "Select source" });
+  const send = screen.getByRole("button", { name: "Send file" });
+  fireEvent.click(select);
+  act(() => listeners.forEach((stop) => stop()));
+  expect(pick.mock.calls[0]![0].aborted).toBe(true);
+  fireEvent.click(select);
+  await screen.findByText("payload.bin");
+  await act(async () => finish({ ...selectedFile, name: "late.bin" }));
+  expect(screen.getByLabelText(toolLabels.source)).toHaveValue(
+    selectedFile.name,
+  );
+  fireEvent.click(send);
+  expect(transfer).toHaveBeenCalledTimes(1);
+  act(() => listeners.forEach((stop) => stop()));
+  expect(transfer.mock.calls[0]![1].aborted).toBe(false);
+  await act(async () => settle(null));
+});
+
+it("retires a LAN choice on revocation, releases a late ticket and keeps a new choice locked", async () => {
+  const controls = observeControlActions();
+  const source = { ticket: "17", name: "old.bin", length: "3" };
+  let finish!: (value: typeof source) => void;
+  let retry!: (value: typeof source) => void;
+  const choose = vi
+    .fn()
+    .mockReturnValueOnce(
+      new Promise((done) => {
+        finish = done;
+      }),
+    )
+    .mockReturnValueOnce(
+      new Promise((done) => {
+        retry = done;
+      }),
+    );
+  const release = vi.fn().mockResolvedValue(undefined);
+  const send = vi.fn();
+  const native = {
+    choose,
+    release,
+    send,
+    readSample: vi.fn().mockResolvedValue("AQID"),
+  };
+  render(
+    <TransferOptions
+      contextKey="lan:1"
+      target={target}
+      labels={toolLabels}
+      writeWaitMs="1000"
+      watchActions={controls.watchActions}
+      lanFileTransfer={native}
+    />,
+  );
+  const permission = controls.subscriptions[0]!;
+  const pick = screen.getByRole("button", { name: "Select source" });
+  act(() => controls.publish(permission, () => true));
+  fireEvent.click(pick);
+  expect(choose).toHaveBeenCalledTimes(1);
+  act(() => controls.publish(permission, () => false));
+  act(() => controls.publish(permission, () => true));
+  fireEvent.click(pick);
+  expect(choose).toHaveBeenCalledTimes(2);
+  await act(async () => finish(source));
+  expect(release).toHaveBeenCalledExactlyOnceWith("17");
+  expect(screen.queryByText("old.bin")).toBeNull();
+  expect(screen.getByRole("button", { name: "Send file" })).toBeDisabled();
+  await act(async () => retry({ ...source, ticket: "18", name: "new.bin" }));
+  await screen.findByText("new.bin");
+  expect(send).not.toHaveBeenCalled();
+});
 it("previews an exact large range without sending, then explicitly submits fixed source parameters", async () => {
   const transfer = vi.fn().mockResolvedValue(operation());
   render(

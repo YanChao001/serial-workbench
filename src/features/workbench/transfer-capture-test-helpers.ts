@@ -20,6 +20,13 @@ export const toolLabels = {
   writeRestricted: workbenchLabels.writeRestricted,
   transferOptions: "File transfer options",
   selectSource: "Select source",
+  stopWaiting: "Stop waiting",
+  sourceSelection: {
+    choose: "Choosing source file…",
+    drop: "Loading dropped file…",
+    stopped: "Stopped waiting.",
+    dropStopped: "Stopped waiting for drop.",
+  },
   dropSource: "Drop one file here",
   source: "Source",
   offset: "Offset",

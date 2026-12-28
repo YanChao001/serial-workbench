@@ -85,7 +85,7 @@ export function FirmwareProbePicker({
       ) : progress ? (
         <WorkbenchWait
           key={progress}
-          t={t}
+          stopLabel={t("workbench.stopWaiting")}
           id={statusId}
           trigger={scanButton}
           message={t(`workbench.firmware.${progress}`)}

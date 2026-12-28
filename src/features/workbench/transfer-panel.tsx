@@ -63,6 +63,13 @@ function transferLabels(t: Translate): TransferOptionsLabels {
     writeRestricted: t("workbench.writeRestricted"),
     transferOptions: t("workbench.tools.transferOptions"),
     selectSource: t("workbench.tools.selectSource"),
+    stopWaiting: t("workbench.stopWaiting"),
+    sourceSelection: {
+      choose: t("workbench.tools.choosingSource"),
+      drop: t("workbench.tools.loadingDrop"),
+      stopped: t("workbench.tools.sourceWaitStopped"),
+      dropStopped: t("workbench.tools.dropWaitStopped"),
+    },
     dropSource: t("workbench.tools.dropSource"),
     source: t("workbench.tools.source"),
     offset: t("workbench.tools.offset"),

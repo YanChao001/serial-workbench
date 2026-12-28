@@ -49,6 +49,109 @@ async function openFileTransfer(page: Page) {
   });
 }
 
+for (const kind of ["choose", "drop"] as const) {
+  test(`raw ${kind} discards late replacements and keeps the edited range`, async ({
+    page,
+  }, info) => {
+    await page.setViewportSize({ width: 420, height: 580 });
+    await openSerial(page, true);
+    const dialog = await openFileTransfer(page);
+    const pick = dialog.getByRole("button", { name: "Select source file" });
+    const send = dialog.getByRole("button", { name: "Send file", exact: true });
+    await pick.click();
+    await expect(send).toBeEnabled();
+    await dialog.getByRole("tab", { name: "Advanced", exact: true }).click();
+    await dialog.getByLabel("Length (bytes)", { exact: true }).fill("3");
+    await dialog.getByLabel("Byte offset", { exact: true }).fill("2");
+    await dialog.getByRole("tab", { name: "General", exact: true }).click();
+    const range = dialog.getByLabel("Bytes to send", { exact: true });
+    await expect(range).toHaveText("[2, 5) / 10");
+    await page.evaluate(
+      (old) => {
+        const fixture = window.workbenchFixture;
+        fixture.holdSource = () =>
+          new Promise((resolve) => {
+            delete fixture.holdSource;
+            fixture.releaseSource = () => resolve(old);
+          });
+      },
+      transferFile("old", "old.bin", "20"),
+    );
+    if (kind === "choose") await pick.press("Enter");
+    else {
+      await dialog
+        .getByLabel("Source file", { exact: true })
+        .evaluate((node) => {
+          const { x, y, width, height } = node.getBoundingClientRect();
+          window.workbenchFixture.dropTransferFile(
+            (x + width / 2) * devicePixelRatio,
+            (y + height / 2) * devicePixelRatio,
+          );
+        });
+    }
+    await expect
+      .poll(() => page.evaluate(() => !!window.workbenchFixture.releaseSource))
+      .toBe(true);
+    await expect(send).toBeDisabled();
+    await dialog.screenshot({
+      path: info.outputPath("raw-" + kind + "-pending.png"),
+    });
+    if (kind === "choose") {
+      await publishSessionChange(page, 2, { readOnly: true });
+      await expect(send).toHaveAccessibleDescription(en["workbench.readOnly"]);
+      await publishSessionChange(page, 3);
+      await expect(send).not.toHaveAccessibleDescription(
+        en["workbench.readOnly"],
+      );
+      await expect(pick).toBeEnabled({ timeout: 2000 });
+    } else {
+      const stop = dialog.getByRole("button", {
+        name: "Stop waiting",
+        exact: true,
+      });
+      await expect(stop).toHaveAccessibleDescription("Loading dropped file…", {
+        timeout: 2000,
+      });
+      await stop.press("Space");
+      await expect(pick).toBeFocused();
+    }
+    await expect(send).toBeEnabled();
+    await page.evaluate(() => window.workbenchFixture.releaseSource?.());
+    await expect(dialog.getByLabel("Source file", { exact: true })).toHaveValue(
+      "payload.bin",
+    );
+    await expect(range).toHaveText("[2, 5) / 10");
+    await expect(send).toHaveAccessibleDescription(/Stopped waiting/);
+    await expect(send).toBeInViewport({ ratio: 1 });
+    await dialog.screenshot({
+      path: info.outputPath("raw-" + kind + "-stopped.png"),
+    });
+    await auditAccessibility(page, info, "raw-" + kind + "-stopped");
+    if (kind === "choose") {
+      await dialog.getByRole("tab", { name: "Advanced", exact: true }).click();
+      const chunk = dialog.getByLabel("Chunk size (bytes)", { exact: true });
+      await chunk.fill("0");
+      await expect(chunk).toHaveAccessibleDescription(/16384/);
+      await expect(send).toBeDisabled();
+      await expect(dialog.getByText(/Stopped waiting/)).toHaveCount(0);
+      await chunk.fill("4");
+      await expect(dialog.getByText(/Estimated pacing delay/)).toBeVisible();
+      await dialog.getByRole("tab", { name: "General", exact: true }).click();
+    }
+    expect(
+      await page.evaluate(() =>
+        window.workbenchFixture.invocations.filter(
+          (call) => call.actionId === "transfer.file",
+        ),
+      ),
+    ).toEqual([]);
+    await pick.click();
+    await expect(range).toHaveText("[0, 10) / 10");
+    await expect(send).toBeEnabled();
+    await expect(dialog.getByText(/Stopped waiting/)).toHaveCount(0);
+  });
+}
+
 test("file pacing previews partial chunks and rejects Host limits before sending", async ({
   page,
 }) => {

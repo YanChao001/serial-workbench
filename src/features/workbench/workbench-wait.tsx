@@ -1,16 +1,15 @@
 import { useCallback, type RefObject } from "react";
 import { Button } from "@/components/ui/button";
-import type { Translate } from "@/i18n/translate";
 
 // 查询或选文件可以自行完成。只接回仍落在停止按钮上的焦点。
 export function WorkbenchWait({
-  t,
+  stopLabel,
   message,
   id,
   trigger,
   onStop,
 }: {
-  t: Translate;
+  stopLabel: string;
   message: string;
   id: string;
   trigger: RefObject<HTMLButtonElement | null>;
@@ -39,7 +38,7 @@ export function WorkbenchWait({
         aria-describedby={id}
         onClick={onStop}
       >
-        {t("workbench.stopWaiting")}
+        {stopLabel}
       </Button>
     </div>
   );

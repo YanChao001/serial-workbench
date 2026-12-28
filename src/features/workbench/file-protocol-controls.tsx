@@ -137,7 +137,7 @@ export function FileProtocolForm({
       )}
       {task.picker && task.notice && task.noticeId ? (
         <WorkbenchWait
-          t={props.t}
+          stopLabel={props.t("workbench.stopWaiting")}
           id={task.noticeId}
           message={task.notice}
           trigger={task.picker.trigger}
