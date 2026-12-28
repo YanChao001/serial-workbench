@@ -91,8 +91,9 @@ async function chartFixture(
       },
     },
   });
-  const payloads: ({ snapshot: SessionSnapshot } | ReturnType<typeof read>)[] =
-    [{ snapshot: session }];
+  const payloads: (
+    { snapshot: SessionSnapshot } | { error: string } | ReturnType<typeof read>
+  )[] = [{ snapshot: session }];
   let pulled = 0;
   await page.route(`${shellOrigin}/**`, (route) => {
     const path = new URL(route.request().url()).pathname;
@@ -424,12 +425,40 @@ for (const load of [shippedChart, unsignedChart]) {
       await expect(page.locator("iframe")).toHaveCount(0);
       await expect(precision).toHaveCount(0);
       await switchToChinese(page);
-      await expect(page.getByRole("status")).toContainText(
+      const stoppedStatus = page.getByRole("status");
+      await expect(stoppedStatus.locator("code")).toHaveText("CONNECTION");
+      await expect(stoppedStatus).toContainText("视图与工作台的连接已中断");
+      await expect(stoppedStatus).toContainText(
         "请关闭此窗口，再从工作台重新打开视图。",
       );
       payloads.push({ snapshot: session }, read("0", "0", [sample("1", 42)]));
       await page.reload();
       await expect(view.locator("#values tr")).toHaveText(["142"]);
+    },
+  );
+}
+
+for (const [error, title, localized] of [
+  ["VIEW_CLOSED", "The workbench closed this view.", "工作台已结束此视图"],
+  ["FUTURE_VIEW_ERROR", "Plugin view stopped.", "插件视图已停止"],
+] as const) {
+  test(
+    "plugin shell explains " +
+      error +
+      " and preserves the code across locale changes",
+    async ({ page }) => {
+      const { open, payloads } = await chartFixture(page, shippedChart, {
+        desktop: true,
+      });
+      payloads.push({ error });
+      await open();
+      const status = page.getByRole("status");
+      await expect(status.locator("strong")).toHaveText(title);
+      await expect(status.locator("code")).toHaveText(error);
+      await expect(page.locator("iframe, #chart-precision")).toHaveCount(0);
+      await switchToChinese(page);
+      await expect(status.locator("strong")).toHaveText(localized);
+      await expect(status.locator("code")).toHaveText(error);
     },
   );
 }

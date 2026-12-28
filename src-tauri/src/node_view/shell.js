@@ -46,6 +46,59 @@ function checkChartScale() {
   });
 }
 
+const reasons = new Map([
+  [
+    "FRAME_CHANGED",
+    [
+      "插件页面发生变化，已停止读取",
+      "Reading stopped because the plugin page changed.",
+    ],
+  ],
+  [
+    "FRAME_UNAVAILABLE",
+    ["等待插件页面就绪超时", "The plugin page did not respond in time."],
+  ],
+  [
+    "UNACKNOWLEDGED",
+    [
+      "插件未及时确认接收数据，读取已停止",
+      "Reading stopped because the plugin did not acknowledge the data in time.",
+    ],
+  ],
+  [
+    "INVALID_MESSAGE",
+    [
+      "插件回复无法解析，已停止读取",
+      "Reading stopped because the plugin reply could not be read.",
+    ],
+  ],
+  [
+    "CONNECTION",
+    [
+      "视图与工作台的连接已中断",
+      "The view lost its connection to the workbench.",
+    ],
+  ],
+  ["STREAM_ENDED", ["数据流已结束", "The data stream ended."]],
+  ["VIEW_CLOSED", ["工作台已结束此视图", "The workbench closed this view."]],
+]);
+
+function showFailure() {
+  const zh = locale === "zh-CN";
+  const title = document.createElement("strong");
+  title.textContent =
+    reasons.get(retirementCode)?.[zh ? 0 : 1] ??
+    (zh ? "插件视图已停止" : "Plugin view stopped.");
+  const code = document.createElement("code");
+  code.dir = "ltr";
+  code.textContent = retirementCode;
+  const action = zh
+    ? "请关闭此窗口，再从工作台重新打开视图。"
+    : "Close this window and reopen the view from the workbench.";
+  status.tabIndex = 0;
+  status.replaceChildren(title, action, code);
+}
+
 globalThis.swbViewSetLocale = (value) => {
   if (value !== "en" && value !== "zh-CN") return;
   locale = value;
@@ -62,10 +115,7 @@ globalThis.swbViewSetLocale = (value) => {
     frame.title = title;
   }
   if (retirementCode !== undefined) {
-    status.textContent =
-      locale === "zh-CN"
-        ? `视图已停止（${retirementCode}）\n请关闭此窗口，再从工作台重新打开视图。`
-        : `View stopped (${retirementCode})\nClose this window and reopen the view from the workbench.`;
+    if (retirementCode !== "VIEW_STOPPED") showFailure();
   } else if (!port && !retired) {
     status.textContent =
       locale === "zh-CN" ? "正在打开插件视图…" : "Opening plugin view…";
@@ -74,25 +124,27 @@ globalThis.swbViewSetLocale = (value) => {
     port.postMessage({ kind: "viewLocale", locale });
 };
 
+function replaceView(code) {
+  retirementCode = code;
+  frame.remove();
+  precision?.remove();
+  status.hidden = false;
+  showFailure();
+}
+
 function retire(code) {
   if (retired) return;
   retired = true;
-  retirementCode = code;
   if (legacyChart) restoreWidth();
   clearTimeout(timer);
   clearTimeout(watchdog);
   script?.remove();
   port?.close();
-  if (code !== "VIEW_STOPPED") {
-    frame.remove();
-    precision?.remove();
-  }
+  if (code === "VIEW_STOPPED") retirementCode = code;
+  else replaceView(code);
   const stop = document.createElement("script");
   stop.src = `stop.js?${encodeURIComponent(code)}`;
   document.head.append(stop);
-  if (code === "VIEW_STOPPED") return;
-  status.hidden = false;
-  globalThis.swbViewSetLocale(locale);
 }
 function pull() {
   if (retired || !port || script || awaiting !== undefined || document.hidden)
@@ -187,9 +239,13 @@ window.addEventListener("message", (event) => {
   pull();
 });
 frame.addEventListener("load", () => {
-  if (!initialLoad && retired) frame.remove();
-  else if (!initialLoad) retire("FRAME_CHANGED");
-  initialLoad = false;
+  if (initialLoad) {
+    initialLoad = false;
+    return;
+  }
+  // 主动停止后只保留原页面。重载时改显恢复提示，不重复请求停止。
+  if (retirementCode === "VIEW_STOPPED") replaceView("FRAME_CHANGED");
+  else retire("FRAME_CHANGED");
 });
 document.addEventListener("visibilitychange", () => {
   if (legacyChart) {
