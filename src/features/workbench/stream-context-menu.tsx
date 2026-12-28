@@ -90,7 +90,6 @@ export function StreamContextMenu({
   read,
   retained,
   readMessage,
-  onCopyFeedback,
   annotations,
   onLocateAnnotation,
   onBookmark,
@@ -108,7 +107,6 @@ export function StreamContextMenu({
   readMessage?: (
     anchor: NonNullable<StreamContextPoint["message"]>,
   ) => Uint8Array | undefined;
-  onCopyFeedback: (message?: string) => void;
   annotations?: AnnotationSource;
   onLocateAnnotation?: (seq: string, reference?: string) => boolean;
   onBookmark: (anchor: StreamBookmark) => void;
@@ -134,6 +132,12 @@ export function StreamContextMenu({
   const openingPreview = useRef(false);
   const returnTarget = useRef<HTMLElement | null>(null);
   const copyGeneration = useRef(0);
+  const [copyFeedback, setCopyFeedback] = useState<string>();
+  useEffect(() => {
+    if (!copyFeedback) return;
+    const timer = window.setTimeout(() => setCopyFeedback(undefined), 3000);
+    return () => window.clearTimeout(timer);
+  }, [copyFeedback]);
   const sameSession =
     annotation &&
     annotations &&
@@ -146,6 +150,7 @@ export function StreamContextMenu({
     if (annotation && !sameSession) setAnnotation(undefined);
     if (!sourceAvailable) {
       copyGeneration.current++;
+      setCopyFeedback(undefined);
       setClock(undefined);
       setContext(undefined);
     } else if (context?.sendScope && context.sendScope !== sender?.scope) {
@@ -212,28 +217,40 @@ export function StreamContextMenu({
   ) {
     const generation = ++copyGeneration.current;
     if (output === undefined) {
-      onCopyFeedback(unavailable);
+      setCopyFeedback(unavailable);
       return;
     }
     try {
       await copyText(output);
       if (copyGeneration.current === generation)
-        onCopyFeedback(labels.copyDone);
+        setCopyFeedback(labels.copyDone);
     } catch {
       if (copyGeneration.current === generation)
-        onCopyFeedback(labels.copyFailed);
+        setCopyFeedback(labels.copyFailed);
     }
   }
 
   return (
     <>
+      {/* 在接收记录所在的网格行内反馈，给底部的回看操作留足空间。 */}
+      <div
+        aria-live="polite"
+        aria-atomic="true"
+        className="pointer-events-none absolute inset-x-1 bottom-1 z-10 row-start-1 row-end-2 flex justify-end"
+      >
+        {sourceAvailable && copyFeedback && (
+          <span className="max-w-full rounded-md border bg-popover px-2 py-1 text-xs text-popover-foreground shadow-sm wrap-anywhere">
+            {copyFeedback}
+          </span>
+        )}
+      </div>
       <ContextMenu
         open={menu !== undefined}
         onOpenChange={(open) => {
           setMenu(open ? "actions" : undefined);
           if (open) {
             copyGeneration.current++;
-            onCopyFeedback(undefined);
+            setCopyFeedback(undefined);
           } else setContext(undefined);
         }}
       >

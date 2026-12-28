@@ -3540,6 +3540,63 @@ test("receive text and HEX line layout preserve the raw bytes and their offset",
   await expect(log).toBeFocused();
 });
 
+test("copy feedback leaves room to return to latest while reviewing a narrow log", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 320, height: 680 });
+  await seedWorkbenchFixture(page, { language: "en", sidebarCollapsed: false });
+  await page.goto("./#/");
+  await page.getByRole("button", { name: /Virtual serial$/ }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.workbenchFixture.rawSubscriptions.length),
+    )
+    .toBe(1);
+  const log = page.getByRole("log");
+  const latest = page.getByRole("button", {
+    name: en["workbench.returnToLatest"],
+    exact: true,
+  });
+  await page.evaluate(
+    (items) => window.workbenchFixture.emitRaw(items),
+    packets(1, 30),
+  );
+  await expect(log).toContainText("packet-0030");
+  await log.press("Home");
+  await expect(latest).toBeVisible();
+  const offset = await firstVisibleOffset(log);
+  const bounds = await latest.boundingBox();
+  const payload = log.locator(".workbench-payload").first();
+  await payload.evaluate((element) => {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    const selection = document.getSelection()!;
+    selection.removeAllRanges();
+    selection.addRange(range);
+  });
+  await expectCopyAsText(page, (await payload.textContent())!);
+  const feedback = page.getByText(en["workbench.copyDone"], { exact: true });
+  await expect(feedback).toBeVisible();
+  await expect(log).toBeFocused();
+  await page.screenshot({
+    path: info.outputPath("copy-review-320.png"),
+    animations: "disabled",
+  });
+  await expect(latest).toBeInViewport({ ratio: 1 });
+  expect(await latest.boundingBox()).toEqual(bounds);
+  await expect(feedback).toBeInViewport({ ratio: 1 });
+  const hint = (await feedback.boundingBox())!;
+  expect(hint.y + hint.height).toBeLessThanOrEqual(bounds!.y);
+  await expect(feedback).toBeHidden();
+  await expect(log).toBeFocused();
+  expect(await firstVisibleOffset(log)).toBe(offset);
+  await latest.press("Enter");
+  await expect(log).toHaveAttribute("data-following", "true");
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
 test("small upward scrolling keeps the latest button available throughout history review", async ({
   page,
 }) => {
