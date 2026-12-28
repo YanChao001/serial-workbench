@@ -3,7 +3,8 @@ import { pasteLines } from "./automation-hex";
 import { withComposition } from "./keyboard";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { validateActionSpec } from "../../packages/contracts/src/generated/validators.mjs";
-import { session } from "../../src/features/workbench/test-fixtures";
+import type { Operation } from "@serial-workbench/contracts";
+import { operation, session } from "../../src/features/workbench/test-fixtures";
 import { builtinAutomation } from "./json-fixtures";
 import {
   publishSessionChange,
@@ -29,6 +30,7 @@ async function openScript(
   );
   await seedWorkbenchFixture(page, {
     watchSessionChanges: true,
+    watchOperations: true,
     language: narrow ? "zh" : "en",
     theme: narrow ? "dark" : "light",
     device: {
@@ -1106,6 +1108,257 @@ async function scriptCancellations(page: Page) {
   );
 }
 
+async function startTestScript(
+  page: Page,
+  state: "held" | "ready",
+  narrow = false,
+) {
+  const dialog = await openScript(page, state, narrow);
+  await dialog
+    .getByRole("textbox", { name: narrow ? "源码" : "Source code" })
+    .fill("export default async ({ delay }) => { await delay(30000); };");
+  await dialog
+    .getByRole("button", {
+      name: narrow ? "确认并运行…" : "Review and run…",
+      exact: true,
+    })
+    .click();
+  await page
+    .getByRole("dialog", {
+      name: narrow ? "确认运行脚本" : "Confirm script execution",
+      exact: true,
+    })
+    .getByRole("button", {
+      name: narrow ? "运行脚本" : "Run script",
+      exact: true,
+    })
+    .click();
+  await expect(dialog.getByRole("status")).toHaveText(
+    state === "held" ? "Running" : narrow ? "已完成" : "Completed",
+  );
+  return dialog;
+}
+
+function scriptReceipt(id: string, actorId: string): Operation {
+  const hostId = "workbench-gui-host";
+  return {
+    ...operation(id),
+    executionHostId: hostId,
+    requestId: crypto.randomUUID(),
+    actionId,
+    executionMode: "independent",
+    actorId,
+    target: {
+      kind: "session",
+      id: "session",
+      sessionId: "session",
+      hostId,
+      sessionEpoch: "1",
+    },
+    revealTarget: { pageId: "workbench", panelId: "trustedScript" },
+  };
+}
+
+async function publishScriptActivity(page: Page, receipts: Operation[]) {
+  expect(
+    await page.evaluate(
+      (ops) => window.workbenchFixture.emitPeerOperations(JSON.parse(ops)),
+      JSON.stringify(receipts),
+    ),
+  ).toBeGreaterThan(0);
+}
+
+test("script history does not offer a different client's output while a local task runs", async ({
+  page,
+}, info) => {
+  const script = await startTestScript(page, "held");
+  await page.keyboard.press("Escape");
+  await expect(script).toBeHidden();
+  const id = "peer-script-42";
+  await publishScriptActivity(page, [scriptReceipt(id, "peer-client")]);
+  await page.getByRole("button", { name: "Activity", exact: true }).click();
+  const activity = page.getByRole("dialog", { name: "Activity", exact: true });
+  const locate = activity.getByRole("button", {
+    name: "Locate " + id,
+    exact: true,
+  });
+  await expect(locate).toBeVisible();
+  await activity.screenshot({ path: info.outputPath("peer-activity.png") });
+  await expect(locate).toBeDisabled();
+  await expect(locate).toHaveAccessibleDescription(
+    "View script output in the client that ran it.",
+  );
+  await page.keyboard.press("Escape");
+  await openTool(page, false);
+  await expect(script.getByRole("status")).toHaveText("Running");
+  expect(await scriptCancellations(page)).toEqual([]);
+  expect((await submitted(page)).native).toHaveLength(1);
+});
+
+test("script history returns focus safely when an active receipt is revoked during a stop press", async ({
+  page,
+}) => {
+  const editor = await startTestScript(page, "held");
+  await page.keyboard.press("Escape");
+  await expect(editor).toBeHidden();
+  expect(
+    await page.evaluate(() => window.workbenchFixture.publishScript()),
+  ).toBeGreaterThan(0);
+  await page.getByRole("button", { name: "Activity", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Locate fixture-script-1", exact: true })
+    .press("Enter");
+  const details = page.getByRole("dialog", {
+    name: "Script task details",
+    exact: true,
+  });
+  const stop = details.getByRole("button", { name: "Stop", exact: true });
+  await stop.focus();
+  await page.keyboard.down("Space");
+  try {
+    await page.evaluate(() => {
+      const f = window.workbenchFixture;
+      f.denyAutomationObservation = true;
+      f.publishScript();
+    });
+    await expect(stop).toHaveCount(0);
+    await expect(
+      details.getByRole("heading", { name: "Script output" }),
+    ).toBeFocused({ timeout: 1600 });
+    await page.evaluate(() => {
+      const f = window.workbenchFixture;
+      f.denyAutomationObservation = false;
+      f.publishScript();
+    });
+    await expect(stop).toBeEnabled();
+  } finally {
+    await page.keyboard.up("Space");
+  }
+  await expect(details.getByRole("status")).toHaveText("Running");
+  expect(await scriptCancellations(page)).toEqual([]);
+});
+test("script history keeps its task identity when details disappear and return", async ({
+  page,
+}, info) => {
+  const editor = await startTestScript(page, "ready", true);
+  await page.keyboard.press("Escape");
+  await expect(editor).toBeHidden();
+  const script = page.getByRole("dialog", {
+    name: "脚本任务详情",
+    exact: true,
+  });
+  expect(
+    await page.evaluate(() => window.workbenchFixture.publishScript()),
+  ).toBeGreaterThan(0);
+  await page.getByRole("button", { name: "活动", exact: true }).click();
+  const locate = page.getByRole("button", {
+    name: "定位 fixture-script-1",
+    exact: true,
+  });
+  await locate.click();
+  const output = script.getByRole("region", { name: "脚本输出" });
+  await expect(output).toContainText("00 FF");
+  await output.getByLabel("返回值").focus();
+  await page.evaluate(() => {
+    const f = window.workbenchFixture;
+    f.denyAutomationObservation = true;
+    f.publishScript();
+  });
+  await expect(output.getByLabel("返回值")).toHaveCount(0);
+  await expect(output.getByRole("heading", { name: "脚本输出" })).toBeFocused({
+    timeout: 1600,
+  });
+  await script.screenshot({ path: info.outputPath("detail-unavailable.png") });
+  await expect(script.getByRole("status")).toContainText(
+    "暂时无法查看此脚本的详情",
+    { timeout: 1500 },
+  );
+  await expect(script).toContainText("fixture-script-1");
+  await expect(script.getByRole("textbox")).toHaveCount(0);
+  await expect(
+    script.getByRole("button", { name: /停止|确认并运行/ }),
+  ).toHaveCount(0);
+  await script
+    .getByRole("button", { name: "返回活动", exact: true })
+    .press("Enter");
+  await expect(locate).toBeDisabled();
+  await expect(locate).toHaveAccessibleDescription("脚本详情暂不可用。");
+  const activity = page.getByRole("dialog", { name: "活动", exact: true });
+  await activity.screenshot({ path: info.outputPath("no-details-narrow.png") });
+  expect(
+    await activity.evaluate((el) => el.scrollWidth - el.clientWidth),
+  ).toBeLessThanOrEqual(1);
+  await page.evaluate(() => {
+    const f = window.workbenchFixture;
+    f.denyAutomationObservation = false;
+    f.publishScript();
+  });
+  await expect(locate).toBeEnabled();
+  await locate.press("Enter");
+  await expect(output).toContainText("00 FF");
+  await expect(output).toContainText("fixture-script-1");
+  await script.screenshot({ path: info.outputPath("detail-restored.png") });
+  // 用同一会话的另一条活动任务和 127 条终态记录挤出原详情。
+  const receipts = Array.from({ length: 128 }, (_, index) =>
+    scriptReceipt("replacement-" + index, "workbench-gui-actor"),
+  );
+  receipts[0]!.state = "running";
+  await publishScriptActivity(page, receipts);
+  await expect(script.getByRole("status")).toContainText(
+    "暂时无法查看此脚本的详情",
+  );
+  await expect(output).toContainText("fixture-script-1");
+  await expect(output).not.toContainText("00 FF");
+  await expect(
+    script.getByRole("button", { name: "停止", exact: true }),
+  ).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(script).toBeHidden();
+  await openTool(page, true);
+  await expect(
+    editor.getByText("replacement-0", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    editor.getByRole("button", { name: "停止", exact: true }),
+  ).toBeEnabled();
+  expect((await submitted(page)).native).toHaveLength(1);
+  expect(await scriptCancellations(page)).toEqual([]);
+});
+
+for (const gesture of ["pointer", "Space"] as const) {
+  test(`script stop cannot transfer to another task while held (${gesture})`, async ({
+    page,
+  }, info) => {
+    const dialog = await startTestScript(page, "held");
+    const stop = dialog.getByRole("button", { name: "Stop", exact: true });
+    const status = dialog.getByRole("status");
+    await stop.focus();
+    await stop.hover();
+    if (gesture === "pointer") await page.mouse.down();
+    else await page.keyboard.down("Space");
+    try {
+      expect(
+        await page.evaluate(() =>
+          window.workbenchFixture.publishScript("script-B"),
+        ),
+      ).toBeGreaterThan(0);
+      await expect(dialog.getByText("script-B", { exact: true })).toBeVisible();
+    } finally {
+      if (gesture === "pointer") await page.mouse.up();
+      else await page.keyboard.up("Space");
+    }
+    await dialog.screenshot({
+      path: info.outputPath("replaced-" + gesture + ".png"),
+    });
+    expect(await scriptCancellations(page)).toEqual([]);
+    await expect(status).toBeFocused();
+    await expect(status).toHaveText("Running");
+    await stop.press("Enter");
+    await expect.poll(() => scriptCancellations(page)).toEqual(["script-B"]);
+    expect((await submitted(page)).native).toHaveLength(1);
+  });
+}
+
 test("a script stop survives closing and reopening during cancellation authorization", async ({
   page,
 }) => {
@@ -1123,6 +1376,7 @@ test("a script stop survives closing and reopening during cancellation authoriza
   const cancellations = () => scriptCancellations(page);
   await expect(status).toHaveText("Running");
   await stop.click();
+  await expect(status).toHaveText("Requesting stop… · Running");
   await expect
     .poll(() =>
       page.evaluate(() => window.workbenchFixture.automationRuleReplyHeld),
@@ -1131,7 +1385,8 @@ test("a script stop survives closing and reopening during cancellation authoriza
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
   await openTool(page, false);
-  await expect(status).toHaveText("Running");
+  await expect(status).toHaveText("Requesting stop… · Running");
+  await dialog.screenshot({ path: test.info().outputPath("stop-pending.png") });
   await expect(stop).toBeDisabled();
   expect(await cancellations()).toEqual([]);
   await page.evaluate(() =>

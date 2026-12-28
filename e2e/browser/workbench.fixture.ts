@@ -416,6 +416,7 @@ export type WorkbenchFixture = {
   denyAutomationObservation?: boolean;
   finishAutomationCancellation: () => void;
   automationRuleReplyHeld: "preflight" | "admission" | "cancelCheck" | null;
+  publishScript: (nextId?: string) => number;
   emitRuleOperation: (markMatched?: boolean) => number;
   emitRulePeer: () => number;
   emitCalendarPeer: () => number;
@@ -2138,6 +2139,38 @@ export async function seedWorkbenchFixture(
       automationCursorPosition: "0",
       automationObserveFailures: 0,
       automationReadFailures: 0,
+      publishScript(nextId) {
+        const current = automationOperation;
+        if (current?.actionId !== "swb.builtin.automation.script")
+          throw new Error("Missing script task");
+        const updated = {
+          ...current,
+          revision: String(BigInt(current.revision) + 1n),
+        };
+        if (!nextId) {
+          automationOperation = updated;
+          return broadcastOperation(updated);
+        }
+        const ended: Operation = {
+          ...updated,
+          state: "succeeded",
+          settledAt: sentOperation.settledAt,
+        };
+        publishedOperations.set(ended.operationId, ended);
+        automationOperation = {
+          ...current,
+          operationId: nextId,
+          rootOperationId: nextId,
+          requestId: crypto.randomUUID(),
+          revision: "1",
+          state: "running",
+          result: undefined,
+          acceptedAt: new Date(
+            Date.parse(current.acceptedAt) + 1000,
+          ).toISOString(),
+        };
+        return broadcastOperation(automationOperation, ended);
+      },
       emitRuleOperation(markMatched = false) {
         if (!automationOperation?.actionId.endsWith(".rule"))
           throw new Error("Expected published rule");

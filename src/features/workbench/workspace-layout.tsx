@@ -368,7 +368,7 @@ type RevealedOperation = {
 };
 type ActivityLocation = Pick<
   ActivitySummary,
-  "operationId" | "target" | "revealTarget" | "actionId"
+  "operationId" | "target" | "revealTarget" | "actionId" | "actorId"
 >;
 
 function activityPanel(
@@ -438,6 +438,7 @@ export type WorkbenchToolContext = {
     inspectSession(target: Target, snapshot?: SessionSnapshot): void;
   };
   openConnectionSequence?: () => void;
+  returnToActivity?: () => void;
   broadcastMemory?: BroadcastMemory;
   broadcastReadDenied?: boolean;
   pendingRepeat?: {
@@ -1868,6 +1869,7 @@ export function WorkspaceLayout({
       draftScopeKey,
     ],
   );
+  const scriptHistory = dialog === "trustedScript" && !!revealedOperation;
   const resolveActivity = useCallback(
     (activity: ActivityLocation) => {
       const detail = activity.operationId
@@ -1944,6 +1946,23 @@ export function WorkspaceLayout({
           return;
       }
       const panel = draft ? "framing" : activityPanel(pageId, panelId);
+      let reason: string | undefined;
+      if (panel === "trustedScript") {
+        const attachment = host.connection?.attachment;
+        if (attachment && activity.actorId !== attachment.actorId)
+          reason = t("trustedScript.otherClient");
+        else if (
+          !attachment ||
+          activity.actionId !== "swb.builtin.automation.script" ||
+          !detail ||
+          detail.actorId !== activity.actorId ||
+          detail.executionHostId !== attachment.hostId ||
+          detail.target.hostId !== attachment.hostId ||
+          detail.actionId !== activity.actionId ||
+          !sameTarget(detail.target, activity.target)
+        )
+          reason = t("trustedScript.detailsUnavailable");
+      }
       const revealedOperationId =
         draft ||
         deviceFile ||
@@ -1951,8 +1970,7 @@ export function WorkspaceLayout({
           activity.actionId === "replay.transmit") ||
         (panel === "connectionSequence" &&
           activity.actionId === builtinConnectionSequenceAction) ||
-        (panel === "trustedScript" &&
-          activity.actionId === "swb.builtin.automation.script")
+        panel === "trustedScript"
           ? activity.operationId
           : undefined;
       if (
@@ -1975,7 +1993,8 @@ export function WorkspaceLayout({
               requiresWritable: draft,
             }
           : undefined,
-        canLocate: !!session || !!panel || pageId !== "workbench",
+        canLocate: !reason && (!!session || !!panel || pageId !== "workbench"),
+        reason,
       };
     },
     [
@@ -1984,7 +2003,8 @@ export function WorkspaceLayout({
       state.catalog,
       state.sessions,
       state.devices,
-      host.connection?.attachment.hostId,
+      host.connection?.attachment,
+      t,
     ],
   );
   const showObservedSession = useCallback(
@@ -2091,7 +2111,7 @@ export function WorkspaceLayout({
     // 目标尚不可定位时等待当前结果。若更晚活动已开始，晚到的结果只更新原活动。
     if (!location && nextIndex === activities.length - 1) return;
     setLastFollowedActivity(next.activityId);
-    if (location) revealActivity(location);
+    if (location?.canLocate) revealActivity(location);
   }, [
     state.activities,
     state.status,
@@ -4900,7 +4920,13 @@ export function WorkspaceLayout({
       </WorkbenchDialog>
       <WorkbenchDialog
         open={dialog !== null}
-        size={dialog ? workbenchDialogSizes[dialog] : undefined}
+        size={
+          scriptHistory
+            ? "workspace"
+            : dialog
+              ? workbenchDialogSizes[dialog]
+              : undefined
+        }
         scopeKey={JSON.stringify(
           dialog === "offlineFixture"
             ? [workspaceKey, dialog]
@@ -4916,23 +4942,25 @@ export function WorkspaceLayout({
               ],
         )}
         title={
-          dialog === "previousEpoch"
-            ? `${t("workbench.reconnect.history")} · ${labels.readOnly}`
-            : dialog
-              ? (toolLabels?.[dialog as WorkbenchTool] ??
-                (dialog === "serialBridge"
-                  ? t("serialBridge.title")
-                  : undefined) ??
-                labels[
-                  dialog as
-                    | "capture"
-                    | "activity"
-                    | "tasks"
-                    | "metrics"
-                    | "logs"
-                    | "sendHistory"
-                ])
-              : ""
+          scriptHistory
+            ? t("trustedScript.history")
+            : dialog === "previousEpoch"
+              ? `${t("workbench.reconnect.history")} · ${labels.readOnly}`
+              : dialog
+                ? (toolLabels?.[dialog as WorkbenchTool] ??
+                  (dialog === "serialBridge"
+                    ? t("serialBridge.title")
+                    : undefined) ??
+                  labels[
+                    dialog as
+                      | "capture"
+                      | "activity"
+                      | "tasks"
+                      | "metrics"
+                      | "logs"
+                      | "sendHistory"
+                  ])
+                : ""
         }
         closeLabel={labels.closeView}
         returnFocus={dialogTrigger}
@@ -5155,9 +5183,7 @@ export function WorkspaceLayout({
                     : undefined
                 }
                 readInput={readOperationInput}
-                canLocate={(operation) =>
-                  !!resolveActivity(operation)?.canLocate
-                }
+                resolveLocation={resolveActivity}
                 onLocate={locate}
                 onFollowChange={setFollowing}
               />
@@ -5362,6 +5388,7 @@ export function WorkspaceLayout({
                 connectionDevice: device,
                 configurationKey: configurationKeyFor(deviceId),
                 configurationDisabled: !device || disabled,
+                returnToActivity: () => showDialog("activity"),
                 openConnectionSequence: canConnectionSequence
                   ? () => showDialog("connectionSequence")
                   : undefined,
