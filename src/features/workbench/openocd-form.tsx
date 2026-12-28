@@ -120,10 +120,13 @@ function OpenOcdProbeSelect({
   recipe: OpenOcdProfileSummary;
   task: FirmwareTask;
 }) {
-  const { result: scan, observe: scanProbes } =
-    useFirmwareObservation<OpenOcdAdaptersResult>(
-      recipe.probe.expectedInstallRevision,
-    );
+  const {
+    result: scan,
+    observe: scanProbes,
+    stopWaiting,
+  } = useFirmwareObservation<OpenOcdAdaptersResult>(
+    recipe.probe.expectedInstallRevision,
+  );
   const {
     result: chip,
     observe: inspectChip,
@@ -185,21 +188,29 @@ function OpenOcdProbeSelect({
         value={selected}
         onChange={inspect}
         scanLabel={t("workbench.firmware.openOcdScan")}
-        scanning={scan?.kind === "waiting"}
+        t={t}
+        progress={
+          scan?.kind === "waiting"
+            ? "openOcdScanning"
+            : chip?.kind === "waiting"
+              ? "openOcdInspecting"
+              : scan?.kind === "stopped"
+                ? "stopped"
+                : undefined
+        }
+        onStopWaiting={() => {
+          setSelected("");
+          resetChip();
+          stopWaiting();
+        }}
         scanDisabled={stale}
         onScan={scanAdapters}
       />
-      {scan?.kind === "waiting" && (
-        <p role="status">{t("workbench.firmware.openOcdScanning")}</p>
-      )}
       {ambiguous && (
         <p role="status">{t("workbench.firmware.openOcdAmbiguous")}</p>
       )}
       {snapshot && !ambiguous && !adapter && (
         <p role="status">{t("workbench.firmware.openOcdNoProbe")}</p>
-      )}
-      {chip?.kind === "waiting" && (
-        <p role="status">{t("workbench.firmware.openOcdInspecting")}</p>
       )}
       {error && (
         <p role="alert">

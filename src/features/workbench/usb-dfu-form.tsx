@@ -116,10 +116,13 @@ function UsbDfuSelection({
   recipe: UsbDfuProfileSummary;
   task: FirmwareTask;
 }) {
-  const { result: scan, observe: scanTargets } =
-    useFirmwareObservation<UsbDfuTargetsResult>(
-      recipe.probe.expectedInstallRevision,
-    );
+  const {
+    result: scan,
+    observe: scanTargets,
+    stopWaiting,
+  } = useFirmwareObservation<UsbDfuTargetsResult>(
+    recipe.probe.expectedInstallRevision,
+  );
   const [selected, setSelected] = useState("");
   const [address, setAddress] = useState(() =>
     formatFlashAddress(recipe.profile.baseAddress, 8),
@@ -187,7 +190,6 @@ function UsbDfuSelection({
     });
   }
 
-  const scanning = scan?.kind === "waiting";
   const error = scan?.kind === "failed" ? scan.code : undefined;
   const stale = isStaleFirmwareObservation(error);
   return (
@@ -202,7 +204,15 @@ function UsbDfuSelection({
         value={selected}
         onChange={selectTarget}
         scanLabel={t("workbench.firmware.dfuScan")}
-        scanning={scanning}
+        t={t}
+        progress={
+          scan?.kind === "waiting"
+            ? "dfuScanning"
+            : scan?.kind === "stopped"
+              ? "stopped"
+              : undefined
+        }
+        onStopWaiting={stopWaiting}
         scanDisabled={stale || picking}
         onScan={scanUsb}
       />
@@ -211,7 +221,6 @@ function UsbDfuSelection({
           {t("workbench.firmware.dfuGuide")}
         </p>
       )}
-      {scanning && <p role="status">{t("workbench.firmware.dfuScanning")}</p>}
       {error && (
         <p role="alert">
           {t(

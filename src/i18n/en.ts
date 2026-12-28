@@ -2705,6 +2705,9 @@ export const en = {
   "workbench.firmware.dfuTarget": "USB target",
   "workbench.firmware.dfuSelect": "Choose device",
   "workbench.firmware.dfuScan": "Scan USB",
+  "workbench.firmware.stopWaiting": "Stop waiting",
+  "workbench.firmware.probeWaitStopped":
+    "Stopped waiting. The tool may still be running. Scan again to check the target.",
   "workbench.firmware.dfuScanning": "Scanning USB…",
   "workbench.firmware.dfuGuide": "Put the device in DFU mode, then scan USB.",
   "workbench.firmware.dfuNoTarget":

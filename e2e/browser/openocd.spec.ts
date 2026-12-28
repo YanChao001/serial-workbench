@@ -178,10 +178,11 @@ for (const terminal of [
                 };
               case "host_open_ocd_adapters":
                 data.scans += 1;
-                if (narrow && data.scans === 1) {
+                if ((narrow || terminal === "unknown") && data.scans === 1) {
                   await new Promise<void>((resolve) => {
                     data.releaseScan = resolve;
                   });
+                  if (terminal === "unknown") throw { code: "HOST_BUSY" };
                 }
                 check(
                   JSON.stringify(args.params) ===
@@ -338,16 +339,39 @@ for (const terminal of [
         await expect(scan).toHaveAttribute("aria-busy", "true");
         await page.keyboard.press("Space");
         await expect(target).toBeDisabled();
+        await page.keyboard.press("Tab");
+        await expect(
+          panel.getByRole("button", { name: "停止等待", exact: true }),
+        ).toBeFocused();
         await page.evaluate(() =>
           (Reflect.get(window, "openOcdFixture") as Fixture).releaseScan?.(),
         );
         await expect(target).toBeEnabled();
-        await expect(scan).toBeFocused();
+        await expect(scan).toBeFocused({ timeout: 2000 });
         expect(
           await page.evaluate(
             () => (Reflect.get(window, "openOcdFixture") as Fixture).scans,
           ),
         ).toBe(1);
+      } else if (terminal === "unknown") {
+        const stop = panel.getByRole("button", {
+          name: "Stop waiting",
+          exact: true,
+        });
+        await expect(stop).toHaveAccessibleDescription(
+          /Scanning for debug probes/,
+          { timeout: 2000 },
+        );
+        await stop.click();
+        await expect(scan).toBeFocused();
+        await expect(scan).toBeEnabled();
+        await expect(target).toBeDisabled();
+        await scan.press("Enter");
+        await expect(target).toBeEnabled();
+        await page.evaluate(() =>
+          (Reflect.get(window, "openOcdFixture") as Fixture).releaseScan?.(),
+        );
+        await expect(panel.getByText(/Stopped waiting/)).toHaveCount(0);
       } else {
         await expect(
           panel.getByText(/Connect just one accessible/),
@@ -361,6 +385,30 @@ for (const terminal of [
         await expect(
           panel.getByText("正在读取芯片和 Flash 信息…"),
         ).toBeVisible();
+        const stop = panel.getByRole("button", {
+          name: "停止等待",
+          exact: true,
+        });
+        await panel.screenshot({
+          path: info.outputPath("inspect-waiting.png"),
+        });
+        await expect(stop).toHaveAccessibleDescription(/正在读取芯片/, {
+          timeout: 2000,
+        });
+        await stop.press("Space");
+        await expect(scan).toBeFocused();
+        await expect(target).toBeDisabled();
+        await expect(choose).toHaveCount(0);
+        await expect(panel.getByText(/已停止等待/)).toBeInViewport();
+        await panel.screenshot({
+          path: info.outputPath("inspect-stopped.png"),
+        });
+        expect(
+          await page.evaluate(
+            () =>
+              (Reflect.get(window, "openOcdFixture") as Fixture).submissions,
+          ),
+        ).toEqual([]);
         await scan.click();
         await selectProbe();
         await page.evaluate(() =>
