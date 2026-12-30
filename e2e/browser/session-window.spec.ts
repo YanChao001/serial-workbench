@@ -97,6 +97,62 @@ test("a resized tab strip keeps the live target visible without taking draft foc
   await assertNoTransmissionOrClose(page);
 });
 
+test("local port and duplicate view keep their station and view numbers when resized", async ({
+  page,
+}, info) => {
+  const systemName = "/dev/serial/by-id/usb-Controller-Bench-A017";
+  await page.setViewportSize({ width: 1100, height: 640 });
+  await seedWorkbenchFixture(page, {
+    language: "en",
+    sidebarCollapsed: true,
+    theme: "light",
+    device: {
+      ...fixtureDevice,
+      systemName,
+      fingerprint: {
+        transport: "serial",
+        evidence: "serialNumber",
+        serialNumber: "A017",
+      },
+    },
+  });
+  await page.goto("./#/");
+  const bar = page.locator(".workbench-connection");
+  const picker = bar.getByRole("combobox");
+  const button = (name: string) =>
+    bar.getByRole("button", { name, exact: true });
+  await button("Open " + systemName).click();
+  const close = button("Close session");
+  await expect(close).toBeEnabled();
+  await button("New view").click();
+  const selected = bar.getByRole("tab", { selected: true });
+  await expect(selected).toHaveAccessibleName(systemName + " (2)");
+  const parameters = button("Connection parameters");
+  for (const width of [960, 660, 600, 540, 420, 320, 820]) {
+    await page.setViewportSize({ width, height: 540 });
+    await expect(selected).toBeInViewport({ ratio: 1 });
+    await bar.screenshot({ path: info.outputPath(`local-port-${width}.png`) });
+    await expect(picker).toHaveAttribute("title", systemName);
+    expect
+      .soft(await tailVisible(picker, "A017"), "Port at " + width)
+      .toBe(true);
+    expect
+      .soft(await tailVisible(selected, "A017"), "Station at " + width)
+      .toBe(true);
+    await expect(selected.getByText("(2)", { exact: true })).toBeInViewport({
+      ratio: 1,
+    });
+    await expect(parameters).toHaveAccessibleDescription(/^115200 /);
+    await expect(parameters).toBeInViewport({ ratio: 1 });
+    await expect(close).toBeEnabled();
+    await expect(close).toBeInViewport({ ratio: 1 });
+    expect
+      .soft(await bar.evaluate((el) => el.scrollWidth - el.clientWidth))
+      .toBeLessThanOrEqual(1);
+  }
+  await assertNoTransmissionOrClose(page);
+});
+
 async function receiveOffers(page: Page) {
   const confirmations: unknown[] = [];
   await page.exposeBinding(
