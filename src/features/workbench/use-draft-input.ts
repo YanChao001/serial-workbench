@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useLayoutEffect,
   useRef,
   useState,
@@ -20,20 +21,20 @@ export const keepComposition = {
   },
 } as const;
 
+type DraftField = HTMLInputElement | HTMLTextAreaElement;
+
 export function draftCompositionEvents(
   composing: boolean,
   change: (active: boolean, text: string) => void,
 ) {
   return {
-    onCompositionStart({
-      currentTarget,
-    }: CompositionEvent<HTMLTextAreaElement>) {
+    onCompositionStart({ currentTarget }: CompositionEvent<DraftField>) {
       change(true, currentTarget.value);
     },
-    onCompositionEnd({ currentTarget }: CompositionEvent<HTMLTextAreaElement>) {
+    onCompositionEnd({ currentTarget }: CompositionEvent<DraftField>) {
       change(false, currentTarget.value);
     },
-    onBlur({ currentTarget }: FocusEvent<HTMLTextAreaElement>) {
+    onBlur({ currentTarget }: FocusEvent<DraftField>) {
       if (
         composing &&
         currentTarget.ownerDocument.activeElement !== currentTarget
@@ -47,9 +48,15 @@ export function draftCompositionEvents(
 export function useDraftPreedit(value: string, commit: (text: string) => void) {
   const [preedit, setPreedit] = useState<string>();
   const composing = preedit !== undefined;
+  const reset = useCallback(() => setPreedit(undefined), []);
+  function onValueChange(text: string) {
+    if (composing) setPreedit(text);
+    else commit(text);
+  }
   return {
     composing,
-    reset: () => setPreedit(undefined),
+    reset,
+    onValueChange,
     input: {
       value: preedit ?? value,
       onCompositionChange(active: boolean, text: string) {
@@ -57,9 +64,27 @@ export function useDraftPreedit(value: string, commit: (text: string) => void) {
         if (!active && text !== value) commit(text);
       },
       onChange({ currentTarget }: ChangeEvent<HTMLTextAreaElement>) {
-        if (composing) setPreedit(currentTarget.value);
-        else commit(currentTarget.value);
+        onValueChange(currentTarget.value);
       },
+    },
+  };
+}
+
+export function useSingleLinePreedit(
+  value: string,
+  commit: (text: string) => void,
+) {
+  const { composing, reset, input, onValueChange } = useDraftPreedit(
+    value,
+    commit,
+  );
+  return {
+    composing,
+    reset,
+    input: {
+      value: input.value,
+      onValueChange,
+      ...draftCompositionEvents(composing, input.onCompositionChange),
     },
   };
 }
