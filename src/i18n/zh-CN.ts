@@ -3257,6 +3257,8 @@ export const zhCN = {
   "workbench.uart.pending.inspect": "正在读取采样通道…",
   "workbench.uart.pending.decode": "正在解码 UART…",
   "workbench.uart.timeline": "原始采样时间轴",
+  "workbench.uart.zoom": "时间轴缩放",
+  "workbench.uart.pan": "波形时间轴，放大后可用左右方向键平移",
   "workbench.uart.beforeFile":
     "持续收数时，可先保留最多 64 条会话事件用于校时。",
   "workbench.uart.held":
@@ -3325,7 +3327,7 @@ export const zhCN = {
   "workbench.uart.estimatedTick": "估算位置为 tick {tick}",
   "workbench.uart.locateRange": "请使用 A、B 两点之间的整数纳秒时间，含两端。",
   "workbench.uart.noEvent": "本页无对应事件",
-  "workbench.uart.clock": "每 tick 为 {tick} / {divisor} 飞秒",
+  "workbench.uart.clock": "每刻度 {duration}",
   "workbench.uart.anomalyCount": "本段 {total} 个事件，异常 {count} 个",
   "workbench.uart.onlyAnomalies": "仅列出本段异常",
   "workbench.uart.noAnomalies": "此通道在本段没有错误帧、BREAK 或毛刺。",

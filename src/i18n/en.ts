@@ -3577,6 +3577,9 @@ export const en = {
   "workbench.uart.pending.inspect": "Reading capture channels…",
   "workbench.uart.pending.decode": "Decoding UART…",
   "workbench.uart.timeline": "Source tick timeline",
+  "workbench.uart.zoom": "Timeline zoom",
+  "workbench.uart.pan":
+    "Waveform timeline, use arrow keys to pan when zoomed in",
   "workbench.uart.beforeFile":
     "Keep up to 64 recent events for alignment while data is arriving.",
   "workbench.uart.held": "{count} events held · #{first}–#{last} · {clock}",
@@ -3649,7 +3652,7 @@ export const en = {
   "workbench.uart.locateRange":
     "Enter an integer timestamp between A and B, including both endpoints.",
   "workbench.uart.noEvent": "No event on this page",
-  "workbench.uart.clock": "{tick} / {divisor} fs per tick",
+  "workbench.uart.clock": "{duration} per tick",
   "workbench.uart.anomalyCount": "Anomalies: {count} of {total} events",
   "workbench.uart.onlyAnomalies": "List only anomalies in this segment",
   "workbench.uart.noAnomalies":

@@ -132,20 +132,32 @@ export async function seedMeasuredUartWorkbench(
     source,
     Buffer.from(capture.captureBase64, "base64"),
   );
-  function pickAlignment(content: string) {
-    const reference = { ...source, id: "uart-alignment-" + files.size };
-    const length = saveFile(reference, Buffer.from(content));
+  const captures = new Set([source.id]);
+  function pickFile(name: string, bytes: Buffer, mime: string) {
+    const reference = { ...source, id: "uart-file-" + files.size };
+    const length = saveFile(reference, bytes);
+    if (mime === "text/plain") captures.add(reference.id);
     return page.evaluate(
       (selection) => {
-        Reflect.set(window, "swbNextAlignment", selection);
+        Reflect.set(window, "swbNextUartFile", selection);
       },
-      {
-        reference,
-        length,
-        name: "uart-alignment.json",
-        mime: "application/json",
-      },
+      { reference, length, name, mime },
     );
+  }
+  function pickAlignment(content: string) {
+    return pickFile(
+      "uart-alignment.json",
+      Buffer.from(content),
+      "application/json",
+    );
+  }
+  function pickCapture(name: string, base64: string) {
+    return pickFile(name, Buffer.from(base64, "base64"), "text/plain");
+  }
+  function cancelPicker() {
+    return page.evaluate(() => {
+      Reflect.set(window, "swbNextUartFile", null);
+    });
   }
   let rule: ActionSpec | undefined;
   if (capture.notificationRule) {
@@ -175,9 +187,15 @@ export async function seedMeasuredUartWorkbench(
         const call = request.params;
         const handler = handlers.get(call.actionId);
         if (!handler) return;
-        assert.deepEqual(call.target, { hostId, kind: "file", id: source.id });
-        assert.deepEqual(call.params.sourceRef, source);
-        assert.equal(call.params.captureBase64, capture.captureBase64);
+        const file = files.get(call.target.id);
+        assert.ok(file && captures.has(call.target.id));
+        assert.deepEqual(call.target, {
+          hostId,
+          kind: "file",
+          id: file.reference.id,
+        });
+        assert.deepEqual(call.params.sourceRef, file.reference);
+        assert.equal(call.params.captureBase64, file.bytes.toString("base64"));
         assert.equal(call.executionMode, "independent");
         calls.push(call);
         const id = `uart-measured-${calls.length}`;
@@ -272,9 +290,9 @@ export async function seedMeasuredUartWorkbench(
         args?: { request?: RpcRequest; role?: string },
       ) => {
         if (command === "choose_file_resource" && args?.role === "source") {
-          const next: unknown = Reflect.get(window, "swbNextAlignment");
-          if (next) {
-            Reflect.deleteProperty(window, "swbNextAlignment");
+          const next: unknown = Reflect.get(window, "swbNextUartFile");
+          if (next !== undefined) {
+            Reflect.deleteProperty(window, "swbNextUartFile");
             return next;
           }
         }
@@ -289,5 +307,5 @@ export async function seedMeasuredUartWorkbench(
       },
     );
   });
-  return { calls, pickAlignment };
+  return { calls, pickAlignment, pickCapture, cancelPicker };
 }
