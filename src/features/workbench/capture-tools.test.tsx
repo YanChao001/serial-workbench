@@ -268,7 +268,13 @@ it.each([
     ).not.toBeInTheDocument();
   },
 );
-it.each(["read-only", "epoch", "device", "disconnect"] as const)(
+it.each([
+  "read-only",
+  "epoch",
+  "device",
+  "disconnect",
+  "additional source",
+] as const)(
   "retires replacement consent after %s without erasing the recording draft",
   async (change) => {
     const start = vi.fn().mockResolvedValue(operation());
@@ -298,6 +304,9 @@ it.each(["read-only", "epoch", "device", "disconnect"] as const)(
                   ...session,
                   sessionEpoch: changed && change === "epoch" ? "2" : "1",
                 },
+                ...(changed && change === "additional source"
+                  ? [{ ...session, id: "peer", sessionId: "peer" }]
+                  : []),
               ]
         }
         disabled={changed && change === "disconnect"}

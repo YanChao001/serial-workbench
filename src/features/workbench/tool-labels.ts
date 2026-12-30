@@ -393,6 +393,7 @@ export function workbenchToolLabels(t: Translate) {
     dropWithGap: t("workbench.tools.dropWithGap"),
     flowControl: t("workbench.tools.flowControl"),
     confirmReplacement: t("workbench.tools.confirmReplacement"),
+    reviewReplacement: t("workbench.tools.reviewReplacement"),
     startCapture: t("workbench.tools.startCapture"),
     capacityMiB: t("workbench.tools.capacityMiB"),
     reserveMiB: t("workbench.tools.reserveMiB"),
