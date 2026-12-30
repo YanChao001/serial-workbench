@@ -307,6 +307,8 @@ Windows 上使用 `main@1dbb7d1b` 的同源 Host 和工作台、固定 Node 26.1
 
 ## 菜单与侧栏布局
 
+[#1801](https://github.com/YanChao001/serial-workbench/pull/1801) [侧栏分隔条](../../e2e/browser/sidebar-dock.spec.ts)分别在左右停靠下从 216 px 拖到 264 px，按住鼠标从 1120 缩至 880 px。宽度上限未变，原先旧拖动仍可提交。现缩放即终止预览，松手不改宽度。缩至 320 px 时暂限 120 px，草稿完整可见。放大后焦点仍在分隔条，明确保存一次，重开恢复原停靠侧和 216 px，零发送。
+
 [#1683](https://github.com/YanChao001/serial-workbench/pull/1683) 在[浏览器标题栏](../../e2e/browser/title-navigation.spec.ts)用 390 px 窗口选择「加宽后折叠侧栏」，放宽到 721 px 后应为折叠。缩至 720 px，在快速操作输入旧词「切换侧栏」，选择「加宽后展开侧栏」，放宽后应为展开。保持 720 px 进入全屏，命令和设置不再提示加宽，退出全屏后恢复提示。中英各验一次。
 
 [#1682](https://github.com/YanChao001/serial-workbench/pull/1682) 用[标题栏与快速操作](../../e2e/browser/title-navigation.spec.ts)搜索「菜单栏」，可见时结果为「菜单栏设置」和「隐藏菜单栏」。隐藏后从快速操作恢复。用「切换侧栏」找到当前可执行的折叠或展开动作。四次切换只改对应客户端偏好。两个设置入口分别聚焦目标行，不执行切换。中英复验均未发送设备数据。另见[托盘帮助](#通知与托盘ux-07)。

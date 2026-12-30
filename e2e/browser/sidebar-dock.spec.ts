@@ -609,6 +609,86 @@ test("sidebar heading previews, cancels and saves docking without starting I/O",
   );
 });
 
+for (const right of [false, true]) {
+  const side = right ? "right" : "left";
+  test(`resizing the window cancels a ${side} splitter drag even at the same width limit`, async ({
+    page,
+  }, info) => {
+    await page.setViewportSize({ width: 1120, height: 680 });
+    await seedWorkbenchFixture(page, {
+      language: "en",
+      theme: right ? "dark" : "light",
+      motion: "reduced",
+      workspace: {
+        ...defaults.workspace,
+        layout: { sidebarRight: right, sidebarWidth: 208, panelHeight: 192 },
+      },
+    });
+    await page.goto("./#/");
+    const sidebar = page.locator("#app-sidebar");
+    const handle = sidebar.getByRole("separator");
+    const draft = page.getByRole("textbox", {
+      name: "Send draft",
+      exact: true,
+    });
+    const save = page.getByRole("button", {
+      name: "Save current layout",
+      exact: true,
+    });
+    await expectDock(page, side);
+    await draft.fill("AT+READ?");
+    await handle.press(right ? "ArrowLeft" : "ArrowRight");
+    await expect(handle).toHaveAttribute("aria-valuenow", "216");
+    for (const width of [880, 320]) {
+      const bounds = await handle.boundingBox();
+      if (!bounds) throw Error("Missing sidebar splitter");
+      const x = bounds.x + bounds.width / 2;
+      const y = bounds.y + bounds.height / 2;
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + (right ? -48 : 48), y);
+      await expect(handle).toHaveAttribute("aria-valuenow", "264");
+      await page.setViewportSize({ width, height: 680 });
+      await expectDock(page, side);
+      await page.screenshot({
+        path: info.outputPath(`drag-${side}-${width}.png`),
+      });
+      await expect(sidebar).toHaveAttribute("data-resizing", "false", {
+        timeout: 1800,
+      });
+      await expect(handle).toHaveAttribute(
+        "aria-valuenow",
+        width === 320 ? "120" : "216",
+      );
+      await expect(draft).toBeInViewport({ ratio: 1 });
+      await expect(draft).toHaveValue("AT+READ?");
+      await page.mouse.up();
+      await page.setViewportSize({ width: 1120, height: 680 });
+      await expectDock(page, side);
+      await expect(sidebar).toHaveCSS("width", "216px");
+      await expect(handle).toBeFocused();
+    }
+    await save.click();
+    await expect
+      .poll(() =>
+        page.evaluate(() =>
+          window.workbenchFixture.workspaceWrites.map(({ layout }) => [
+            layout.sidebarRight ?? false,
+            layout.sidebarWidth,
+          ]),
+        ),
+      )
+      .toEqual([[right, 216]]);
+    await expect(save).toBeEnabled();
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+    await page.reload();
+    await expectDock(page, side);
+    await expect(sidebar).toHaveCSS("width", "216px");
+  });
+}
+
 test("a later dock and width choice survives a delayed save and immersive navigation follows the saved edge", async ({
   page,
 }, info) => {

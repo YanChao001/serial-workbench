@@ -135,10 +135,14 @@ export function AppSidebar({
     return state;
   }, [cancelResizeFrame]);
   useLayoutEffect(() => {
-    // 停靠边或可用空间变化时，旧指针坐标不再对应当前宽度。
+    // 窗口缩放即使没改变宽度上限，也可能移动停靠边，旧指针坐标随即失效。
     endDrag();
     window.addEventListener("blur", endDrag);
-    return () => window.removeEventListener("blur", endDrag);
+    window.addEventListener("resize", endDrag);
+    return () => {
+      window.removeEventListener("blur", endDrag);
+      window.removeEventListener("resize", endDrag);
+    };
   }, [endDrag, maxWidth, dockRight, pathname]);
   const width = previewWidth ?? restingWidth;
   useLayoutEffect(() => {
