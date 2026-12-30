@@ -3240,6 +3240,106 @@ async function openSigningReview(page: Page, language: "en" | "zh") {
   return { t, review, details, open, intents, grant };
 }
 
+for (const language of ["zh", "en"] as const) {
+  test(`uninstall review tracks only the installed publisher (${language})`, async ({
+    page,
+  }, info) => {
+    const t = createTranslator(getLocale(language).messages);
+    const approved = language === "zh";
+    await page.setViewportSize({ width: approved ? 360 : 780, height: 440 });
+    await seedWorkbenchFixture(page, {
+      language,
+      theme: approved ? "dark" : "light",
+      plugin: {
+        ...terminalPlugin(),
+        initiallyInstalled: true,
+        source: { ...source, approved },
+      },
+    });
+    await page.goto("./#/plugins");
+    await page.getByRole("button", { name: /Serial Monitor/ }).click();
+    const details = page.getByRole("dialog", { name: "Serial Monitor" });
+    const grant = { name: t("plugins.uninstall"), exact: true };
+    const review = page.getByRole("dialog", grant);
+    const confirm = review.getByRole("button", grant);
+    const open = async () => {
+      await details
+        .getByRole("button", { name: t("plugins.moreActions") })
+        .press("Enter");
+      await page.getByRole("menuitem", grant).press("Enter");
+      await expect(
+        review.getByRole("button", { name: t("common.cancel") }),
+      ).toBeFocused();
+    };
+    const label = (trusted: boolean) =>
+      t(trusted ? "plugins.verifiedSource" : "plugins.sourceNoLongerTrusted", {
+        source: source.source + " / " + source.keyId,
+      });
+    const replace = (keys: NodePackageSourceKey[]) =>
+      page.evaluate(
+        (values) => window.workbenchFixture.replaceSourcesExternally(values),
+        keys,
+      );
+    await open();
+    await review.screenshot({
+      path: info.outputPath("uninstall-" + language + ".png"),
+    });
+    const identity =
+      "Serial Monitor · " +
+      t("plugins.version", { version: terminalManifest.version });
+    const description = (trusted: boolean) =>
+      [identity, label(trusted), t("plugins.uninstallDescription")].join(" ");
+    await expect(review).toHaveAccessibleDescription(description(approved));
+    if (approved) {
+      await replace([otherPublisherKey, source]);
+      await expect(
+        page.getByText(/Workbench · terminal-signing/),
+      ).toBeVisible();
+      await expect(confirm).toBeEnabled();
+    }
+    await confirm.focus();
+    await replace(approved ? [otherPublisherKey] : [source]);
+    await expect(review).toHaveCount(0, { timeout: 2500 });
+    await expect(details.getByText(t("plugins.sourcesChanged"))).toBeFocused();
+    await page.keyboard.press("Enter");
+    expect(
+      await page.evaluate(() => window.workbenchFixture.pluginIntents),
+    ).toEqual([]);
+    await open();
+    await expect(review).toHaveAccessibleDescription(description(!approved));
+    await expect(review).not.toContainText(otherPublisherKey.keyId);
+    await expect(review).not.toContainText(publicKeySha256);
+    await review
+      .locator("summary")
+      .filter({ hasText: t("plugins.keyFingerprint") })
+      .press("Enter");
+    await expect(
+      review.getByText(publicKeySha256, { exact: true }),
+    ).toBeVisible();
+    expect(
+      await review.evaluate((node) => node.scrollWidth - node.clientWidth),
+    ).toBeLessThanOrEqual(1);
+    await review.screenshot({
+      path: info.outputPath("reviewed-" + language + ".png"),
+    });
+    await confirm.press("Enter");
+    await expect(review).toHaveCount(0);
+    await expect(page.getByRole("searchbox")).toBeFocused();
+    expect(
+      await page.evaluate(() => window.workbenchFixture.pluginIntents),
+    ).toEqual([
+      {
+        kind: "uninstall",
+        expectedRevision: "1",
+        params: { id: terminalManifest.id, archiveSha256 },
+      },
+    ]);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+  });
+}
+
 test("execution review identifies the signing key for trust and removal", async ({
   page,
 }, info) => {

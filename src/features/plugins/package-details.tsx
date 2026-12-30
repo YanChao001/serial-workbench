@@ -194,7 +194,7 @@ export function PackageDetails({
     return () => window.clearTimeout(timer);
   }, [transitional, blocked, loading, error, poll]);
 
-  const source = data?.installation.verifiedSource;
+  const source = installation?.verifiedSource;
   const bundled = source?.source === "swb.product";
   const verified = source && approvedSource(source, sources);
   const signer = source && !bundled ? source : undefined;
@@ -257,7 +257,7 @@ export function PackageDetails({
       {description ? (
         <p className="max-w-prose wrap-anywhere text-sm">{description}</p>
       ) : null}
-      {data ? (
+      {installation ? (
         <p className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
           {verified || bundled ? (
             <ShieldCheckIcon aria-hidden="true" className="size-4 shrink-0" />
@@ -434,6 +434,9 @@ export function PackageDetails({
                     menuTrigger: more.current,
                     description: "plugins.uninstallDescription",
                     identity,
+                    source: installation ? reviewSource : undefined,
+                    signer,
+                    signerApproved: !!verified,
                     intent: {
                       kind: "uninstall",
                       expectedRevision: revision,

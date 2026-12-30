@@ -18,6 +18,7 @@ import { PermissionReview } from "./permission-details";
 
 export type PluginConfirmationRequest = Confirmation & {
   menuTrigger?: HTMLButtonElement | null;
+  signerApproved?: boolean;
 };
 
 type Props = {
@@ -73,7 +74,7 @@ export function PluginConfirmation({
         if (document.activeElement === target) event.preventDefault();
       }}
       initialFocusRef={cancel}
-      aria-describedby={id + "-target " + id + "-effects"}
+      aria-describedby={id + "-target"}
       className="grid-rows-[auto_minmax(0,1fr)_auto] gap-2 overflow-hidden sm:max-w-md"
     >
       <DialogHeader
@@ -93,48 +94,46 @@ export function PluginConfirmation({
         className="app-scroll-dialog-body px-0.5 py-0.5"
       >
         <div className="space-y-3">
-          <div id={id + "-effects"}>
-            <DialogDescription asChild>
-              <div className="space-y-1">
-                {intent.kind === "approveSource" ||
-                intent.kind === "revokeSource" ? (
-                  <p className="text-xs text-muted-foreground">
-                    {t("plugins.keyFingerprint")}
-                    <code
-                      dir="ltr"
-                      className="mt-1 block select-all break-all text-foreground"
-                    >
-                      {intent.params.publicKeySha256}
-                    </code>
-                  </p>
-                ) : null}
-                {confirmation.versions && (
-                  <bdi
+          <DialogDescription asChild>
+            <div className="space-y-1">
+              {intent.kind === "approveSource" ||
+              intent.kind === "revokeSource" ? (
+                <p className="text-xs text-muted-foreground">
+                  {t("plugins.keyFingerprint")}
+                  <code
                     dir="ltr"
-                    className="block wrap-anywhere font-mono text-sm tabular-nums"
+                    className="mt-1 block select-all break-all text-foreground"
                   >
-                    {confirmation.versions}
-                  </bdi>
-                )}
-                {confirmation.source ? (
-                  <p className="wrap-anywhere text-xs text-muted-foreground">
-                    {confirmation.source}
-                  </p>
-                ) : null}
-                <p>{t(confirmation.description)}</p>
-                {drafts && (
-                  <p className="font-medium text-destructive wrap-anywhere">
-                    {t(
-                      intent.kind === "uninstall"
-                        ? "plugins.uninstallDraftLoss"
-                        : "plugins.unsavedAnalysis",
-                      { drafts },
-                    )}
-                  </p>
-                )}
-              </div>
-            </DialogDescription>
-          </div>
+                    {intent.params.publicKeySha256}
+                  </code>
+                </p>
+              ) : null}
+              {confirmation.versions && (
+                <bdi
+                  dir="ltr"
+                  className="block wrap-anywhere font-mono text-sm tabular-nums"
+                >
+                  {confirmation.versions}
+                </bdi>
+              )}
+              {confirmation.source ? (
+                <p className="wrap-anywhere text-xs text-muted-foreground">
+                  {confirmation.source}
+                </p>
+              ) : null}
+              <p>{t(confirmation.description)}</p>
+              {drafts && (
+                <p className="font-medium text-destructive wrap-anywhere">
+                  {t(
+                    intent.kind === "uninstall"
+                      ? "plugins.uninstallDraftLoss"
+                      : "plugins.unsavedAnalysis",
+                    { drafts },
+                  )}
+                </p>
+              )}
+            </div>
+          </DialogDescription>
           {confirmation.signer && (
             <details
               className="min-w-0 text-xs"

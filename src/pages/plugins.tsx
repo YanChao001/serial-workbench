@@ -323,11 +323,16 @@ const PluginManager = memo(function PluginManager({
   const currentRevision = sourceIntent
     ? sources?.revision
     : installed?.revision;
-  // 来源清单独立更新。只撤回签名身份已失效的授权，不阻止用户移除现有信任。
+  // 来源清单独立更新。卸载可针对未受信任的包，只在本次核对的签名状态变化时重审。
+  const expectedApproval =
+    intent?.kind === "confirmExecutionTrust"
+      ? true
+      : confirmation?.signerApproved;
   const signerChanged =
-    intent?.kind === "confirmExecutionTrust" &&
+    expectedApproval !== undefined &&
     !!confirmation?.signer &&
-    !approvedSource(confirmation.signer, sources?.keys ?? []);
+    approvedSource(confirmation.signer, sources?.keys ?? []) !==
+      expectedApproval;
   // 确认只适用于打开时的那份清单。即使归档未变，也不能沿用旧决定。
   const stale =
     intent &&
