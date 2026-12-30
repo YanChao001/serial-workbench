@@ -110,9 +110,13 @@ async function openSessions(
     },
   });
   await page.goto("./#/");
+  const open = zh ? "打开 " : "Open ";
+  const sameName = peerName === "Virtual serial";
+  const first = sameName ? "Virtual serial · device" : "Virtual serial";
+  const second = sameName ? "Virtual serial · peer-device" : peerName;
   await page
     .getByRole("button", {
-      name: zh ? "打开 Virtual serial" : "Open Virtual serial",
+      name: open + first,
       exact: true,
     })
     .click();
@@ -122,10 +126,10 @@ async function openSessions(
       exact: true,
     })
     .click();
-  await page.getByRole("option", { name: peerName, exact: true }).click();
+  await page.getByRole("option", { name: second, exact: true }).click();
   await page
     .getByRole("button", {
-      name: (zh ? "打开 " : "Open ") + peerName,
+      name: open + second,
       exact: true,
     })
     .click();
@@ -280,6 +284,78 @@ for (const zh of [true, false]) {
     },
   );
 }
+test("duplicate session sources stay identifiable across swap, disconnect and recovery", async ({
+  page,
+}, info) => {
+  const { dialog } = await openComparison(
+    page,
+    false,
+    76,
+    "Virtual serial",
+    true,
+  );
+  const picker = (side: string) =>
+    dialog.getByRole("combobox", { name: "Session " + side, exact: true });
+  const left = dialog.getByRole("region", {
+    name: "Session A receive records",
+  });
+  const right = dialog.getByRole("region", {
+    name: "Session B receive records",
+  });
+  const swap = dialog.getByRole("button", { name: "Swap sessions" });
+  const link = dialog.getByRole("button", { name: "Link scrolling" });
+  const peer = "Virtual serial · peer-device";
+  const local = "Virtual serial · device";
+  await expect(left.getByText("50 45 45 52").first()).toBeVisible();
+  await link.click();
+  // 在浏览器派发下一帧的 scroll 之前交换，不能回到上次渲染的位置。
+  await swap.evaluate((button) => {
+    const root = button.closest('[role="dialog"]')!;
+    root.querySelector('[data-compare-side="left"]')!.scrollTop = 13 * 56;
+    root.querySelector('[data-compare-side="right"]')!.scrollTop = 32 * 56;
+    (button as HTMLButtonElement).click();
+  });
+  await expect(left.locator('[data-source-event="33"] button')).toContainText(
+    "4F 4B",
+  );
+  await expect(right.locator('[data-source-event="14"] button')).toContainText(
+    "50 45 45 52",
+  );
+  await dialog.screenshot({ path: info.outputPath("same-name-swapped.png") });
+  await expect(picker("A")).toHaveText(local);
+  await expect(picker("B")).toHaveText(peer);
+  await left.locator('[data-source-event="33"] button').click();
+  await expect(dialog.locator("pre")).toContainText("4F 4B");
+  await publishSessionChange(page, 2, {
+    state: "disconnected",
+    txGate: "disconnected",
+    reconnect: { state: "idle", attempts: "0" },
+  });
+  await expect(swap).toBeDisabled();
+  await expect(link).toBeDisabled();
+  await expect(dialog.locator("pre")).toHaveCount(0);
+  await expect(left.getByText("4F 4B")).toHaveCount(0);
+  await expect(left.getByRole("status")).toHaveText("Disconnected");
+  await expect(left).toBeFocused();
+  await dialog.screenshot({
+    path: info.outputPath("same-name-disconnected.png"),
+  });
+  await expect(picker("A")).toHaveText(local);
+  await expect(picker("B")).toHaveText(peer);
+  expect(await right.evaluate((el) => el.scrollTop)).toBe(13 * 56);
+  await publishSessionChange(page, 3, { sessionEpoch: "2" });
+  await expect(swap).toBeEnabled();
+  await expect(left.getByText("Disconnected")).toHaveCount(0);
+  await expect(left.getByText("4F 4B")).toHaveCount(0);
+  await swap.press("Space");
+  await expect(picker("A")).toHaveText(peer);
+  await expect(picker("B")).toHaveText(local);
+  expect(await left.evaluate((el) => el.scrollTop)).toBe(13 * 56);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
 test("live comparison keeps long logs traversable and reveals details in a short window", async ({
   page,
 }, info) => {
