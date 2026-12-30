@@ -18,10 +18,16 @@ import {
 import { FrameDraftContext } from "./frame-draft";
 import { locateFrameMismatch } from "./frame-template-location";
 import { byteSpan, selectSampleText } from "./sample-selection";
-import { pasteSeparatedLines } from "./single-line-paste";
+import { SingleTokenInput } from "./single-token-input";
+import { JsonTextarea } from "./json-textarea";
+import {
+  draftCompositionEvents,
+  keepComposition,
+  useDraftPreedit,
+  useSingleLinePreedit,
+} from "./use-draft-input";
 import { OptionsSelect } from "@/components/options-select";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useI18n } from "@/providers/i18n";
 import { useUnsavedWork } from "@/providers/unsaved-work";
@@ -109,6 +115,51 @@ export default function FrameTemplateTool() {
   const resultInput = useRef<HTMLTextAreaElement>(null);
   const pending = json !== undefined;
   const definition = JSON.stringify(template, null, 2);
+  const jsonInput = useRef<HTMLTextAreaElement>(null);
+  const header = useSingleLinePreedit(template.headerHex, (value) =>
+    changeTemplate("headerHex", value),
+  );
+  const tail = useSingleLinePreedit(template.tailHex, (value) =>
+    changeTemplate("tailHex", value),
+  );
+  const sequenceName = useSingleLinePreedit(
+    template.sequence.variable,
+    (variable) =>
+      changeTemplate("sequence", { ...template.sequence, variable }),
+  );
+  const payloadName = useSingleLinePreedit(
+    template.payload.variable,
+    (variable) => changeTemplate("payload", { ...template.payload, variable }),
+  );
+  const sequenceValue = useSingleLinePreedit(sequence, (value) => {
+    setSequence(value);
+    resetResult();
+  });
+  const payloadValue = useDraftPreedit(payload, (value) => {
+    setPayload(value);
+    resetResult();
+  });
+  const frameValue = useDraftPreedit(source, (value) => {
+    setSource(value);
+    resetResult();
+  });
+  const definitionDraft = useDraftPreedit(json ?? definition, (value) => {
+    setJson(value === definition ? undefined : value);
+    setReverted(undefined);
+    resetResult();
+  });
+  const fields = [
+    header,
+    tail,
+    sequenceName,
+    payloadName,
+    sequenceValue,
+    payloadValue,
+    frameValue,
+    definitionDraft,
+  ];
+  const composing = fields.some((field) => field.composing);
+  const lock = composing ? keepComposition : undefined;
 
   function locatePart({ start, end }: FramePart["range"]) {
     const input = mode === "decode" ? sourceInput.current : resultInput.current;
@@ -154,6 +205,7 @@ export default function FrameTemplateTool() {
     label: t("workbench.frameTemplate.title"),
     dirty,
     discard: () => {
+      for (const field of fields) field.reset();
       setTemplate(defaultFrameTemplate);
       setMode("assemble");
       setSequence("258");
@@ -208,7 +260,7 @@ export default function FrameTemplateTool() {
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (pending) return;
+    if (pending || composing) return;
     if (mode === "decode" && source.length > 4096 * 3) {
       setIssue({ field: "frame", path: "inputLimit" });
       return;
@@ -233,7 +285,7 @@ export default function FrameTemplateTool() {
   }
 
   function applyJson() {
-    if (json === undefined) return;
+    if (json === undefined || composing) return;
     if (json.length > jsonLimit) {
       setIssue({ field: "json", path: "jsonLimit" });
       return;
@@ -335,7 +387,10 @@ export default function FrameTemplateTool() {
         section.scrollIntoView({ block: "start" });
       }}
     >
-      <summary className="cursor-pointer text-sm font-medium">
+      <summary
+        className="cursor-pointer text-sm font-medium"
+        onKeyDown={guardActionEnter}
+      >
         {t("workbench.frameTemplate.title")}
       </summary>
       <form
@@ -355,17 +410,9 @@ export default function FrameTemplateTool() {
           <div className="workbench-frame-template-controls">
             <label>
               {t(partLabels.header)}
-              <Input
+              <SingleTokenInput
                 className="font-mono"
-                onPaste={(event) =>
-                  pasteSeparatedLines(event, (value) =>
-                    changeTemplate("headerHex", value),
-                  )
-                }
-                value={template.headerHex}
-                onChange={(event) =>
-                  changeTemplate("headerHex", event.currentTarget.value)
-                }
+                {...header.input}
                 {...feedback("headerHex")}
               />
             </label>
@@ -424,26 +471,12 @@ export default function FrameTemplateTool() {
                 ) : (
                   <label>
                     {t("workbench.frameTemplate.variable")}
-                    <Input
+                    <SingleTokenInput
                       aria-label={label(
                         part,
                         t("workbench.frameTemplate.variable"),
                       )}
-                      onPaste={(event) =>
-                        pasteSeparatedLines(event, (variable) =>
-                          changeTemplate("sequence", {
-                            ...template.sequence,
-                            variable,
-                          }),
-                        )
-                      }
-                      value={template.sequence.variable}
-                      onChange={(event) =>
-                        changeTemplate("sequence", {
-                          ...template.sequence,
-                          variable: event.currentTarget.value,
-                        })
-                      }
+                      {...sequenceName.input}
                       {...feedback("sequence.variable")}
                     />
                   </label>
@@ -459,26 +492,12 @@ export default function FrameTemplateTool() {
             <div className="workbench-frame-template-controls">
               <label>
                 {t("workbench.frameTemplate.variable")}
-                <Input
+                <SingleTokenInput
                   aria-label={label(
                     "payload",
                     t("workbench.frameTemplate.variable"),
                   )}
-                  onPaste={(event) =>
-                    pasteSeparatedLines(event, (variable) =>
-                      changeTemplate("payload", {
-                        ...template.payload,
-                        variable,
-                      }),
-                    )
-                  }
-                  value={template.payload.variable}
-                  onChange={(event) =>
-                    changeTemplate("payload", {
-                      ...template.payload,
-                      variable: event.currentTarget.value,
-                    })
-                  }
+                  {...payloadName.input}
                   {...feedback("payload.variable")}
                 />
               </label>
@@ -559,17 +578,9 @@ export default function FrameTemplateTool() {
           <div className="workbench-frame-template-controls">
             <label>
               {t(partLabels.tail)}
-              <Input
+              <SingleTokenInput
                 className="font-mono"
-                onPaste={(event) =>
-                  pasteSeparatedLines(event, (value) =>
-                    changeTemplate("tailHex", value),
-                  )
-                }
-                value={template.tailHex}
-                onChange={(event) =>
-                  changeTemplate("tailHex", event.currentTarget.value)
-                }
+                {...tail.input}
                 {...feedback("tailHex")}
               />
             </label>
@@ -577,21 +588,14 @@ export default function FrameTemplateTool() {
           {warning("tailHex")}
         </fieldset>
         <details className="space-y-2">
-          <summary className="cursor-pointer">
+          <summary className="cursor-pointer" onKeyDown={guardActionEnter}>
             {t("workbench.frameTemplate.templateJson")}
           </summary>
-          <Textarea
+          <JsonTextarea
+            ref={jsonInput}
             aria-label={t("workbench.frameTemplate.templateJson")}
-            className="font-mono"
             rows={8}
-            spellCheck={false}
-            value={json ?? definition}
-            onChange={(event) => {
-              const next = event.currentTarget.value;
-              setJson(next === definition ? undefined : next);
-              setReverted(undefined);
-              resetResult();
-            }}
+            {...definitionDraft.input}
             {...feedback("json")}
           />
           {warning("json")}
@@ -600,7 +604,8 @@ export default function FrameTemplateTool() {
               size="sm"
               variant="outline"
               type="button"
-              disabled={!pending}
+              disabled={!pending || composing}
+              {...lock}
               onClick={applyJson}
             >
               {t("workbench.frameTemplate.apply")}
@@ -610,6 +615,8 @@ export default function FrameTemplateTool() {
                 size="sm"
                 variant="outline"
                 type="button"
+                disabled={composing}
+                {...lock}
                 onClick={() => {
                   setJson(reverted);
                   setReverted(json);
@@ -661,20 +668,10 @@ export default function FrameTemplateTool() {
                       ? t(partLabels.sequence)
                       : template.sequence.variable,
                 })}
-                <Input
+                <SingleTokenInput
                   className="font-mono"
                   inputMode="numeric"
-                  onPaste={(event) =>
-                    pasteSeparatedLines(event, (value) => {
-                      setSequence(value);
-                      resetResult();
-                    })
-                  }
-                  value={sequence}
-                  onChange={(event) => {
-                    setSequence(event.currentTarget.value);
-                    resetResult();
-                  }}
+                  {...sequenceValue.input}
                   {...feedback("values.sequence")}
                 />
               </label>
@@ -688,11 +685,12 @@ export default function FrameTemplateTool() {
                 <Textarea
                   className="font-mono"
                   spellCheck={false}
-                  value={payload}
-                  onChange={(event) => {
-                    setPayload(event.currentTarget.value);
-                    resetResult();
-                  }}
+                  value={payloadValue.input.value}
+                  onChange={payloadValue.input.onChange}
+                  {...draftCompositionEvents(
+                    payloadValue.composing,
+                    payloadValue.input.onCompositionChange,
+                  )}
                   {...feedback("values.payload")}
                 />
               </label>
@@ -707,18 +705,24 @@ export default function FrameTemplateTool() {
               className="font-mono"
               disabled={pending}
               spellCheck={false}
-              value={source}
-              onChange={(event) => {
-                setSource(event.currentTarget.value);
-                resetResult();
-              }}
+              value={frameValue.input.value}
+              onChange={frameValue.input.onChange}
+              {...draftCompositionEvents(
+                frameValue.composing,
+                frameValue.input.onCompositionChange,
+              )}
               {...feedback("frame")}
             />
           </label>
         )}
         {warning("frame")}
         <div className="flex flex-wrap gap-2">
-          <Button size="sm" type="submit" disabled={pending}>
+          <Button
+            size="sm"
+            type="submit"
+            disabled={pending || composing}
+            {...lock}
+          >
             {t(
               mode === "assemble"
                 ? "workbench.frameTemplate.preview"
@@ -730,6 +734,8 @@ export default function FrameTemplateTool() {
               type="button"
               size="sm"
               variant="outline"
+              disabled={composing}
+              {...lock}
               onClick={() => {
                 setSource(hex ?? "");
                 setMode("decode");
@@ -748,9 +754,11 @@ export default function FrameTemplateTool() {
               size="sm"
               variant="outline"
               aria-describedby={id + "-draft"}
-              aria-disabled={status !== "ready"}
+              aria-disabled={composing || status !== "ready"}
+              disabled={composing}
+              {...lock}
               onClick={() => {
-                if (status === "ready" && hex) draft.load(hex);
+                if (!composing && status === "ready" && hex) draft.load(hex);
               }}
             >
               {t("workbench.frameTemplate.loadDraft")}
