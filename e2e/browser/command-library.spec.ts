@@ -1,6 +1,6 @@
 /// <reference lib="dom" />
 import { releaseAfterChange, releaseAfterEdit } from "./schedule-activation";
-import { holdEnter } from "./keyboard";
+import { confirmWhilePressed, holdEnter, withComposition } from "./keyboard";
 import { pasteLines } from "./automation-hex";
 import { holdWorkbenchChunk } from "./hold-workbench-chunk";
 import { createHash } from "node:crypto";
@@ -247,9 +247,13 @@ async function mockLibrary(
           groups
             .get(workspace)
             ?.push({ id: "imported", name: "Imported archive" });
-        else if (change.kind === "saveGroup")
-          groups.get(workspace)?.push(change.group);
-        else if (change.kind === "saveCommand") {
+        else if (change.kind === "saveGroup") {
+          const rows = groups.get(workspace);
+          if (!rows) throw new Error("Missing fixture workspace");
+          const index = rows.findIndex(({ id }) => id === change.group.id);
+          if (index < 0) rows.push(change.group);
+          else rows[index] = change.group;
+        } else if (change.kind === "saveCommand") {
           if (failNextSave) {
             pending = undefined;
             failNextSave = false;
@@ -965,6 +969,76 @@ test("a held place at end action cannot follow the selected destination", async 
     [],
   );
 });
+
+for (const kind of ["command", "group"] as const) {
+  test(`library composition keeps preedit out of saved ${kind}`, async ({
+    page,
+  }, info) => {
+    const { entry, dialog } = await mockLibrary(page);
+    const button = (name: string) =>
+      dialog.getByRole("button", { name, exact: true });
+    await entry.click();
+    await button("Modem").click();
+    const group = kind === "group";
+    await button(group ? "Edit group" : "Command 3").click();
+    const field = group
+      ? dialog.getByRole("textbox", { name: "Name", exact: true })
+      : dialog.getByRole("textbox", { name: /Command body/ });
+    const initial = group ? "Modem" : "AT";
+    const undo = button("Undo edit");
+    const redo = button("Redo edit");
+    const save = button("Save");
+    await moveCaretToEnd(field);
+    await withComposition(page, async (compose, commit) => {
+      await compose("ce");
+      await compose("ceshi");
+      await expect(field).toHaveValue(initial + "ceshi");
+      await dialog.screenshot({
+        path: info.outputPath("composing-" + kind + ".png"),
+      });
+      for (const action of [button("Cancel"), button("Delete"), undo, redo]) {
+        await expect(action).toBeDisabled();
+        const box = await action.boundingBox();
+        if (!box) throw new Error("Missing command action");
+        await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+        await expect(field).toBeFocused();
+      }
+      await confirmWhilePressed(page, save, async () => {
+        await expect(field).toBeFocused();
+        await commit("测试");
+      });
+      await expect(field).toHaveValue(initial + "测试");
+      await undo.click();
+      await expect(field).toHaveValue(initial);
+      await moveCaretToEnd(field);
+      await compose("quxiao");
+      await expect(redo).toBeDisabled();
+      await compose("");
+      await expect(field).toHaveValue(initial);
+      await expect(undo).toBeDisabled();
+      await expect(save).toBeDisabled();
+      await redo.click();
+    });
+    await expect(field).toHaveValue(initial + "测试");
+    await dialog.screenshot({
+      path: info.outputPath("confirmed-" + kind + ".png"),
+    });
+    expect(
+      await page.evaluate(() => window.commandLibraryFixture.acceptedWrites),
+    ).toBe(0);
+    await save.press("Enter");
+    await letSaveFinish(page, 1);
+    await button(group ? "Modem测试" : "Command 3").click();
+    if (group) await button("Edit group").click();
+    await expect(field).toHaveValue(initial + "测试");
+    expect(
+      await page.evaluate(() => window.commandLibraryFixture.acceptedWrites),
+    ).toBe(1);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+  });
+}
 
 for (const kind of ["group", "command"] as const) {
   test(`a held library save cannot write an edited ${kind}`, async ({
@@ -1775,6 +1849,72 @@ test("IME confirmation in a command name does not save an unfinished edit", asyn
   ).toBe(1);
 });
 
+test("template composition cannot replace an existing draft", async ({
+  page,
+}, info) => {
+  const { entry, dialog } = await mockLibrary(page);
+  const draft = page.getByRole("textbox", {
+    name: "Send draft",
+    exact: true,
+    includeHidden: true,
+  });
+  await draft.fill("AT+STATUS");
+  await entry.click();
+  const button = (name: string) =>
+    dialog.getByRole("button", { name, exact: true });
+  await button("Modem").click();
+  await button("Command 0").click();
+  await button("Set variable optional to an empty value").click();
+  const slot = dialog.getByRole("textbox", {
+    name: "Variable slot",
+    exact: true,
+  });
+  const replace = button("Replace send draft");
+  await withComposition(page, async (compose, commit) => {
+    await slot.focus();
+    await compose("ceshi");
+    await replace.scrollIntoViewIfNeeded();
+    await expect(slot).toHaveValue("ceshi");
+    await expect(button("Set variable slot to an empty value")).toBeDisabled();
+    await expect(button("Back to list")).toBeDisabled();
+    await expect(button("Delete")).toBeDisabled();
+    await confirmWhilePressed(page, replace, async () => {
+      await expect(slot).toBeFocused();
+      await commit("测试");
+    });
+    await expect(dialog).toBeVisible();
+    await expect(draft).toHaveValue("AT+STATUS");
+    const optional = dialog.getByRole("textbox", {
+      name: "Variable optional",
+      exact: true,
+    });
+    await optional.focus();
+    await compose("quxiao");
+    await expect(replace).toBeDisabled();
+    await compose("");
+    await expect(replace).toBeEnabled();
+    const body = dialog.getByRole("textbox", { name: /Command body/ });
+    await moveCaretToEnd(body);
+    await compose("quxiao");
+    await expect(replace).toBeHidden();
+    await compose("");
+    await expect(slot).toHaveValue("测试");
+  });
+  const preview = "S=测试/${raw}/测试/";
+  await expect(dialog.getByText(preview, { exact: true })).toBeVisible();
+  await replace.scrollIntoViewIfNeeded();
+  await dialog.screenshot({ path: info.outputPath("confirmed-template.png") });
+  await replace.press("Enter");
+  await expect(dialog).toBeHidden();
+  await expect(draft).toHaveValue(preview);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+  expect(
+    await page.evaluate(() => window.commandLibraryFixture.acceptedWrites),
+  ).toBe(0);
+});
+
 test("held template actions cannot clear a changed variable or replace the draft with a later preview", async ({
   page,
 }, info) => {
@@ -2398,6 +2538,17 @@ test("a file can replace only the command body after confirmation and save", asy
   await dialog.screenshot({
     path: info.outputPath("command-file-replace-1240px.png"),
   });
+  await moveCaretToEnd(body);
+  await withComposition(page, async (compose) => {
+    await compose("ce");
+    await replace.scrollIntoViewIfNeeded();
+    await confirmWhilePressed(page, replace, async () => {
+      await expect(body).toBeFocused();
+      await compose("");
+    });
+  });
+  await expect(body).toHaveValue("41 42");
+  await expect(preview).toBeVisible();
   await holdEnter(page, replace);
   await expect(body).toBeFocused();
   await expect(body).toHaveValue("00 FF 24 7B");

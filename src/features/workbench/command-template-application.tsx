@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { useI18n } from "@/providers/i18n";
 import { GuardedActionButton } from "./guarded-action-button";
-import { useDraftInput } from "./use-draft-input";
+import { keepComposition, useDraftInput } from "./use-draft-input";
 import { CLIENT_DRAFT_MAX_BYTES } from "@/lib/client-settings";
 import {
   expandCommandTemplate,
@@ -17,6 +17,8 @@ function TemplateVariableInput({
   name,
   value,
   disabled,
+  composing,
+  setComposing,
   limitId,
   onChange,
 }: {
@@ -24,12 +26,21 @@ function TemplateVariableInput({
   name: string;
   value?: string;
   disabled: boolean;
+  composing: boolean;
+  setComposing: (active: boolean) => void;
   limitId?: string;
   onChange: (value: string | undefined) => void;
 }) {
   const { t } = useI18n();
   const input = useDraftInput();
   const [inputVersion, setInputVersion] = useState(0);
+  const [candidate, setCandidate] = useState<string>();
+  function finish(valueAfter: string) {
+    setCandidate(undefined);
+    setComposing(false);
+    // 取消选词要保留用户明确选择的空值。
+    if (valueAfter !== (value ?? "")) onChange(valueAfter || undefined);
+  }
   const empty = value === "";
   const status =
     value === undefined
@@ -58,17 +69,30 @@ function TemplateVariableInput({
         className="min-h-0 min-w-0 font-mono"
         spellCheck={false}
         disabled={disabled}
-        value={value ?? ""}
+        value={candidate ?? value ?? ""}
+        onCompositionStart={({ currentTarget }) => {
+          setCandidate(currentTarget.value);
+          setComposing(true);
+        }}
+        onCompositionEnd={({ currentTarget }) => finish(currentTarget.value)}
+        onBlur={({ currentTarget }) => {
+          if (
+            candidate !== undefined &&
+            currentTarget.ownerDocument.activeElement !== currentTarget
+          )
+            finish(currentTarget.value);
+        }}
         aria-invalid={!!limitId}
         aria-describedby={limitId ?? (status ? id + "-state" : undefined)}
         onKeyDown={preventEditorEnter}
         onChange={(event) => {
           setInputVersion((version) => version + 1);
-          onChange(event.currentTarget.value || undefined);
+          if (candidate !== undefined) setCandidate(event.currentTarget.value);
+          else onChange(event.currentTarget.value || undefined);
         }}
       />
       <GuardedActionButton
-        scope={`${inputVersion}:${empty}:${disabled}`}
+        scope={`${inputVersion}:${empty}:${disabled}:${composing}`}
         className="w-full"
         variant="outline"
         aria-label={t(
@@ -77,7 +101,8 @@ function TemplateVariableInput({
             : "commandLibrary.emptyVariable",
           { name },
         )}
-        disabled={disabled}
+        {...(composing && keepComposition)}
+        disabled={disabled || composing}
         onClick={() => onChange(empty ? undefined : "")}
       >
         {t(empty ? "commandLibrary.unsetValue" : "commandLibrary.emptyValue")}
@@ -88,11 +113,17 @@ function TemplateVariableInput({
 
 export function CommandTemplateApplication({
   command,
+  hidden,
+  composing,
+  setComposing,
   hasDraft,
   disabled,
   onUse,
 }: {
   command: CommandDraft;
+  hidden: boolean;
+  composing: boolean;
+  setComposing: (active: boolean) => void;
   hasDraft: boolean;
   disabled: boolean;
   onUse: (command: CommandDraft) => void;
@@ -129,7 +160,7 @@ export function CommandTemplateApplication({
   }
 
   return (
-    <div className="grid min-w-0 gap-2 border-t pt-3 pb-1">
+    <div hidden={hidden} className="grid min-w-0 gap-2 border-t pt-3 pb-1">
       <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 text-sm empty:hidden">
         {template.variables.map((name, index) => (
           <TemplateVariableInput
@@ -138,6 +169,8 @@ export function CommandTemplateApplication({
             name={name}
             value={values.get(name)}
             disabled={disabled}
+            composing={composing}
+            setComposing={setComposing}
             limitId={expanded.kind === "limit" ? limitId : undefined}
             onChange={(value) => changeValue(name, value)}
           />
@@ -171,17 +204,19 @@ export function CommandTemplateApplication({
             type="button"
             size="sm"
             variant="outline"
-            disabled={disabled}
+            {...(composing && keepComposition)}
+            disabled={disabled || composing}
             onClick={() => document.getElementById(id + "-" + missing)?.focus()}
           >
             {t("commandLibrary.locateVariable")}
           </Button>
         )}
         <GuardedActionButton
-          scope={`${revision}:${hasDraft}:${disabled}`}
+          scope={`${revision}:${hasDraft}:${disabled}:${composing}`}
           size="sm"
           aria-describedby={body === "" ? id + "-empty" : undefined}
-          disabled={disabled || !body}
+          {...(composing && keepComposition)}
+          disabled={disabled || composing || !body}
           onClick={() => {
             if (body) onUse({ ...command, body });
           }}

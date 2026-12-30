@@ -57,7 +57,7 @@ import { OptionsSelect } from "@/components/options-select";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { useDraftInput } from "./use-draft-input";
+import { keepComposition, useDraftInput } from "./use-draft-input";
 import { base64ToBytes, bytesToBase64 } from "@/lib/base64";
 import { nativeErrorCode, nativeErrorText } from "@/lib/native-error";
 import { isMacOS } from "@/lib/platform";
@@ -135,11 +135,38 @@ type EditorHistory = {
   baseline: EditorDraft;
   steps: readonly EditorDraft[];
   position: number;
+  composition?: { initial: string; preview?: EditorDraft };
+  variableComposing?: boolean;
   typing?: TypingEdit;
   announcement?: EditDirection;
 };
 const HISTORY_DEPTH = 32;
 const TYPING_GROUP_MS = 500;
+
+function appendEdit(
+  current: EditorHistory,
+  next: EditorDraft,
+  typing?: TypingEdit,
+): EditorHistory {
+  const previous = current.typing;
+  const coalesce =
+    typing &&
+    previous?.field === typing.field &&
+    previous.inputType === typing.inputType &&
+    typing.at - previous.at <= TYPING_GROUP_MS;
+  const steps = [
+    ...current.steps.slice(0, current.position + (coalesce ? 0 : 1)),
+    next,
+  ].slice(-(HISTORY_DEPTH + 1));
+  return {
+    ...current,
+    steps,
+    editVersion: current.editVersion + 1,
+    position: steps.length - 1,
+    typing,
+    announcement: undefined,
+  };
+}
 
 function typingEdit(
   event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>,
@@ -260,7 +287,9 @@ export default function CommandLibraryPanel({
   const [group, setGroup] = useState<CommandGroup>();
   const [revision, setRevision] = useState<string>();
   const [history, setHistory] = useState<EditorHistory>();
-  const draft = history?.steps[history.position];
+  const composing = !!(history?.composition || history?.variableComposing);
+  const committed = history?.steps[history.position];
+  const draft = history?.composition?.preview ?? committed;
   const editor = draft?.editor;
   const endingInput = draft?.endingInput;
   const dirty = draft !== history?.baseline;
@@ -698,6 +727,7 @@ export default function CommandLibraryPanel({
     [editor],
   );
   const readyToSave =
+    !composing &&
     !conflict &&
     dirty &&
     !!errors &&
@@ -713,6 +743,7 @@ export default function CommandLibraryPanel({
         : undefined;
   const editScope = JSON.stringify([
     history?.editVersion,
+    composing,
     busy,
     conflict,
     writable,
@@ -734,29 +765,39 @@ export default function CommandLibraryPanel({
     setDeletePending(false);
     setHistory((current) => {
       if (!current) return current;
-      const previous = current.typing;
-      const coalesce =
-        typing &&
-        previous?.field === typing.field &&
-        previous.inputType === typing.inputType &&
-        typing.at - previous.at <= TYPING_GROUP_MS;
-      const steps = [
-        ...current.steps.slice(0, current.position + (coalesce ? 0 : 1)),
-        next,
-      ].slice(-(HISTORY_DEPTH + 1));
-      return {
+      // 候选更新只预览，避免截断重做分支或把拼音分段写入撤销历史。
+      if (current.composition)
+        return {
+          ...current,
+          composition: { ...current.composition, preview: next },
+        };
+      return appendEdit(current, next, typing);
+    });
+  }
+
+  function finishInput(target: EventTarget) {
+    if (!(
+      target instanceof HTMLInputElement ||
+      target instanceof HTMLTextAreaElement
+    ))
+      return;
+    const value = target.value;
+    setHistory((current) => {
+      if (!current?.composition && !current?.typing) return current;
+      const { composition } = current;
+      const finished = {
         ...current,
-        steps,
-        editVersion: current.editVersion + 1,
-        position: steps.length - 1,
-        typing,
-        announcement: undefined,
+        composition: undefined,
+        typing: undefined,
       };
+      return composition?.preview && composition.initial !== value
+        ? appendEdit(finished, composition.preview)
+        : finished;
     });
   }
 
   function moveHistory(direction: EditDirection) {
-    if (!history || busy || !writable) return;
+    if (!history || composing || busy || !writable) return;
     const delta = direction === "undo" ? -1 : 1;
     const next = history.steps[history.position + delta]?.editor;
     if (!next) return;
@@ -1213,12 +1254,24 @@ export default function CommandLibraryPanel({
         <form
           className="workbench-command-editor grid gap-3"
           data-editor={editor.kind}
-          onBlur={() => {
-            setHistory((current) =>
-              current?.typing ? { ...current, typing: undefined } : current,
+          onCompositionStart={({ target }) => {
+            if (!(
+              target instanceof HTMLInputElement ||
+              target instanceof HTMLTextAreaElement
+            ))
+              return;
+            const initial = target.value;
+            setHistory(
+              (current) => current && { ...current, composition: { initial } },
             );
           }}
+          onCompositionEnd={({ target }) => finishInput(target)}
+          onBlur={({ target }) => {
+            if (target.ownerDocument.activeElement !== target)
+              finishInput(target);
+          }}
           onKeyDown={(event) => {
+            if (composing) return;
             const key = event.nativeEvent;
             const direction = matchesShortcut(key, UNDO_EDIT_SHORTCUT)
               ? "undo"
@@ -1310,6 +1363,7 @@ export default function CommandLibraryPanel({
                 bodyFiles={writable ? access.bodyFiles : undefined}
                 owner={owner}
                 disabled={busy}
+                composing={composing}
                 endingChoice={endingChoice}
                 customEndingField={customEndingField}
                 endingInput={endingInput}
@@ -1336,7 +1390,9 @@ export default function CommandLibraryPanel({
                   size="sm"
                   type="button"
                   variant="outline"
-                  aria-disabled={busy || !canUndo}
+                  {...(composing && keepComposition)}
+                  disabled={composing}
+                  aria-disabled={composing || busy || !canUndo}
                   aria-keyshortcuts={isMacOS() ? "Meta+Z" : "Control+Z"}
                   className="aria-disabled:opacity-50"
                   onClick={() => moveHistory("undo")}
@@ -1347,7 +1403,9 @@ export default function CommandLibraryPanel({
                   size="sm"
                   type="button"
                   variant="outline"
-                  aria-disabled={busy || !canRedo}
+                  {...(composing && keepComposition)}
+                  disabled={composing}
+                  aria-disabled={composing || busy || !canRedo}
                   aria-keyshortcuts={
                     isMacOS() ? "Meta+Shift+Z" : "Control+Shift+Z Control+Y"
                   }
@@ -1375,7 +1433,8 @@ export default function CommandLibraryPanel({
                   scope={editScope}
                   size="sm"
                   variant="outline"
-                  disabled={busy}
+                  {...(composing && keepComposition)}
+                  disabled={busy || composing}
                   data-library-focus={writable ? undefined : "editor"}
                   onClick={() => {
                     returnToEntry(editor, false);
@@ -1391,7 +1450,8 @@ export default function CommandLibraryPanel({
                   size="sm"
                   variant={deletePending ? "destructive" : "ghost"}
                   onBlur={() => setDeletePending(false)}
-                  disabled={busy || conflict}
+                  {...(composing && keepComposition)}
+                  disabled={busy || conflict || composing}
                   onClick={() => {
                     if (!deletePending) {
                       setDeletePending(true);
@@ -1424,6 +1484,7 @@ export default function CommandLibraryPanel({
                   scope={editScope}
                   size="sm"
                   type="submit"
+                  {...(composing && keepComposition)}
                   disabled={busy || !readyToSave}
                 >
                   {t("common.save")}
@@ -1487,14 +1548,21 @@ export default function CommandLibraryPanel({
           </DialogContent>
         </Dialog>
       )}
-      {editor?.kind === "command" &&
-        !editor.isNew &&
-        !dirty &&
+      {committed?.editor.kind === "command" &&
+        !committed.editor.isNew &&
+        committed === history?.baseline &&
         !conflict &&
         onUse && (
           <CommandTemplateApplication
-            key={editor.value.summary.id}
-            command={editor.value}
+            key={committed.editor.value.summary.id}
+            command={committed.editor.value}
+            hidden={!!history?.composition}
+            composing={!!history?.variableComposing}
+            setComposing={(variableComposing) =>
+              setHistory(
+                (current) => current && { ...current, variableComposing },
+              )
+            }
             disabled={busy}
             hasDraft={hasDraft}
             onUse={onUse}
@@ -1519,6 +1587,7 @@ function CommandFields({
   bodyFiles,
   owner,
   disabled,
+  composing,
   endingChoice,
   customEndingField,
   endingInput,
@@ -1531,6 +1600,7 @@ function CommandFields({
   bodyFiles?: CommandBodyFileAccess;
   owner: AbortSignal;
   disabled: boolean;
+  composing: boolean;
   endingChoice: RefObject<HTMLButtonElement | null>;
   customEndingField: Ref<HTMLInputElement>;
   endingInput?: string;
@@ -1608,6 +1678,7 @@ function CommandFields({
             fieldId={id + "-body"}
             hasBody={!!command.body}
             disabled={disabled}
+            composing={composing}
             onApply={(body) => {
               onChange({ ...command, mode: "hex", body }, endingInput);
               bodyField.current?.focus();

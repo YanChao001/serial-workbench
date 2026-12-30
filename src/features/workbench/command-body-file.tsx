@@ -2,6 +2,7 @@ import { useRef, useState, type RefObject } from "react";
 import { ContractValidationError } from "@serial-workbench/contracts";
 import { formatHex } from "@serial-workbench/host-client";
 import { Button } from "@/components/ui/button";
+import { keepComposition } from "./use-draft-input";
 import type { MessageKey } from "@/i18n/zh-CN";
 import { readVerifiedFile } from "@/lib/host-reader";
 import { nativeErrorText } from "@/lib/native-error";
@@ -32,6 +33,7 @@ export function CommandBodyFile({
   fieldId,
   hasBody,
   disabled,
+  composing,
   onApply,
 }: {
   access: CommandBodyFileAccess;
@@ -40,6 +42,7 @@ export function CommandBodyFile({
   fieldId: string;
   hasBody: boolean;
   disabled: boolean;
+  composing: boolean;
   onApply(hex: string): void;
 }) {
   const { language, t } = useI18n();
@@ -51,7 +54,7 @@ export function CommandBodyFile({
       ? t(error.key, { limit: FILE_MAX_BYTES.toLocaleString(language) })
       : nativeErrorText(error, t),
   );
-  const locked = disabled || action.busy || owner.aborted;
+  const locked = disabled || composing || action.busy || owner.aborted;
   const native = access.kind === "native" ? access : undefined;
   function select(
     pick: (signal: AbortSignal) => Promise<SelectedFileResource | File | null>,
@@ -151,6 +154,8 @@ export function CommandBodyFile({
           size="sm"
           variant="outline"
           aria-disabled={locked || undefined}
+          {...(composing && keepComposition)}
+          disabled={composing}
           onClick={() => {
             if (locked) return;
             if (native) select(native.choose);
@@ -199,6 +204,7 @@ export function CommandBodyFile({
               type="button"
               size="sm"
               variant="outline"
+              {...(composing && keepComposition)}
               disabled={locked}
               onClick={() => {
                 setPreview(undefined);
@@ -211,6 +217,7 @@ export function CommandBodyFile({
               type="button"
               size="sm"
               variant="outline"
+              {...(composing && keepComposition)}
               disabled={locked}
               onClick={() => {
                 setPreview(undefined);
