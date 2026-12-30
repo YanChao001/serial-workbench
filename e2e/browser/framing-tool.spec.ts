@@ -1295,6 +1295,40 @@ for (const language of ["zh", "en"] as const) {
     await historyTool.click();
     await keys.click();
     await expect(keys).toBeChecked();
+    await photo("terminal-armed");
+    await expect
+      .poll(async () => (await terminalTools.boundingBox())!.height)
+      .toBeLessThan(44);
+    const settingsTrigger = terminalTools.getByRole("button", {
+      name: t["workbench.ansiInputSettings"],
+    });
+    await settingsTrigger.press("Enter");
+    const inputOptions = page.getByRole("dialog", {
+      name: t["workbench.ansiInputSettings"],
+    });
+    await expect(inputOptions.getByRole("switch")).toHaveCount(3);
+    await expect(
+      inputOptions.getByText(t["workbench.ansiKeyboardExit"]),
+    ).toBeVisible();
+    await photo("terminal-input-options");
+    await page.keyboard.press("Escape");
+    await expect(settingsTrigger).toBeFocused();
+    const shell = terminalTools.getByRole("button", {
+      name: t["workbench.ansiShell"],
+    });
+    await shell.click();
+    const shellOptions = page.getByRole("dialog", {
+      name: t["workbench.ansiShell"],
+    });
+    await expect(
+      shellOptions.getByRole("button", {
+        name: t["workbench.ansiShellInsert"],
+      }),
+    ).toBeEnabled();
+    await photo("terminal-shell-options");
+    await page.keyboard.press("Escape");
+    await expect(shell).toBeFocused();
+    await expect(keys).toBeChecked();
     await go("nav.plugins");
     await expect(screen).toBeHidden();
     await go("nav.terminal");

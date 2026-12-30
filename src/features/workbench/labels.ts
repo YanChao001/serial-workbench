@@ -440,6 +440,7 @@ export type WorkbenchLabels = {
   | "ansiKeyboard"
   | "ansiKeyboardShort"
   | "ansiKeyHelp"
+  | "ansiInputSettings"
   | "ansiKeyboardExit"
   | "ansiLocalEcho"
   | "ansiLocalEchoHint"

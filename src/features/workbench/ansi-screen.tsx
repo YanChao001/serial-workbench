@@ -23,7 +23,8 @@ import { guardActionEnter } from "@/commands/guard-action-enter";
 import { isImeKey, shortcutClaimsKey } from "@/commands/shortcuts";
 import { shortcutAvailable } from "@/commands/types";
 import type { ReactNode } from "react";
-import { Download } from "lucide-react";
+import { Download, SlidersHorizontal } from "lucide-react";
+import { AnsiToolPanel } from "./ansi-tool-panel";
 import { Button } from "@/components/ui/button";
 import { handleAnsiPanelKey } from "./ansi-panel-key";
 import { AnsiKeyHelp } from "./ansi-key-help";
@@ -692,9 +693,76 @@ export default function AnsiScreen({
         writtenSize.replace("\x1b[", "CSI "),
       );
     if (sizeReportEnabled || oncePending) return labels.ansiSizeWaiting;
-    return result === "error" ? labels.ansiPtyError : labels.ansiSizeReportHint;
+    return result === "error" ? labels.ansiPtyError : undefined;
   }
 
+  const sizeMessage = sizeStatus();
+  const activeModes = [
+    mouseEnabled && labels.ansiMouse,
+    sizeReportEnabled && labels.ansiSizeReport,
+    ptyEnabled && labels.ansiPtyResize,
+    localEcho !== null && labels.ansiLocalEcho,
+  ].filter(Boolean);
+  const inputTitle = [labels.ansiInputSettings, ...activeModes].join(" · ");
+  const inputOptions = enabled && (
+    <>
+      <label className="flex items-center gap-2">
+        <Switch
+          onKeyDown={guardActionEnter}
+          checked={mouseEnabled}
+          disabled={pasteBlocksKeys}
+          onCheckedChange={(next) => {
+            setMouseArmed(next ? keyboardScope : null);
+            if (next) active.current?.terminal.focus();
+          }}
+        />
+        {labels.ansiMouse}
+      </label>
+      <label
+        className="flex items-center gap-2"
+        title={labels.ansiSizeReportHint}
+      >
+        <Switch
+          onKeyDown={guardActionEnter}
+          aria-describedby={sizeHintId}
+          checked={sizeReportEnabled}
+          disabled={pasteBlocksKeys || oncePending || ptyEnabled}
+          onCheckedChange={(next) => {
+            setPtyState(undefined);
+            setWrittenSize(null);
+            setSizeArmed(next ? keyboardScope : null);
+          }}
+        />
+        {labels.ansiSizeReport}
+      </label>
+      {ptyScope && (
+        <label className="flex items-center gap-2">
+          <Switch
+            onKeyDown={guardActionEnter}
+            aria-describedby={sizeHintId + "-status"}
+            checked={ptyEnabled}
+            disabled={pasteBlocksKeys || oncePending || sizeReportEnabled}
+            onCheckedChange={(next) => {
+              setWrittenSize(null);
+              setPtyState(next ? { scope: ptyScope } : undefined);
+            }}
+          />
+          {labels.ansiPtyResize}
+        </label>
+      )}
+      <label className="flex items-center gap-2">
+        <Switch
+          onKeyDown={guardActionEnter}
+          checked={localEcho !== null}
+          onCheckedChange={(next) => {
+            setLocalEcho(next ? "" : null);
+            if (next) active.current?.terminal.focus();
+          }}
+        />
+        {labels.ansiLocalEcho}
+      </label>
+    </>
+  );
   const screenBody =
     status === "ready" ? (
       <div
@@ -766,55 +834,38 @@ export default function AnsiScreen({
               </span>
             )}
           </label>
-          {enabled && (
-            <label className="flex items-center gap-2">
-              <Switch
-                onKeyDown={guardActionEnter}
-                checked={mouseEnabled}
-                disabled={pasteBlocksKeys}
-                onCheckedChange={(next) => {
-                  setMouseArmed(next ? keyboardScope : null);
-                  if (next) active.current?.terminal.focus();
-                }}
-              />
-              {labels.ansiMouse}
-            </label>
-          )}
-          {enabled && (
-            <label
-              className="flex items-center gap-2"
-              title={labels.ansiSizeReportHint}
-            >
-              <Switch
-                onKeyDown={guardActionEnter}
-                aria-describedby={sizeHintId}
-                checked={sizeReportEnabled}
-                disabled={pasteBlocksKeys || oncePending || ptyEnabled}
-                onCheckedChange={(next) => {
-                  setPtyState(undefined);
-                  setWrittenSize(null);
-                  setSizeArmed(next ? keyboardScope : null);
-                }}
-              />
-              {labels.ansiSizeReport}
-            </label>
-          )}
-          {ptyScope && (
-            <label className="flex items-center gap-2">
-              <Switch
-                onKeyDown={guardActionEnter}
-                aria-describedby={sizeHintId + "-status"}
-                checked={ptyEnabled}
-                disabled={pasteBlocksKeys || oncePending || sizeReportEnabled}
-                onCheckedChange={(next) => {
-                  setWrittenSize(null);
-                  setPtyState(next ? { scope: ptyScope } : undefined);
-                }}
-              />
-              {labels.ansiPtyResize}
-            </label>
-          )}
-          {enabled && (
+          {enabled &&
+            (pageTools ? (
+              <AnsiToolPanel
+                compact
+                className="ansi-input-settings"
+                label={labels.ansiInputSettings}
+                title={inputTitle}
+                trigger={
+                  <>
+                    <SlidersHorizontal aria-hidden="true" />
+                    <span className="sr-only">{inputTitle}</span>
+                    {activeModes.length > 0 && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute end-0.5 top-0.5 size-1.5 rounded-full bg-primary"
+                      />
+                    )}
+                  </>
+                }
+              >
+                <div className="grid gap-2 text-sm">{inputOptions}</div>
+                <p className="border-t pt-2 text-muted-foreground">
+                  {labels.ansiSizeReportHint}
+                </p>
+                <p className="text-muted-foreground">
+                  {labels.ansiKeyboardExit}
+                </p>
+              </AnsiToolPanel>
+            ) : (
+              inputOptions
+            ))}
+          {enabled && (!pageTools || sizeRequested) && (
             <Button
               type="button"
               size="sm"
@@ -844,19 +895,6 @@ export default function AnsiScreen({
             >
               {labels.ansiSizeOnce}
             </Button>
-          )}
-          {enabled && (
-            <label className="flex items-center gap-2">
-              <Switch
-                onKeyDown={guardActionEnter}
-                checked={localEcho !== null}
-                onCheckedChange={(next) => {
-                  setLocalEcho(next ? "" : null);
-                  if (next) active.current?.terminal.focus();
-                }}
-              />
-              {labels.ansiLocalEcho}
-            </label>
           )}
           {keyboardScope && <AnsiKeyHelp label={labels.ansiKeyHelp} />}
           {failure && (
@@ -891,8 +929,16 @@ export default function AnsiScreen({
           )}
         </div>
         {enabled && (
-          <div className="mb-2 flex flex-wrap gap-x-4 gap-y-1 font-sans text-xs text-muted-foreground wrap-anywhere">
-            <span>{labels.ansiKeyboardExit}</span>
+          <div
+            className={
+              pageTools && pasteAvailable && !sizeMessage
+                ? "sr-only"
+                : "flex flex-wrap gap-x-4 gap-y-1 font-sans text-xs text-muted-foreground wrap-anywhere"
+            }
+          >
+            <span className={pageTools ? "sr-only" : undefined}>
+              {labels.ansiKeyboardExit}
+            </span>
             {!pasteAvailable && (
               <span aria-live={live}>{labels.ansiPasteUnavailable}</span>
             )}
@@ -904,7 +950,7 @@ export default function AnsiScreen({
               aria-live={live}
               className="min-w-0 tabular-nums"
             >
-              {sizeStatus()}
+              {sizeMessage ?? (pageTools ? null : labels.ansiSizeReportHint)}
             </p>
           </div>
         )}
@@ -944,6 +990,7 @@ export default function AnsiScreen({
           />
           {enabled && keyboardScope && keyboard && (
             <AnsiShellControls
+              compact={!!pageTools}
               key={keyboardScope}
               destination={keyboard.destination}
               live={live}

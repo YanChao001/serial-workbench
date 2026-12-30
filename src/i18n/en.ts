@@ -1465,6 +1465,7 @@ export const en = {
   "workbench.ansiKeyboard": "Send keyboard input",
   "workbench.ansiKeyboardShort": "Send keys",
   "workbench.ansiKeyHelp": "Terminal keys",
+  "workbench.ansiInputSettings": "Terminal input settings",
   "workbench.ansiKeyMapping":
     "With keyboard sending on, focus the terminal to send arrows and function keys. Cursor mode changes the arrow sequences. Ctrl+A sends 01 (hex) and Alt+X sends ESC followed by x. Shift+Tab leaves the terminal.",
   "workbench.ansiReservedKeys": "App shortcuts while the terminal has focus",

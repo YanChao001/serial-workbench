@@ -1,7 +1,9 @@
 import { useId, useState } from "react";
-import { handleAnsiPanelKey } from "./ansi-panel-key";
+import { SquareTerminal } from "lucide-react";
+import { AnsiToolPanel } from "./ansi-tool-panel";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { SingleTokenInput } from "./single-token-input";
+import { keepComposition, useSingleLinePreedit } from "./use-draft-input";
 import {
   Select,
   SelectContent,
@@ -18,11 +20,11 @@ import {
   type ShellColorCapability,
 } from "./ansi-shell-profile";
 import type { WorkbenchLabels } from "./labels";
-import { pasteSeparatedLines } from "./single-line-paste";
 
 const COLORS = ["mono", "basic", "indexed", "truecolor"] as const;
 
 export function AnsiShellControls({
+  compact,
   disabled,
   destination,
   labels,
@@ -30,6 +32,7 @@ export function AnsiShellControls({
   size,
   insert,
 }: {
+  compact?: boolean;
   disabled: boolean;
   destination: string;
   labels: WorkbenchLabels;
@@ -42,6 +45,11 @@ export function AnsiShellControls({
   const [term, setTerm] = useState<string>(ANSI_SHELL_TERMS.indexed);
   const [rows, setRows] = useState("");
   const [cols, setCols] = useState("");
+  const termDraft = useSingleLinePreedit(term, setTerm);
+  const rowDraft = useSingleLinePreedit(rows, setRows);
+  const columnDraft = useSingleLinePreedit(cols, setCols);
+  const composing =
+    termDraft.composing || rowDraft.composing || columnDraft.composing;
   const [result, setResult] = useState<{ command: string; queued: boolean }>();
   const colors = {
     mono: labels.ansiShellMono,
@@ -66,6 +74,7 @@ export function AnsiShellControls({
     const label =
       axis === "rows" ? labels.ansiShellRows : labels.ansiShellColumns;
     const fieldId = id + "-" + axis;
+    const draft = axis === "rows" ? rowDraft : columnDraft;
     const invalid = value !== "" && !current;
     function step(delta: number) {
       if (current)
@@ -82,7 +91,7 @@ export function AnsiShellControls({
           {!value && <span>· {labels.ansiShellAuto}</span>}
         </div>
         <div className="flex min-w-0 items-center gap-1">
-          <Input
+          <SingleTokenInput
             id={fieldId}
             className="w-full"
             inputMode="numeric"
@@ -92,10 +101,8 @@ export function AnsiShellControls({
             aria-valuenow={current}
             aria-invalid={invalid}
             aria-describedby={invalid ? id + "-size-error" : id + "-hint"}
-            value={value}
+            {...draft.input}
             placeholder={current?.toString()}
-            onPaste={(event) => pasteSeparatedLines(event, change)}
-            onChange={(event) => change(event.target.value)}
             onKeyDown={(event) => {
               const key = event.nativeEvent;
               if (
@@ -107,7 +114,7 @@ export function AnsiShellControls({
                 key.shiftKey
               )
                 return;
-              if (!current) return;
+              if (composing || !current) return;
               switch (key.key) {
                 case "ArrowUp":
                   step(1);
@@ -136,12 +143,14 @@ export function AnsiShellControls({
               tabIndex={-1}
               aria-label={label + (delta < 0 ? " −1" : " +1")}
               disabled={
+                composing ||
                 !current ||
                 (delta < 0
                   ? current === 1
                   : current === MAX_ANSI_WINDOW_DIMENSION)
               }
               onClick={() => step(delta)}
+              {...(composing && keepComposition)}
             >
               {delta < 0 ? "−" : "+"}
             </Button>
@@ -152,14 +161,33 @@ export function AnsiShellControls({
   }
 
   return (
-    <details className="workbench-ansi-shell" onKeyDown={handleAnsiPanelKey}>
-      <summary>{labels.ansiShell}</summary>
-      <div className="grid min-w-0 gap-2 px-2 pb-2">
+    <AnsiToolPanel
+      compact={compact}
+      onClose={() => {
+        termDraft.reset();
+        rowDraft.reset();
+        columnDraft.reset();
+      }}
+      className="workbench-ansi-shell"
+      label={labels.ansiShell}
+      trigger={
+        compact ? (
+          <>
+            <SquareTerminal aria-hidden="true" />
+            <span className="sr-only">{labels.ansiShell}</span>
+          </>
+        ) : (
+          labels.ansiShell
+        )
+      }
+    >
+      <div className="workbench-ansi-shell-fields grid min-w-0 gap-2">
         <p id={id + "-hint"}>{labels.ansiShellHint}</p>
         <div className="flex flex-wrap items-end gap-2">
           <div className="grid min-w-0 flex-[1_1_10rem] gap-1">
             <label htmlFor={id + "-color"}>{labels.ansiShellColor}</label>
             <Select
+              disabled={composing}
               value={color}
               onValueChange={(next) => {
                 const choice = COLORS.find((candidate) => candidate === next);
@@ -182,16 +210,13 @@ export function AnsiShellControls({
           </div>
           <label className="grid min-w-0 flex-[2_1_10rem] gap-1">
             TERM
-            <Input
+            <SingleTokenInput
               className="font-mono"
-              spellCheck={false}
               autoCapitalize="off"
               autoCorrect="off"
-              value={term}
+              {...termDraft.input}
               aria-invalid={!validTerm}
               aria-describedby={validTerm ? undefined : id + "-term-error"}
-              onPaste={(event) => pasteSeparatedLines(event, setTerm)}
-              onChange={(event) => setTerm(event.target.value)}
             />
           </label>
           <div className="grid min-w-0 flex-[1_1_16rem] grid-cols-2 gap-2">
@@ -234,9 +259,10 @@ export function AnsiShellControls({
             aria-describedby={id + "-target " + id + "-preview " + id + "-hint"}
             size="sm"
             variant="outline"
-            disabled={disabled || !command}
+            disabled={disabled || !command || composing}
+            {...(composing && keepComposition)}
             onClick={() => {
-              if (!disabled && command)
+              if (!disabled && !composing && command)
                 setResult({ command, queued: insert(command) });
             }}
           >
@@ -244,6 +270,6 @@ export function AnsiShellControls({
           </Button>
         </div>
       </div>
-    </details>
+    </AnsiToolPanel>
   );
 }
