@@ -4463,6 +4463,124 @@ async function openFrameTemplate(page: Page, t: typeof en | typeof zhCN) {
   return { dialog, form, preview, load };
 }
 
+test("frame draft ignores a candidate until the value is committed and assembled again", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, { language: "en", theme: "light" });
+  await page.goto("./#/");
+  const { form, preview, load } = await openFrameTemplate(page, en);
+  const draft = page.locator(".workbench-draft");
+  const result = form.getByRole("textbox", {
+    name: en["workbench.frameTemplate.result"],
+  });
+  await preview.click();
+  await expect(result).toHaveValue(assembledHex);
+  const fields = [
+    en["workbench.frameTemplate.header"],
+    en["workbench.frameTemplate.variableValue"].replace("{name}", "data"),
+    en["workbench.frameTemplate.variableValue"].replace("{name}", "serial"),
+    en["workbench.frameTemplate.tail"],
+    ...(["sequence", "payload"] as const).map((part) =>
+      en["workbench.frameTemplate.controlFor"]
+        .replace("{part}", en[`workbench.frameTemplate.${part}`])
+        .replace("{control}", en["workbench.frameTemplate.variable"]),
+    ),
+  ];
+  for (const name of fields) {
+    const field = form.getByRole("textbox", { name, exact: true });
+    await field.press("End");
+    await withComposition(page, async (compose) => {
+      await compose("2");
+      await expect(result).toHaveValue(assembledHex);
+      await expect(preview).toBeDisabled();
+      await load.hover();
+      await confirmWhilePressed(page, load, async () => {
+        await expect(field).toBeFocused();
+        await compose("");
+      });
+    });
+    await expect(draft).toHaveValue("");
+    await expect(result).toHaveValue(assembledHex);
+  }
+  const serial = form.getByRole("textbox", { name: fields[2], exact: true });
+  await serial.selectText();
+  await withComposition(page, async (compose, commit) => {
+    await compose("7");
+    await preview.hover();
+    await confirmWhilePressed(page, preview, () => commit("259"));
+  });
+  await expect(result).toHaveCount(0);
+  await expect(load).toHaveCount(0);
+  await preview.click();
+  const next = "AA 55 03 03 01 10 20 30 02 0D";
+  await expect(result).toHaveValue(next);
+  await form
+    .getByRole("button", { name: en["workbench.frameTemplate.useFrame"] })
+    .click();
+  const source = form.getByRole("textbox", {
+    name: en["workbench.frameTemplate.source"],
+  });
+  const decode = form.getByRole("button", {
+    name: en["workbench.frameTemplate.decode"],
+  });
+  await source.press("Control+End");
+  await withComposition(page, async (compose) => {
+    await compose("0");
+    await decode.hover();
+    await confirmWhilePressed(page, decode, () => compose(""));
+  });
+  await expect(source).toHaveValue(next);
+  await expect(load).toHaveCount(0);
+  await decode.click();
+  await load.click();
+  await expect(draft).toHaveValue(next);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
+test("frame template JSON preedit preserves the result and syntax highlighting on cancel", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 420, height: 560 });
+  await seedWorkbenchFixture(page, { language: "zh", theme: "dark" });
+  await page.goto("./#/");
+  const { dialog, form, preview, load } = await openFrameTemplate(page, zhCN);
+  await preview.click();
+  const name = zhCN["workbench.frameTemplate.templateJson"];
+  await form.getByText(name, { exact: true }).click();
+  const json = form.getByRole("textbox", { name });
+  const definition = await json.inputValue();
+  const apply = form.getByRole("button", {
+    name: zhCN["workbench.frameTemplate.apply"],
+  });
+  await json.press("Control+Home");
+  await withComposition(page, async (compose) => {
+    await compose("n");
+    await expect(apply).toBeDisabled();
+    await expect(load).toBeDisabled();
+    await expect(form.locator(".workbench-json-ink")).toHaveCount(0);
+    await compose("");
+  });
+  await expect(json).toHaveValue(definition);
+  await expect(load).toBeEnabled();
+  await expect(form.locator(".workbench-json-ink")).toHaveText(definition);
+  await json.scrollIntoViewIfNeeded();
+  await dialog.screenshot({ path: info.outputPath("template-json.png") });
+  await json.fill(definition.replace('"AA 55"', '"AA 56"'));
+  await json.press("Control+End");
+  await withComposition(page, async (compose) => {
+    await compose("2");
+    await apply.hover();
+    await confirmWhilePressed(page, apply, () => compose(""));
+  });
+  await expect(apply).toBeEnabled();
+  await expect(page.locator(".workbench-draft")).toHaveValue("");
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
 for (const [language, theme, t] of [
   ["zh", "dark", zhCN],
   ["en", "light", en],

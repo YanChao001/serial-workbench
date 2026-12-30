@@ -19,6 +19,7 @@ type Props = Pick<
   | "className"
   | "onChange"
   | "aria-describedby"
+  | "aria-label"
   | "aria-invalid"
   | "disabled"
   | "readOnly"
