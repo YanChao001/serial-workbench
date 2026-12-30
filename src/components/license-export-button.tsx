@@ -7,11 +7,17 @@ import { useI18n } from "@/providers/i18n";
 
 type Props = {
   label: string;
+  labelClassName?: string;
   name: string;
   getContent: (signal: AbortSignal) => string | Promise<string>;
 };
 
-export function LicenseExportButton({ label, name, getContent }: Props) {
+export function LicenseExportButton({
+  label,
+  labelClassName,
+  name,
+  getContent,
+}: Props) {
   const { t } = useI18n();
   const [notice, setNotice] = useState<
     | "licenses.saving"
@@ -61,6 +67,7 @@ export function LicenseExportButton({ label, name, getContent }: Props) {
       <Button
         type="button"
         variant="outline"
+        title={labelClassName ? label : undefined}
         size="sm"
         aria-disabled={notice === "licenses.saving"}
         aria-busy={notice === "licenses.saving"}
@@ -68,7 +75,11 @@ export function LicenseExportButton({ label, name, getContent }: Props) {
         onClick={() => void save()}
       >
         <DownloadIcon aria-hidden />
-        {label}
+        {labelClassName ? (
+          <span className={labelClassName}>{label}</span>
+        ) : (
+          label
+        )}
       </Button>
       <span aria-live="polite">{notice && t(notice)}</span>
     </div>

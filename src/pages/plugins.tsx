@@ -293,7 +293,7 @@ const PluginManager = memo(function PluginManager({
     () =>
       installedQuery
         ? pluginEntries.filter(({ item, label }) =>
-            [label, item.displayName, item.id].some((candidate) =>
+            [label, item.displayName, item.id, item.version].some((candidate) =>
               candidate?.toLowerCase().includes(installedQuery),
             ),
           )
@@ -786,7 +786,7 @@ const PluginManager = memo(function PluginManager({
           setTab(value === "market" ? "market" : "installed")
         }
       >
-        <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+        <div className="@container/plugin-toolbar flex min-w-0 flex-wrap items-center justify-between gap-2">
           <TabsList aria-label={t("nav.plugins")}>
             <TabsTrigger value="installed">
               {t("plugins.installed")}
@@ -849,7 +849,7 @@ const PluginManager = memo(function PluginManager({
               </p>
             )}
           </form>
-          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+          <div className="ms-auto flex min-w-0 flex-wrap items-center justify-end gap-1.5">
             {!marketSelected &&
               installed &&
               installed.packages.length > 0 &&
@@ -857,6 +857,7 @@ const PluginManager = memo(function PluginManager({
                 <LicenseExportButton
                   key={`${connection.generation}:${installed.revision}`}
                   label={t("plugins.exportAllLicenses")}
+                  labelClassName="@max-[60rem]/plugin-toolbar:sr-only"
                   name="installed-plugin-licenses.json"
                   getContent={(signal) =>
                     installedLicenseInventory(connection, signal)
@@ -880,6 +881,7 @@ const PluginManager = memo(function PluginManager({
             {!connection.browser && sources ? (
               <Button
                 ref={sourceButton}
+                title={t("plugins.sources")}
                 disabled={blocked}
                 variant="ghost"
                 size="sm"
@@ -889,7 +891,9 @@ const PluginManager = memo(function PluginManager({
                 onClick={() => setSourcesOpen(true)}
               >
                 <ShieldCheckIcon aria-hidden="true" />
-                {t("plugins.sources")}
+                <span className="@max-[48rem]/plugin-toolbar:sr-only">
+                  {t("plugins.sources")}
+                </span>
               </Button>
             ) : null}
             {!connection.browser && installed && sources ? (

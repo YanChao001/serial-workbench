@@ -509,6 +509,113 @@ async function openInstalledMarket(
 }
 
 for (const language of ["zh", "en"] as const) {
+  test(
+    "market keeps the inspected archive across tabs and installed search matches its version " +
+      language,
+    async ({ page }, info) => {
+      await page.setViewportSize(
+        language === "zh"
+          ? { width: 390, height: 580 }
+          : { width: 1060, height: 720 },
+      );
+      const { t, dialog, select, install } = await openInstalledMarket(
+        page,
+        language,
+        {
+          version: "0.1.2",
+          archiveSha256: "1".repeat(64),
+        },
+      );
+      const card = page.getByRole("button", { name: /Serial Terminal Market/ });
+      const installedTab = page.getByRole("tab", {
+        name: t("plugins.installed"),
+        exact: true,
+      });
+      const marketTab = page.getByRole("tab", {
+        name: t("plugins.market.title"),
+        exact: true,
+      });
+      const installed = page.getByRole("button", { name: /Serial Monitor/ });
+      const manage = dialog.getByRole("button", {
+        name: t("plugins.market.manageInstalled"),
+      });
+      const search = page.getByRole("searchbox");
+      await select("0.1.2");
+      await expect(manage).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(card).toBeFocused();
+      await page.screenshot({
+        path: info.outputPath("market-return-" + language + ".png"),
+      });
+      await expect(card).toContainText("0.1.2");
+      await page
+        .getByRole("button", { name: t("plugins.market.more") })
+        .press("Enter");
+      await expect(
+        page.getByRole("button", { name: /Additional Terminal/ }),
+      ).toContainText("0.1.3");
+      await expect(card).toContainText("0.1.2");
+      await installedTab.click();
+      await expect(installed).toContainText("0.1.2");
+      await marketTab.click();
+      await card.press("Enter");
+      await expect(
+        dialog.getByRole("combobox", { name: t("plugins.market.version") }),
+      ).toHaveText("0.1.2");
+      await expect(manage).toHaveAccessibleDescription(
+        t("plugins.market.installedArchive"),
+      );
+      await expect(install("0.1.3", true)).toHaveCount(0);
+      await page.keyboard.press("Escape");
+      await search.press("Enter");
+      await expect
+        .poll(() =>
+          page.evaluate(() => window.workbenchFixture.marketReads.length),
+        )
+        .toBe(3);
+      await expect(card).toContainText("0.1.3");
+      await installedTab.click();
+      await search.fill("0.1.3");
+      await expect(installed).toHaveCount(0);
+      await search.fill("0.1.2");
+      await page.screenshot({
+        path: info.outputPath("installed-filter-" + language + ".png"),
+      });
+      await expect(installed).toBeInViewport();
+      const labels = [
+        t("plugins.exportAllLicenses"),
+        t("plugins.sources"),
+        t("plugins.install"),
+      ];
+      const actions = await Promise.all(
+        labels.map(async (name) => {
+          const action = page.getByRole("button", { name, exact: true });
+          await expect(action).toBeInViewport({ ratio: 1 });
+          const bounds = (await action.boundingBox())!;
+          return bounds.y + bounds.height / 2;
+        }),
+      );
+      expect(Math.max(...actions) - Math.min(...actions)).toBeLessThan(1);
+      if (language === "en") {
+        const box = (await search.boundingBox())!;
+        expect(Math.abs(actions[0]! - box.y - box.height / 2)).toBeLessThan(1);
+      }
+      await installed.press("Enter");
+      const details = page.getByRole("dialog", { name: "Serial Monitor" });
+      await expect(details).toContainText("0.1.2");
+      await page.keyboard.press("Escape");
+      await expect(installed).toBeFocused();
+      expect(
+        await page.evaluate(() => window.workbenchFixture.marketReads.length),
+      ).toBe(3);
+      expect(
+        await page.evaluate(() => window.workbenchFixture.pluginIntents),
+      ).toEqual([]);
+    },
+  );
+}
+
+for (const language of ["zh", "en"] as const) {
   test(`publisher fingerprint selects only its digits (${language})`, async ({
     page,
   }, info) => {

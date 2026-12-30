@@ -11,7 +11,7 @@ export const en = {
   "plugins.queryTooLong":
     "Use up to {limit} characters, excluding leading and trailing spaces.",
   "plugins.searchLabel": "Search plugins",
-  "plugins.searchInstalled": "Plugin name or ID",
+  "plugins.searchInstalled": "Name, ID or version",
   "plugins.market.search": "Search",
   "plugins.market.more": "Load more",
   "plugins.market.start":
