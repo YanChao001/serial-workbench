@@ -16,7 +16,11 @@ import {
 } from "@serial-workbench/contracts";
 import { isOperationActive } from "@/lib/operation-state";
 import { NotificationTestButton } from "@/components/notification-test-button";
-import { useDraftInput } from "./use-draft-input";
+import {
+  keepComposition,
+  useDraftInput,
+  useDraftPreedit,
+} from "./use-draft-input";
 import { guardControlActivation } from "@/commands/guard-action-enter";
 import { Button } from "@/components/ui/button";
 import {
@@ -222,6 +226,14 @@ export function RuleTriggerTool({
     setDraft(value);
     setBackgroundAlert(false);
   }
+  const {
+    composing,
+    input: definitionInput,
+    reset: resetPreedit,
+  } = useDraftPreedit(definition, (text) => {
+    setDefinition(text);
+    setNotice(undefined);
+  });
 
   const validated = useMemo(
     () => inspectRuleDefinition(definition),
@@ -319,11 +331,12 @@ export function RuleTriggerTool({
   const draftLocked =
     !!starting || saving || (tracking && (!submitted || !!restriction));
   const focusDraft = useRef(false);
-  const editor = useDraftInput(
+  const editorVisible =
     !following &&
-      monitorPosition === undefined &&
-      (!revealedOperationId || !!watched),
-  );
+    monitorPosition === undefined &&
+    (!revealedOperationId || !!watched);
+  const editor = useDraftInput(editorVisible);
+  if (!editorVisible && composing) resetPreedit();
   useLayoutEffect(() => {
     if (draftOpen && focusDraft.current) {
       focusDraft.current = false;
@@ -331,7 +344,7 @@ export function RuleTriggerTool({
     }
   }, [draftOpen, editor]);
   function loadExample(value: string) {
-    if (hasDefinition || busy || saving) return;
+    if (hasDefinition || composing || busy || saving) return;
     setDefinition(value);
     setInterrupted(false);
     setNotice(undefined);
@@ -381,13 +394,17 @@ export function RuleTriggerTool({
   useUnsavedWork({
     id,
     label: t("ruleTrigger.definition"),
-    dirty: definition !== saved,
+    dirty: composing || definition !== saved,
     retainAfterUnmount: false,
-    discard: () => setDefinition(saved),
+    discard: () => {
+      resetPreedit();
+      setDefinition(saved);
+    },
   });
 
   async function arm() {
     if (
+      composing ||
       !access ||
       restriction ||
       !actionId ||
@@ -534,7 +551,7 @@ export function RuleTriggerTool({
   }
 
   async function save() {
-    if (!validated || saving || starting || following) return;
+    if (composing || !validated || saving || starting || following) return;
     setNotice(undefined);
     setSaving(true);
     try {
@@ -660,6 +677,8 @@ export function RuleTriggerTool({
                 variant="outline"
                 className="justify-self-start"
                 aria-expanded={draftOpen}
+                {...(composing && keepComposition)}
+                disabled={composing}
                 onClick={() => {
                   focusDraft.current = !draftOpen;
                   setDraftFor(draftOpen ? undefined : receipt.operationId);
@@ -680,7 +699,7 @@ export function RuleTriggerTool({
           <ChartFieldRule
             key={JSON.stringify([chart.format, chart.definition, chart.fields])}
             chart={chart}
-            disabled={busy || saving}
+            disabled={busy || saving || composing}
             onCreate={loadExample}
           />
         )}
@@ -700,7 +719,7 @@ export function RuleTriggerTool({
                   id={id + "-definition"}
                   ref={editor}
                   className="workbench-sequence-source"
-                  value={definition}
+                  {...definitionInput}
                   readOnly={draftLocked}
                   aria-invalid={Boolean(definitionError) || undefined}
                   aria-describedby={
@@ -710,10 +729,6 @@ export function RuleTriggerTool({
                         ? id + "-draft"
                         : undefined
                   }
-                  onChange={(event) => {
-                    setDefinition(event.currentTarget.value);
-                    setNotice(undefined);
-                  }}
                 />
               </div>
               {definitionError && (
@@ -764,7 +779,8 @@ export function RuleTriggerTool({
               size="sm"
               variant="outline"
               onClick={() => loadExample(example)}
-              disabled={busy || saving}
+              {...(composing && keepComposition)}
+              disabled={busy || saving || composing}
             >
               {t("commandSequence.example")}
             </Button>
@@ -773,7 +789,8 @@ export function RuleTriggerTool({
               size="sm"
               variant="outline"
               onClick={() => loadExample(responseExample)}
-              disabled={busy || saving}
+              {...(composing && keepComposition)}
+              disabled={busy || saving || composing}
             >
               {t("ruleTrigger.responseExample")}
             </Button>
@@ -783,7 +800,8 @@ export function RuleTriggerTool({
                 size="sm"
                 variant="outline"
                 onClick={() => loadExample(sqliteExample)}
-                disabled={busy || saving}
+                {...(composing && keepComposition)}
+                disabled={busy || saving || composing}
               >
                 {t("ruleTrigger.sqliteExample")}
               </Button>
@@ -880,7 +898,8 @@ export function RuleTriggerTool({
                 size="sm"
                 variant="outline"
                 onClick={() => void save()}
-                disabled={!validated || !!starting}
+                {...(composing && keepComposition)}
+                disabled={composing || !validated || !!starting}
                 aria-disabled={saving || undefined}
               >
                 {t(
@@ -890,6 +909,7 @@ export function RuleTriggerTool({
                 )}
               </Button>
               <ScheduleStartButton
+                composing={composing}
                 inputs={[definition, enableBackgroundAlert && backgroundAlert]}
                 access={access}
                 actionId={actionId}

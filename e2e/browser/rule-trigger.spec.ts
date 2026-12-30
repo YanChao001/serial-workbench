@@ -3,6 +3,7 @@ import {
   releaseAfterGateChange,
 } from "./schedule-activation";
 import { createRequire } from "node:module";
+import { composeDefinition, withComposition } from "./keyboard";
 import { mockNotifications } from "./notifications.fixture";
 import {
   sqliteAppendAction,
@@ -958,6 +959,78 @@ test("rule drops a delayed check before asking to discard the draft", async ({
     "Rule matched and returned a notification.",
   );
   expect(await invocations(page)).toHaveLength(1);
+});
+
+test("rule composition keeps candidate bytes out of the armed response", async ({
+  page,
+}, info) => {
+  await seedWorkbenchFixture(page, { automation: { action, state: "held" } });
+  const dialog = await openConnectedRuleMenu(page);
+  await dialog
+    .getByRole("button", { name: en["ruleTrigger.responseExample"] })
+    .click();
+  const editor = dialog.getByRole("textbox", {
+    name: en["ruleTrigger.definition"],
+  });
+  const arm = dialog.getByRole("button", { name: "Arm rule", exact: true });
+  const save = dialog.getByRole("button", { name: "Save JSON", exact: true });
+  await composeDefinition(
+    page,
+    editor,
+    save,
+    "UE9ORw==",
+    "QUJDRA==",
+    "VGVzdA==",
+  );
+  const definition = await composeDefinition(
+    page,
+    editor,
+    arm,
+    "VGVzdA==",
+    "QUJDRA==",
+    "T0s=",
+  );
+  expect(await invocations(page)).toEqual([]);
+  const exports = () =>
+    page.evaluate(() => window.workbenchFixture.savedTextExports);
+  expect(await exports()).toEqual([]);
+  await expect(dialog.getByText(en["repeatSend.changed"])).toHaveCount(0);
+  await dialog.screenshot({ path: info.outputPath("confirmed-rule.png") });
+  await save.click();
+  await expect
+    .poll(exports)
+    .toEqual([{ name: "serial-rule.json", content: definition }]);
+  await arm.click();
+  await expect(dialog.getByRole("status")).toContainText(
+    en["ruleTrigger.armed"],
+  );
+  const calls = await invocations(page);
+  expect(calls).toHaveLength(1);
+  expect(JSON.parse(String(calls[0]?.params.definition))).toMatchObject({
+    effect: { bytesBase64: "T0s=" },
+  });
+  await dialog
+    .getByRole("button", { name: en["ruleTrigger.editDraft"] })
+    .click();
+  await editor.press("Control+Home");
+  const stop = dialog.getByRole("button", { name: en["ruleTrigger.stop"] });
+  await withComposition(page, async (compose) => {
+    await compose("quxiao");
+    await expect(save).toBeDisabled();
+    await expect(stop).toBeEnabled();
+    await compose("");
+  });
+  await expect(editor).toHaveValue(definition);
+  await stop.click();
+  await waitForAutomationCancellation(page, "fixture-rule");
+  await page.evaluate(() =>
+    window.workbenchFixture.finishAutomationCancellation(),
+  );
+  await expect(stop).toBeHidden();
+  expect(await invocations(page)).toHaveLength(1);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
 });
 
 for (const input of ["pointer", "Space", "edit"] as const) {

@@ -27,6 +27,38 @@ export async function withComposition(
   }
 }
 
+export async function composeDefinition(
+  page: Page,
+  editor: Locator,
+  action: Locator,
+  original: string,
+  candidate: string,
+  confirmed: string,
+) {
+  const initial = await editor.inputValue();
+  const at = initial.indexOf(original);
+  expect(at).toBeGreaterThanOrEqual(0);
+  await editor.focus();
+  await editor.evaluate(
+    (field: HTMLTextAreaElement, { start, end }) =>
+      field.setSelectionRange(start, end),
+    { start: at, end: at + original.length },
+  );
+  await withComposition(page, async (compose, commit) => {
+    await compose(candidate);
+    await expect(editor).toHaveValue(initial.replace(original, candidate));
+    await action.scrollIntoViewIfNeeded();
+    await confirmWhilePressed(page, action, async () => {
+      await expect(editor).toBeFocused();
+      await commit(confirmed);
+    });
+  });
+  const result = initial.replace(original, confirmed);
+  await expect(editor).toBeFocused();
+  await expect(editor).toHaveValue(result);
+  return result;
+}
+
 // 直接点击禁用控件的实际位置。再按一次，在释放前完成选词，检查原按压不会被接管。
 export async function confirmWhilePressed(
   page: Page,

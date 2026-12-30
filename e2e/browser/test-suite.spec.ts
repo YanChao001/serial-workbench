@@ -1,6 +1,6 @@
 import { pasteLines } from "./automation-hex";
 import { expect, test, type Page } from "@playwright/test";
-import { repeatEnterAfterTab } from "./keyboard";
+import { composeDefinition, repeatEnterAfterTab } from "./keyboard";
 import {
   releaseAfterEdit,
   releaseAfterGateChange,
@@ -435,6 +435,51 @@ function singleCaseSuite(name: string) {
     cases: [{ name, sequence: { version: 1, steps: [step] } }],
   });
 }
+
+test("suite composition keeps candidate bytes out of the executed case", async ({
+  page,
+}, info) => {
+  await seedWorkbenchFixture(page, {
+    automation: { action, state: "ready", sequenceSuiteOutcomes: ["passed"] },
+  });
+  const dialog = await openSuite(page);
+  const editor = dialog.getByRole("textbox", {
+    name: "Test suite definition (JSON)",
+  });
+  await editor.fill(singleCaseSuite("Loopback"));
+  const run = dialog.getByRole("button", { name: "Run suite", exact: true });
+  const save = dialog.getByRole("button", { name: "Save JSON", exact: true });
+  await composeDefinition(page, editor, save, "53", "fa", "54");
+  const definition = await composeDefinition(
+    page,
+    editor,
+    run,
+    "54",
+    "fb",
+    "55",
+  );
+  expect(await suiteCalls(page)).toEqual([]);
+  const exports = () =>
+    page.evaluate(() => window.workbenchFixture.savedTextExports);
+  expect(await exports()).toEqual([]);
+  await expect(
+    dialog.locator('[id$="-destination"]').getByRole("status"),
+  ).toHaveCount(0);
+  await dialog.screenshot({ path: info.outputPath("confirmed-suite.png") });
+  await save.click();
+  await expect
+    .poll(exports)
+    .toEqual([{ name: "test-suite.json", content: definition }]);
+  await run.click();
+  await expect.poll(() => suiteCalls(page)).toHaveLength(1);
+  const [call] = await suiteCalls(page);
+  expect(JSON.parse(String(call?.params.definition))).toMatchObject({
+    steps: [{ hex: "55", expect: { hex: "53" } }],
+  });
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
 
 test("JSON colors follow the native suite draft through edits, wrapping and scroll", async ({
   page,
