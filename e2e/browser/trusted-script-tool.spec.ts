@@ -149,7 +149,10 @@ test("protocol ownership and revision changes require fresh script confirmation"
   const digest = createHash("sha256")
     .update("serial-workbench-script-v1\0js\0" + edited)
     .digest("hex");
+  await expect(confirmation.getByText(digest)).toBeHidden();
+  await confirmation.locator("summary").press("Enter");
   await expect(confirmation.getByText(digest)).toBeVisible();
+  await expect(confirmation.locator("pre")).toHaveText(edited);
   await confirmation
     .getByRole("button", { name: "Run script", exact: true })
     .click();
@@ -299,6 +302,98 @@ test("reading script output again never runs the script a second time", async ({
   expect(calls.generic).toHaveLength(0);
 });
 
+test("late long script output preserves the inactive editor selection and scroll", async ({
+  page,
+}, info) => {
+  const logs = Array.from({ length: 128 }, (_, i) => "Frame " + (i + 1));
+  await page.exposeFunction("confirmedFrameCodec", () => ({
+    kind: "completed",
+    logs,
+    value: { count: 128, complete: true },
+  }));
+  const dialog = await openScript(page, "ready");
+  await page.setViewportSize({ width: 480, height: 560 });
+  await page.evaluate(() => {
+    const fixture = window.workbenchFixture;
+    fixture.automationReadFailures = 1;
+    fixture.holdAutomationRead = true;
+  });
+  const editor = dialog.getByRole("textbox", { name: "Source code" });
+  const review = dialog.getByRole("button", { name: "Review and run…" });
+  const source = [
+    ...logs.map((line) => "// " + line),
+    "export default () => 128;",
+  ].join("\n");
+  await editor.fill(source);
+  await review.click();
+  const confirm = page.getByRole("dialog", {
+    name: "Confirm script execution",
+  });
+  await confirm.screenshot({ path: info.outputPath("script-review.png") });
+  await expect(confirm.locator("pre")).toHaveCount(0);
+  await confirm.locator("summary").press("Enter");
+  await expect(confirm.locator("pre")).toHaveText(source);
+  await expect(
+    confirm.getByRole("button", { name: "Run script", exact: true }),
+  ).toBeInViewport({ ratio: 1 });
+  await confirm.screenshot({ path: info.outputPath("script-source.png") });
+  await confirm.locator("summary").press("Enter");
+  await confirm
+    .getByRole("button", { name: "Run script", exact: true })
+    .click();
+  const output = dialog.getByRole("region", { name: "Script output" });
+  await output.getByRole("button", { name: "Read output again" }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => !!window.workbenchFixture.releaseAutomationRead),
+    )
+    .toBe(true);
+  await editor.focus();
+  await editor.press("Control+End");
+  await editor.press("Shift+Home");
+  const scroller = dialog.locator(".cm-scroller");
+  const scroll = () => scroller.evaluate((node) => node.scrollTop);
+  await expect.poll(scroll).toBeGreaterThan(0);
+  await review.focus();
+  const before = await scroll();
+  const panel = dialog.locator(".workbench-tool-page");
+  const pageTop = () => panel.evaluate((node) => node.scrollTop);
+  const top = await pageTop();
+  await page.evaluate(() => window.workbenchFixture.releaseAutomationRead?.());
+  const log = output.getByRole("list", { name: "Log" });
+  await expect(log.getByRole("listitem")).toHaveCount(128);
+  await expect(review).toBeFocused();
+  expect(await scroll()).toBe(before);
+  expect(await pageTop()).toBe(top);
+  await dialog.screenshot({ path: info.outputPath("script-after-read.png") });
+  await dialog.getByRole("button", { name: "Script output" }).press("Enter");
+  await expect(
+    output.getByRole("heading", { name: "Script output" }),
+  ).toBeFocused();
+  await expect(
+    output.getByLabel("Return value").locator('[data-token="number"]'),
+  ).toHaveText("128");
+  await expect(
+    output.getByLabel("Return value").locator('[data-token="boolean"]'),
+  ).toHaveText("true");
+  await log.focus();
+  await log.press("End");
+  await expect(log.getByRole("listitem").last()).toBeInViewport();
+  await dialog.screenshot({ path: info.outputPath("script-long-result.png") });
+  await output.getByRole("button", { name: "Back to editing" }).press("Enter");
+  await expect(editor).toBeFocused();
+  await expect(scroller).toBeInViewport({ ratio: 0.98 });
+  expect(await scroll()).toBe(before);
+  await page.keyboard.insertText("export default () => 42;");
+  await expect(editor.locator(".cm-line").last()).toHaveText(
+    "export default () => 42;",
+  );
+  expect((await submitted(page)).native).toHaveLength(1);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
 test("explicit native intent binds exact source and renders the verified result", async ({
   page,
 }, info) => {
@@ -324,13 +419,16 @@ test("explicit native intent binds exact source and renders the verified result"
   const digest = createHash("sha256")
     .update("serial-workbench-script-v1\0ts\0" + source)
     .digest("hex");
-  await expect(confirmation.getByText(digest)).toBeVisible();
+  await expect(confirmation.getByText(digest)).toBeHidden();
   const back = confirmation.getByRole("button", { name: "Back to editing" });
   await expect(back).toBeFocused();
   await page.keyboard.down("Enter");
   await page.keyboard.up("Enter");
   await expect(confirmation).toHaveAttribute("data-state", "open");
   await expect(back).toBeFocused({ timeout: 1500 });
+  await confirmation.locator("summary").press("Space");
+  await expect(confirmation.getByText(digest)).toBeVisible();
+  await expect(confirmation.locator("pre")).toHaveText(source);
   expect(await submitted(page)).toEqual({ native: [], generic: [] });
   await back.press("Enter");
   await expect(confirmation).toBeHidden();
@@ -374,6 +472,8 @@ test("explicit native intent binds exact source and renders the verified result"
   const reviewBox = await review.boundingBox();
   expect(resultBox!.y + resultBox!.height).toBeLessThanOrEqual(reviewBox!.y);
   await expect(review).toBeInViewport({ ratio: 1 });
+  const debug = dialog.getByRole("button", { name: "Review and debug…" });
+  expect((await debug.boundingBox())!.y).toBeCloseTo(reviewBox!.y, 0);
   await dialog.screenshot({
     path: info.outputPath("script-output-narrow.png"),
   });

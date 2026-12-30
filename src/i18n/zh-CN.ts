@@ -3006,6 +3006,7 @@ export const zhCN = {
   "scriptEditor.problems": "语法问题",
   "scriptEditor.problem": "第 {line} 行，第 {column} 列 · 检查语法",
   "scriptDebug.review": "确认并调试…",
+  "scriptDebug.reviewShort": "调试…",
   "scriptDebug.confirm": "确认调试脚本",
   "scriptDebug.start": "开始调试",
   "scriptDebug.breakpoints": "断点",
@@ -3058,6 +3059,7 @@ export const zhCN = {
   "trustedScript.unavailable":
     "请在本机桌面连接可写会话，并启用随包签名自动化。",
   "trustedScript.review": "确认并运行…",
+  "trustedScript.reviewShort": "运行…",
   "trustedScript.confirm": "确认运行脚本",
   "trustedScript.trust":
     "脚本以本机用户权限执行，可读取此会话并向设备发送数据。",

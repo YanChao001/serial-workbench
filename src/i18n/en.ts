@@ -3304,6 +3304,7 @@ export const en = {
   "scriptEditor.problems": "Syntax problems",
   "scriptEditor.problem": "Line {line}, column {column} · Check syntax",
   "scriptDebug.review": "Review and debug…",
+  "scriptDebug.reviewShort": "Debug…",
   "scriptDebug.confirm": "Confirm script debugging",
   "scriptDebug.start": "Start debugging",
   "scriptDebug.breakpoints": "Breakpoints",
@@ -3358,6 +3359,7 @@ export const en = {
   "trustedScript.unavailable":
     "Connect a writable session on this desktop with the signed automation package active.",
   "trustedScript.review": "Review and run…",
+  "trustedScript.reviewShort": "Run…",
   "trustedScript.confirm": "Confirm script execution",
   "trustedScript.trust":
     "This script runs with your local user permissions. It can read this session and send bytes to the device.",
