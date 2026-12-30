@@ -1,4 +1,11 @@
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HostRequestError } from "@serial-workbench/host-client";
 import { afterEach, expect, it, vi } from "vitest";
@@ -298,16 +305,21 @@ it("pins the edited window when a peer opens and requires a choice after replace
   rerender();
   expect(start).toHaveValue("91");
   expect(open).toBeEnabled();
+  fireEvent.compositionStart(start);
+  fireEvent.change(start, { target: { value: "919" } });
   sessions = [session("second")];
   rerender();
   expect(open).toBeDisabled();
-  expect(start).toBeDisabled();
+  expect(start).not.toBeInTheDocument();
+  expect(screen.getByLabelText("plugins.chartStart")).toBeDisabled();
+  expect(screen.getByRole("combobox")).toHaveFocus();
   sessions = [{ ...session("first"), sessionEpoch: "2" }];
   rerender();
   expect(open).toBeDisabled();
   await user.click(screen.getByRole("combobox"));
   await user.click(screen.getByRole("option", { name: "device · first / 2" }));
-  expect(start).toHaveValue("1");
+  fireEvent.compositionEnd(start, { data: "919" });
+  expect(screen.getByLabelText("plugins.chartStart")).toHaveValue("1");
   expect(open).toBeEnabled();
   expect(invoke).not.toHaveBeenCalled();
 });
@@ -365,8 +377,8 @@ it("uses the declared sample window, validates it and reuses only identical requ
   });
   sessions = [{ ...session("first"), sessionEpoch: "2" }];
   rerender();
-  expect(start).toHaveValue("1");
-  expect(count).toHaveValue("3");
+  expect(screen.getByLabelText("plugins.chartStart")).toHaveValue("1");
+  expect(screen.getByLabelText("plugins.chartCount")).toHaveValue("3");
 });
 
 it("leaves unrelated derived views on their original empty parameters", async () => {
@@ -550,7 +562,15 @@ it("saves the settled CSV artifact from the selected session without opening a c
   const start = screen.getByLabelText("plugins.chartStart");
   await user.clear(start);
   expect(save).toBeDisabled();
-  await user.type(start, "11");
+  fireEvent.compositionStart(start);
+  fireEvent.change(start, { target: { value: "22" } });
+  expect(save).toBeDisabled();
+  fireEvent.click(save);
+  expect(invoke).not.toHaveBeenCalled();
+  expect(saveChart).not.toHaveBeenCalled();
+  fireEvent.change(start, { target: { value: "11" } });
+  fireEvent.compositionEnd(start, { data: "11" });
+  expect(save).toBeEnabled();
   await user.click(save);
   await expect(screen.findByRole("status")).resolves.toHaveTextContent(
     "plugins.chartSaved",
@@ -685,6 +705,17 @@ it("never saves after stopping until the matching export is explicitly resumed",
   expect(saveChart).not.toHaveBeenCalled();
   expect(save).toHaveTextContent("plugins.resumeWaiting");
   const count = screen.getByLabelText("plugins.chartCount");
+  fireEvent.compositionStart(count);
+  fireEvent.change(count, { target: { value: "8" } });
+  expect(save).toHaveTextContent("plugins.resumeWaiting");
+  expect(save).toBeDisabled();
+  fireEvent.click(save);
+  expect(invoke).toHaveBeenCalledOnce();
+  expect(waitForOperation).toHaveBeenCalledOnce();
+  fireEvent.change(count, { target: { value: "3" } });
+  fireEvent.compositionEnd(count, { data: "3" });
+  expect(save).toBeEnabled();
+  expect(save).toHaveTextContent("plugins.resumeWaiting");
   await user.clear(count);
   await user.type(count, "4");
   expect(save).toHaveTextContent("plugins.exportChartCsv");

@@ -1,4 +1,8 @@
-import { holdCompositionEnter, withComposition } from "./keyboard";
+import {
+  confirmWhilePressed,
+  holdCompositionEnter,
+  withComposition,
+} from "./keyboard";
 import { pasteLines } from "./automation-hex";
 import { en } from "../../src/i18n/en";
 import { auditAccessibility } from "./accessibility";
@@ -3141,7 +3145,10 @@ for (const { language, theme } of [
       language,
       theme,
       existingSessionEpoch: "1",
-      extraActions: manifest.contributes.parsers,
+      extraActions: [
+        ...manifest.contributes.parsers,
+        ...manifest.contributes.actions,
+      ],
       plugin: {
         archive: terminalPlugin().archive,
         initiallyInstalled: true,
@@ -3221,7 +3228,51 @@ for (const { language, theme } of [
     await page.getByRole("option", { name: /session \/ 2/ }).click();
     await expect(source).toBeFocused();
     await expect(count).toHaveValue("3");
-    await count.fill("4");
+    const start = page.getByRole("textbox", { name: t("plugins.chartStart") });
+    const csv = page.getByRole("button", { name: t("plugins.exportChartCsv") });
+    await expect(csv).toBeEnabled();
+    const exportRow = await csv.boundingBox();
+    for (const name of [
+      t("plugins.exportChartSvg"),
+      t("plugins.exportChartPng"),
+    ]) {
+      const sibling = page.getByRole("button", { name });
+      await expect(sibling).toBeVisible();
+      expect((await sibling.boundingBox())?.y).toBe(exportRow?.y);
+    }
+    await count.selectText();
+    await withComposition(page, async (compose, commit) => {
+      await compose("8");
+      await expect(other).toBeDisabled();
+      await expect(csv).toBeDisabled();
+      await launch.hover();
+      await confirmWhilePressed(page, launch, async () => {
+        await expect(count).toBeFocused();
+        await commit("4");
+      });
+      expect(await samples()).toHaveLength(0);
+    });
+    await start.selectText();
+    await withComposition(page, async (compose, commit) => {
+      await compose("22");
+      await csv.hover();
+      await confirmWhilePressed(page, csv, async () => {
+        await expect(start).toBeFocused();
+        await commit("11");
+      });
+    });
+    await expect(start).toHaveValue("11");
+    await expect(count).toHaveValue("4");
+    expect(
+      await page.evaluate(() =>
+        window.workbenchFixture.invocations.filter((item) =>
+          item.actionId.endsWith(".exportCsv"),
+        ),
+      ),
+    ).toHaveLength(0);
+    await page.screenshot({
+      path: info.outputPath("chart-range-" + language + ".png"),
+    });
     await launch.press("Enter");
     await expect
       .poll(() => page.evaluate(() => window.workbenchFixture.openedNodeViews))
@@ -3240,7 +3291,7 @@ for (const { language, theme } of [
     expect(await samples()).toEqual([
       expect.objectContaining({
         target: expect.objectContaining({ sessionEpoch: "2" }),
-        params: { startEventSeq: "1", sampleCount: 4 },
+        params: { startEventSeq: "11", sampleCount: 4 },
       }),
     ]);
     await expect(launch).toBeFocused();
