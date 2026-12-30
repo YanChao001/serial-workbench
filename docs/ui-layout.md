@@ -107,7 +107,7 @@
 | P0     | 循环、日历与多目标发送                             | [#1396](https://github.com/YanChao001/serial-workbench/pull/1396) 已验两类定时任务在权限检查期间撤权、恢复后零补发、写入受限时的提示、草稿保护与已接纳任务的停止。[#1397](https://github.com/YanChao001/serial-workbench/pull/1397) 已验广播授权期间逐端口撤权、换代、请求关闭、保留原回执和再次发送范围。                                                |
 | P0     | 命令序列与测试套件                                 | [#1398](https://github.com/YanChao001/serial-workbench/pull/1398) 序列撤权、关窗、草稿、超限、文件交接与只读停止。[#1399](https://github.com/YanChao001/serial-workbench/pull/1399) 套件超限、关闭、撤权、停止与导出。另验 [JSON 高亮](./acceptance/automation.md#命令序列io-10)。                                                                        |
 | P0     | 规则触发与自动应答                                 | [#1400](https://github.com/YanChao001/serial-workbench/pull/1400) 已验规则超限输入、字段预览、启动前撤权与关闭、匹配后停止和延时取消。                                                                                                                                                                                                                    |
-| P0     | 发送预处理、校验和行尾                             | [#1403](https://github.com/YanChao001/serial-workbench/pull/1403) 已验定义与偏移超限、跨行分隔、旧预览撤销、示例恢复、移焦回车和最终字节。                                                                                                                                                                                                                |
+| P0     | 发送预处理、校验和行尾                             | [#1403](https://github.com/YanChao001/serial-workbench/pull/1403) 已验定义与偏移超限、跨行分隔、旧预览撤销、示例恢复、移焦回车和最终字节。 [#1805](https://github.com/YanChao001/serial-workbench/pull/1805) 修复 Shift-JIS 切换模式时字节数不变但内容改变的问题，核对原稿、行尾、校验和模拟端收包。                                                      |
 | P0     | 主发送草稿、跨工作区保存与退出                     | [#1404](https://github.com/YanChao001/serial-workbench/pull/1404) 已验单条上限、跨工作区同名视图、取消退出和显式发送。[#1405](https://github.com/YanChao001/serial-workbench/pull/1405) 已验关闭视图后找回、129 条时取消和确认移除、容量拒绝后缩短重试。原生多窗共用文件触顶待联验。                                                                      |
 | P0     | 长内容粘贴与实际发送范围                           | [#1401](https://github.com/YanChao001/serial-workbench/pull/1401) 已验序列、循环、日历任务六个 HEX 字段的超限与跨行粘贴、无效时零提交。[#1402](https://github.com/YanChao001/serial-workbench/pull/1402) 已验混合输入、命令库正文和变量超限、修正后保存重读与发送。                                                                                       |
 | P1     | 命令库、发送历史与发送配置                         | [#1381](https://github.com/YanChao001/serial-workbench/pull/1381) 双栏对齐，备注换行，分页常驻。[#1632](https://github.com/YanChao001/serial-workbench/pull/1632) 区分同前缀名称、移动目标和退出层级。[#1636](https://github.com/YanChao001/serial-workbench/pull/1636) [按页筛选](./acceptance/io.md#命令库归档io-07)保留输入和焦点。                    |
@@ -545,7 +545,7 @@
 | 工作台／原始流 | P1 | 原始流查找、筛选与长记录定位 | 切换编码后搜索命中长行末尾，检查高亮、横向定位和复制内容 | 已验 |
 | 工作台／会话对比 | P1 | 双会话对比 → 交换、联动与权限变化 | 左右名称相同且一侧断开后交换，检查标识、选区和滚动 | 已验 |
 | 工作台／图表与监控 | P1 | 图表与监控 → 工作区图表与仪表板配置 | 多图表长单位及大数值在窄窗下检查图例、坐标和暂停反馈 | 已验 |
-| 工作台／发送配置 | P1 | 发送预处理、校验和行尾 | 切换文本和 HEX 后比对校验、行尾、预览与实际字节数 | 待审 |
+| 工作台／发送配置 | P1 | 发送预处理、校验和行尾 | 切换文本和 HEX 后比对校验、行尾、预览与实际字节数 | 已验 |
 | 工作台／文件传输 | P1 | 文件传输 → 原始文件选取与拖放 | 拖入同名不同长度文件，核对范围、目标和预计耗时是否一同更新 | 待审 |
 | 工作台／脚本编辑与调试 | P1 | 工作台 → 运行脚本 → 编辑器与输出 | 编辑器失焦期间输出持续增长，检查选区、光标及自动滚动 | 待审 |
 | 工作台／录制 | P1 | 录制工具 → 录制来源与替换确认 | 长录制名与多来源同屏时复核覆盖提示、来源和滚动区域 | 待审 |
