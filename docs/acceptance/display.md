@@ -106,6 +106,8 @@
 
 [Linux x64](https://github.com/YanChao001/serial-workbench/actions/runs/49738439090) 与 [Apple Silicon](https://github.com/YanChao001/serial-workbench/actions/runs/49738476292) 在同一候选 `935e407c` 上通过上述两组原生测试。两端读回验证内核尺寸，应用重绘另见下文的 Vim 实测。
 
+[#1838](https://github.com/YanChao001/serial-workbench/pull/1838) [独立终端尺寸查询](../../e2e/browser/ansi-interactions.spec.ts)使用固定高度的底栏。原先 760 × 560 窗口收到查询后少一行，实际回复也少一行。现按查询前的行列数比对中英文窗口与受控对端收到的字节。回复后焦点落在本机写入状态，按住回车再遇新查询或按住按钮后撤权均不补发。内嵌终端仍在原按钮回复。
+
 **单次回复。** 开启键盘发送后，对端发来 `CSI 18 t` 时显示查询提示。点击「发送一次尺寸」按当时的行列回复一次。分片查询可识别，多余参数、历史重放和设备设置窗口的请求不能触发回复。撤销键盘授权、接收缺口或 TX 暂停后旧提示失效。用 `pnpm test:ui e2e/browser/ansi-interactions.spec.ts --workers=1 -g "CSI 18t|size queries expire"` 复验。
 
 **持续上报。** 仅对已约定接收 CSI 行列报告的对端开启键盘发送和“发送 CSI 窗口尺寸”。当前尺寸显示为列 × 行，发送顺序是行、列。以 80 列 24 行为例，字节为 `ESC [ 8 ; 2 4 ; 8 0 t`（不含空格）。开启时及调整窗口稳定后发送，连续调整合并到最后一次。收到设备发来的窗口操作序列不自动修改窗口或回送。

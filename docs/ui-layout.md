@@ -179,7 +179,7 @@
 | P0     | 插件详情 → HTTP 推送                               | [#1471](https://github.com/YanChao001/serial-workbench/pull/1471) 关闭面板或切换会话曾丢失原任务入口。已验中英回执找回、地址和代次隔离、迟到接纳撤销勾选、满列表提示、键盘回焦与复查零重发。实际服务对账见[外部验收](./acceptance/lan.md#单批-http-推送net-05)。                                                                                          |
 | P0     | 工作台 → ANSI 终端输入与粘贴                       | [#1472](https://github.com/YanChao001/serial-workbench/pull/1472) 末尾回车曾只显示字节数。已验中英目标、行数与控制字符、按需查看、模式切换、取消回焦和发送授权变化。真实终端与硬件见[粘贴保护](./acceptance/io.md#大块粘贴与粘贴保护)。                                                                                                                   |
 | P0     | 工作台 → ANSI 历史与搜索                           | [#1473](https://github.com/YanChao001/serial-workbench/pull/1473) 已验长按、导出与 12,000 行跳转。[#1837](https://github.com/YanChao001/serial-workbench/pull/1837) 选词时不裁剪或跳转，裁剪提示不再撑宽工具栏。                                                                                                                                          |
-| P0     | 工作台 → ANSI 工具栏和 Shell 设置                  | [#1474](https://github.com/YanChao001/serial-workbench/pull/1474) 已验异常输入、步进、焦点与上报授权。[#1836](https://github.com/YanChao001/serial-workbench/pull/1836) [键盘与 Shell](./acceptance/display.md#shell-环境term-12)设置收进浮层，选词期间不插入。                                                                                           |
+| P0     | 工作台 → ANSI 工具栏和 Shell 设置                  | [#1474](https://github.com/YanChao001/serial-workbench/pull/1474) 已验步进和上报授权。[#1836](https://github.com/YanChao001/serial-workbench/pull/1836) 键盘和 Shell 浮层。[#1838](https://github.com/YanChao001/serial-workbench/pull/1838) 尺寸查询在底栏回复，行列不变，长按不重发。                                                                   |
 | P2     | 工作台菜单 → 双会话对比                            | [#1475](https://github.com/YanChao001/serial-workbench/pull/1475) 逐条 Tab、长按反复切换联动和短窗看不到详情均已修复。已验交换时位置随来源、按时间／事件／字节定位、513 字节分页、Esc 回焦、单侧撤权与零发送。                                                                                                                                            |
 | P2     | 双会话对比 → 设备时间轴                            | [#1476](https://github.com/YanChao001/serial-workbench/pull/1476) 单条记录曾无法固定，移除本机轨道会重置远端游标。已验单条固定、跨机校时失效与迟到、缺口无匹配、同机单侧撤权保留另一侧焦点、返回双会话时恢复两侧位置及零发送。                                                                                                                            |
 | P2     | 回放字段曲线 → 会话对比                            | [#1477](https://github.com/YanChao001/serial-workbench/pull/1477) 空字段被忽略、长定义被截断、撤权曾丢失草稿。已验对齐键、单侧帧、键盘跳转、同步翻段、撤权收回内容并保留手写定义及零发送。                                                                                                                                                                |
@@ -597,7 +597,8 @@
 | 工作台／终端 | P1 | 主从站寄存器表与终端工具栏 | 独立终端在大字号窄短窗切换搜索与历史，核对浮层边界、工具栏对齐、焦点和键盘隔离 | 已验 |
 | 工作台／终端 | P1 | 工作台 → ANSI 工具栏和 Shell 设置 | 开启键盘发送后鼠标、尺寸和回显控件换行，核对常用按钮、状态、发送权限及 Shell 设置的可达性 | 已验 |
 | 工作台／终端 | P0 | 工作台 → ANSI 历史与搜索 | 调低回滚上限时选词、取消或关闭浮层，核对已保留行、上限与实际保存次数 | 已验 |
-| 工作台／终端 | P0 | 工作台 → ANSI 工具栏和 Shell 设置 | 独立终端回复对端尺寸请求，核对单次发送后的焦点、长按重复与撤权后松手 | 待审 |
+| 工作台／终端 | P0 | 工作台 → ANSI 工具栏和 Shell 设置 | 独立终端回复对端尺寸请求，核对单次发送后的焦点、长按重复与撤权后松手 | 已验 |
+| 工作台／分帧与协议定义 | P1 | 分帧与回放 → 字段解析、构造预览、协议字节图 | 编辑数值期间切换原始帧与构造预览，核对字段、字节来源和焦点 | 待审 |
 | 插件／插件列表与详情 | P0 | 本地插件选取、安装与恢复 | 原生选择器取消安装与恢复 | 待环境 |
 | 工作台／测试套件与夹具 | P0 | 工作区菜单 → 离线录制夹具 → 创建、运行和导出 | 原生选择器取消夹具导出 | 待环境 |
 | 工作台／诊断与自检 | P0 | 虚拟环回与实体端口接线确认 | 专用设备接线后核对环回目标 | 待环境 |

@@ -1345,8 +1345,7 @@ export const zhCN = {
   "workbench.ansiPtyError": "尺寸调整已停止，请检查对端占用和权限。",
   "workbench.ansiSizeReport": "发送 CSI 窗口尺寸",
   "workbench.ansiSizeOnce": "发送一次尺寸",
-  "workbench.ansiSizeQuery":
-    "对端查询窗口尺寸（CSI 18 t）。可选择发送一次尺寸。",
+  "workbench.ansiSizeQuery": "对端查询窗口尺寸（CSI 18 t）",
   "workbench.ansiSizeWaiting": "等待首次尺寸写入回执",
   "workbench.ansiSizeWritten": "Host 最近写入 {sequence} · 对端未确认",
   "workbench.ansiSizeReportHint":

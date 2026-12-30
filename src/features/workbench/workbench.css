@@ -1259,7 +1259,8 @@
   overflow: hidden;
   white-space: nowrap;
 }
-.workbench-follow-latest {
+.workbench-follow-latest,
+.workbench-size-reply {
   flex-shrink: 0;
   height: var(--workbench-stat-height);
   min-height: 0;

@@ -1480,8 +1480,7 @@ export const en = {
     "PTY resizing stopped. Check peer availability and permissions.",
   "workbench.ansiSizeReport": "Send CSI window size",
   "workbench.ansiSizeOnce": "Send size once",
-  "workbench.ansiSizeQuery":
-    "Peer requested the window size (CSI 18 t). Send once to reply.",
+  "workbench.ansiSizeQuery": "Peer requested the window size (CSI 18 t)",
   "workbench.ansiSizeWaiting": "Waiting for the first size write receipt",
   "workbench.ansiSizeWritten": "Last Host write: {sequence} · Peer unconfirmed",
   "workbench.ansiSizeReportHint":
