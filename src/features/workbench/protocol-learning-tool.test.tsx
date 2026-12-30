@@ -308,14 +308,21 @@ it("retires old evidence and reveal callbacks on access loss but keeps local edi
   expect(stillCurrent()).toBe(true);
   fireEvent.click(screen.getByRole("button", { name: "Edit this draft" }));
   const editor = screen.getByLabelText("Protocol draft JSON");
+  expect(editor).toHaveAccessibleDescription(/Draft from frames 1, 2, 3/);
   fireEvent.change(editor, { target: { value: "{unfinished" } });
   access(false);
   expect(stillCurrent()).toBe(false);
   expect(editor).toHaveValue("{unfinished");
   expect(screen.getByText(en["workbench.learning.localOnly"])).toBeVisible();
+  expect(screen.queryByText(/Draft from frames/)).toBeNull();
   expect(evidence).not.toBeInTheDocument();
   access(true);
+  expect(screen.getByText(/Draft from frames 1, 2, 3/)).toBeVisible();
   expect(screen.queryByRole("region", { name: "Sample evidence" })).toBeNull();
+  fireEvent.change(screen.getByLabelText("Frame length (bytes)"), {
+    target: { value: "8" },
+  });
+  expect(screen.getByText(/earlier scan · Frames 1, 2, 3/)).toBeVisible();
   expect(editor).toHaveValue("{unfinished");
   expect(saveTextExport).not.toHaveBeenCalled();
 });

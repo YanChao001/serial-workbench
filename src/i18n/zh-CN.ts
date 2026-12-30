@@ -4038,6 +4038,8 @@ export const zhCN = {
   "workbench.learning.clear": "清除选择",
   "workbench.learning.frameNumber": "帧 {number}",
   "workbench.learning.draftFrames": "对应帧 {numbers}",
+  "workbench.learning.draftSource": "草案来源帧 {numbers}",
+  "workbench.learning.pastDraftSource": "草案来自先前扫描 · 帧 {numbers}",
   "workbench.learning.locked": "先保存或放弃当前修改，再编辑其他草案。",
   "workbench.learning.editing": "来源为 {bytes} 字节帧 · {count}/{limit} 字符",
   "workbench.learning.empty": "草案为空，请输入协议定义或放弃修改。",
