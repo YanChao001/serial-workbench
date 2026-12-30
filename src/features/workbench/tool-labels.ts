@@ -472,6 +472,8 @@ export function workbenchToolLabels(t: Translate) {
     gapReasons: gapReasonLabels(t),
     latestReaderGap: t("workbench.guide.latestReaderGap"),
     nextEvent: t("workbench.guide.nextEvent"),
+    afterSourceGap: t("workbench.guide.afterSourceGap"),
+    locateNext: t("workbench.guide.locateNext"),
     readerGapDetected: t("workbench.guide.readerGapDetected"),
     readerGapBytes: t("workbench.guide.readerGapBytes"),
     sourceGapBytes: t("workbench.guide.sourceGapBytes"),

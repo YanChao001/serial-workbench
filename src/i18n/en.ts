@@ -6319,6 +6319,8 @@ export const en = {
   "workbench.guide.unknownLoss": "Unknown source gap",
   "workbench.guide.latestReaderGap": "Latest reader gap",
   "workbench.guide.nextEvent": "Next event",
+  "workbench.guide.afterSourceGap": "Event after source gap",
+  "workbench.guide.locateNext": "Locate next record · HEX",
   "workbench.guide.readerGapDetected":
     "This reader missed events. Counts cover only retained records.",
   "workbench.guide.readerGapBytes": "Reader loss",

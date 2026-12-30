@@ -4,7 +4,11 @@ import { writeFile } from "node:fs/promises";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { auditAccessibility } from "./accessibility";
 import { holdWorkbenchChunk } from "./hold-workbench-chunk";
-import { replaceRawReader, seedWorkbenchFixture } from "./workbench.fixture";
+import {
+  observations,
+  replaceRawReader,
+  seedWorkbenchFixture,
+} from "./workbench.fixture";
 import { txItem } from "../../src/features/workbench/test-fixtures";
 import { workbenchStreamItems } from "./workbench-stream.fixture";
 import { expectCopyAsText, selectedCopy } from "./receive-text-copy";
@@ -190,6 +194,127 @@ test("live gap yields to menus and tools without demoting a subsequent stream fa
   await page.screenshot({ path: info.outputPath("notice-failure.png") });
 });
 
+for (const [language, fromTerminal] of [
+  ["zh", false],
+  ["en", false],
+  ["en", true],
+] as const) {
+  test(
+    "gap guide locates the first retained RX across pages after metrics refresh " +
+      language +
+      (fromTerminal ? " from terminal" : ""),
+    async ({ page }, info) => {
+      const zh = language === "zh";
+      const t = zh ? zhCN : en;
+      await page.setViewportSize(
+        zh ? { width: 390, height: 570 } : { width: 1080, height: 700 },
+      );
+      await seedWorkbenchFixture(page, {
+        language,
+        sidebarCollapsed: true,
+        theme: zh ? "dark" : "light",
+        observations,
+      });
+      await page.goto("./#/");
+      await page.evaluate(() => {
+        window.workbenchFixture.expireRawThrough = "10";
+      });
+      await page
+        .getByRole("button", {
+          name: t["workbench.open"] + " Virtual serial",
+          exact: true,
+        })
+        .click();
+      const log = page.locator(".workbench-stream").getByRole("log");
+      await expect(log).toContainText("[1, 11)");
+      await page.evaluate(
+        (items) => window.workbenchFixture.emitRaw(items),
+        packets(1, 600, 12, 120),
+      );
+      await expect(log.locator('[data-offset="7308"]')).toBeInViewport();
+      const subscription = await page.evaluate(
+        () => window.workbenchFixture.rawSubscriptions,
+      );
+      const draft = page.getByRole("textbox", {
+        name: t["workbench.draft"],
+        exact: true,
+      });
+      await draft.fill("KEEP 11");
+      if (fromTerminal) {
+        await page
+          .getByRole("link", { name: t["nav.terminal"], exact: true })
+          .click();
+        await expect(page.locator(".workbench-ansi-screen")).toBeVisible();
+      }
+      const metrics = page.getByRole("dialog", {
+        name: t["workbench.metrics"],
+        exact: true,
+      });
+      const guide = page.getByRole("dialog", {
+        name: t["workbench.tools.diagnostics"],
+        exact: true,
+      });
+      await page
+        .locator(".workbench-stream-totals")
+        .getByRole("button", { name: t["workbench.metrics"], exact: true })
+        .press("Enter");
+      await expect
+        .poll(() =>
+          page.evaluate(
+            () =>
+              window.workbenchFixture.queryInputs.filter(
+                (q) => q.actionId === "session.metrics",
+              ).length,
+          ),
+        )
+        .toBeGreaterThanOrEqual(2);
+      await metrics
+        .getByRole("button", { name: t["workbench.tools.inspectGaps"] })
+        .press("Enter");
+      await expect(guide.getByText("11", { exact: true })).toBeVisible();
+      await page.evaluate(
+        (items) => window.workbenchFixture.emitRaw(items),
+        packets(601, 5, 12, 7320),
+      );
+      await guide.screenshot({
+        path: info.outputPath("guide-" + language + ".png"),
+      });
+      const jump = guide.getByRole("button", {
+        name: t["workbench.guide.locateNext"] + " · 11",
+        exact: true,
+      });
+      await expect(jump).toBeVisible();
+      await jump.press("Enter");
+      await expect(guide).toBeHidden();
+      await expect(draft).toHaveValue("KEEP 11");
+      expect(
+        await page.evaluate(() => window.workbenchFixture.rawSubscriptions),
+      ).toEqual(subscription);
+      const row = log.locator(
+        '[data-location-target="true"][data-offset="120"]',
+      );
+      await expect(row).toBeInViewport();
+      await expect(row).toContainText("70 61 63 6B 65 74");
+      await expect(log).toBeFocused();
+      await page.evaluate(
+        (items) => window.workbenchFixture.emitRaw(items),
+        packets(606, 1, 12, 7380),
+      );
+      await expect(row).toBeInViewport();
+      await page.screenshot({
+        path: info.outputPath("located-" + language + ".png"),
+      });
+      await log.press("Enter");
+      await expect(row).toBeFocused();
+      await page.keyboard.press("ArrowDown");
+      await expect(log.locator('[data-offset="132"]')).toBeFocused();
+      expect(
+        await page.evaluate(() => window.workbenchFixture.sentBytes),
+      ).toEqual([]);
+    },
+  );
+}
+
 test("shows one gap and continues when retention advances during subscription", async ({
   page,
 }) => {
@@ -296,7 +421,13 @@ test("keeps the latest source gap after trimming only for the active subscriptio
   await expect(dialog.getByText("0", { exact: true })).toHaveCount(2);
   await expect(dialog).not.toContainText(en["workbench.guide.noGap"]);
   await expect(dialog).not.toContainText(en["workbench.guide.sourceGapBytes"]);
+  const jump = dialog.getByRole("button", {
+    name: en["workbench.guide.locateNext"] + " · 2",
+    exact: true,
+  });
+  await expect(jump).toBeVisible();
   await replaceRawReader(page);
+  await expect(jump).toHaveCount(0);
   await expect(summary).toHaveCount(0);
   await expect(dialog).not.toContainText("Backend loss");
   await expect(dialog).toContainText(en["workbench.guide.noGap"]);

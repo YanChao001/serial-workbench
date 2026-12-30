@@ -30,6 +30,8 @@ import { useEncodingDetection } from "@/hooks/use-encoding-detection";
 import { ENCODING_NAMES } from "@/lib/text-encoding";
 import { sameOpenDevice } from "./workspace-model";
 import { retainedGapBytes, type GapBytes } from "./gap-bytes";
+import type { RxEvent } from "./stream-chart-selection";
+import { streamSourceKey } from "@/lib/stream-source";
 import { receiveEncodingSample } from "./encoding-sample";
 import { Button } from "@/components/ui/button";
 import {
@@ -126,6 +128,8 @@ export type DiagnosticLabels = Record<
   | "latestReaderGap"
   | "latestSourceGap"
   | "nextEvent"
+  | "afterSourceGap"
+  | "locateNext"
   | "readerGapDetected"
   | "readerGapBytes"
   | "sourceGapBytes"
@@ -195,6 +199,7 @@ export type DiagnosticPanelProps = {
   slave?: SlaveSummary;
   onApplyEncoding?: (value: TextEncoding) => void;
   onInspectBytes?: () => void;
+  onLocateGap?: (event: RxEvent) => void;
   onInspectMetrics?: () => void;
   onReconnect?: () => void;
   onReviewBinding?: () => void;
@@ -303,6 +308,7 @@ export function DiagnosticPanel({
   slave,
   onApplyEncoding,
   onInspectBytes,
+  onLocateGap,
   onInspectMetrics,
   onReconnect,
   onReviewBinding,
@@ -391,6 +397,41 @@ export function DiagnosticPanel({
     [mode, gaps],
   );
   const hasGap = gaps.length > 0 || !!latest || !!source;
+  function nextRecord(seq: string, kind: "source" | "reader") {
+    // 读取缺口的右端点是接续序号；来源缺口自身占用一个序号。
+    // 查不到原事件时不能用裁剪后第一条代替。
+    const item = scopedItems.find(
+      (item) => item.kind === "source" && item.event.eventSeq === seq,
+    );
+    const event =
+      item?.kind === "source" &&
+      item.event.kind === "rx" &&
+      item.event.payload.byteStart !== item.event.payload.byteEnd
+        ? item.event
+        : undefined;
+    if (kind === "source" && (!event || !onLocateGap)) return null;
+    return (
+      <div className="col-span-full flex-wrap items-center">
+        <dt>{kind === "source" ? labels.afterSourceGap : labels.nextEvent}</dt>
+        <dd className="flex flex-wrap items-center justify-end gap-2">
+          <span>{seq}</span>
+          {event && onLocateGap && (
+            <Button
+              key={streamSourceKey(event) + seq}
+              type="button"
+              size="sm"
+              variant="outline"
+              aria-label={labels.locateNext + " · " + seq}
+              onKeyDown={guardActionEnter}
+              onClick={() => onLocateGap(event)}
+            >
+              {labels.locateNext}
+            </Button>
+          )}
+        </dd>
+      </div>
+    );
+  }
   const showReports =
     session?.state === "open" && !streamError && !!(framing || slave);
   const parserIssue =
@@ -680,12 +721,22 @@ export function DiagnosticPanel({
             <h3>{labels.inspectGaps}</h3>
             <div className="workbench-toolbar flex-wrap">
               {onInspectBytes && (
-                <Button size="sm" variant="outline" onClick={onInspectBytes}>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onKeyDown={guardActionEnter}
+                  onClick={onInspectBytes}
+                >
                   {labels.hex}
                 </Button>
               )}
               {onInspectMetrics && (
-                <Button size="sm" variant="outline" onClick={onInspectMetrics}>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onKeyDown={guardActionEnter}
+                  onClick={onInspectMetrics}
+                >
                   {labels.metrics}
                 </Button>
               )}
@@ -737,16 +788,15 @@ export function DiagnosticPanel({
                     </dd>
                   </div>
                 )}
+                {source &&
+                  nextRecord(String(BigInt(source.eventSeq) + 1n), "source")}
                 {latest && (
                   <>
                     <div className="col-span-full">
                       <dt>{labels.latestReaderGap}</dt>
                       <dd>{`${labels.gapReasons[latest.reason]} [${latest.missingEventRange.start}, ${latest.missingEventRange.end})`}</dd>
                     </div>
-                    <div>
-                      <dt>{labels.nextEvent}</dt>
-                      <dd>{latest.missingEventRange.end}</dd>
-                    </div>
+                    {nextRecord(latest.missingEventRange.end, "reader")}
                   </>
                 )}
               </dl>

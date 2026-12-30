@@ -58,7 +58,7 @@ export function streamHexEventSource(event: RawEvent) {
   return JSON.stringify([streamSourceKey(event), event.eventSeq]);
 }
 
-type RxEvent = Extract<RawEvent, { kind: "rx" }>;
+export type RxEvent = Extract<RawEvent, { kind: "rx" }>;
 
 function eventForSource(items: readonly StreamItem[], source: string) {
   const item = items.find((entry) => matchesRx(entry, source));

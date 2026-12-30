@@ -4,6 +4,7 @@ import {
   Suspense,
   useEffect,
   useEffectEvent,
+  useImperativeHandle,
   useLayoutEffect,
   useId,
   useMemo,
@@ -156,6 +157,7 @@ import {
   sourceSelectionFromDisplay,
   streamHexEventSource,
   type ChartSourceSelection,
+  type RxEvent,
 } from "./stream-chart-selection";
 import {
   collectLongStreamRecords,
@@ -356,7 +358,10 @@ export type StreamReadings = Map<
     }
   | { kind: "ansi"; sessionId: string; convertEol: boolean }
 >;
+export type InspectHex = (event?: RxEvent) => HTMLElement | null;
+
 export type StreamViewProps = {
+  inspectHexRef?: React.Ref<InspectHex>;
   reading?: { positions: StreamReadings; scope: string; sessionId: string };
   keyboard?: AnsiKeyboardTarget;
   historyUsage?: ReceiveHistoryUsage;
@@ -459,6 +464,7 @@ export function StreamView({
   onClearView,
   captureActive = false,
   chartReveal,
+  inspectHexRef,
   chartSourceItems,
   annotations,
   contextSender,
@@ -938,7 +944,8 @@ export function StreamView({
     !showMapped &&
     !showAnsi &&
     !rawSearchOpen &&
-    !chartReveal;
+    !chartReveal &&
+    locationTarget?.source !== displayed;
   const projected = useMemo(
     () => projectStreamItems(displayed, foldEcho),
     [displayed, foldEcho],
@@ -1377,23 +1384,62 @@ export function StreamView({
     setMode(value);
     onReceiveModeChange?.(value);
   }
-  function revealMappedSource(index: number, start: string) {
-    const item = mappedSource[index];
-    if (item?.kind !== "source" || item.event.kind !== "rx") return;
-    const event = item.event;
-    const sourceOffset = BigInt(start);
-    const itemIndex = rxItemAtOffset(displayed, event, sourceOffset, false);
+  function revealRx(
+    snapshot: ReceiveSnapshot,
+    event: RxEvent,
+    sourceOffset: bigint,
+  ) {
+    const itemIndex = rxItemAtOffset(
+      snapshot.display,
+      event,
+      sourceOffset,
+      false,
+    );
     if (itemIndex < 0) {
       notifyMessage("info", labels.selectionUnavailable);
-      return;
+      return false;
     }
     selectOriginalMode("hex");
     setSearchOpen(false);
     setMatchVisibility("all");
-    setFreeze((current) => current ?? { display: displayed, source: rawItems });
-    setLocationTarget({ source: displayed, itemIndex, sourceOffset });
-    viewport.current?.focus({ preventScroll: true });
+    setFreeze(snapshot);
+    setLocationTarget({ source: snapshot.display, itemIndex, sourceOffset });
+    return true;
   }
+  function revealMappedSource(index: number, start: string) {
+    const item = mappedSource[index];
+    if (item?.kind !== "source" || item.event.kind !== "rx") return;
+    if (
+      revealRx(
+        freeze ?? { display: items, source: rawItems },
+        item.event,
+        BigInt(start),
+      )
+    )
+      viewport.current?.focus({ preventScroll: true });
+  }
+  useImperativeHandle(inspectHexRef, () => (event) => {
+    if (readDenied || !viewport.current) return null;
+    if (!event) {
+      selectOriginalMode("hex");
+      return viewport.current;
+    }
+    // 向导只交接当前订阅仍持有的原始事件。切换会话后不能按相同偏移误定位。
+    if (
+      !rawItems.some((item) => item.kind === "source" && item.event === event)
+    )
+      return null;
+    if (
+      !revealRx(
+        { display: items, source: rawItems },
+        event,
+        BigInt(event.payload.byteStart),
+      )
+    )
+      return null;
+    setChartRevealResult(undefined);
+    return viewport.current;
+  });
   const copyLocation = useCallback(
     (reference: string) => {
       void copyText(reference).then(
