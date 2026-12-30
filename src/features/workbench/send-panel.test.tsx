@@ -698,13 +698,26 @@ it("keeps IME confirmation out of multiline draft editing and sending", () => {
   );
   const input = screen.getByRole("textbox", { name: labels.draft });
   const enter = { key: "Enter" };
+  const lineBreak = (isComposing: boolean) =>
+    fireEvent(
+      input,
+      new InputEvent("beforeinput", {
+        inputType: "insertLineBreak",
+        isComposing,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
   for (const ime of [{ isComposing: true }, { keyCode: 229 }]) {
     fireEvent.compositionStart(input);
+    expect(lineBreak(true)).toBe(true);
+    expect(lineBreak(false)).toBe(false);
     expect(fireEvent.keyDown(input, enter)).toBe(false);
     expect(fireEvent.keyDown(input, { ...enter, ctrlKey: true, ...ime })).toBe(
       true,
     );
     fireEvent.compositionEnd(input);
+    expect(lineBreak(false)).toBe(true);
     expect(fireEvent.keyDown(input, { ...enter, repeat: true })).toBe(false);
     expect(fireEvent.keyDown(input, enter)).toBe(true);
     // jsdom 不会像浏览器一样自动在换行后派发 input。
