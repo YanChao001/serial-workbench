@@ -1019,9 +1019,11 @@ function fixtureResult(
     txSeq?: number;
     offset?: number;
     retryStopped?: "partial_frame" | "lease_budget";
+    late?: boolean;
   } = {},
 ) {
   const { txSeq = 6, offset = 12, exceptionCode, ignoredFrames = 0 } = options;
+  const receivedNs = options.late ? "1150000000" : "105000000";
   const wire = pdu && encodeModbusFrame("rtu", "response", { unitId: 1, pdu });
   const fileRef = {
     hostId: "workbench-gui-host",
@@ -1051,26 +1053,27 @@ function fixtureResult(
     timing: {
       clockId: "register-clock",
       txMonoNs: "100000000",
-      rxMonoNs: "105000000",
-      elapsedNs: "5000000",
+      rxMonoNs: receivedNs,
+      elapsedNs: options.late ? "1050000000" : "5000000",
     },
     ...(exceptionCode !== undefined && { exceptionCode }),
   };
-  const outcome = !response
-    ? "response_timeout"
-    : exceptionCode === undefined
-      ? "matched"
-      : "device_exception";
+  const outcome =
+    !response || options.late
+      ? "response_timeout"
+      : exceptionCode === undefined
+        ? "matched"
+        : "device_exception";
   const attempt = {
     operationId: `${id}-tx`,
     outcome,
     ignoredFrames,
-    ...(response && { response }),
+    ...(options.late ? { lateResponse: response } : { response }),
     trace: {
       tx: point(String(txSeq), "100000000"),
       ...(response && {
-        rxFirst: point(String(txSeq + 1), "105000000"),
-        rxLast: point(String(txSeq + 1), "105000000"),
+        rxFirst: point(String(txSeq + 1), receivedNs),
+        rxLast: point(String(txSeq + 1), receivedNs),
       }),
     },
   };
@@ -2337,6 +2340,8 @@ test("Modbus master never submits a candidate read frame or timing field", async
   ]);
   const result = view.getByRole("status");
   await expect(result).toBeInViewport({ ratio: 1 });
+  await expect(result).toContainText("应答耗时 5.000 ms");
+  await expect(view.getByText("register-clock")).toBeHidden();
   const route = view.getByRole("combobox", {
     name: zhCN["workbench.modbus.transport"],
   });
@@ -2357,6 +2362,81 @@ test("Modbus master never submits a candidate read frame or timing field", async
   expect(tops).toHaveLength(3);
   expect(Math.max(...tops) - Math.min(...tops)).toBeLessThanOrEqual(1);
   await page.screenshot({ path: info.outputPath("master-read.png") });
+  await request.fill(read(102).toString("hex"));
+  await expect(result).toContainText(zhCN["workbench.timeline.prior"]);
+  await expect(result).toContainText("PDU 101");
+  await expect(result).not.toContainText("PDU 102");
+  expect(await modbusCalls(page, "transaction")).toHaveLength(1);
+});
+
+test("Modbus master separates late frames, exceptions and prior results in a narrow view", async ({
+  page,
+}, info) => {
+  const { view, panel } = await openModbusTool(
+    page,
+    fixtureResult(
+      "timing-late",
+      { functionCode: 3, values: [42] },
+      { late: true },
+    ),
+    false,
+    "zh",
+    "timeline",
+  );
+  await page.setViewportSize({ width: 420, height: 540 });
+  await view
+    .getByRole("button", { name: zhCN["workbench.modbus.example"] })
+    .click();
+  const send = view.getByRole("button", {
+    name: zhCN["workbench.timeline.send"],
+  });
+  const status = view.getByRole("status");
+  await send.click();
+  await expect(status).toContainText(
+    zhCN["workbench.timeline.outcome.response_timeout"],
+  );
+  await expect(status).toContainText(zhCN["workbench.timeline.lateReply"]);
+  await expect(status).toContainText("1050.000 ms");
+  await expect(status).not.toContainText(
+    zhCN["workbench.timeline.outcome.matched"],
+  );
+  await expect(status).toBeInViewport({ ratio: 1 });
+  await page.screenshot({ path: info.outputPath("master-late.png") });
+  const report = view.getByRole("region", {
+    name: zhCN["workbench.timeline.result"],
+  });
+  const summary = report.locator("summary");
+  await summary.press("Space");
+  await expect(report.getByText("register-clock")).toBeVisible();
+  await expect(report).toContainText("超时次数 / 总尝试 1/1 · 其中迟到 1");
+  await expect
+    .poll(() => panel.evaluate((el) => el.scrollWidth - el.clientWidth))
+    .toBeLessThanOrEqual(1);
+  await view
+    .getByRole("spinbutton", { name: zhCN["workbench.timeline.timeout"] })
+    .fill("2000");
+  await expect(status).toContainText(zhCN["workbench.timeline.prior"]);
+  await expect(report).toContainText("时限 1000 ms");
+  await page.evaluate(
+    (result) => window.workbenchFixture.setFramingResult(result),
+    fixtureResult(
+      "timing-exception",
+      { functionCode: 3, exceptionCode: 2 },
+      { exceptionCode: 2 },
+    ),
+  );
+  await send.click();
+  await expect(status).toContainText(
+    zhCN["workbench.timeline.outcome.device_exception"],
+  );
+  await expect(status).toContainText("异常码 2");
+  await expect(status).not.toContainText(zhCN["workbench.timeline.lateReply"]);
+  await expect(status).not.toContainText(zhCN["workbench.timeline.prior"]);
+  await expect(status).toBeInViewport({ ratio: 1 });
+  await expect(report.getByText("register-clock")).toBeHidden();
+  await page.screenshot({ path: info.outputPath("master-exception.png") });
+  await auditAccessibility(page, info, "master-exception");
+  expect(await modbusCalls(page, "transaction")).toHaveLength(2);
 });
 
 test("Modbus read retries respect the total window and explain an early stop", async ({
@@ -2420,6 +2500,12 @@ test("Modbus read retries respect the total window and explain an early stop", a
     name: zhCN["workbench.timeline.result"],
   });
   const summary = report.getByRole("status");
+  await expect(summary).toBeInViewport({ ratio: 1 });
+  await expect(
+    summary.getByText(zhCN["workbench.timeline.outcome.response_timeout"], {
+      exact: true,
+    }),
+  ).toBeVisible();
   await expect(summary).toContainText(
     zhCN["workbench.timeline.stop.partial_frame"],
   );
@@ -3792,7 +3878,7 @@ test("Modbus master keeps TCP unit zero local to the selected route and shows ev
 
 test("the Modbus master timeline uses the selected Host session and shows split receive evidence", async ({
   page,
-}) => {
+}, info) => {
   const manifest: unknown = JSON.parse(
     readFileSync(
       new URL(
@@ -4004,6 +4090,16 @@ test("the Modbus master timeline uses the selected Host session and shows split 
   await expect(
     result.getByRole("heading", { name: /Attempt 2.*Matched response.*ID 2/ }),
   ).toBeVisible();
+  await expect(result.getByText(clockId, { exact: true }).first()).toBeHidden();
+  const details = result.locator("summary");
+  await expect(result.getByRole("status")).toContainText(
+    "Last attempt latency 27.000 ms",
+  );
+  await result.scrollIntoViewIfNeeded();
+  await result.screenshot({ path: info.outputPath("timing-retry.png") });
+  await details.focus();
+  await details.press("Enter");
+  await expect(details).toBeFocused();
   await expect(
     result.getByText("20.500–27.000 ms", { exact: true }),
   ).toBeVisible();
@@ -4013,6 +4109,7 @@ test("the Modbus master timeline uses the selected Host session and shows split 
   await expect(result.getByRole("status")).toContainText("Retries used 1 of 1");
   await expect(result.getByText("6.500 ms", { exact: true })).toBeVisible();
   await expect(result.getByText(clockId, { exact: true })).toHaveCount(2);
+  await result.screenshot({ path: info.outputPath("timing-evidence.png") });
   await expect(result).toContainText(
     "1199.000 ms · #6 Host observation / 1000000 ns",
   );

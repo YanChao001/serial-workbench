@@ -39,12 +39,11 @@ import {
   encodeModbusFrame,
   type ModbusTransport,
 } from "../../../packages/plugin-sdk/examples/reference-protocol-fields/modbus-frame";
+import { timingMilliseconds } from "./modbus-timeline-model";
 import {
-  parseModbusTimeline,
-  timelineAxis,
-  timingMilliseconds,
-  type TimelineAttempt,
-} from "./modbus-timeline-model";
+  ModbusTimelineResult,
+  type TimelineReport,
+} from "./modbus-timeline-result";
 import {
   runModbusTransaction,
   useModbusAction,
@@ -56,134 +55,6 @@ const transports = [
   { value: "ascii", label: "ASCII" },
   { value: "tcp", label: "TCP" },
 ] as const;
-
-function AttemptTiming({
-  attempt,
-  timeout,
-  lateWindow,
-  axis,
-}: {
-  attempt: TimelineAttempt;
-  timeout: number;
-  lateWindow: number;
-  axis: ReturnType<typeof timelineAxis>;
-}) {
-  const { t } = useI18n();
-  const { tx, response } = attempt;
-  if (!tx) return <p>{t("workbench.timeline.noSource")}</p>;
-  const first = response ? response.first.ns - tx.ns : 0n;
-  const last = response ? response.last.ns - tx.ns : 0n;
-  const deadline = BigInt(timeout) * 1_000_000n;
-  const window = BigInt(timeout + lateWindow) * 1_000_000n;
-  const sharedAxis = axis?.clockId === tx.clockId ? axis : undefined;
-  const left = sharedAxis ? sharedAxis.start - tx.ns : first < 0n ? first : 0n;
-  const right = sharedAxis
-    ? sharedAxis.end - tx.ns
-    : last > window
-      ? last
-      : window;
-  const offset = sharedAxis ? tx.ns - sharedAxis.baseline : 0n;
-  const percent = (value: bigint) =>
-    (Number(value - left) / Number(right - left)) * 100;
-  return (
-    <>
-      <div
-        className="relative mx-1 my-2 h-4 rounded-sm bg-muted"
-        aria-hidden="true"
-      >
-        <span
-          className="absolute inset-y-0 border-l-2 border-foreground"
-          style={{ left: `${percent(0n)}%` }}
-        />
-        <span
-          className="absolute inset-y-0 border-l border-dashed border-muted-foreground"
-          style={{ left: `${percent(deadline)}%` }}
-        />
-        {response ? (
-          <span
-            className="absolute top-1/2 h-2 min-w-1 -translate-y-1/2 rounded-sm bg-primary"
-            style={{
-              left: `${percent(first)}%`,
-              width: `${percent(last) - percent(first)}%`,
-            }}
-          />
-        ) : null}
-      </div>
-      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-xs">
-        <dt>{t("workbench.timeline.clock")}</dt>
-        <dd className="break-all font-mono">{tx.clockId}</dd>
-        <dt>TX</dt>
-        <dd>
-          <code>
-            {timingMilliseconds(offset)} ms · #{String(tx.event)}
-          </code>{" "}
-          {t(`workbench.timeline.precision.${tx.source}`)} /{" "}
-          {String(tx.resolution)} ns
-        </dd>
-        <dt>{t("workbench.timeline.deadline")}</dt>
-        <dd>
-          <code>{timeout} ms</code>
-        </dd>
-        {response ? (
-          <>
-            <dt>{response.late ? t("workbench.timeline.late") : "RX"}</dt>
-            <dd>
-              <code>
-                {timingMilliseconds(first)}–{timingMilliseconds(last)} ms
-              </code>{" "}
-              {t(`workbench.timeline.precision.${response.first.source}`)} /{" "}
-              {String(response.first.resolution)} ns
-              {response.last.event !== response.first.event ? (
-                <>
-                  {" "}
-                  → {t(
-                    `workbench.timeline.precision.${response.last.source}`,
-                  )}{" "}
-                  / {String(response.last.resolution)} ns
-                </>
-              ) : null}
-            </dd>
-            <dt>{t("workbench.timeline.elapsed")}</dt>
-            <dd>
-              {response.attributionKnown ? (
-                <code>{timingMilliseconds(last)} ms</code>
-              ) : (
-                t("workbench.timeline.indeterminate")
-              )}
-            </dd>
-            <dt>{t("workbench.timeline.span")}</dt>
-            <dd>
-              <code>{timingMilliseconds(last - first)} ms</code>
-            </dd>
-            <dt>{t("workbench.timeline.bytes")}</dt>
-            <dd>
-              <code>
-                #{String(response.first.event)}–#{String(response.last.event)} ·
-                [{String(response.byteStart)}, {String(response.byteEnd)})
-              </code>
-            </dd>
-            {response.exceptionCode !== undefined ? (
-              <>
-                <dt>{t("workbench.timeline.exception")}</dt>
-                <dd>
-                  <code>{response.exceptionCode}</code>
-                </dd>
-              </>
-            ) : null}
-          </>
-        ) : null}
-        {attempt.ignoredFrames ? (
-          <>
-            <dt>{t("workbench.timeline.ignored")}</dt>
-            <dd>
-              <code>{attempt.ignoredFrames}</code>
-            </dd>
-          </>
-        ) : null}
-      </dl>
-    </>
-  );
-}
 
 const requestTextLimit = 2048;
 
@@ -217,19 +88,8 @@ export default function ModbusTimelineTool({
     timeoutDraft.reset();
     lateDraft.reset();
   }
-  const [report, setReport] = useState<
-    ReturnType<typeof parseModbusTimeline> & {
-      requestHex: string;
-      draftKey: string;
-      broadcast: boolean;
-      transport: ModbusTransport;
-      routing?: "gateway" | "direct";
-      timeout: number;
-      late: number;
-      retryLimit: number;
-      latency?: { min: bigint; max: bigint; count: number };
-    }
-  >();
+  const [report, setReport] = useState<TimelineReport>();
+  const result = useRef<HTMLElement>(null);
   const previousSamples = useRef<{ key: string; values: bigint[] }>(undefined);
   const action = useModbusAction(access);
   const parsed = useMemo(() => {
@@ -248,6 +108,9 @@ export default function ModbusTimelineTool({
         "value" in pdu ? [pdu.value] : "values" in pdu ? pdu.values : undefined;
       return {
         broadcast,
+        unit: packet.unitId,
+        address: pdu.address,
+        code: String(pdu.functionCode).padStart(2, "0"),
         write: values && {
           unit: packet.unitId,
           transactionId:
@@ -425,7 +288,9 @@ export default function ModbusTimelineTool({
       setReport({
         ...timeline,
         draftKey,
-        broadcast: frame.broadcast,
+        unit: frame.unit,
+        address: frame.address,
+        code: frame.code,
         requestHex: frame.requestHex,
         transport,
         ...(transport === "tcp" && { routing }),
@@ -437,13 +302,18 @@ export default function ModbusTimelineTool({
     });
   }
 
-  const lastAttempt = report?.attempts.at(-1);
-  const axis = report
-    ? timelineAxis(
-        report.attempts,
-        BigInt(report.timeout + report.late) * 1_000_000n,
-      )
-    : undefined;
+  const hasReport = !!report;
+  useLayoutEffect(() => {
+    // 只在提交区仍可见时露出新结果，不拉回已经离开的用户，也不抢焦点。
+    const button = trigger.current;
+    const status = result.current?.querySelector('[role="status"]');
+    if (!hasReport || !button || !status) return;
+    const active = document.activeElement;
+    if (active !== document.body && !button.form?.contains(active)) return;
+    const bounds = button.getBoundingClientRect();
+    if (bounds.bottom <= 0 || bounds.top >= window.innerHeight) return;
+    status.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [hasReport]);
   return (
     <details
       data-protocol-tool="timeline"
@@ -714,89 +584,14 @@ export default function ModbusTimelineTool({
       )}
       {report ? (
         <section
-          className="mt-3 space-y-2"
+          ref={result}
+          className="mt-2 space-y-2 border-t border-border pt-2"
           aria-label={t("workbench.timeline.result")}
         >
-          {report.draftKey !== draftKey && (
-            <p className="font-medium">{t("workbench.timeline.prior")}</p>
-          )}
-          <p className="text-xs">
-            {t("workbench.timeline.submitted")} ·{" "}
-            {report.transport.toUpperCase()}
-            {report.routing ? (
-              <> · {t(`workbench.modbus.${report.routing}`)}</>
-            ) : null}
-            <code className="block break-words">{report.requestHex}</code>
-          </p>
-          {!report.broadcast ? (
-            <div role="status" className="space-y-1 text-xs">
-              {lastAttempt && (
-                <span className="sr-only">
-                  {t(`workbench.timeline.outcome.${lastAttempt.outcome}`)}
-                </span>
-              )}
-              <p>
-                {t("workbench.timeline.deadline")} {report.timeout} ms ·{" "}
-                {t("workbench.timeline.lateWindow")} {report.late} ·{" "}
-                {t("workbench.timeline.timeouts")}{" "}
-                {
-                  report.attempts.filter(
-                    (attempt) => attempt.outcome === "response_timeout",
-                  ).length
-                }
-                /{report.attempts.length}
-                {" · "}
-                {t("workbench.timeline.lateCount")}{" "}
-                {
-                  report.attempts.filter((attempt) => attempt.response?.late)
-                    .length
-                }
-              </p>
-              {report.retryLimit > 0 && (
-                <p className="font-medium">
-                  {t("workbench.timeline.retryCount", {
-                    count: report.attempts.length - 1,
-                    limit: report.retryLimit,
-                  })}
-                  {report.retryStopped && (
-                    <>
-                      {" "}
-                      · {t(`workbench.timeline.stop.${report.retryStopped}`)}
-                    </>
-                  )}
-                </p>
-              )}
-            </div>
-          ) : null}
-          {report.turnaroundMs !== undefined ? (
-            <p role="status">
-              {t("workbench.timeline.broadcast")}{" "}
-              <code>{report.turnaroundMs} ms</code>
-            </p>
-          ) : (
-            <ol className="divide-y divide-border">
-              {report.attempts.map((attempt, index) => (
-                <li key={attempt.operationId} className="space-y-1 py-2">
-                  <h3 className="text-sm font-medium">
-                    {t("workbench.timeline.attempt")} {index + 1} ·{" "}
-                    {t(`workbench.timeline.outcome.${attempt.outcome}`)}
-                    {attempt.transactionId !== undefined ? (
-                      <>
-                        {" "}
-                        · <code>ID {attempt.transactionId}</code>
-                      </>
-                    ) : null}
-                  </h3>
-                  <AttemptTiming
-                    attempt={attempt}
-                    timeout={report.timeout}
-                    lateWindow={report.late}
-                    axis={axis}
-                  />
-                </li>
-              ))}
-            </ol>
-          )}
+          <ModbusTimelineResult
+            report={report}
+            prior={report.draftKey !== draftKey}
+          />
           {report.latency ? (
             <div className="flex flex-wrap items-center gap-2 text-xs">
               <span>
