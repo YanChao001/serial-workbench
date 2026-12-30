@@ -1612,16 +1612,16 @@
   background-color: var(--primary);
 }
 .workbench-source-ink [data-source-token="hex"] {
-  color: var(--primary);
+  color: var(--code-number);
 }
 .workbench-source-ink [data-source-token="comment"] {
-  color: var(--muted-foreground);
+  color: var(--code-comment);
 }
 .workbench-source-ink [data-source-token="string"] {
-  color: var(--chart-2, var(--foreground));
+  color: var(--code-string);
 }
 .workbench-source-ink [data-source-token="escape"] {
-  color: var(--chart-4, var(--foreground));
+  color: var(--code-keyword);
 }
 .workbench-mixed-source {
   height: 8rem;

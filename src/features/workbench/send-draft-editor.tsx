@@ -25,7 +25,7 @@ import {
   readSelection,
   restoreSelection,
 } from "./draft-position";
-import { useDraftInput } from "./use-draft-input";
+import { keepComposition, useDraftInput } from "./use-draft-input";
 import { CLIENT_DRAFT_MAX_BYTES } from "@/lib/client-settings";
 import {
   editMultilineDraft,
@@ -52,6 +52,7 @@ type DraftEditorProps = Omit<
   value: string;
   onValueChange: (value: string) => void;
   grammar: SendDraftGrammar;
+  composing: boolean;
   positionOwner?: DraftOwner;
   editLabels?: {
     indent: string;
@@ -65,6 +66,7 @@ export function SendDraftEditor({
   value,
   onValueChange,
   grammar,
+  composing,
   positionOwner,
   editLabels,
   className,
@@ -179,7 +181,7 @@ export function SendDraftEditor({
       history.current = { undo: [], redo: [] };
     }
     syncScroll(target);
-  }, [grammar, input, syncScroll, value]);
+  }, [composing, grammar, input, syncScroll, value]);
 
   const ownerStore = positionOwner?.drafts;
   const ownerKey = positionOwner?.draftKey;
@@ -280,7 +282,8 @@ export function SendDraftEditor({
     [lineCount],
   );
   const painted = useMemo(() => {
-    if (source.length > CLIENT_DRAFT_MAX_BYTES) return undefined;
+    // 选词底色由系统绘制。此时透明文本会被底色盖住，改用原生文字。
+    if (composing || source.length > CLIENT_DRAFT_MAX_BYTES) return undefined;
     const tokens = sendDraftTokens(source, grammar);
     if (!tokens.length) return undefined;
     let offset = 0;
@@ -295,7 +298,7 @@ export function SendDraftEditor({
       ];
     });
     return [...parts, source.slice(offset)];
-  }, [grammar, source]);
+  }, [composing, grammar, source]);
   // A draft without line breaks keeps the soft wrapping of the plain send field.
   const softWrap = lineCount === 1;
   const editor = (
@@ -382,7 +385,8 @@ export function SendDraftEditor({
             type="button"
             size="sm"
             variant="outline"
-            disabled={props.readOnly || props.disabled}
+            {...(composing && keepComposition)}
+            disabled={composing || props.readOnly || props.disabled}
             onClick={() => perform(command)}
           >
             {editLabels[command]}

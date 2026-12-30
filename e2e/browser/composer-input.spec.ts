@@ -1,7 +1,7 @@
 /// <reference lib="dom" />
 import { expect, test } from "@playwright/test";
 import { seedWorkbenchFixture } from "./workbench.fixture";
-import { withComposition } from "./keyboard";
+import { confirmWhilePressed, withComposition } from "./keyboard";
 import { en } from "../../src/i18n/en";
 import { zhCN } from "../../src/i18n/zh-CN";
 
@@ -497,31 +497,15 @@ for (const action of ["send", "saveDrafts", "clearDraft"] as const) {
     await withComposition(page, async (compose, commit) => {
       await compose("ceshi");
       await expect(draft).toHaveValue("AT+ceshi");
-      await expect(button).toBeDisabled();
       await panel.screenshot({
         path: info.outputPath("composing-" + action + ".png"),
       });
-      const box = await button.boundingBox();
-      if (!box) throw new Error("Missing draft action");
-      // 复现按下、失焦到点击的实际顺序，不等选词结束后再点击。
-      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-      await page.evaluate(
-        () =>
-          new Promise<void>((resolve) =>
-            requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
-          ),
-      );
-      expect(await snapshot()).toEqual(initial);
-      await expect(draft).toHaveValue("AT+ceshi");
-      await expect(draft).toBeFocused();
-      // 释放前确认选词，原按压也不应被重新启用的按钮接管。
-      await page.mouse.down();
-      try {
+      await confirmWhilePressed(page, button, async () => {
+        expect(await snapshot()).toEqual(initial);
+        await expect(draft).toHaveValue("AT+ceshi");
+        await expect(draft).toBeFocused();
         await commit("测试");
-        await expect(button).toBeEnabled();
-      } finally {
-        await page.mouse.up();
-      }
+      });
     });
     await expect(draft).toHaveValue("AT+测试");
     expect(await snapshot()).toEqual(initial);
