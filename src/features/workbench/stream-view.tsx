@@ -2963,6 +2963,70 @@ export function StreamView({
       </div>
     );
   }
+  const totalsBar = (
+    <div className="workbench-stream-totals" aria-live="off">
+      <div className="workbench-stream-status">
+        {frozen && <span>{labels.displayPaused}</span>}
+        {frozen && pendingCount > 0 && (
+          <span className="workbench-pending-count">
+            {labels.pendingUpdates.replace(
+              "{count}",
+              pendingCount.toLocaleString(),
+            )}
+          </span>
+        )}
+        {reviewed && !frozen && (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={resumeAndFocus}
+            onKeyDown={guardControlActivation}
+            aria-label={labels.returnToLatest}
+            title={labels.returnToLatest}
+            className="workbench-follow-latest"
+          >
+            {pendingCount > 0
+              ? labels.newUpdates.replace(
+                  "{count}",
+                  pendingCount.toLocaleString(),
+                )
+              : labels.returnToLatest}
+            <ArrowDown aria-hidden="true" />
+          </Button>
+        )}
+        {(trimmed || sourceTrimmed) && (
+          <span
+            className="workbench-stream-retention"
+            role="status"
+            aria-description={
+              trimmed ? labels.historyHint : labels.sourceTrimmedHint
+            }
+            title={trimmed ? labels.historyHint : labels.sourceTrimmedHint}
+          >
+            {trimmed ? labels.historyTrimmed : labels.sourceTrimmed}
+          </span>
+        )}
+      </div>
+      {onInspectMetrics && (
+        <WorkbenchIconButton
+          className="workbench-stream-metrics"
+          label={labels.metrics}
+          aria-haspopup="dialog"
+          onClick={(event) => onInspectMetrics(event.currentTarget)}
+        >
+          <Gauge aria-hidden="true" />
+        </WorkbenchIconButton>
+      )}
+      <span role="group" aria-label={labels.displayedTxBytes}>
+        <ArrowUp aria-hidden="true" />
+        {formatByteSize(totals.tx)}
+      </span>
+      <span role="group" aria-label={labels.displayedRxBytes}>
+        <ArrowDown aria-hidden="true" />
+        {formatByteSize(totals.rx)}
+      </span>
+    </div>
+  );
   return (
     <section
       aria-label={labels.terminal}
@@ -3156,8 +3220,14 @@ export function StreamView({
           </div>
         </form>
       )}
-      <div className="workbench-receive-frame app-reading-surface">
-        <WindowReadingFrost />
+      <div
+        className={
+          terminalPage
+            ? "contents"
+            : "workbench-receive-frame app-reading-surface"
+        }
+      >
+        {!terminalPage && <WindowReadingFrost />}
         {visibleChartSelection && (
           <output
             aria-label={labels.chartReceiveBytes}
@@ -3184,6 +3254,7 @@ export function StreamView({
           >
             <AnsiScreen
               key={terminalPage ? "page" : "inline"}
+              pageFooter={terminalPage ? totalsBar : undefined}
               pageTools={
                 terminalPage ? (
                   <>
@@ -3444,68 +3515,7 @@ export function StreamView({
             </div>
           </div>
         </StreamContextMenu>
-        <div className="workbench-stream-totals" aria-live="off">
-          <div className="workbench-stream-status">
-            {frozen && <span>{labels.displayPaused}</span>}
-            {frozen && pendingCount > 0 && (
-              <span className="workbench-pending-count">
-                {labels.pendingUpdates.replace(
-                  "{count}",
-                  pendingCount.toLocaleString(),
-                )}
-              </span>
-            )}
-            {reviewed && !frozen && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={resumeAndFocus}
-                onKeyDown={guardControlActivation}
-                aria-label={labels.returnToLatest}
-                title={labels.returnToLatest}
-                className="workbench-follow-latest"
-              >
-                {pendingCount > 0
-                  ? labels.newUpdates.replace(
-                      "{count}",
-                      pendingCount.toLocaleString(),
-                    )
-                  : labels.returnToLatest}
-                <ArrowDown aria-hidden="true" />
-              </Button>
-            )}
-            {(trimmed || sourceTrimmed) && (
-              <span
-                className="workbench-stream-retention"
-                role="status"
-                aria-description={
-                  trimmed ? labels.historyHint : labels.sourceTrimmedHint
-                }
-                title={trimmed ? labels.historyHint : labels.sourceTrimmedHint}
-              >
-                {trimmed ? labels.historyTrimmed : labels.sourceTrimmed}
-              </span>
-            )}
-          </div>
-          {onInspectMetrics && (
-            <WorkbenchIconButton
-              className="workbench-stream-metrics"
-              label={labels.metrics}
-              aria-haspopup="dialog"
-              onClick={(event) => onInspectMetrics(event.currentTarget)}
-            >
-              <Gauge aria-hidden="true" />
-            </WorkbenchIconButton>
-          )}
-          <span role="group" aria-label={labels.displayedTxBytes}>
-            <ArrowUp aria-hidden="true" />
-            {formatByteSize(totals.tx)}
-          </span>
-          <span role="group" aria-label={labels.displayedRxBytes}>
-            <ArrowDown aria-hidden="true" />
-            {formatByteSize(totals.rx)}
-          </span>
-        </div>
+        {!terminalPage && totalsBar}
       </div>
       <WorkbenchNotice
         inline={readDenied && readDenialInline}

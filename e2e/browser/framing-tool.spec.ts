@@ -7478,6 +7478,62 @@ test("bus load marks earlier windows as uncovered after moving to the next frame
   await expect(dialog.getByText(/^Requested events /)).toHaveCount(0);
 });
 
+for (const language of ["zh", "en"] as const) {
+  test(`terminal page aligns its toolbar and fills the reading surface (${language})`, async ({
+    page,
+  }, info) => {
+    const zh = language === "zh";
+    await page.setViewportSize({ width: 1120, height: 740 });
+    await seedWorkbenchFixture(page, {
+      language,
+      theme: zh ? "dark" : "light",
+      motion: "reduced",
+    });
+    await page.goto("./#/");
+    const receive = page.locator(".workbench-receive-toolbar");
+    await expect(receive).toBeVisible();
+    const row = (await receive.boundingBox())!;
+    await page.goto("./#/terminal");
+    const screen = page.locator(".workbench-ansi-screen");
+    const toolbar = page.locator(".workbench-ansi-tools");
+    const footer = page.locator(".workbench-stream-totals");
+    await expect(screen.locator(".xterm-screen")).toBeVisible();
+    await expect(
+      toolbar.locator(".workbench-ansi-history summary"),
+    ).toContainText(/\d+ × \d+/);
+    await page.screenshot({
+      path: info.outputPath("terminal-" + language + ".png"),
+    });
+    const bar = (await toolbar.boundingBox())!;
+    const surface = (await page.locator(".workbench-ansi-body").boundingBox())!;
+    const viewport = (await screen.boundingBox())!;
+    const stats = (await footer.boundingBox())!;
+    expect(bar.height).toBeCloseTo(row.height, 0);
+    expect(bar.x).toBeCloseTo(row.x, 0);
+    expect(surface.x).toBeCloseTo(bar.x, 0);
+    expect(surface.width).toBeCloseTo(bar.width, 0);
+    expect(surface.y).toBeCloseTo(bar.y + bar.height, 0);
+    expect(viewport.y + viewport.height).toBeCloseTo(stats.y, 0);
+    expect(surface.y + surface.height).toBeCloseTo(stats.y + stats.height, 0);
+    const controls = await toolbar
+      .locator(
+        ':is([data-slot="select-trigger"], .workbench-icon-button, [role="switch"]):not(details *), .workbench-ansi-panels > details',
+      )
+      .evaluateAll((nodes) =>
+        nodes.map((node) => {
+          const { y, height } = node.getBoundingClientRect();
+          return y + height / 2;
+        }),
+      );
+    expect(controls).toHaveLength(7);
+    for (const center of controls)
+      expect(center).toBeCloseTo(bar.y + bar.height / 2, 0);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+  });
+}
+
 test("direct tool routes and browser history keep one workspace without opening a device", async ({
   page,
 }, info) => {

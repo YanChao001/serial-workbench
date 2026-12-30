@@ -67,8 +67,9 @@ export function AnsiHistoryControls({
         <span className="ansi-tool-label">
           {labels.ansiScrollback} · {labels.ansiScrollbackLimit}{" "}
           {limit.toLocaleString()}
+          {snapshot && " · "}
         </span>
-        {snapshot && " · " + snapshot.cols + " × " + snapshot.rows}
+        {snapshot && snapshot.cols + " × " + snapshot.rows}
         {snapshot?.lostEarlierLines && ` · ${labels.ansiScrollbackTrimmed}`}
       </summary>
       <div className="grid min-w-0 gap-2 px-3 pb-2">
