@@ -1305,6 +1305,11 @@
   background: color-mix(in oklab, var(--primary) 12%, transparent);
   box-shadow: -3px 0 var(--primary);
 }
+.workbench-stream-row[data-search-target] .workbench-payload mark {
+  color: var(--primary-foreground);
+  background: var(--primary);
+  scroll-margin-inline: 1.5rem;
+}
 .workbench-stream-row:focus,
 .workbench-payload:focus-visible {
   outline: 1px solid var(--ring);

@@ -27,8 +27,8 @@ export type LongRecordReading = {
 };
 
 type LongRecordHighlight = {
-  track: (id: string, text?: string) => void;
-  render: (text: string) => ReactNode;
+  track?: (id: string, text?: string) => void;
+  render: (text: string, offset: bigint, end: bigint) => ReactNode;
 };
 
 export function LongStreamRecordView({
@@ -224,7 +224,9 @@ function LongRecordPage({
           aria-label={labels.text}
           tabIndex={0}
         >
-          {highlight ? highlight.render(content.text) : content.text}
+          {highlight
+            ? highlight.render(content.text, content.offset, content.end)
+            : content.text}
         </pre>
       )}
       {mode !== "text" && (

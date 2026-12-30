@@ -2355,6 +2355,89 @@ test("hiding TX discards the byte selection but keeps an identical RX and receip
   );
 });
 
+test("find reveals the exact text at the end of an unwrapped line after changing encoding", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 460, height: 650 });
+  await seedWorkbenchFixture(page, { sidebarCollapsed: true, language: "en" });
+  await page.goto("./#/");
+  await page.getByRole("button", { name: "Open Virtual serial" }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.workbenchFixture.rawSubscriptions.length),
+    )
+    .toBe(1);
+  const terminal = page.getByRole("region", { name: "Receive", exact: true });
+  const log = terminal.getByRole("log");
+  const source = workbenchStreamItems().find(
+    (item) => item.kind === "source" && item.event.kind === "rx",
+  );
+  if (source?.kind !== "source") throw Error("Missing RX fixture");
+  const needle = "通道07";
+  const prefix = needle + " / " + "DATA ".repeat(180) + "🔋";
+  const line = prefix + needle;
+  const bytes = Buffer.from(line, "utf16le");
+  await page.evaluate(
+    (items) => window.workbenchFixture.emitRaw(items),
+    [
+      {
+        kind: "source",
+        event: {
+          ...source.event,
+          payload: {
+            byteStart: "0",
+            byteEnd: String(bytes.length),
+            bytesBase64: bytes.toString("base64"),
+          },
+        },
+      },
+    ],
+  );
+  await choose(page, en["workbench.receiveEncoding"], "UTF-16 LE");
+  await terminal
+    .getByRole("button", { name: "Display options", exact: true })
+    .click();
+  const wrap = page.getByRole("switch", { name: "Wrap received text" });
+  await wrap.click();
+  await wrap.press("Escape");
+  const payload = log.locator("[data-unwrapped]");
+  await expect(payload).toHaveText(line);
+  await terminal.getByRole("button", { name: "Search bytes" }).click();
+  const input = terminal.getByRole("textbox", { name: "Search bytes" });
+  await input.fill(needle);
+  const result = terminal
+    .locator(".workbench-stream-search")
+    .getByRole("status");
+  await expect(result).toContainText("1/2");
+  await input.press("Enter");
+  await expect(result).toContainText("2/2");
+  await expect(result).toContainText("@" + String(prefix.length * 2));
+  await expect
+    .poll(() => payload.evaluate((el) => el.scrollLeft), { timeout: 2500 })
+    .toBeGreaterThan(0);
+  const marked = payload.locator("mark");
+  await expect(marked).toHaveText(needle);
+  await expect(marked).toBeInViewport({ ratio: 1 });
+  await expect(input).toBeFocused();
+  await page.screenshot({ path: info.outputPath("matched-tail.png") });
+  await marked.evaluate((el) => window.getSelection()?.selectAllChildren(el));
+  expect(await selectedCopy(payload)).toBe(needle);
+  await input.focus();
+  await page.setViewportSize({ width: 360, height: 650 });
+  await expect(marked).toBeInViewport({ ratio: 1 });
+  await input.press("Shift+Enter");
+  await expect(result).toContainText("1/2");
+  await expect(marked).toBeInViewport({ ratio: 1 });
+  await expect.poll(() => payload.evaluate((el) => el.scrollLeft)).toBe(0);
+  await payload.evaluate((el) => window.getSelection()?.selectAllChildren(el));
+  expect(await selectedCopy(payload)).toBe(line);
+  await input.fill("");
+  await expect(marked).toHaveCount(0);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
 test("filters regex matches across receive records and isolates transmit search and view", async ({
   page,
 }, info) => {
@@ -2455,6 +2538,7 @@ test("filters regex matches across receive records and isolates transmit search 
       animations: "disabled",
     });
   await capture("search-rx");
+  await expect(targets.locator("mark")).toHaveText(["HIT-", "END"]);
   expect.soft(await offsets()).toEqual([
     ["rx", "0"],
     ["rx", "11"],
@@ -2463,6 +2547,7 @@ test("filters regex matches across receive records and isolates transmit search 
   await input.press("Enter");
   await expect(result).toContainText("2/2");
   await capture("search-tx");
+  await expect(targets.locator("mark")).toHaveText("HIT-TX");
   const display = terminal.getByRole("button", {
     name: en["workbench.tools.displayOptions"],
   });
