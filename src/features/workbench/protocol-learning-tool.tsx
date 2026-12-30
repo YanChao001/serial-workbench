@@ -4,7 +4,11 @@ import { guardControlActivation } from "@/commands/guard-action-enter";
 import { OptionsSelect } from "@/components/options-select";
 import { Button } from "@/components/ui/button";
 import { JsonTextarea } from "./json-textarea";
-import { keepComposition, useDraftInput } from "./use-draft-input";
+import {
+  keepComposition,
+  useDraftInput,
+  useDraftPreedit,
+} from "./use-draft-input";
 import {
   readDraftPosition,
   restoreDraftPosition,
@@ -72,8 +76,12 @@ export default function ProtocolLearningTool({
   if (page.inspection !== inspection)
     setPage({ inspection, version: page.version + 1 });
   const [draft, setDraft] = useState<Draft>();
-  const [preedit, setPreedit] = useState<string>();
-  const composing = preedit !== undefined;
+  const { composing, input, reset } = useDraftPreedit(
+    draft?.text ?? "",
+    (text) => {
+      if (draft) changeDraft({ ...draft, manual: true, text });
+    },
+  );
   const [saved, setSaved] = useState<Draft>();
   const [discarded, setDiscarded] = useState<{
     draft: Draft;
@@ -130,7 +138,7 @@ export default function ProtocolLearningTool({
   }, [draft, editor]);
 
   function changeDraft(next: Draft | undefined, position?: DraftPosition) {
-    setPreedit(undefined);
+    reset();
     pendingPosition.current = position;
     setDraft(next);
     setNotice(undefined);
@@ -231,7 +239,7 @@ export default function ProtocolLearningTool({
               id={id + "-draft"}
               ref={editor}
               rows={9}
-              value={preedit ?? draft.text}
+              {...input}
               readOnly={request.busy}
               aria-invalid={!!validation}
               aria-describedby={
@@ -242,17 +250,6 @@ export default function ProtocolLearningTool({
                     : undefined
               }
               className="max-h-64 min-w-0 overflow-y-auto"
-              onCompositionChange={(active, text) => {
-                if (active) setPreedit(text);
-                else if (text !== draft.text)
-                  changeDraft({ ...draft, manual: true, text });
-                else setPreedit(undefined);
-              }}
-              onChange={({ currentTarget }) => {
-                const text = currentTarget.value;
-                if (composing) setPreedit(text);
-                else changeDraft({ ...draft, manual: true, text });
-              }}
             />
           </div>
           {validation && (

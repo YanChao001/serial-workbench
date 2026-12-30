@@ -1,5 +1,9 @@
 import { rejectLongHex } from "./automation-hex";
-import { repeatEnterAfterTab } from "./keyboard";
+import {
+  confirmWhilePressed,
+  repeatEnterAfterTab,
+  withComposition,
+} from "./keyboard";
 import { holdWorkbenchChunk } from "./hold-workbench-chunk";
 import {
   releaseAfterEdit,
@@ -159,6 +163,76 @@ test("a recorded sequence survives dismissal while the editor loads", async ({
     ),
   ).toEqual({ sent: ["QQ=="], ran: false });
 });
+
+for (const label of ["Run sequence", "Save JSON"]) {
+  test(`sequence composition blocks ${label} even for a valid byte`, async ({
+    page,
+  }, info) => {
+    await seedWorkbenchFixture(page, {
+      automation: { action, state: "ready" },
+    });
+    await selectSerial(page);
+    const dialog = await openSequence(page);
+    const editor = dialog.getByRole("textbox", {
+      name: "Sequence definition (JSON)",
+    });
+    const text = '{"version":1,"steps":[{"kind":"send","hex":"41"}]}';
+    await editor.fill(text);
+    await editor.evaluate((field: HTMLTextAreaElement) => {
+      const pos = field.value.indexOf("41");
+      field.setSelectionRange(pos, pos + 2);
+    });
+    const button = dialog.getByRole("button", { name: label, exact: true });
+    await withComposition(page, async (compose, commit) => {
+      await compose("fa");
+      await expect(editor).toHaveValue(text.replace("41", "fa"));
+      await expect(dialog.getByText("Send 41", { exact: true })).toBeVisible();
+      await expect(
+        dialog.getByRole("button", { name: "Load example" }),
+      ).toBeDisabled();
+      await button.scrollIntoViewIfNeeded();
+      await dialog.screenshot({
+        path: info.outputPath("preedit-sequence.png"),
+      });
+      await confirmWhilePressed(page, button, async () => {
+        await expect(editor).toBeFocused();
+        await commit("42");
+      });
+    });
+    const confirmed = text.replace("41", "42");
+    await expect(editor).toHaveValue(confirmed);
+    await expect(dialog.getByText("Send 42", { exact: true })).toBeVisible();
+    const requests = () =>
+      page.evaluate(
+        (id) =>
+          window.workbenchFixture.invocations
+            .filter((call) => call.actionId === id)
+            .map((call) => call.params),
+        builtinCommandSequenceAction,
+      );
+    expect(
+      await page.evaluate(() => window.workbenchFixture.savedTextExports),
+    ).toEqual([]);
+    expect(await requests()).toEqual([]);
+    await expect(editor).toBeFocused();
+    await button.press("Enter");
+    if (label === "Run sequence") {
+      await expect
+        .poll(requests)
+        .toEqual([expect.objectContaining({ definition: confirmed })]);
+      expect(
+        await page.evaluate(() => window.workbenchFixture.savedTextExports),
+      ).toEqual([]);
+    } else {
+      await expect
+        .poll(() =>
+          page.evaluate(() => window.workbenchFixture.savedTextExports),
+        )
+        .toEqual([{ name: "command-sequence.json", content: confirmed }]);
+      expect(await requests()).toEqual([]);
+    }
+  });
+}
 
 test("command sequence previews configured branches and submits the current cursor only when run", async ({
   page,
@@ -491,6 +565,18 @@ test("a failed binary replacement blocks old bytes until that input is repaired"
   }
   await tail.fill("BB");
   await choose("payload", [0xaa]);
+  await expect(run).toBeEnabled();
+  const editor = dialog.getByRole("textbox", {
+    name: "Sequence definition (JSON)",
+  });
+  await editor.press("Control+Home");
+  await withComposition(page, async (compose) => {
+    await compose("quxiao");
+    await expect(run).toBeDisabled();
+    await compose("");
+  });
+  await expect(payload).toHaveValue("AA");
+  await expect(tail).toHaveValue("BB");
   await expect(run).toBeEnabled();
   await choose("payload", []);
   const issue = dialog.getByText(/1 and .* bytes/);

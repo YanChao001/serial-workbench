@@ -6,6 +6,7 @@ import {
   type RefObject,
 } from "react";
 import { GuardedActionButton } from "./guarded-action-button";
+import { keepComposition } from "./use-draft-input";
 import { useI18n, type DictKey } from "@/providers/i18n";
 import type { ScheduleAccess } from "./use-schedule-admission";
 
@@ -19,6 +20,7 @@ export function ScheduleStartButton({
   onInterrupt,
   onClick,
   disabled,
+  composing = false,
   size = "sm",
   ref,
   children,
@@ -31,6 +33,7 @@ export function ScheduleStartButton({
   onInterrupt: () => void;
   onClick: () => void;
   disabled: boolean;
+  composing?: boolean;
   size?: "sm" | "default";
   ref?: RefObject<HTMLButtonElement | null>;
   children: ReactNode;
@@ -51,6 +54,7 @@ export function ScheduleStartButton({
       onInterrupt={onInterrupt}
       scope={JSON.stringify([
         draft.revision,
+        composing,
         actionId,
         restriction,
         access?.session.revision,
@@ -58,7 +62,8 @@ export function ScheduleStartButton({
       ])}
       aria-describedby={destinationId}
       onClick={onClick}
-      disabled={!access || !actionId || !!restriction || disabled}
+      {...(composing && keepComposition)}
+      disabled={composing || !access || !actionId || !!restriction || disabled}
     >
       {children}
     </GuardedActionButton>
