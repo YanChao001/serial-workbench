@@ -421,6 +421,8 @@ export type WorkbenchFixture = {
   automationCursorScope?: string;
   automationObserveFailures: number;
   automationReadFailures: number;
+  holdAutomationRead?: boolean;
+  releaseAutomationRead?: () => void;
   denyAutomationObservation?: boolean;
   finishAutomationCancellation: () => void;
   automationRuleReplyHeld: "preflight" | "admission" | "cancelCheck" | null;
@@ -6069,6 +6071,15 @@ export async function seedWorkbenchFixture(
                   };
                 }
                 const bytes = new TextEncoder().encode(automationFile);
+                const encoded = btoa(automationFile);
+                const fileRef = automationOperation.result.value.resultRef;
+                if (fixture.holdAutomationRead) {
+                  fixture.holdAutomationRead = false;
+                  await new Promise<void>((resolve) => {
+                    fixture.releaseAutomationRead = resolve;
+                  });
+                  delete fixture.releaseAutomationRead;
+                }
                 const digest = new Uint8Array(
                   await crypto.subtle.digest("SHA-256", bytes),
                 );
@@ -6080,13 +6091,13 @@ export async function seedWorkbenchFixture(
                   result: {
                     kind: "file_read",
                     value: {
-                      fileRef: automationOperation.result.value.resultRef,
+                      fileRef,
                       offset: "0",
                       nextOffset: String(bytes.length),
                       totalBytes: String(bytes.length),
                       fingerprint,
                       atEnd: true,
-                      bytesBase64: btoa(automationFile),
+                      bytesBase64: encoded,
                     },
                   },
                 };

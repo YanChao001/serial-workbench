@@ -83,6 +83,7 @@ const highlight = syntaxHighlighting(
 
 export type ScriptEditorHandle = {
   focus(): void;
+  reveal(): void;
   locate(line: number, column: number): void;
 };
 type Report = { from: number; line: number; column: number };
@@ -233,6 +234,12 @@ export function ScriptEditor({
     ref,
     () => ({
       focus: () => editor.current?.focus(),
+      reveal() {
+        const view = editor.current;
+        if (!view) return;
+        view.focus();
+        view.dom.scrollIntoView({ block: "nearest" });
+      },
       locate(line, column) {
         const view = editor.current;
         if (!view) return;

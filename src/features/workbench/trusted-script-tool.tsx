@@ -14,6 +14,10 @@ import {
   type Target,
 } from "@serial-workbench/contracts";
 import { operationControlKey } from "@/lib/operation-cancel";
+import { CodeXml, Logs } from "lucide-react";
+import { CodeBlock } from "@/components/code-block";
+import { WorkbenchIconButton } from "./workbench-icon-button";
+import { isInitialShortcutPress } from "@/commands/shortcuts";
 import { GuardedActionButton } from "./guarded-action-button";
 import { guardControlActivation } from "@/commands/guard-action-enter";
 import { matchesSessionOperation } from "@/lib/host-target";
@@ -111,6 +115,65 @@ async function readResult(
   return { logs, failed: false, text: JSON.stringify(result.value, null, 2) };
 }
 
+function SourceReview({
+  intent,
+  byteCount,
+}: {
+  intent: LocalScriptIntent;
+  byteCount: number;
+}) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState(false);
+  return (
+    <details
+      className="min-w-0"
+      onToggle={(event) => setOpen(event.currentTarget.open)}
+    >
+      <summary
+        className="cursor-pointer text-sm"
+        onKeyDown={(event) => {
+          if (
+            (event.key === "Enter" || event.key === " ") &&
+            !isInitialShortcutPress(event.nativeEvent)
+          )
+            event.preventDefault();
+        }}
+      >
+        {t("trustedScript.source")} ·{" "}
+        {t("trustedScript.bytes", { count: byteCount })}
+      </summary>
+      {open && (
+        <CodeBlock
+          language="typescript"
+          code={intent.source}
+          aria-label={t("trustedScript.source")}
+          className="my-1 max-h-[22dvh] select-text p-2 whitespace-pre-wrap wrap-anywhere"
+        />
+      )}
+      <p className="text-xs text-muted-foreground">
+        {t("trustedScript.digest")}
+      </p>
+      <code className="wrap-anywhere text-xs select-text">
+        {intent.sourceSha256}
+      </code>
+    </details>
+  );
+}
+
+function ReviewLabel({ debug = false }: { debug?: boolean }) {
+  const { t } = useI18n();
+  return (
+    <>
+      <span className="@max-[29rem]/actions:sr-only">
+        {t(debug ? "scriptDebug.review" : "trustedScript.review")}
+      </span>
+      <span aria-hidden="true" className="@min-[29rem]/actions:hidden">
+        {t(debug ? "scriptDebug.reviewShort" : "trustedScript.reviewShort")}
+      </span>
+    </>
+  );
+}
+
 function ScriptOutput({
   operation,
   read,
@@ -190,13 +253,12 @@ function ScriptOutput({
         </>
       )}
       <h4 className="font-medium">{label}</h4>
-      <pre
+      <CodeBlock
+        language={result.failed ? "text" : "json"}
+        code={result.text}
         aria-label={label}
-        tabIndex={0}
-        className="max-h-[30dvh] select-text overflow-auto rounded-md border p-2 wrap-anywhere whitespace-pre-wrap"
-      >
-        {result.text}
-      </pre>
+        className="max-h-[30dvh] min-w-0 select-text rounded-md border p-2 wrap-anywhere whitespace-pre-wrap"
+      />
     </div>
   );
 }
@@ -713,6 +775,14 @@ function ScriptSession({
               >
                 {t("trustedScript.output")}
               </h3>
+              {!historical && resultKey && (
+                <WorkbenchIconButton
+                  label={t("trustedScript.back")}
+                  onClick={() => sourceField.current?.reveal()}
+                >
+                  <CodeXml aria-hidden="true" />
+                </WorkbenchIconButton>
+              )}
               {operation && <SessionIdentity target={operation.target} />}
               <p
                 id={id + "-task"}
@@ -751,19 +821,31 @@ function ScriptSession({
           </section>
         )}
       </div>
-      <div className="workbench-tool-footer">
+      <div className="workbench-tool-footer @container/actions">
         {operation && (
           <p
             ref={statusField}
             id={id + "-status"}
             role="status"
             tabIndex={-1}
-            className="me-auto min-w-0 flex-1 basis-36 text-sm wrap-anywhere"
+            className="me-auto min-w-0 flex-1 basis-36 text-sm wrap-anywhere @max-[29rem]/actions:basis-24"
           >
             {stop?.pending && t("workbench.operation.requestingStop") + " · "}
             {debugStatus ??
               operationText(t, (code) => code ?? "").states[operation.state]}
           </p>
+        )}
+        {!historical && resultKey && (
+          <WorkbenchIconButton
+            label={t("trustedScript.output")}
+            aria-controls={id + "-output"}
+            onClick={() => {
+              outputHeading.current?.focus({ preventScroll: true });
+              outputHeading.current?.scrollIntoView({ block: "start" });
+            }}
+          >
+            <Logs aria-hidden="true" />
+          </WorkbenchIconButton>
         )}
         {pause && (
           <ScriptDebugActions
@@ -801,15 +883,17 @@ function ScriptSession({
             disabled={!access || oversize || Boolean(busy) || Boolean(active)}
             onClick={() => void review(false)}
           >
-            {busy === "preparing"
-              ? t("trustedScript.staging")
-              : busy === "submitting"
-                ? t("trustedScript.submitting")
-                : retry &&
-                    retry.scope === scope &&
-                    !retry.intent.debugBreakpoints
-                  ? t("trustedScript.retry")
-                  : t("trustedScript.review")}
+            {busy === "preparing" ? (
+              t("trustedScript.staging")
+            ) : busy === "submitting" ? (
+              t("trustedScript.submitting")
+            ) : retry &&
+              retry.scope === scope &&
+              !retry.intent.debugBreakpoints ? (
+              t("trustedScript.retry")
+            ) : (
+              <ReviewLabel />
+            )}
           </Button>
         )}
         {!historical && !pause && scriptDebug && (
@@ -818,9 +902,11 @@ function ScriptSession({
             disabled={!access || oversize || Boolean(busy) || Boolean(active)}
             onClick={() => void review(true)}
           >
-            {retry && retry.scope === scope && retry.intent.debugBreakpoints
-              ? t("trustedScript.retry")
-              : t("scriptDebug.review")}
+            {retry && retry.scope === scope && retry.intent.debugBreakpoints ? (
+              t("trustedScript.retry")
+            ) : (
+              <ReviewLabel debug />
+            )}
           </Button>
         )}
       </div>
@@ -869,10 +955,12 @@ function ScriptSession({
                 {confirmation.intent.debugBreakpoints.join(", ")}
               </p>
             )}
-            <p>{t("trustedScript.digest")}</p>
-            <code className="wrap-anywhere text-xs select-text">
-              {confirmation?.intent.sourceSha256}
-            </code>
+            {confirmation && (
+              <SourceReview
+                intent={confirmation.intent}
+                byteCount={byteCount}
+              />
+            )}
           </div>
           <DialogFooter>
             <DialogCancel ref={backButton}>
