@@ -350,6 +350,12 @@ function LibraryContent({
   virtualPairs,
 }: DeviceLibraryProps) {
   const [activeDevice, setActiveDevice] = useState<string>();
+  // 从搜索框进入结果只预览。刷新重排时跟随该设备，改筛选时仍可找回原选择。
+  const [previewDevice, setPreviewDevice] = useState<string>();
+  function selectDevice(key: string) {
+    setPreviewDevice(undefined);
+    setActiveDevice(key);
+  }
   const { source: sourceFor } = useMemo(() => deviceNames(devices), [devices]);
   const [query, setQuery] = useState("");
   const visibleDevices = useMemo(
@@ -357,8 +363,9 @@ function LibraryContent({
     [devices, query],
   );
   const selectedDevice =
-    visibleDevices.find((device) => deviceKey(device) === activeDevice) ??
-    visibleDevices[0];
+    visibleDevices.find(
+      (device) => deviceKey(device) === (previewDevice ?? activeDevice),
+    ) ?? visibleDevices[0];
   const tabs = useRef<HTMLDivElement>(null);
   const refreshButton = useRef<HTMLButtonElement | null>(null);
   const online = useRef<HTMLDivElement>(null);
@@ -404,7 +411,7 @@ function LibraryContent({
     if (device === selectedDevice) heading.current?.focus();
     else inspectKey.current = key;
     if (!visibleDevices.includes(device)) setQuery("");
-    setActiveDevice(key);
+    selectDevice(key);
   }
   const scope = useContext(UnsavedWorkScopeContext);
   const requestLeave = useRequestLeave();
@@ -751,7 +758,10 @@ function LibraryContent({
             className="col-span-full"
             label={labels.filterDevices}
             query={query}
-            onQueryChange={setQuery}
+            onQueryChange={(value) => {
+              setPreviewDevice(undefined);
+              setQuery(value);
+            }}
             result={currentButton}
           />
           <div
@@ -777,6 +787,10 @@ function LibraryContent({
                 aria-pressed={selectedDevice === device}
                 ref={selectedDevice === device ? currentButton : undefined}
                 tabIndex={selectedDevice === device ? 0 : -1}
+                onFocus={() => {
+                  if (selectedDevice === device)
+                    setPreviewDevice(deviceKey(device));
+                }}
                 onKeyDown={(event) => {
                   if (!plainNavigation(event)) return;
                   let next: number;
@@ -801,10 +815,10 @@ function LibraryContent({
                   const button =
                     event.currentTarget.parentElement?.children.item(next);
                   if (!target || !(button instanceof HTMLButtonElement)) return;
-                  setActiveDevice(deviceKey(target));
+                  selectDevice(deviceKey(target));
                   button.focus();
                 }}
-                onClick={() => setActiveDevice(deviceKey(device))}
+                onClick={() => selectDevice(deviceKey(device))}
               />
             ))}
           </div>
@@ -838,7 +852,7 @@ function LibraryContent({
                     aria-current={
                       device === selectedDevice ? "true" : undefined
                     }
-                    onClick={() => setActiveDevice(deviceKey(device))}
+                    onClick={() => selectDevice(deviceKey(device))}
                   />
                 )}
               />

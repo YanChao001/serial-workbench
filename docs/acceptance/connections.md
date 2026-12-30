@@ -100,6 +100,8 @@ Windows 原生枚举测试、39 项 Chromium 用例和 78 项组件用例通过�
 
 ## 串口热插拔（CONN-02）
 
+[#1800](https://github.com/YanChao001/serial-workbench/pull/1800) 在 460 像素窗口用模拟目录选中 COM5，按厂商筛选后用 ↓ 预览 COM4。刷新将 COM8 插到首行时，原先焦点仍在 COM4，选中和详情却跳到 COM8。现三者跟随同一主机和设备，清除筛选恢复 COM5。再用方向键选中 COM8，刷新重排保留选择，清空列表回焦搜索，恢复设备后不抢焦点。零连接、零发送、零工作区写入。
+
 [#1719](https://github.com/YanChao001/serial-workbench/pull/1719) [连接栏回归](../../e2e/browser/connection-notice.spec.ts)在中英文窗口按住打开，依次推送同一虚拟端口的过期和有效目录，等到按钮禁用再启用后松手。没有连接请求，草稿仍在，焦点回到设备选择器。再次明确按 Enter 才打开一次，全程零发送。
 
 [#1641](https://github.com/YanChao001/serial-workbench/pull/1641) [设备库](../../e2e/browser/workbench-tool-layout.spec.ts)在 420 像素宽度接收过期空清单和旧设备，切换在线与最近连接，确认提示保留且没有误报离线。手动刷新遇忙时只在设备库显示一次，重试等待中再按 Enter 不重复枚举。恢复后保留筛选和选择，焦点回当前页签或留在用户已转到的搜索框。核验无障碍报告及零连接、发送和工作区写入。[收藏与重绑](../../src/features/workbench/device-library.test.tsx)显示在线状态未知，恢复后需重新选择候选。以上使用受控对端。

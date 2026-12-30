@@ -1205,6 +1205,69 @@ test("stale catalog stays visible across device tabs and supports a focused refr
   });
 });
 
+test("filtered device focus and details follow the same adapter through reordering and empty recovery", async ({
+  page,
+}, info) => {
+  const { first, second, panel, kept, unplugged, search } =
+    await openDeviceDirectory(page);
+  const publish = (items: DeviceDescriptor[]) =>
+    page.evaluate(
+      (devices) => window.workbenchFixture.publishDeviceDirectory(devices),
+      items,
+    );
+  const other = {
+    ...second,
+    deviceId: "new-adapter",
+    systemName: "COM8",
+    manufacturer: "串口 B",
+  };
+  const added = panel.getByRole("button", { name: "COM8", exact: true });
+  await page.setViewportSize({ width: 460, height: 600 });
+  await search.fill("串口");
+  await search.press("ArrowDown");
+  await expect(unplugged).toBeFocused();
+  await publish([other, first, second]);
+  await expect(added).toBeVisible();
+  await panel.screenshot({ path: info.outputPath("filtered-station.png") });
+  await expect(unplugged).toBeFocused();
+  await expect(unplugged).toHaveAttribute("aria-pressed", "true");
+  await expect(
+    panel.getByRole("heading", { name: "COM4", exact: true }),
+  ).toBeVisible();
+  await search.press("Escape");
+  await expect(kept).toHaveAttribute("aria-pressed", "true");
+  await search.fill("串口");
+  await search.press("ArrowDown");
+  await expect(added).toBeFocused();
+  await added.press("End");
+  await unplugged.press("ArrowUp");
+  await expect(added).toBeFocused();
+  await publish([first, other, second]);
+  await expect(
+    panel.getByRole("toolbar").getByRole("button").first(),
+  ).toHaveAccessibleName("COM4");
+  await expect(added).toBeFocused();
+  await expect(
+    panel.getByRole("heading", { name: "COM8", exact: true }),
+  ).toBeVisible();
+  await publish([]);
+  await expect(search).toBeFocused();
+  await expect(search).toHaveValue("串口");
+  await expect(added).toHaveCount(0);
+  await publish([other, first]);
+  await expect(added).toHaveAttribute("aria-pressed", "true");
+  await expect(search).toBeFocused();
+  await search.press("ArrowDown");
+  await expect(added).toBeFocused();
+  expect(
+    await page.evaluate(() => ({
+      connected: window.workbenchFixture.connectCalls,
+      written: window.workbenchFixture.sentBytes,
+      saved: window.workbenchFixture.workspaceWrites,
+    })),
+  ).toEqual({ connected: [], written: [], saved: [] });
+});
+
 test("the open device library follows unplug, recovery and replug in place", async ({
   page,
 }) => {
