@@ -3,8 +3,8 @@ import type { StreamItem } from "@serial-workbench/contracts";
 import { guardControlActivation } from "@/commands/guard-action-enter";
 import { OptionsSelect } from "@/components/options-select";
 import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
-import { useDraftInput } from "./use-draft-input";
+import { JsonTextarea } from "./json-textarea";
+import { keepComposition, useDraftInput } from "./use-draft-input";
 import {
   readDraftPosition,
   restoreDraftPosition,
@@ -72,6 +72,8 @@ export default function ProtocolLearningTool({
   if (page.inspection !== inspection)
     setPage({ inspection, version: page.version + 1 });
   const [draft, setDraft] = useState<Draft>();
+  const [preedit, setPreedit] = useState<string>();
+  const composing = preedit !== undefined;
   const [saved, setSaved] = useState<Draft>();
   const [discarded, setDiscarded] = useState<{
     draft: Draft;
@@ -128,6 +130,7 @@ export default function ProtocolLearningTool({
   }, [draft, editor]);
 
   function changeDraft(next: Draft | undefined, position?: DraftPosition) {
+    setPreedit(undefined);
     pendingPosition.current = position;
     setDraft(next);
     setNotice(undefined);
@@ -136,7 +139,7 @@ export default function ProtocolLearningTool({
   }
   async function saveDraft(signal?: AbortSignal) {
     signal?.throwIfAborted();
-    if (!draft || validation || saving.current)
+    if (!draft || composing || validation || saving.current)
       throw new LearningError(t("workbench.learning.invalidDraft"));
     saving.current = true;
     setAttempt(draft);
@@ -155,10 +158,10 @@ export default function ProtocolLearningTool({
   useUnsavedWork({
     id,
     label: t("workbench.learning.title"),
-    dirty,
+    dirty: dirty || composing,
     retainAfterUnmount: false,
     save:
-      draft && !validation && !request.busy
+      draft && !composing && !validation && !request.busy
         ? async (signal) => {
             if (!(await saveDraft(signal)))
               throw new LearningError(t("workbench.learning.saveCancelled"));
@@ -190,9 +193,9 @@ export default function ProtocolLearningTool({
           items={items}
           access={access}
           onRevealSource={onRevealSource}
-          locked={dirty || request.busy}
+          locked={dirty || composing || request.busy}
           edit={(candidate, numbers, origin) => {
-            if (!dirty && !saving.current)
+            if (!dirty && !composing && !saving.current)
               changeDraft(
                 {
                   text: candidate.text,
@@ -220,12 +223,15 @@ export default function ProtocolLearningTool({
               · {t(`workbench.learning.origin.${draft.source.origin}`)}
             </p>
           )}
-          <label className="grid min-w-0 gap-1 text-sm">
-            {t("workbench.learning.editor")}
-            <Textarea
+          <div className="grid min-w-0 gap-1 text-sm">
+            <label htmlFor={id + "-draft"}>
+              {t("workbench.learning.editor")}
+            </label>
+            <JsonTextarea
+              id={id + "-draft"}
               ref={editor}
               rows={9}
-              value={draft.text}
+              value={preedit ?? draft.text}
               readOnly={request.busy}
               aria-invalid={!!validation}
               aria-describedby={
@@ -235,17 +241,20 @@ export default function ProtocolLearningTool({
                     ? id + "-source"
                     : undefined
               }
-              className="max-h-64 min-w-0 overflow-y-auto font-mono text-xs"
-              spellCheck={false}
-              onChange={(event) =>
-                changeDraft({
-                  ...draft,
-                  manual: true,
-                  text: event.currentTarget.value,
-                })
-              }
+              className="max-h-64 min-w-0 overflow-y-auto"
+              onCompositionChange={(active, text) => {
+                if (active) setPreedit(text);
+                else if (text !== draft.text)
+                  changeDraft({ ...draft, manual: true, text });
+                else setPreedit(undefined);
+              }}
+              onChange={({ currentTarget }) => {
+                const text = currentTarget.value;
+                if (composing) setPreedit(text);
+                else changeDraft({ ...draft, manual: true, text });
+              }}
             />
-          </label>
+          </div>
           {validation && (
             <p
               id={id + "-validation"}
@@ -259,7 +268,8 @@ export default function ProtocolLearningTool({
             <Button
               size="sm"
               type="button"
-              disabled={!!validation}
+              {...(composing && keepComposition)}
+              disabled={composing || !!validation}
               aria-disabled={request.busy}
               onClick={() =>
                 void request.run(async (signal) => {
@@ -275,7 +285,8 @@ export default function ProtocolLearningTool({
                 size="sm"
                 type="button"
                 variant="outline"
-                disabled={request.busy}
+                {...(composing && keepComposition)}
+                disabled={composing || request.busy}
                 onClick={() => {
                   const position = editor.current
                     ? readDraftPosition(editor.current)
@@ -303,7 +314,8 @@ export default function ProtocolLearningTool({
           type="button"
           size="sm"
           variant="outline"
-          disabled={request.busy}
+          {...(composing && keepComposition)}
+          disabled={composing || request.busy}
           onClick={() => changeDraft(discarded.draft, discarded.position)}
         >
           {t("workbench.learning.undoDiscard")}
