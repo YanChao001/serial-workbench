@@ -45,6 +45,7 @@ import { version as runtimeVersion } from "../../../resources/runtime/node-relea
 import { operationText } from "./operation-text";
 
 import { ScriptEditor, type ScriptEditorHandle } from "./script-editor";
+import { keepComposition } from "./use-draft-input";
 import type { ScriptLanguage } from "./script-editor-model";
 import {
   ScriptDebugActions,
@@ -333,6 +334,7 @@ function ScriptSession({
   const { t } = useI18n();
   const id = useId();
   const [preview, setPreview] = useState<Confirmation>();
+  const [composing, setComposing] = useState(false);
   const [retry, setRetry] = useState<Confirmation>();
   const [operationId, setOperationId] = useState<string>();
   const [debugIntent, setDebugIntent] = useState<LocalScriptIntent>();
@@ -358,8 +360,8 @@ function ScriptSession({
     () => (scopeKey ? { key: scopeKey } : undefined),
     [scopeKey],
   );
-  const current = useRef({ scope, draft });
-  current.current = { scope, draft };
+  const current = useRef({ scope, draft, composing });
+  current.current = { scope, draft, composing };
   const byteCount = encoder.encode(draft.source).length;
   const oversize = byteCount > 65_536;
   const confirmation = preview?.scope === scope ? preview : undefined;
@@ -509,13 +511,14 @@ function ScriptSession({
       });
   }
 
+  const reviewDisabled =
+    !access || oversize || composing || Boolean(busy || active);
   async function review(debugging: boolean) {
     if (
       !access ||
       !scope ||
       request.current ||
-      oversize ||
-      active ||
+      reviewDisabled ||
       (debugging && !scriptDebug)
     )
       return;
@@ -544,6 +547,7 @@ function ScriptSession({
       );
       if (
         controller.signal.aborted ||
+        current.current.composing ||
         current.current.scope !== scope ||
         current.current.draft !== draft
       )
@@ -622,7 +626,10 @@ function ScriptSession({
       className="workbench-tool-form workbench-tool-form-fixed min-w-0"
       onKeyDownCapture={guardControlActivation}
     >
-      <div className="workbench-tool-page grid flex-1 min-w-0 content-start gap-3 @container/script">
+      <div
+        className="workbench-tool-page grid flex-1 min-w-0 content-start gap-3 @container/script data-[editing=true]:grid-rows-[auto_1fr]"
+        data-editing={!historical && !operation}
+      >
         {!historical && (
           <>
             <div className="grid min-w-0 items-start gap-2 @min-[26rem]/script:grid-cols-[minmax(0,1fr)_auto]">
@@ -649,8 +656,10 @@ function ScriptSession({
                 />
               </label>
             </div>
-            <div className="grid min-w-0 gap-1.5">
+            <div className="grid min-w-0 grid-rows-[1fr] gap-1.5">
               <ScriptEditor
+                composing={composing}
+                onComposing={setComposing}
                 scriptFrame={access ? scriptFrame : undefined}
                 id={id}
                 ref={sourceField}
@@ -686,7 +695,8 @@ function ScriptSession({
                         size="icon-sm"
                         variant="outline"
                         className="-ml-px rounded-l-none focus-visible:z-10"
-                        disabled={editorLocked}
+                        disabled={editorLocked || composing}
+                        {...(composing && keepComposition)}
                         aria-label={t("scriptDebug.remove", { line })}
                         title={t("scriptDebug.remove", { line })}
                         onClick={() => {
@@ -702,7 +712,8 @@ function ScriptSession({
                     <Button
                       size="sm"
                       variant="ghost"
-                      disabled={editorLocked}
+                      disabled={editorLocked || composing}
+                      {...(composing && keepComposition)}
                       onClick={() => {
                         update({ ...draft, breakpoints: [] });
                         sourceField.current?.focus();
@@ -880,7 +891,8 @@ function ScriptSession({
         )}
         {!historical && !pause && (
           <Button
-            disabled={!access || oversize || Boolean(busy) || Boolean(active)}
+            disabled={reviewDisabled}
+            {...(composing && keepComposition)}
             onClick={() => void review(false)}
           >
             {busy === "preparing" ? (
@@ -899,7 +911,8 @@ function ScriptSession({
         {!historical && !pause && scriptDebug && (
           <Button
             variant="outline"
-            disabled={!access || oversize || Boolean(busy) || Boolean(active)}
+            disabled={reviewDisabled}
+            {...(composing && keepComposition)}
             onClick={() => void review(true)}
           >
             {retry && retry.scope === scope && retry.intent.debugBreakpoints ? (

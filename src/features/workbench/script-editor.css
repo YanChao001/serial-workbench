@@ -18,6 +18,18 @@
   max-height: min(40dvh, 26rem);
 }
 
+/* 未运行时把剩余空间交给源码。日志出现后按内容限高，给输出留出位置。 */
+[data-editing="true"] .script-source-editor {
+  contain: size;
+  min-height: 9rem;
+}
+
+[data-editing="true"] .script-source-editor .cm-editor {
+  height: 100%;
+  min-height: 0;
+  max-height: none;
+}
+
 .script-source-editor .cm-editor.cm-focused {
   outline: none;
 }
