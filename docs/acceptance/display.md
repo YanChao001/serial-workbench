@@ -320,6 +320,8 @@ Windows x64 用无头 Chromium 156.0.8078.4 和 `c64aab1d` 的界面资源，按
 
 ## 查找与过滤的录制一致性（DISP-12）
 
+[#1802](https://github.com/YanChao001/serial-workbench/pull/1802) [接收历史](../../e2e/browser/receive-history.spec.ts)关闭换行，切换到 UTF-16 LE，查找同行首尾的「通道07」。原来第二处显示偏移 1818，画面仍停在第一处。现在 Enter 滚到行尾并突出命中文字，460 缩至 360 px 仍可见，Shift+Enter 返回行首。核对复制命中和整行、跨行正则、隐藏 TX 及零发送。只换算当前命中在可见行或页内的字节，跨页残字无法可靠映射时保留行标记。
+
 [#1726](https://github.com/YanChao001/serial-workbench/pull/1726) [中英文查找](../../e2e/browser/workbench-command-search.spec.ts)在文本模式启用区分大小写、整词和正则，切到 HEX 后三项禁用并显示未选中。受控接收 `Hello`，查找 `6C` 定位第二处，修改发送编码后仍是 `2/2 RX @3`。恢复跟随后改收发编码不再冻结。切回文本恢复选项。只查 RX 时改发送编码、只查 TX 时改接收编码，均保持跟随。手选当前查找方向的编码仍会重查。草稿不变，零发送。
 
 [#1714](https://github.com/YanChao001/serial-workbench/pull/1714) [中英文无头复验](../../e2e/browser/workbench-command-search.spec.ts)输入拼音 `zhong`，停留 250 毫秒后送入「温度正常 · 中文记录」。原来画面已冻结，现在新记录可见，取消候选继续跟随。再次输入并确认「中」才显示 `1/1 RX @16`，焦点与发送草稿保留，零写入。[接收区单测](../../src/features/workbench/stream-view.test.tsx)在 120 毫秒延迟内清屏、恢复或开始组字，推进到 200 毫秒仍能跟随。取消组字保留第 2/3 处命中。自动识别变为 UTF-16 LE 后仍跟随，手动选择同一编码或按 Enter 可重新定位。
