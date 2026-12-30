@@ -2203,6 +2203,112 @@ for (const language of ["en", "zh"] as const) {
   );
 }
 
+for (const standalone of [true, false]) {
+  test(`ANSI history preedit cannot trim or jump before confirmation (${standalone ? "terminal" : "embedded"})`, async ({
+    page,
+  }, info) => {
+    const ansi = await openAnsi(page, standalone ? "dark" : "light");
+    if (standalone) {
+      await page.goto("./#/terminal");
+      await page.setViewportSize({ width: 500, height: 540 });
+    }
+    const trigger = page.locator(
+      standalone
+        ? ".workbench-ansi-history"
+        : ".workbench-ansi-history summary",
+    );
+    const panel = standalone
+      ? page.getByRole("dialog", { name: "ANSI history" })
+      : page.locator(".workbench-ansi-history");
+    const rows = page.locator(".workbench-ansi-screen .xterm-rows");
+    await expect(trigger).toContainText("3,000");
+    await ansi.feed(
+      Array.from(
+        { length: 240 },
+        (_, i) => `row-${String(i + 1).padStart(3, "0")}\r\n`,
+      ).join(""),
+    );
+    await expect(rows).toContainText("row-240");
+    const triggerWidth = () =>
+      trigger.evaluate((el) => el.getBoundingClientRect().width);
+    const width = await triggerWidth();
+    await trigger.click();
+    const limit = panel.getByRole("spinbutton", { name: "Scrollback limit" });
+    const apply = panel.getByRole("button", { name: "Apply limit" });
+    const line = panel.getByRole("spinbutton", { name: "Retained line" });
+    const jump = panel.getByRole("button", { name: "Jump", exact: true });
+    const writes = () =>
+      page.evaluate(() =>
+        window.workbenchFixture.clientStateWrites
+          .map((write) => write.preferences.ansiScrollbackLines)
+          .filter((value) => value !== 3000),
+      );
+    await limit.fill("1");
+    await withComposition(page, async (compose) => {
+      await compose("2");
+      await expect(limit).toHaveValue("12");
+      await apply.hover();
+      await confirmWhilePressed(page, apply, async () => {
+        await expect(limit).toBeFocused();
+        await compose("");
+      });
+    });
+    await expect(limit).toHaveValue("1");
+    await limit.press("Escape");
+    await expect(trigger).toBeFocused();
+    await trigger.press("Enter");
+    await expect(limit).toHaveValue("1");
+    await expect(trigger).toContainText("3,000");
+    expect(await writes()).toEqual([]);
+    await line.fill("1");
+    await withComposition(page, async (compose, commit) => {
+      await compose("3");
+      await jump.hover();
+      await confirmWhilePressed(page, jump, () => commit("2"));
+    });
+    await expect(rows).toContainText("row-240");
+    await line.fill("1");
+    await jump.click();
+    await expect(rows).toContainText("row-001");
+    await limit.fill("1");
+    await limit.press("ArrowRight");
+    await withComposition(page, async (compose, commit) => {
+      await compose("3");
+      await apply.hover();
+      await confirmWhilePressed(page, apply, () => commit("0"));
+    });
+    await expect(limit).toHaveValue("10");
+    await expect(trigger).toContainText("3,000");
+    await expect(rows).toContainText("row-001");
+    expect(await writes()).toEqual([]);
+    await page.screenshot({ path: info.outputPath("history-before-trim.png") });
+    await apply.click();
+    await expect(trigger).toContainText("Earlier lines unavailable");
+    await expect.poll(writes).toEqual([10]);
+    await expect(limit).toBeFocused();
+    await expect(rows).not.toContainText("row-001");
+    if (standalone) {
+      await expect(panel).toContainText("Earlier lines unavailable");
+      await limit.press("Escape");
+      await expect(trigger).toBeFocused();
+      await expect.poll(triggerWidth).toBe(width);
+      const keyboard = page
+        .locator(".workbench-ansi-tools")
+        .getByRole("switch");
+      const center = (control: Locator) =>
+        control.evaluate((el) => {
+          const { y, height } = el.getBoundingClientRect();
+          return y + height / 2;
+        });
+      expect(await center(trigger)).toBeCloseTo(await center(keyboard), 0);
+      await page.screenshot({ path: info.outputPath("history-trimmed.png") });
+    }
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+  });
+}
+
 test("ANSI history jumps across retained lines and keeps receiving while frozen", async ({
   page,
 }) => {

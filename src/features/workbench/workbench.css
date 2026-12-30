@@ -753,7 +753,7 @@
   align-items: center;
   min-width: 0;
 }
-@container workbench-stream (max-width: 24rem) {
+@container workbench-stream (max-width: 32rem) {
   .workbench[data-workspace-page="terminal"] .ansi-keyboard-full {
     display: none;
   }

@@ -1,11 +1,12 @@
-import { History } from "lucide-react";
-import { useId, useState } from "react";
+import { History, TriangleAlert } from "lucide-react";
+import { useId, useRef, useState } from "react";
 import { AnsiToolPanel } from "./ansi-tool-panel";
 import { Button } from "@/components/ui/button";
 import { NumericDraftInput } from "./numeric-draft-input";
 import { Label } from "@/components/ui/label";
 import { MAX_ANSI_SCROLLBACK_LINES } from "@/lib/client-settings";
 import type { AnsiHistorySnapshot } from "./ansi-history";
+import { keepComposition, useSingleLinePreedit } from "./use-draft-input";
 import { useSessionAnnouncement } from "./use-session-announcement";
 import type { WorkbenchLabels } from "./labels";
 
@@ -42,6 +43,19 @@ export function AnsiHistoryControls({
   const live = useSessionAnnouncement();
   const [lineInput, setLineInput] = useState<string>();
   const [limitInput, setLimitInput] = useState<string>();
+  const limitRef = useRef<HTMLInputElement>(null);
+  const lineDraft = useSingleLinePreedit(lineInput ?? "", setLineInput);
+  const limitDraft = useSingleLinePreedit(
+    limitInput ?? String(limit),
+    setLimitInput,
+  );
+  const composing = lineDraft.composing || limitDraft.composing;
+  const protect = composing && keepComposition;
+  const currentLimit =
+    labels.ansiScrollbackLimit + " " + limit.toLocaleString();
+  const trimmed = snapshot?.lostEarlierLines
+    ? " · " + labels.ansiScrollbackTrimmed
+    : "";
   const line = wholeNumber(lineInput ?? "");
   const proposedLimit = wholeNumber(limitInput ?? String(limit));
   const canJump =
@@ -59,23 +73,24 @@ export function AnsiHistoryControls({
       compact={compact}
       className="workbench-ansi-history"
       label={labels.ansiScrollback}
-      title={
-        labels.ansiScrollback +
-        " · " +
-        labels.ansiScrollbackLimit +
-        " " +
-        limit.toLocaleString()
-      }
+      title={labels.ansiScrollback + " · " + currentLimit + trimmed}
+      onClose={() => {
+        limitDraft.reset();
+        lineDraft.reset();
+      }}
       trigger={
         <>
-          <History aria-hidden="true" className="ansi-tool-icon" />
+          {compact && trimmed ? (
+            <TriangleAlert aria-hidden="true" className="ansi-tool-icon" />
+          ) : (
+            <History aria-hidden="true" className="ansi-tool-icon" />
+          )}
           <span className="ansi-tool-label">
-            {labels.ansiScrollback} · {labels.ansiScrollbackLimit}{" "}
-            {limit.toLocaleString()}
+            {labels.ansiScrollback} · {currentLimit}
             {snapshot && " · "}
           </span>
           {snapshot && snapshot.cols + " × " + snapshot.rows}
-          {snapshot?.lostEarlierLines && ` · ${labels.ansiScrollbackTrimmed}`}
+          {trimmed && <span className="ansi-tool-label">{trimmed}</span>}
         </>
       }
     >
@@ -88,13 +103,15 @@ export function AnsiHistoryControls({
                 .replace("{last}", snapshot.last.toLocaleString())
                 .replace("{count}", snapshot.retained.toLocaleString())}
               {snapshot.alternate && ` · ${labels.ansiScrollbackAlternate}`}
+              {compact && trimmed}
             </span>
             <div className="flex flex-wrap gap-1">
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
-                disabled={snapshot.first === 1}
+                disabled={composing || snapshot.first === 1}
+                {...protect}
                 onClick={() => onJump(1)}
               >
                 {labels.ansiScrollbackFirst}
@@ -103,7 +120,8 @@ export function AnsiHistoryControls({
                 type="button"
                 variant="outline"
                 size="sm"
-                disabled={snapshot.atLatest}
+                disabled={composing || snapshot.atLatest}
+                {...protect}
                 onClick={() => onJump("latest")}
               >
                 {labels.ansiScrollbackLatest}
@@ -113,7 +131,7 @@ export function AnsiHistoryControls({
               className="flex flex-wrap items-center gap-2"
               onSubmit={(event) => {
                 event.preventDefault();
-                if (canJump) onJump(line);
+                if (!composing && canJump) onJump(line);
               }}
             >
               <Label htmlFor={id + "-line"}>{labels.ansiScrollbackLine}</Label>
@@ -125,14 +143,14 @@ export function AnsiHistoryControls({
                 step={1}
                 aria-describedby={id + "-range"}
                 aria-invalid={lineInput !== undefined && !canJump}
-                value={lineInput ?? ""}
-                onValueChange={setLineInput}
+                {...lineDraft.input}
               />
               <Button
                 type="submit"
                 variant="outline"
                 size="sm"
-                disabled={!canJump}
+                disabled={composing || !canJump}
+                {...protect}
               >
                 {labels.ansiScrollbackJump}
               </Button>
@@ -145,7 +163,8 @@ export function AnsiHistoryControls({
               className="flex flex-wrap items-center gap-2"
               onSubmit={(event) => {
                 event.preventDefault();
-                if (!canSave) return;
+                if (composing || !canSave) return;
+                limitRef.current?.focus({ preventScroll: true });
                 onLimitChange(proposedLimit);
                 setLimitInput(undefined);
               }}
@@ -161,14 +180,15 @@ export function AnsiHistoryControls({
                 step={1}
                 aria-invalid={!validLimit}
                 aria-describedby={id + "-hint"}
-                value={limitInput ?? String(limit)}
-                onValueChange={setLimitInput}
+                ref={limitRef}
+                {...limitDraft.input}
               />
               <Button
                 type="submit"
                 variant="outline"
                 size="sm"
-                disabled={!canSave}
+                disabled={composing || !canSave}
+                {...protect}
                 aria-describedby={id + "-hint"}
               >
                 {labels.ansiScrollbackApply}
@@ -179,6 +199,7 @@ export function AnsiHistoryControls({
               className="min-w-0 flex-1 basis-56"
               aria-live={live}
             >
+              {compact && proposedLimit !== limit && currentLimit + " · "}
               {!validLimit ? (
                 <span className="text-destructive">{limitHint}</span>
               ) : proposedLimit < limit ? (
@@ -202,7 +223,8 @@ export function AnsiHistoryControls({
               variant="outline"
               className="h-auto whitespace-normal"
               aria-describedby={id + "-export"}
-              disabled={!onExport}
+              disabled={composing || !onExport}
+              {...protect}
               aria-disabled={exporting || undefined}
               onClick={exporting ? undefined : onExport}
             >
