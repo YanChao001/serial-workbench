@@ -2691,6 +2691,91 @@ for (const language of ["en", "zh"] as const) {
   });
 }
 
+test("long capture replacement keeps the selected twin and confirmation visible on Advanced", async ({
+  page,
+}, info) => {
+  const filename = "controller-run-".repeat(11) + "station-17.swb";
+  await seedWorkbenchFixture(page, {
+    secondDevice: { ...fixtureDevice, deviceId: "peer" },
+    captureTarget: { ...captureTarget, name: filename },
+    fileMetadata: metadata,
+  });
+  await page.goto("./#/");
+  await page
+    .getByRole("button", { name: "Open Virtual serial · device", exact: true })
+    .click();
+  await page.getByRole("combobox", { name: "Choose device" }).click();
+  await page
+    .getByRole("option", { name: "Virtual serial · peer", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Open Virtual serial · peer", exact: true })
+    .click();
+  await expect(
+    page.getByRole("tab", { name: "Virtual serial · peer", selected: true }),
+  ).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 520 });
+  const dialog = await openTool(page, en["workbench.tools.captureTools"]);
+  await dialog.getByRole("combobox", { name: "Write mode" }).click();
+  await page.getByRole("option", { name: "Replace", exact: true }).click();
+  await dialog
+    .getByRole("button", { name: "Select capture destination" })
+    .click();
+  const start = dialog.getByRole("button", { name: "Start capture" });
+  const check = dialog.getByRole("checkbox", { name: "Confirm replacement" });
+  await expect(check).toBeEnabled();
+  await dialog.screenshot({ path: info.outputPath("capture-twins.png") });
+  const advanced = dialog.getByRole("tab", { name: "Advanced" });
+  await advanced.click();
+  const source = dialog.getByText(
+    /Source · Virtual serial · peer · Session second-session · Epoch 1/,
+  );
+  await expect(source).toBeVisible();
+  await dialog.screenshot({
+    path: info.outputPath("capture-twins-advanced.png"),
+  });
+  await expect(start).toBeDisabled();
+  await expect(start).toHaveAccessibleDescription(
+    /peer.*second-session.*Replace.*station-17.swb.*Review replacement/,
+  );
+  await expect(source).toBeInViewport({ ratio: 1 });
+  const locate = dialog.getByRole("button", {
+    name: "Review replacement…",
+  });
+  await expect(locate).toBeInViewport({ ratio: 1 });
+  await expect(
+    dialog.getByTitle("Replace · " + filename).locator("bdi"),
+  ).toHaveText(/17\.swb$/);
+  await expect(start).toBeInViewport({ ratio: 1 });
+  expect(
+    await dialog.evaluate((node) => node.scrollWidth - node.clientWidth),
+  ).toBeLessThanOrEqual(1);
+  await locate.press("Enter");
+  await expect(check).toBeFocused({ timeout: 1800 });
+  await expect(check).not.toBeChecked();
+  await expect(start).toBeDisabled();
+  await expect(dialog.getByText(filename, { exact: true })).toBeInViewport({
+    ratio: 1,
+  });
+  await check.press("Space");
+  await expect(start).toBeEnabled();
+  await advanced.click();
+  await expect(locate).toHaveCount(0);
+  await expect(start).toHaveAccessibleDescription(
+    /peer.*second-session.*Replace.*station-17.swb/,
+  );
+  await expect(start).toBeInViewport({ ratio: 1 });
+  await dialog.screenshot({ path: info.outputPath("capture-twins-ready.png") });
+  await scan(page, '[role="dialog"]', info);
+  expect(
+    await page.evaluate(() =>
+      window.workbenchFixture.invocations.filter(
+        (call) => call.actionId === "capture.start",
+      ),
+    ),
+  ).toEqual([]);
+});
+
 test("capture limits send exact MiB bytes and replacement requires confirmation", async ({
   page,
 }, info) => {

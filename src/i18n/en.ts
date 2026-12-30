@@ -3150,6 +3150,7 @@ export const en = {
   "workbench.tools.stop": "Stop",
   "workbench.tools.dropWithGap": "Drop with Gap",
   "workbench.tools.confirmReplacement": "Confirm replacement",
+  "workbench.tools.reviewReplacement": "Review replacement…",
   "workbench.tools.recordingSource":
     "Source · {device} · Session {session} · Epoch {epoch}",
   "workbench.tools.recordingReadOnly":

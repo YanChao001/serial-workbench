@@ -103,6 +103,7 @@ export const toolLabels = {
   dropWithGap: "Drop with gap",
   flowControl: "Flow control",
   confirmReplacement: "Confirm replacement",
+  reviewReplacement: "Review replacement…",
   startCapture: "Start capture",
   capacityMiB: "Capacity (MiB)",
   reserveMiB: "Disk reserve (MiB)",

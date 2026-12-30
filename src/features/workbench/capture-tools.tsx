@@ -30,6 +30,7 @@ import type {
 import type { FileResourceRole, SelectedFileResource } from "@/lib/tauri";
 import { guardControlActivation } from "@/commands/guard-action-enter";
 import { Button } from "@/components/ui/button";
+import { CompactLabel } from "@/components/compact-label";
 import { Input } from "@/components/ui/input";
 import { OptionsSelect } from "@/components/options-select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -94,6 +95,7 @@ export type CaptureToolsLabels = Record<
   | "dropWithGap"
   | "flowControl"
   | "confirmReplacement"
+  | "reviewReplacement"
   | "startCapture"
   | "capacityMiB"
   | "reserveMiB"
@@ -257,6 +259,7 @@ function CaptureToolsForm({
   watchActions,
 }: CaptureToolsProps) {
   const [page, setPage] = useState(openPlayback ? "playback" : "recording");
+  const focusReplacement = useRef(false);
   const [mode, setMode] = useState<CaptureMode>("raw");
   const [rules, setRules] =
     useState<readonly RedactionRuleDraft[]>(emptyRedactionRules);
@@ -466,7 +469,7 @@ function CaptureToolsForm({
     draft.writeMode === "replace" &&
     !confirmed &&
     recordingScope
-      ? labels.recording + " · " + labels.confirmReplacement
+      ? labels.reviewReplacement
       : undefined;
   const startDetails = recordingSource || startHint || confirmHint;
   const expectedFingerprint =
@@ -744,6 +747,13 @@ function CaptureToolsForm({
   useLayoutEffect(() => {
     if (stale) stop();
   }, [stale, stop]);
+  function changePage(next: string) {
+    if (next === page) return;
+    if (next !== "recording") focusReplacement.current = false;
+    stop();
+    selection.clear();
+    setPage(next);
+  }
   function filePicker(
     field: Field,
     role: FileResourceRole,
@@ -788,12 +798,7 @@ function CaptureToolsForm({
     >
       <Tabs
         value={page}
-        onValueChange={(next) => {
-          if (next === page) return;
-          stop();
-          selection.clear();
-          setPage(next);
-        }}
+        onValueChange={changePage}
         className="workbench-tool-pages"
       >
         <TabsList aria-label={labels.captureTools}>
@@ -857,6 +862,13 @@ function CaptureToolsForm({
                 <div className="grid min-w-0 gap-1">
                   <label className="workbench-inline-check min-w-0 flex-wrap">
                     <input
+                      ref={(node) => {
+                        // 录制页可能晚于页签状态挂载，控件就绪后只接一次焦点。
+                        if (node && focusReplacement.current) {
+                          focusReplacement.current = false;
+                          node.focus();
+                        }
+                      }}
                       type="checkbox"
                       disabled={locked || !metadata || !recordingScope}
                       checked={confirmed}
@@ -1357,17 +1369,46 @@ function CaptureToolsForm({
             {startDetails && (
               <div
                 id={rulesId + "-start-hint"}
-                className="max-h-24 min-w-0 flex-1 basis-40 overflow-y-auto text-sm wrap-anywhere"
+                className="min-w-0 flex-1 basis-40 text-sm wrap-anywhere"
               >
                 {recordingSource && (
-                  <p role="status" className="font-medium">
+                  <p
+                    role="status"
+                    className="max-h-24 overflow-y-auto font-medium"
+                  >
                     {recordingSource}
                   </p>
                 )}
-                {startHint && (
-                  <p className="text-muted-foreground">{startHint}</p>
+                {startHint && page === "advanced" && target ? (
+                  <div
+                    className="min-w-0 text-muted-foreground"
+                    title={startHint}
+                  >
+                    <span className="sr-only">{startHint}</span>
+                    <span aria-hidden="true">
+                      <CompactLabel name={startHint} />
+                    </span>
+                  </div>
+                ) : (
+                  startHint && (
+                    <p className="text-muted-foreground">{startHint}</p>
+                  )
                 )}
-                {confirmHint && <p>{confirmHint}</p>}
+                {confirmHint && (
+                  <Button
+                    type="button"
+                    variant="link"
+                    size="sm"
+                    className="h-auto max-w-full px-0 text-start whitespace-normal underline underline-offset-2"
+                    disabled={locked || !metadata}
+                    onClick={() => {
+                      focusReplacement.current = true;
+                      changePage("recording");
+                    }}
+                  >
+                    {confirmHint}
+                  </Button>
+                )}
               </div>
             )}
             <Button
