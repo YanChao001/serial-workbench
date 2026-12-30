@@ -2,6 +2,10 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Navigate, useLocation } from "react-router-dom";
 import { ResourceError } from "@/components/native-page";
 import { useI18n } from "@/providers/i18n";
+import {
+  RecoveryContext,
+  type RecoveryStage,
+} from "@/providers/recovery-context";
 import { isTauri, recoveryStatus, type RecoveryStatus } from "@/lib/tauri";
 
 /** 恢复隔离状态确认前不挂载普通业务页面，避免把临时数据当作正式数据。 */
@@ -9,6 +13,7 @@ export function RecoveryGate({ children }: { children: ReactNode }) {
   const { t } = useI18n();
   const { pathname } = useLocation();
   const [status, setStatus] = useState<RecoveryStatus | null>(null);
+  const [stage, setStage] = useState<RecoveryStage>(null);
   const [error, setError] = useState<unknown>(null);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
@@ -52,5 +57,11 @@ export function RecoveryGate({ children }: { children: ReactNode }) {
     );
   if (status.active && pathname !== "/recovery" && pathname !== "/diagnostics")
     return <Navigate to="/recovery" replace />;
-  return children;
+  return status.active ? (
+    <RecoveryContext.Provider value={{ stage, setStage }}>
+      {children}
+    </RecoveryContext.Provider>
+  ) : (
+    children
+  );
 }

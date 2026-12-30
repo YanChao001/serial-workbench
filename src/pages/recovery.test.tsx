@@ -193,6 +193,42 @@ describe("isolated settings recovery", () => {
     expect(native.recoveryStatus).toHaveBeenCalledOnce();
   });
 
+  it("keeps the originals and a fresh schedule action if the retry fails after close", async () => {
+    status = { ...status, archiveId: "archive-before-retry" };
+    let fail!: () => void;
+    vi.mocked(native.stageRecovery)
+      .mockRejectedValueOnce({ code: "STORAGE_IO" })
+      .mockImplementationOnce(
+        () =>
+          new Promise((_, reject) => {
+            fail = () => reject({ code: "STORAGE_IO" });
+          }),
+      );
+    const original = render(<Recovery />);
+    const schedule = { name: enRecovery["recovery.schedule"] };
+    fireEvent.click(await screen.findByRole("button", schedule));
+    const dialog = within(screen.getByRole("dialog"));
+    const action = dialog.getByRole("button", {
+      name: enRecovery["recovery.confirm"],
+    });
+    fireEvent.click(action);
+    expect(await dialog.findByRole("alert")).toBeVisible();
+    fireEvent.click(action);
+    expect(action).toHaveAttribute("aria-disabled", "true");
+    original.unmount();
+    await act(async () => fail());
+    render(<Recovery />);
+    expect(await screen.findByRole("button", schedule)).toBeEnabled();
+    expect(screen.getByText(/archive-before-retry/)).toBeVisible();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: enRecovery["recovery.restart"] }),
+    ).toBeNull();
+    expect(native.stageRecovery).toHaveBeenCalledTimes(2);
+    expect(native.relaunchApp).not.toHaveBeenCalled();
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
   it("reads back a recovery scheduled in another window without writing again", async () => {
     render(<Recovery />);
     fireEvent.click(
