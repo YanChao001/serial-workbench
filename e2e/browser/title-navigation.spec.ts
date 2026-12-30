@@ -8,6 +8,94 @@ import { zhCN } from "../../src/i18n/zh-CN";
 const resize = (page: Page, width: number) =>
   page.setViewportSize({ width, height: 520 });
 
+test("compact navigation keeps English commands and page names readable after changing text size", async ({
+  page,
+}, info) => {
+  await seedBrowserSettings(page, {
+    language: "zh",
+    theme: "dark",
+    sidebarCollapsed: false,
+    shortcutOverrides: {
+      "toggle-sidebar": { key: "F7", primary: true, alt: false, shift: true },
+    },
+  });
+  await resize(page, 721);
+  await page.goto("./#/settings");
+  const bar = page.locator(".app-title-bar");
+  const menuButton = bar.locator('button[data-title-menu="compact"]');
+  await expect(
+    bar.getByRole("button", { name: zhCN["title.view"], exact: true }),
+  ).toBeVisible();
+  await resize(page, 320);
+  await expect(menuButton).toBeVisible();
+  await page.locator("#settings-language").getByRole("combobox").click();
+  await page.getByRole("option", { name: "English", exact: true }).click();
+  await page
+    .locator("#settings-fontSize")
+    .getByText(en["settings.fontSizeLg"], { exact: true })
+    .click();
+  await expect(page.locator("html")).toHaveAttribute("data-font-size", "lg");
+  await menuButton.press("ArrowDown");
+  const menu = page.getByRole("menu");
+  const sidebar = menu.getByRole("menuitem", {
+    name: "Collapse sidebar in wider windows",
+    exact: true,
+  });
+  await expect(sidebar).toBeVisible();
+  await sidebar.focus();
+  await page.screenshot({ path: info.outputPath("large-compact-menu.png") });
+  const hint = sidebar.locator("kbd");
+  await expect(hint).toHaveText("Ctrl+Shift+F7");
+  await expect(sidebar).toHaveAttribute(
+    "aria-keyshortcuts",
+    "Control+Shift+F7",
+  );
+  await expect(hint).toBeInViewport({ ratio: 1 });
+  await expect(sidebar).toBeInViewport({ ratio: 1 });
+  await sidebar.press("Escape");
+  await expect(menuButton).toBeFocused();
+  const picker = bar.getByRole("combobox", {
+    name: en["browserPreview.navigation"],
+  });
+  const pickerBox = (await picker.boundingBox())!;
+  await picker.press("Enter");
+  const list = page.getByRole("listbox");
+  await expect(list).toBeVisible();
+  const listBox = (await list.boundingBox())!;
+  expect(Math.abs(pickerBox.width - listBox.width)).toBeLessThanOrEqual(1);
+  expect(Math.abs(pickerBox.x - listBox.x)).toBeLessThanOrEqual(1);
+  for (const label of [
+    en["nav.modbusMaster"],
+    en["nav.modbusSlave"],
+    en["nav.overview"],
+  ]) {
+    await expect(
+      list.getByRole("option", { name: label, exact: true }),
+    ).toBeInViewport({ ratio: 1 });
+  }
+  await page.screenshot({ path: info.outputPath("large-page-picker.png") });
+  await page
+    .getByRole("option", { name: en["nav.overview"], exact: true })
+    .click();
+  await expect(picker).toContainText(en["nav.overview"]);
+  await expect(page.getByTestId("serial-workbench-shell")).toBeVisible();
+  await page.screenshot({ path: info.outputPath("large-overview.png") });
+  const selected = picker.locator('[data-slot="select-value"]');
+  expect(
+    await selected.evaluate((node) => node.scrollWidth - node.clientWidth),
+  ).toBeLessThanOrEqual(1);
+  const dock = page.locator("#app-sidebar");
+  await picker.focus();
+  await page.keyboard.press("Control+b");
+  await expect(dock).toHaveAttribute("data-collapsed", "false");
+  await page.keyboard.press("Control+Shift+F7");
+  await expect(dock).toHaveAttribute("data-collapsed", "true");
+  await resize(page, 721);
+  await expect(
+    dock.getByRole("button", { name: en["layout.expandSidebar"] }),
+  ).toBeVisible();
+});
+
 for (const native of [true, false]) {
   test(`title menus restore the right group across 720 px (${native ? "desktop" : "browser"})`, async ({
     page,
