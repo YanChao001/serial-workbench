@@ -4623,6 +4623,7 @@ export const en = {
   "workbench.frameTemplate.trace": "Field ranges and coverage",
   "workbench.frameTemplate.field": "Field",
   "workbench.frameTemplate.range": "Byte range",
+  "workbench.frameTemplate.locate": "Select {field} bytes {range}",
   "workbench.frameTemplate.bytes": "Bytes",
   "workbench.frameTemplate.origin": "Value or coverage",
   "workbench.frameTemplate.fixed": "Fixed bytes",
@@ -4638,6 +4639,7 @@ export const en = {
     "The length field does not match the supplied bytes.",
   "workbench.frameTemplate.invalidChecksum":
     "The checksum does not match the covered bytes.",
+  "workbench.frameTemplate.calculated": "Calculated checksum {hex}",
   "workbench.frameTemplate.revert": "Reset JSON",
   "workbench.frameTemplate.undoRevert": "Undo reset",
   "workbench.frameTemplate.pending":
@@ -4655,7 +4657,7 @@ export const en = {
   "workbench.frameTemplate.sequenceRule":
     "Enter an unsigned decimal integer that fits in {bytes} byte(s), without leading zeros.",
   "workbench.frameTemplate.payloadRule":
-    "Check the {format} payload format and size ({path}).",
+    "Check the {format} payload format and size.",
   "workbench.frameTemplate.noEnding": "Frame loaded without a line ending",
   "workbench.frameTemplate.loadDraft": "Load into send draft",
   "workbench.frameTemplate.destination": "{name} · HEX · {count} B",

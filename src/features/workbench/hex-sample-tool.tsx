@@ -7,7 +7,8 @@ import { useI18n } from "@/providers/i18n";
 import { useUnsavedWork } from "@/providers/unsaved-work";
 import { changedDraft, ProtocolDraftButton } from "./protocol-draft-button";
 import { useDraftInput } from "./use-draft-input";
-import { byteSpan, FrameSamplePicker } from "./frame-sample-picker";
+import { FrameSamplePicker } from "./frame-sample-picker";
+import { byteSpan, selectSampleText } from "./sample-selection";
 import type { FramingFrame } from "./framing-model";
 
 export function HexSampleTool<Result>({
@@ -68,8 +69,7 @@ export function HexSampleTool<Result>({
     retainAfterUnmount: false,
   });
   function locate(start: number, end: number) {
-    input.current?.focus();
-    input.current?.setSelectionRange(start, end);
+    if (input.current) selectSampleText(input.current, start, end);
   }
   function parse(run: (bytes: Uint8Array) => Result) {
     clearResult();

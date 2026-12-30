@@ -4189,6 +4189,7 @@ export const zhCN = {
   "workbench.frameTemplate.trace": "字段范围与来源",
   "workbench.frameTemplate.field": "字段",
   "workbench.frameTemplate.range": "字节范围",
+  "workbench.frameTemplate.locate": "选中{field}字节 {range}",
   "workbench.frameTemplate.bytes": "字节",
   "workbench.frameTemplate.origin": "结果与覆盖范围",
   "workbench.frameTemplate.fixed": "固定字节",
@@ -4200,6 +4201,7 @@ export const zhCN = {
   "workbench.frameTemplate.invalidField": "请检查 {path} 的设置或值。",
   "workbench.frameTemplate.invalidLength": "长度字段与所提供的帧字节不一致。",
   "workbench.frameTemplate.invalidChecksum": "校验值与所覆盖的字节不一致。",
+  "workbench.frameTemplate.calculated": "计算校验值 {hex}",
   "workbench.frameTemplate.revert": "还原 JSON",
   "workbench.frameTemplate.undoRevert": "撤销还原",
   "workbench.frameTemplate.pending":
@@ -4216,8 +4218,7 @@ export const zhCN = {
     "两个变量名须不同。可用英文字母、数字和下划线，不能以数字开头，长度为 1 至 64 个字符。",
   "workbench.frameTemplate.sequenceRule":
     "请输入 {bytes} 字节范围内的无符号十进制整数，不要添加前导零。",
-  "workbench.frameTemplate.payloadRule":
-    "请检查负载的 {format} 格式和长度（{path}）。",
+  "workbench.frameTemplate.payloadRule": "请检查负载的 {format} 格式和长度。",
   "workbench.frameTemplate.noEnding": "帧模板未追加行尾",
   "workbench.frameTemplate.loadDraft": "填入发送草稿",
   "workbench.frameTemplate.destination": "{name} · HEX · {count} 字节",

@@ -16,6 +16,8 @@ import {
   guardControlActivation,
 } from "@/commands/guard-action-enter";
 import { FrameDraftContext } from "./frame-draft";
+import { locateFrameMismatch } from "./frame-template-location";
+import { byteSpan, selectSampleText } from "./sample-selection";
 import { pasteSeparatedLines } from "./single-line-paste";
 import { OptionsSelect } from "@/components/options-select";
 import { Button } from "@/components/ui/button";
@@ -36,6 +38,14 @@ import { ProtocolFieldError } from "../../../packages/plugin-sdk/examples/refere
 import { CHECKSUM_WIDTHS } from "../../../packages/plugin-sdk/src/wire-checksum";
 
 type Mode = "assemble" | "decode";
+type Stage =
+  | "template"
+  | "json"
+  | "assemble"
+  | {
+      codec: ReturnType<typeof compileFrameTemplate>;
+      bytes: Uint8Array;
+    };
 
 const partLabels = {
   header: "workbench.frameTemplate.header",
@@ -63,7 +73,14 @@ const algorithmLabels = {
 } satisfies Record<keyof typeof CHECKSUM_WIDTHS, string>;
 
 const jsonLimit = 16_384;
-type Issue = { field: string; path: string };
+type FramePart = FrameTemplateResult["parts"][number];
+type Issue = {
+  field: string;
+  path: string;
+  selection?: readonly [number, number];
+  range?: FramePart["range"];
+  calculatedHex?: string;
+};
 
 export default function FrameTemplateTool() {
   const { t } = useI18n();
@@ -88,8 +105,15 @@ export default function FrameTemplateTool() {
   const [issue, setIssue] = useState<Issue>();
   const [reverted, setReverted] = useState<string>();
   const form = useRef<HTMLFormElement>(null);
+  const sourceInput = useRef<HTMLTextAreaElement>(null);
+  const resultInput = useRef<HTMLTextAreaElement>(null);
   const pending = json !== undefined;
   const definition = JSON.stringify(template, null, 2);
+
+  function locatePart({ start, end }: FramePart["range"]) {
+    const input = mode === "decode" ? sourceInput.current : resultInput.current;
+    if (input) selectSampleText(input, ...byteSpan(input.value, start, end));
+  }
 
   useLayoutEffect(() => {
     const target = form.current?.querySelector<HTMLElement>(
@@ -105,6 +129,10 @@ export default function FrameTemplateTool() {
         // 移动插入点不会自动滚动多行编辑框，默认定义的版本在首个属性。
         if (target.value.slice(0, index).trim() === "{") target.scrollTop = 0;
       }
+    }
+    if (target instanceof HTMLTextAreaElement && issue?.selection) {
+      selectSampleText(target, ...issue.selection);
+      return;
     }
     if (issue) target?.focus();
     target?.scrollIntoView({ block: "center" });
@@ -147,20 +175,32 @@ export default function FrameTemplateTool() {
     resetResult();
   }
 
-  function recordIssue(error: unknown, stage: Mode | "template" | "json") {
+  function recordIssue(error: unknown, stage: Stage) {
     if (error instanceof ProtocolFieldError) {
       const path = error.path;
       if (stage === "json") setIssue({ field: "json", path: "json." + path });
-      else if (stage === "decode" && path !== "length.width")
-        setIssue({ field: "frame", path });
-      else if (path === "frame")
+      else if (typeof stage === "object" && path !== "length.width") {
+        const location = locateFrameMismatch(stage.codec, stage.bytes, path);
+        setIssue({
+          field: "frame",
+          path,
+          ...location,
+          selection:
+            location &&
+            byteSpan(source, location.range.start, location.range.end),
+        });
+      } else if (path === "frame")
         setIssue({
           field: stage === "template" ? "headerHex" : "values.payload",
           path,
         });
       else setIssue({ field: path, path });
     } else if (error instanceof HexInputError)
-      setIssue({ field: "frame", path: "frame" });
+      setIssue({
+        field: "frame",
+        path: "hex",
+        selection: [error.start, error.end],
+      });
     else if (error instanceof SyntaxError)
       setIssue({ field: "json", path: "json" });
     else throw error;
@@ -174,17 +214,18 @@ export default function FrameTemplateTool() {
       return;
     }
     resetResult();
-    let stage: "template" | Mode = "template";
+    let stage: Stage = "template";
     try {
       const codec = compileFrameTemplate(template);
-      stage = mode;
+      stage =
+        mode === "decode" ? { codec, bytes: parseHex(source) } : "assemble";
       const preview =
-        mode === "decode"
-          ? codec.decode(parseHex(source))
-          : codec.assemble({
+        stage === "assemble"
+          ? codec.assemble({
               [template.sequence.variable]: sequence,
               [template.payload.variable]: payload,
-            });
+            })
+          : codec.decode(stage.bytes);
       setResult({ ...preview, owner: draft?.owner });
     } catch (error) {
       recordIssue(error, stage);
@@ -228,6 +269,7 @@ export default function FrameTemplateTool() {
       if (path === "length") return t("workbench.frameTemplate.invalidLength");
       if (path === "checksum")
         return t("workbench.frameTemplate.invalidChecksum");
+      if (path === "hex") return t("workbench.escape.hex");
       if (path === "frame") return t("workbench.frameTemplate.invalidFrame");
       if (path === "headerHex" || path === "tailHex")
         return t(
@@ -247,7 +289,6 @@ export default function FrameTemplateTool() {
       if (path === "values.payload")
         return t("workbench.frameTemplate.payloadRule", {
           format: template.payload.format === "hex" ? "HEX" : "UTF-8",
-          path,
         });
       return t("workbench.frameTemplate.invalidField", { path });
     }
@@ -258,6 +299,18 @@ export default function FrameTemplateTool() {
         className="text-sm text-destructive wrap-anywhere"
       >
         {message()}
+        {issue.range && (
+          <span className="flex flex-wrap gap-x-3 font-medium">
+            <span>{t("workbench.fields.byteRange", issue.range)}</span>
+            {issue.calculatedHex && (
+              <span>
+                {t("workbench.frameTemplate.calculated", {
+                  hex: issue.calculatedHex,
+                })}
+              </span>
+            )}
+          </span>
+        )}
       </p>
     );
   }
@@ -650,6 +703,7 @@ export default function FrameTemplateTool() {
           <label className="grid gap-1.5 text-sm">
             {t("workbench.frameTemplate.source")}
             <Textarea
+              ref={sourceInput}
               className="font-mono"
               disabled={pending}
               spellCheck={false}
@@ -724,7 +778,12 @@ export default function FrameTemplateTool() {
           <>
             <label data-frame-result="" className="grid gap-1.5 text-sm">
               {t("workbench.frameTemplate.result")}
-              <Textarea className="font-mono" readOnly value={hex} />
+              <Textarea
+                ref={resultInput}
+                className="font-mono"
+                readOnly
+                value={hex}
+              />
             </label>
             <div
               className="min-w-0 overflow-x-auto"
@@ -743,28 +802,12 @@ export default function FrameTemplateTool() {
                 </thead>
                 <tbody>
                   {result.parts.map((part) => (
-                    <tr key={part.id} className="border-b align-top">
-                      <td className="whitespace-nowrap font-mono">{`[${part.range.start}, ${part.range.end})`}</td>
-                      <th scope="row" className="whitespace-nowrap font-normal">
-                        {t(partLabels[part.id])}
-                      </th>
-                      <td className="min-w-20 font-mono break-all">
-                        {part.hex}
-                      </td>
-                      <td className="min-w-32 break-all">
-                        {part.variable
-                          ? t("workbench.frameTemplate.fromVariable", {
-                              name: part.variable,
-                              value: part.value,
-                            })
-                          : part.coverage
-                            ? t("workbench.frameTemplate.fromRange", {
-                                value: part.value,
-                                ...part.coverage,
-                              })
-                            : t("workbench.frameTemplate.fixed")}
-                      </td>
-                    </tr>
+                    <FrameTraceRow
+                      key={part.id}
+                      part={part}
+                      hexPayload={template.payload.format === "hex"}
+                      locate={locatePart}
+                    />
                   ))}
                 </tbody>
               </table>
@@ -773,5 +816,77 @@ export default function FrameTemplateTool() {
         )}
       </form>
     </details>
+  );
+}
+
+function FrameTraceRow({
+  part,
+  hexPayload,
+  locate,
+}: {
+  part: FramePart;
+  hexPayload: boolean;
+  locate: (range: FramePart["range"]) => void;
+}) {
+  const { t } = useI18n();
+  const { start, end } = part.range;
+  const count = end - start;
+  const field = t(partLabels[part.id]);
+  const range = `[${start}, ${end})`;
+  function origin() {
+    if (part.coverage)
+      return t("workbench.frameTemplate.fromRange", {
+        value: part.value,
+        ...part.coverage,
+      });
+    if (!part.variable) return t("workbench.frameTemplate.fixed");
+    const size = `${part.variable} · ${count} B`;
+    if (part.id === "payload" && hexPayload) return size;
+    if (part.value.length > 64)
+      return (
+        <details>
+          <summary>{size}</summary>
+          {part.value}
+        </details>
+      );
+    return t("workbench.frameTemplate.fromVariable", {
+      name: part.variable,
+      value: part.value,
+    });
+  }
+  return (
+    <tr className="border-b align-top">
+      <td className="whitespace-nowrap font-mono">
+        {count ? (
+          <Button
+            type="button"
+            size="xs"
+            variant="link"
+            aria-label={t("workbench.frameTemplate.locate", { field, range })}
+            onClick={() => locate(part.range)}
+          >
+            {range}
+          </Button>
+        ) : (
+          range
+        )}
+      </td>
+      <th scope="row" className="font-normal">
+        {field}
+      </th>
+      <td className="font-mono">
+        {count > 16 ? (
+          <details>
+            <summary>
+              {part.hex.slice(0, 2)} … {part.hex.slice(-2)}
+            </summary>
+            {part.hex}
+          </details>
+        ) : (
+          part.hex
+        )}
+      </td>
+      <td className="wrap-anywhere">{origin()}</td>
+    </tr>
   );
 }

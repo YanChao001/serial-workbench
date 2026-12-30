@@ -3,17 +3,6 @@ import { OptionsSelect } from "@/components/options-select";
 import { useI18n } from "@/providers/i18n";
 import { frameId, type FramingFrame } from "./framing-model";
 
-// parseHex has already validated complete pairs. Preserve offsets in the original paste.
-export function byteSpan(text: string, start: number, end: number) {
-  let index = 0,
-    from = text.length;
-  for (const match of text.matchAll(/[0-9a-f]{2}/gi)) {
-    if (index === start) from = match.index;
-    if (++index === end) return [from, match.index + 2] as const;
-  }
-  return [from, text.length] as const;
-}
-
 export function FrameSamplePicker({
   frames,
   limit,
