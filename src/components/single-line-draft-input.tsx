@@ -7,7 +7,7 @@ import {
 import { Input } from "@/components/ui/input";
 
 // number 在触发 input 前会把 "1\n2" 和 "1A2" 都过滤成 "12"。
-// 仅用于空值会阻止执行的受控草稿。保留原生步进和单键输入，拒绝被过滤的整段内容。
+// 拒绝被过滤的整段内容。可执行操作默认清空草稿，离线预览可保留原值并解释拒绝原因。
 const decimal = /^-?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
 
 function accepts(type: "number" | "text", text: string) {
@@ -19,6 +19,7 @@ export function SingleLineDraftInput({
   onValueChange,
   ref,
   onRejected,
+  clearOnReject = true,
   ...props
 }: Omit<
   ComponentProps<typeof Input>,
@@ -29,6 +30,7 @@ export function SingleLineDraftInput({
   onValueChange: (value: string) => void;
   ref?: RefObject<HTMLInputElement | null>;
   onRejected?: () => void;
+  clearOnReject?: boolean;
 }) {
   const local = useRef<HTMLInputElement>(null);
   const input = ref ?? local;
@@ -48,12 +50,12 @@ export function SingleLineDraftInput({
       )
         return;
       event.preventDefault();
-      onValueChange("");
+      if (clearOnReject) onValueChange("");
       onRejected?.();
     }
     field.addEventListener("beforeinput", inspect);
     return () => field.removeEventListener("beforeinput", inspect);
-  }, [input, onRejected, onValueChange, type]);
+  }, [clearOnReject, input, onRejected, onValueChange, type]);
 
   function inspectTransfer(
     event: { preventDefault(): void },
@@ -65,7 +67,7 @@ export function SingleLineDraftInput({
     )
       return;
     event.preventDefault();
-    onValueChange("");
+    if (clearOnReject) onValueChange("");
     onRejected?.();
   }
   return (

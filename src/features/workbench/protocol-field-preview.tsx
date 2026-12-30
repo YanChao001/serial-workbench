@@ -17,9 +17,14 @@ import { Button } from "@/components/ui/button";
 import {
   ProtocolFieldValues,
   type Construction,
+  type FieldPreedit,
 } from "./protocol-field-values";
-import { Textarea } from "@/components/ui/textarea";
-import { useDraftInput } from "./use-draft-input";
+import { JsonTextarea } from "./json-textarea";
+import {
+  keepComposition,
+  useDraftInput,
+  useDraftPreedit,
+} from "./use-draft-input";
 import { nativeErrorCode, nativeErrorText } from "@/lib/native-error";
 import { isRecord } from "@/lib/settings-model";
 import { useI18n } from "@/providers/i18n";
@@ -184,6 +189,14 @@ export default function ProtocolFieldPreview({
     );
   const detached = valuesDirty && !current;
   const construction = detached ? edited : current?.construction;
+  const definitionDraft = useDraftPreedit(text, (value) => {
+    if (!valuesDirty && value !== text) changeDefinition(value);
+  });
+  const [fieldDraft, setFieldDraft] = useState<FieldPreedit>();
+  if (fieldDraft && (detached || fieldDraft.source !== construction))
+    setFieldDraft(undefined);
+  const composing = definitionDraft.composing || !!fieldDraft;
+  const protect = composing ? keepComposition : undefined;
   const preview = current?.construction?.preview;
   const readings = preview?.readings ?? current?.readings;
   const previewBytes = preview?.hex ?? (detached ? undefined : frame?.hex);
@@ -240,7 +253,7 @@ export default function ProtocolFieldPreview({
   useUnsavedWork({
     id,
     label: t("workbench.fields.definition"),
-    dirty: valuesDirty || definitionDirty,
+    dirty: composing || valuesDirty || definitionDirty,
     retainAfterUnmount: false,
     discard: () => {
       changeDefinition(openedFile?.text ?? "");
@@ -249,6 +262,7 @@ export default function ProtocolFieldPreview({
   });
 
   function changeDefinition(value: string) {
+    definitionDraft.reset();
     pendingFile.current?.abort();
     setShowFileError(false);
     setReplacement(undefined);
@@ -409,6 +423,7 @@ export default function ProtocolFieldPreview({
   return (
     <section
       aria-labelledby={id + "-title"}
+      onCompositionStartCapture={() => pendingFile.current?.abort()}
       onKeyDownCapture={guardControlActivation}
       className="min-w-0 space-y-3 border-t pt-3"
     >
@@ -485,7 +500,9 @@ export default function ProtocolFieldPreview({
             key={draftOperationId}
             operationId={draftOperationId}
             read={readOperationInput}
-            blocked={definitionDirty || valuesDirty || opening.busy}
+            blocked={
+              composing || definitionDirty || valuesDirty || opening.busy
+            }
             onApply={(text, nextFormat) => {
               changeDefinition(text);
               setFormat(nextFormat);
@@ -500,7 +517,7 @@ export default function ProtocolFieldPreview({
             <label htmlFor={id + "-frame"}>{t("workbench.fields.frame")}</label>
             <OptionsSelect
               id={id + "-frame"}
-              disabled={valuesDirty}
+              disabled={valuesDirty || composing}
               aria-describedby={valuesDirty ? id + "-frame-locked" : undefined}
               value={frame ? frameId(frame) : "empty"}
               options={[
@@ -539,7 +556,7 @@ export default function ProtocolFieldPreview({
           <span>{t("workbench.fields.format")}</span>
           <OptionsSelect
             id={id + "-format"}
-            disabled={valuesDirty}
+            disabled={valuesDirty || composing}
             aria-describedby={valuesDirty ? id + "-locked" : undefined}
             value={format}
             options={[
@@ -560,7 +577,8 @@ export default function ProtocolFieldPreview({
         </label>
         <label className="grid gap-1.5 text-sm" htmlFor={id + "-definition"}>
           <span>{t("workbench.fields.definition")}</span>
-          <Textarea
+          <JsonTextarea
+            highlight={format === "json"}
             id={id + "-definition"}
             ref={editor}
             aria-invalid={tooLong || !!issue}
@@ -570,11 +588,7 @@ export default function ProtocolFieldPreview({
               (valuesDirty ? "-locked" : tooLong || issue ? "-error" : "-help")
             }
             className="min-h-24 max-h-64 overflow-y-auto font-mono text-xs"
-            value={text}
-            spellCheck={false}
-            onChange={(event) => {
-              if (!valuesDirty) changeDefinition(event.currentTarget.value);
-            }}
+            {...definitionDraft.input}
           />
         </label>
         <div className="flex flex-wrap items-start gap-2 text-xs text-muted-foreground">
@@ -613,6 +627,8 @@ export default function ProtocolFieldPreview({
               type="button"
               variant="outline"
               size="sm"
+              disabled={composing}
+              {...protect}
               onClick={(event) => {
                 pendingFile.current?.abort();
                 if (detached) {
@@ -696,7 +712,10 @@ export default function ProtocolFieldPreview({
             <Button
               type="button"
               variant="outline"
-              disabled={opening.busy || valuesDirty || definitionDirty}
+              disabled={
+                composing || opening.busy || valuesDirty || definitionDirty
+              }
+              {...protect}
               onClick={() => loadChart(workspaceChart)}
             >
               {t("workbench.chartEditor.restore")}
@@ -706,7 +725,8 @@ export default function ProtocolFieldPreview({
             <Button
               type="button"
               variant="outline"
-              disabled={opening.busy}
+              disabled={composing || opening.busy}
+              {...protect}
               onClick={(e) => openDefinition(e.currentTarget)}
             >
               {t(
@@ -719,7 +739,8 @@ export default function ProtocolFieldPreview({
           {frame ? (
             <Button
               type="button"
-              disabled={!definition.trim() || valuesDirty}
+              disabled={composing || !definition.trim() || valuesDirty}
+              {...protect}
               onClick={() => prepare(false)}
             >
               {t("workbench.fields.decode")}
@@ -729,7 +750,9 @@ export default function ProtocolFieldPreview({
             <Button
               type="button"
               variant={frame || construction ? "outline" : "default"}
+              {...protect}
               disabled={
+                composing ||
                 !definition.trim() ||
                 detached ||
                 construction?.fields.length === 0
@@ -747,6 +770,8 @@ export default function ProtocolFieldPreview({
             <Button
               type="button"
               variant="outline"
+              disabled={composing}
+              {...protect}
               onClick={(e) => showExample(e.currentTarget)}
             >
               {t(
@@ -801,6 +826,9 @@ export default function ProtocolFieldPreview({
           construction={construction}
           detached={detached}
           firstInput={firstInput}
+          composing={composing}
+          preedit={fieldDraft}
+          onPreedit={setFieldDraft}
           onChange={(next) => {
             if (detached) return;
             pendingFile.current?.abort();

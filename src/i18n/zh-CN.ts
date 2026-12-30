@@ -4876,6 +4876,7 @@ export const zhCN = {
   "workbench.fields.generate": "预览报文",
   "workbench.fields.generated": "生成字节",
   "workbench.fields.invalidValue": "请检查字段值 {path}。",
+  "workbench.fields.rejected": "已保留原值。请输入不含控制字符的单行内容。",
   "workbench.fields.littleEndian": "小端",
   "workbench.fields.bigEndian": "大端",
   "workbench.fields.signed": "{width} 位有符号整数 · {endian}",

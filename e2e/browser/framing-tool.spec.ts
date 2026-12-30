@@ -7686,6 +7686,18 @@ test("the workbench scans only visible receive data through the Host action and 
   await expect(field).toHaveAttribute("aria-pressed", "true");
   await expect(field).toHaveAccessibleDescription(/34 mV.*Bytes \[0, 1\).*42/);
   await expect(byteMap.getByText("Ping")).toHaveCount(0);
+  await value.focus();
+  await value.press("End");
+  await withComposition(page, async (compose) => {
+    await compose("5");
+    await expect(value).toHaveValue("345");
+    await compose("");
+  });
+  await expect(value).toHaveValue("34");
+  await expect(value).toBeFocused();
+  await expect(rawBytes).toHaveCount(0);
+  await expect(byteMap.getByText("Generated frame bytes [0, 2)")).toBeVisible();
+  await expect(field).toHaveAccessibleDescription(/34 mV.*Bytes \[0, 1\).*42/);
   await value.fill("35");
   await expect(rawBytes).toHaveText("41 0A");
   await expect(byteMap.getByText("Original bytes [7, 9)")).toBeVisible();
