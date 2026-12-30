@@ -424,6 +424,10 @@ Modbus 主站和从站分别从 0.1.0 升到 0.1.1。通过 `pnpm plugin-sdk:fix
 
 ## Modbus 寄存器与监视（PROTO-10、PROTO-20）
 
+[#1828](https://github.com/YanChao001/serial-workbench/pull/1828) [寄存器与仪表写入](../../e2e/browser/framing-tool.spec.ts)。中英文窗口曾在候选 8 未确认时弹出 FC06 复核，显示 0008。现在选词期间不展示编码字，按住复核、确认 42 再松手仍不打开对话框。地址 101 暂选 100 再确认 101，保留 42。独立复核后确认一次，解码受控请求核对单元 1、PDU 101、002A。换同名设备或会话代次后，原输入框和候选一并失效。
+
+仪表选词时点其他行，目标和滑块不跟随候选。确认后只更新待写值。另验 FC16 浮点选词、舍入与取消零提交，一基地址 103 对应 PDU 102，CDAB 字序为 5678 1234。覆盖 420 × 480 深色中文与 1010 × 680 浅色英文，系统输入法和实物线路待独立验证。
+
 [#1788](https://github.com/YanChao001/serial-workbench/pull/1788) [中英文从站](../../e2e/browser/framing-tool.spec.ts)在地址 3 填入 4660，核对表格 HEX 为 1234。展开高级设置后，模型 JSON 按类型着色，着色文本与原稿相同。验证模型超长、单元标识越界和输入框回焦。原有 HEX 请求框不应用 JSON 语法色。
 
 [#1778](https://github.com/YanChao001/serial-workbench/pull/1778) [确认中改变单元号](../../src/features/workbench/modbus-transaction.test.tsx)后旧按钮不得进入授权检查。[中英双设备](../../e2e/browser/framing-tool.spec.ts)先取消单元 7 的确认，改为单元 1。按住确认键时换成同名设备，保持会话号与代次不变。松键后无请求，焦点回到新目标写入组，按 Tab 核对地址。重新输入并确认只发一帧 FC06，单元 1、PDU 101、值 42。切回原设备清除旧应答与待回读提示。设备在授权检查期间变化则不提交，已接纳的操作仍按原目标结算。

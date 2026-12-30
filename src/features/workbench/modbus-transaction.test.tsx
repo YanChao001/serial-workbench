@@ -166,7 +166,10 @@ it.each([
     expect(source.requireAllowed).not.toHaveBeenCalled();
     expect(source.invoke).not.toHaveBeenCalled();
     if (cause === "configuration") expect(value).toHaveValue("17");
-    if (cause === "device") expect(value).toHaveValue("");
+    if (cause === "device") {
+      expect(value).not.toBeInTheDocument();
+      expect(screen.getByLabelText("Value to write")).toHaveValue("");
+    }
   },
 );
 
@@ -426,7 +429,9 @@ it.each([
     expect(source.invoke).toHaveBeenCalledTimes(stage === "check" ? 0 : 1);
     expect(source.readFile).not.toHaveBeenCalled();
     expect(screen.queryByRole("alert")).toBeNull();
-    expect(value).toHaveValue(change === "device" ? "" : "17");
+    expect(screen.getByLabelText("Value to write")).toHaveValue(
+      change === "device" ? "" : "17",
+    );
     if (change === "device") expect(write).toBeDisabled();
     else expect(write).toBeEnabled();
   },
@@ -815,7 +820,11 @@ it("never transfers a pending write to another address or session epoch", () => 
   fireEvent.change(draft, { target: { value: "17" } });
   source.target = { ...source.target, sessionEpoch: "2" };
   refresh();
-  expect(draft).toHaveValue("");
+  expect(draft).not.toBeInTheDocument();
+  fireEvent.compositionEnd(draft, { data: "42" });
+  expect(
+    screen.getByLabelText(en["workbench.registers.writeValue"]),
+  ).toHaveValue("");
   expect(reviewWrite()).toBeDisabled();
   expect(source.invoke).not.toHaveBeenCalled();
 });

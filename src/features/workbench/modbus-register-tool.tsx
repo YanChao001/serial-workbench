@@ -24,6 +24,7 @@ import {
 } from "./register-instrument";
 import { NumericDraftInput } from "./numeric-draft-input";
 import { SingleTokenInput } from "./single-token-input";
+import { keepComposition, useSingleLinePreedit } from "./use-draft-input";
 import { bytesToBase64 } from "@/lib/base64";
 import { useI18n } from "@/providers/i18n";
 import { useUnsavedWork } from "@/providers/unsaved-work";
@@ -150,6 +151,22 @@ export default function ModbusRegisterTool({
   }, [access]);
   const range = registerRange(draft);
   const targetAddress = writeAddress ?? draft.address;
+  const {
+    input: addressInput,
+    composing: editingAddress,
+    reset: resetAddress,
+  } = useSingleLinePreedit(targetAddress, selectAddress);
+  const {
+    input: valueInput,
+    composing: editingValue,
+    reset: resetValue,
+  } = useSingleLinePreedit(writeValue, setWriteValue);
+  const composing = editingAddress || editingValue;
+  // 两个浮层共用写入草稿，候选只能留在原设备的当前输入框。
+  useLayoutEffect(() => {
+    resetAddress();
+    resetValue();
+  }, [action.identity, popup, available, canWrite, resetAddress, resetValue]);
   const write = selectRegisterWrite(draft, range, targetAddress, writeValue);
   // 确认框卸载后才归还焦点。若目标变化已清空写值，原按钮不可用。
   useLayoutEffect(() => {
@@ -208,6 +225,7 @@ export default function ModbusRegisterTool({
     dirty:
       limits !== undefined ||
       writeAddress !== undefined ||
+      composing ||
       writeValue !== "" ||
       JSON.stringify(draft) !== JSON.stringify(initialRegisterDraft),
     retainAfterUnmount: false,
@@ -473,7 +491,7 @@ export default function ModbusRegisterTool({
               unit={fields.unit.value}
             />
           </legend>
-          <div className="grid grid-cols-2 gap-2">
+          <div key={action.identity} className="grid grid-cols-2 gap-2">
             <label className="grid gap-1">
               {t("workbench.registers.writeAddress")}
               <NumericDraftInput
@@ -484,24 +502,22 @@ export default function ModbusRegisterTool({
                     ? range.address + range.base + range.quantity - range.width
                     : fields.address.max
                 }
-                value={targetAddress}
+                {...addressInput}
                 aria-invalid={invalidAddress || undefined}
                 aria-describedby={
                   invalidAddress ? id + "-address-error" : undefined
                 }
-                onValueChange={selectAddress}
               />
             </label>
             <label className="grid gap-1">
               {t("workbench.registers.writeValue")}
               <SingleTokenInput
                 ref={writeValueInput}
-                value={writeValue}
+                {...valueInput}
                 aria-invalid={invalidValue || undefined}
                 aria-describedby={
                   invalidValue ? id + "-value-error" : undefined
                 }
-                onValueChange={setWriteValue}
               />
             </label>
           </div>
@@ -538,7 +554,7 @@ export default function ModbusRegisterTool({
             </div>
           )}
           {write && range ? (
-            <p className="text-muted-foreground">
+            <p className={composing ? "invisible" : "text-muted-foreground"}>
               {t("workbench.registers.writeWords", {
                 address: registerWriteAddress(range, write),
               })}{" "}
@@ -565,7 +581,8 @@ export default function ModbusRegisterTool({
             type="button"
             variant="outline"
             ref={reviewTrigger}
-            disabled={!write}
+            {...(composing && keepComposition)}
+            disabled={composing || !write}
             aria-haspopup="dialog"
             onKeyDown={guardControlActivation}
             onClick={() => setReviewing(true)}
@@ -625,6 +642,7 @@ export default function ModbusRegisterTool({
   return (
     <ModbusPanel
       tool="registers"
+      composing={composing}
       title={t("workbench.registers.title")}
       initiallyExpanded={initiallyExpanded}
       collapse={() => {
@@ -806,6 +824,7 @@ export default function ModbusRegisterTool({
                 label={t("workbench.registers.edit")}
                 icon={<Pencil aria-hidden="true" />}
                 open={popup === "write"}
+                composing={composing}
                 onOpenChange={toggle("write")}
                 keepTarget
                 onOpen={() => writeValueInput.current?.focus()}
@@ -817,6 +836,7 @@ export default function ModbusRegisterTool({
               label={t("workbench.instrument.enable")}
               icon={<Gauge aria-hidden="true" />}
               open={panel}
+              composing={composing}
               onOpenChange={toggle("meter")}
               meter
               keepTarget

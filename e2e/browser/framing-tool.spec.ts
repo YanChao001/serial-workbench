@@ -1906,7 +1906,36 @@ for (const language of ["en", "zh"] as const) {
     await page.keyboard.press("Tab");
     await expect(target).toBeFocused();
     await target.fill("101");
-    await value.fill("42");
+    await value.focus();
+    await withComposition(page, async (compose, commit) => {
+      await compose("8");
+      await expect(value).toHaveValue("8");
+      await trigger.hover();
+      await expect(view.getByText("0008", { exact: true })).toHaveCount(0);
+      await page.screenshot({
+        path: info.outputPath("register-preedit-" + language + ".png"),
+      });
+      await confirmWhilePressed(page, trigger, async () => {
+        await expect(review).toBeHidden();
+        await expect(value).toBeFocused();
+        await commit("42");
+      });
+    });
+    await expect(value).toHaveValue("42");
+    await target.selectText();
+    await withComposition(page, async (compose, commit) => {
+      await compose("100");
+      await expect(target).toHaveValue("100");
+      await expect(value).toHaveValue("42");
+      await trigger.hover();
+      await confirmWhilePressed(page, trigger, async () => {
+        await expect(target).toBeFocused();
+        await commit("101");
+      });
+    });
+    await expect(target).toHaveValue("101");
+    await expect(review).toBeHidden();
+    expect(await calls()).toHaveLength(0);
     await trigger.click();
     await expect(review).toContainText(peer);
     await expect(review).toContainText("PDU 101");
@@ -1930,7 +1959,12 @@ for (const language of ["en", "zh"] as const) {
       unitId: 1,
       pdu: { functionCode: 6, address: 101, value: 42 },
     });
-    await publishSessionChange(page, 3, { deviceId: "device" });
+    await value.focus();
+    await withComposition(page, async (compose) => {
+      await compose("9");
+      await expect(trigger).toBeDisabled();
+      await publishSessionChange(page, 3, { deviceId: "device" });
+    });
     await expect(value).toHaveValue("");
     await expect(target).toHaveValue("100");
     await expect(
@@ -1997,7 +2031,19 @@ test("register review keeps rounded Float32 and a cancelled FC16 offline in a na
     zhCN["workbench.registers.invalidWrite"],
   );
   expect(await modbusCalls(page, "transaction")).toHaveLength(0);
-  await value.fill("0.1");
+  await value.selectText();
+  await withComposition(page, async (compose, commit) => {
+    await compose("0.8");
+    await trigger.hover();
+    await confirmWhilePressed(page, trigger, async () => {
+      await expect(value).toBeFocused();
+      await commit("0.1");
+    });
+  });
+  await expect(value).toHaveValue("0.1");
+  await expect(
+    page.getByRole("dialog", { name: "写入保持寄存器 · FC16" }),
+  ).toBeHidden();
   await trigger.click();
   const review = page.getByRole("dialog", { name: "写入保持寄存器 · FC16" });
   const cancel = review.getByRole("button", { name: zhCN["common.cancel"] });
@@ -2474,6 +2520,21 @@ test("Modbus registers watch confirmed values and write the selected register wo
   await meterAddress.fill("101");
   await value.fill("99");
   await page.setViewportSize({ width: 1120, height: 739 });
+  await value.selectText();
+  await withComposition(page, async (compose, commit) => {
+    await compose("8");
+    await expect(sendFloat).toBeDisabled();
+    await data
+      .getByRole("button", { name: "Edit write 103 · 1", exact: true })
+      .click();
+    await expect(value).toBeFocused();
+    await expect(meterAddress).toHaveValue("101");
+    await expect(slider).toHaveValue("99");
+    await commit("42");
+  });
+  await expect(slider).toHaveValue("42");
+  await expect(review).toBeHidden();
+  expect(await transactions()).toHaveLength(settledCount);
   await data
     .getByRole("button", { name: "Edit write 103 · 1", exact: true })
     .click();
