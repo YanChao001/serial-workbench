@@ -188,6 +188,7 @@ function drain(projection: Projection) {
 
 export default function AnsiScreen({
   pageTools,
+  pageFooter,
   items,
   sourceItems,
   encoding,
@@ -202,6 +203,7 @@ export default function AnsiScreen({
   labels,
 }: {
   pageTools?: ReactNode;
+  pageFooter?: ReactNode;
   items: readonly StreamItem[];
   sourceItems?: readonly StreamItem[];
   encoding: TextEncoding;
@@ -693,12 +695,45 @@ export default function AnsiScreen({
     return result === "error" ? labels.ansiPtyError : labels.ansiSizeReportHint;
   }
 
+  const screenBody =
+    status === "ready" ? (
+      <div
+        ref={element}
+        className="workbench-ansi-screen"
+        style={pageTools ? terminalTypographyStyle(typography) : undefined}
+        onFocusCapture={() => heldKeys.current.clear()}
+        onPasteCapture={(event) => {
+          const terminal = active.current?.terminal;
+          const input = terminal?.textarea;
+          if (!input || event.target !== input) return;
+          event.preventDefault();
+          event.stopPropagation();
+          if (
+            enabled &&
+            pasteAvailable &&
+            event.nativeEvent.isTrusted &&
+            input.ownerDocument.hasFocus() &&
+            input.ownerDocument.activeElement === input
+          )
+            paste.prepare(
+              event.clipboardData.getData("text/plain"),
+              terminal.modes.bracketedPasteMode,
+            );
+        }}
+      />
+    ) : (
+      <p role="status" aria-live={live}>
+        {status === "error"
+          ? labels.encodingLoadFailed
+          : labels.encodingLoading}
+      </p>
+    );
   return (
     <div
       role="region"
       aria-label={labels.ansiScreen}
       className="workbench-ansi-view"
-      style={terminalTypographyStyle(typography)}
+      style={pageTools ? undefined : terminalTypographyStyle(typography)}
     >
       <div
         className={
@@ -1000,36 +1035,16 @@ export default function AnsiScreen({
           </div>
         )}
       </div>
-      {status === "ready" ? (
+      {pageTools ? (
         <div
-          ref={element}
-          className="workbench-ansi-screen"
-          onFocusCapture={() => heldKeys.current.clear()}
-          onPasteCapture={(event) => {
-            const terminal = active.current?.terminal;
-            const input = terminal?.textarea;
-            if (!input || event.target !== input) return;
-            event.preventDefault();
-            event.stopPropagation();
-            if (
-              enabled &&
-              pasteAvailable &&
-              event.nativeEvent.isTrusted &&
-              input.ownerDocument.hasFocus() &&
-              input.ownerDocument.activeElement === input
-            )
-              paste.prepare(
-                event.clipboardData.getData("text/plain"),
-                terminal.modes.bracketedPasteMode,
-              );
-          }}
-        />
+          className="workbench-ansi-body"
+          style={{ backgroundColor: palette.background }}
+        >
+          {screenBody}
+          {pageFooter}
+        </div>
       ) : (
-        <p role="status" aria-live={live}>
-          {status === "error"
-            ? labels.encodingLoadFailed
-            : labels.encodingLoading}
-        </p>
+        screenBody
       )}
     </div>
   );

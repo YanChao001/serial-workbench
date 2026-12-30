@@ -647,7 +647,7 @@
   > summary {
   list-style: none;
   cursor: pointer;
-  min-height: var(--workbench-control-size);
+  min-height: var(--ansi-summary-size);
   display: flex;
   align-items: center;
   gap: 0.125rem;
@@ -664,28 +664,53 @@
   white-space: normal;
 }
 .workbench[data-workspace-page="terminal"] .workbench-ansi-view {
-  padding: 0 0.25rem 0.25rem;
+  flex: 1;
+  padding: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.workbench-ansi-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+  padding: var(--workbench-block-inset) var(--workbench-inset) 0;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: var(--radius);
 }
 .workbench[data-workspace-page="terminal"] .workbench-ansi-tools {
-  display: flex;
-  align-items: center;
   flex-wrap: wrap;
-  gap: 0.25rem 0.5rem;
-  padding: 0.125rem 0.125rem 0.25rem;
+  gap: var(--workbench-gap);
+  padding: var(--workbench-block-inset) 0;
+}
+.workbench[data-workspace-page="terminal"]
+  .workbench-ansi-tools
+  .workbench-icon-button {
+  padding: 0;
 }
 .workbench[data-workspace-page="terminal"] .workbench-ansi-controls {
   display: contents;
 }
 .workbench[data-workspace-page="terminal"] .workbench-ansi-panels {
-  gap: 0.25rem;
-  flex-wrap: wrap;
+  /* 外层 details 已有两侧各 1px 的边框。 */
+  --ansi-summary-size: calc(var(--workbench-control-size) - 2px);
+  gap: var(--workbench-gap);
+  margin: 0;
+  align-items: center;
   min-width: 0;
 }
 .workbench[data-workspace-page="terminal"]
   .workbench-ansi-panels
   > details
   > summary {
-  padding: 0.125rem 0.375rem;
+  padding: 0 0.375rem;
+}
+.workbench[data-workspace-page="terminal"]
+  .workbench-ansi-search:not([open])
+  > summary {
+  width: var(--ansi-summary-size);
+  padding: 0;
+  justify-content: center;
 }
 .workbench[data-workspace-page="terminal"]
   .workbench-ansi-tools
