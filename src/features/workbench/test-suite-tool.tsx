@@ -19,7 +19,11 @@ import {
   useScheduleGuard,
   type ScheduleAccess,
 } from "./use-schedule-admission";
-import { useDraftInput } from "./use-draft-input";
+import {
+  keepComposition,
+  useDraftInput,
+  useDraftPreedit,
+} from "./use-draft-input";
 import { useFileActionFocus } from "./use-file-action-focus";
 import {
   ScheduleDestination,
@@ -266,14 +270,21 @@ function TestSuitePanel({
     setImportIssue(undefined);
     onDraftChange((previous) => replaceDefinition(previous, value));
   };
+  const {
+    composing,
+    input: definitionInput,
+    reset: resetPreedit,
+  } = useDraftPreedit(definition, setDefinition);
+  const replaceDisabled = busy || fileBusy || composing;
 
   useUnsavedWork({
     id,
     label: t("testSuite.definition"),
-    dirty: definition !== saved || busy,
+    dirty: composing || definition !== saved || busy,
     retainAfterUnmount: false,
     discard: () => {
       controller.current?.abort();
+      resetPreedit();
       setDefinition(saved);
     },
   });
@@ -281,6 +292,7 @@ function TestSuitePanel({
   async function start() {
     const lifetime = scope.current?.signal;
     if (
+      composing ||
       !lifetime ||
       simulate ||
       restriction ||
@@ -500,7 +512,8 @@ function TestSuitePanel({
 
   async function save(name: string, content: string) {
     const signal = scope.current?.signal;
-    if (!signal || controller.current || filePending.current) return;
+    if (composing || !signal || controller.current || filePending.current)
+      return;
     filePending.current = true;
     setFileBusy(true);
     try {
@@ -587,8 +600,7 @@ function TestSuitePanel({
           <JsonTextarea
             ref={editor}
             id={id}
-            value={definition}
-            onChange={(event) => setDefinition(event.currentTarget.value)}
+            {...definitionInput}
             className="min-h-40"
             disabled={busy || fileBusy}
             aria-invalid={Boolean(parsed.error)}
@@ -645,7 +657,8 @@ function TestSuitePanel({
         <div hidden={busy} className="flex flex-wrap gap-2">
           <Button
             variant="outline"
-            disabled={busy || fileBusy}
+            {...(composing && keepComposition)}
+            disabled={replaceDisabled}
             id={id + "-open"}
             aria-describedby={
               importIssue && importIssue.index === undefined
@@ -658,21 +671,24 @@ function TestSuitePanel({
           </Button>
           <Button
             variant="outline"
-            disabled={busy || fileBusy || !parsed.suite}
+            {...(composing && keepComposition)}
+            disabled={replaceDisabled || !parsed.suite}
             onClick={() => void save("test-suite.json", definition)}
           >
             {t(isTauri() ? "commandSequence.save" : "commandSequence.download")}
           </Button>
           <Button
             variant="outline"
-            disabled={busy || fileBusy}
+            {...(composing && keepComposition)}
+            disabled={replaceDisabled}
             onClick={() => void loadExample(example)}
           >
             {t("commandSequence.example")}
           </Button>
           <Button
             variant="outline"
-            disabled={busy || fileBusy}
+            {...(composing && keepComposition)}
+            disabled={replaceDisabled}
             onClick={() => void loadExample(dataExample)}
           >
             {t("testSuite.dataExample")}
@@ -680,7 +696,8 @@ function TestSuitePanel({
           <Button
             variant={simulate ? "default" : "outline"}
             aria-pressed={simulate}
-            disabled={busy || fileBusy || (!simulate && !parsed.suite)}
+            {...(composing && keepComposition)}
+            disabled={replaceDisabled || (!simulate && !parsed.suite)}
             onClick={() =>
               setSimulation(simulate ? undefined : initialFaultSettings)
             }
@@ -725,7 +742,8 @@ function TestSuitePanel({
                       }
                       variant="outline"
                       aria-label={t("testSuite.importCsv", { name })}
-                      disabled={busy || fileBusy}
+                      {...(composing && keepComposition)}
+                      disabled={replaceDisabled}
                       onClick={() => {
                         csvSelection.current = { index, definition };
                         csvInput.current?.click();
@@ -779,6 +797,7 @@ function TestSuitePanel({
         </p>
         <div className="flex min-w-0 flex-wrap justify-end gap-2">
           <ScheduleStartButton
+            composing={composing}
             inputs={[definition, simulate]}
             size="default"
             access={access}
