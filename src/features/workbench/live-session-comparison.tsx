@@ -24,6 +24,7 @@ import { LocalTimelineContext } from "@/providers/host-context";
 import type { MetricsReader } from "./timeline-clock";
 import { LocalTimeline } from "./local-timeline";
 import { sessionSource } from "./device-timeline-model";
+import { deviceLabelsById } from "./device-names";
 import { distinctLabels } from "@/lib/distinct-labels";
 import { sliceRawBytes } from "./stream-model";
 import {
@@ -65,15 +66,15 @@ export default function LiveSessionComparison({
     if (trigger?.closest(".workbench-dialog-body") === document.activeElement)
       trigger?.focus({ preventScroll: true });
   }, []);
-  const sessions = useMemo(() => {
+  const watchedSessions = useMemo(() => {
     const watched = new Set(watchIds.split("\0"));
     return state.status === "ready" && attachment
-      ? state.sessions.filter(
-          (session) =>
-            watched.has(session.sessionId) && session.state === "open",
-        )
+      ? state.sessions.filter((session) => watched.has(session.sessionId))
       : [];
   }, [state.status, state.sessions, watchIds, attachment]);
+  const sessions = watchedSessions.filter(
+    (session) => session.state === "open",
+  );
   const [selection, setSelection] = useState(() => {
     const left =
       sessions.find((session) => session.sessionId === selectedSession) ??
@@ -89,16 +90,26 @@ export default function LiveSessionComparison({
     revision: 0,
   });
   const { mode, linked } = policy;
-  const choices = distinctLabels(
-    sessions.map((session) => ({
-      value: session.sessionId,
-      label:
-        state.devices.find((device) => device.deviceId === session.deviceId)
-          ?.systemName ?? session.deviceId,
-    })),
+  // 来源沿用连接栏的完整目录，同名会话断开后仍能认出两侧。只有打开的会话参与读流。
+  const deviceLabels = useMemo(
+    () => deviceLabelsById(state.devices),
+    [state.devices],
   );
+  const names = new Map(
+    distinctLabels(
+      watchedSessions.map((session) => ({
+        value: session.sessionId,
+        label: deviceLabels.get(session.deviceId) ?? session.deviceId,
+      })),
+    ).map(({ value, label }) => [value, label]),
+  );
+  const choices = sessions.map(({ sessionId }) => ({
+    value: sessionId,
+    label: names.get(sessionId)!,
+  }));
   const [timeline, setTimeline] = useState(false);
   const positions = useRef(new Map<string, { key: string; inset: number }>());
+  const beforeSwap = useRef(new Set<() => void>());
   const local = useContext(LocalTimelineContext);
   const sources = sides.map((side) => ({
     side,
@@ -180,12 +191,14 @@ export default function LiveSessionComparison({
               size="sm"
               variant="outline"
               disabled={!paired}
-              onClick={() =>
+              onClick={() => {
+                // 滚动事件可能还在下一帧排队，交换前以两个视口的实际位置为准。
+                for (const measure of beforeSwap.current) measure();
                 setSelection(({ left, right }) => ({
                   left: right,
                   right: left,
-                }))
-              }
+                }));
+              }}
             >
               {t("liveCompare.swap")}
             </GuardedActionButton>
@@ -233,15 +246,26 @@ export default function LiveSessionComparison({
               const side = pane.side;
               const other = side === "left" ? "right" : "left";
               const label = t(`liveCompare.${side}`);
+              const disconnected = watchedSessions.find(
+                (session) =>
+                  session.sessionId === selection[side] &&
+                  session.state === "disconnected",
+              );
               return {
                 ...pane,
+                disconnected: !!disconnected,
                 positions,
+                beforeSwap,
                 label,
                 picker: (
                   <OptionsSelect
                     label={label}
                     multiline
-                    placeholder={t("liveCompare.choose")}
+                    placeholder={
+                      disconnected
+                        ? names.get(disconnected.sessionId)
+                        : t("liveCompare.choose")
+                    }
                     disabled={choices.every(
                       (choice) => choice.value === selection[other],
                     )}
@@ -268,7 +292,9 @@ export default function LiveSessionComparison({
 }
 
 type PaneSource = {
+  disconnected: boolean;
   positions: RefObject<Map<string, { key: string; inset: number }>>;
+  beforeSwap: RefObject<Set<() => void>>;
   side: Side;
   identity: string;
   source?: ComparisonSource;
@@ -598,7 +624,7 @@ function ComparisonPane({
   const first = Math.max(0, Math.floor(view.top / rowHeight) - 3);
   const last = Math.ceil((view.top + view.height) / rowHeight) + 3;
   const scrollLabel = t("liveCompare.records", { pane: pane.label });
-  const { identity, positions } = pane;
+  const { identity, positions, beforeSwap } = pane;
   const currentRows = useEffectEvent(() => rows);
 
   useLayoutEffect(() => {
@@ -619,8 +645,11 @@ function ComparisonPane({
       setView({ top: element.scrollTop, height: element.clientHeight });
     const observer = new ResizeObserver(measure);
     observer.observe(element);
+    const measurements = beforeSwap.current;
+    measurements.add(measure);
     measure();
     return () => {
+      measurements.delete(measure);
       observer.disconnect();
       if (element.contains(element.ownerDocument.activeElement))
         restoreComparisonFocus(
@@ -636,7 +665,7 @@ function ComparisonPane({
           inset: top % rowHeight,
         });
     };
-  }, [identity, positions]);
+  }, [identity, positions, beforeSwap]);
 
   useLayoutEffect(() => {
     if (previousSide.current === pane.side) return;
@@ -676,7 +705,7 @@ function ComparisonPane({
         {pane.label}
         {pane.picker}
       </label>
-      {pane.source && (
+      {(pane.source || pane.disconnected) && (
         <div
           ref={viewport}
           tabIndex={0}
@@ -844,6 +873,10 @@ function ComparisonPane({
                 );
               })}
             </ol>
+          ) : pane.disconnected ? (
+            <p role="status" className="p-3 text-sm">
+              {t("workbench.disconnected")}
+            </p>
           ) : (
             <p className="p-3 text-sm text-muted-foreground">
               {t(
