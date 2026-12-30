@@ -132,7 +132,7 @@ for (const narrow of [true, false]) {
     await pasteLines(sample, "12\n34");
     await expect(sample).toHaveValue("-124");
     await expect(generated).toHaveText("84 FF 3F C0 00 00");
-    const rejected = dialog.getByText(t["workbench.fields.rejected"]);
+    const rejected = dialog.getByText(t["workbench.singleLineRequired"]);
     await expect(rejected).toBeVisible();
     await sample.fill("-32769");
     await expect(rejected).toHaveCount(0);

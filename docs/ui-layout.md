@@ -271,7 +271,7 @@
 | P1     | 接收区 HEX → 字节选区复制与导出                    | [#1563](https://github.com/YanChao001/serial-workbench/pull/1563) 按住回车移入操作会重复写入，窄窗保存前看不到范围。已验[复制与导出](./acceptance/display.md#接收选区导出disp-20)的字节复核、跨页范围、取消和迟到反馈。系统剪贴板与原生保存另验。                                                                                                         |
 | P1     | 接收区长记录与协议分帧 → 展开与翻页                | [#1564](https://github.com/YanChao001/serial-workbench/pull/1564) 长按回车会连续开合，接收区重开后丢失手动页码。统一展开控件，已验[折叠与翻页](./acceptance/display.md#长帧折叠disp-19)、定位覆盖、边界焦点、部分数据与窄窗偏移。                                                                                                                         |
 | P1     | 接收区 → 记录编号与原事件定位                      | [#1565](https://github.com/YanChao001/serial-workbench/pull/1565) 超长输入曾跳到错误事件，长按移焦可能误删书签。已验[合并记录、筛选与淘汰、回放、移除回焦](./acceptance/display.md#行号包号与原事件定位disp-14)，核对中英窄窗及显示选项的开关边界。                                                                                                       |
-| P1     | 接收区 → 显示选项 → 文本高亮规则                   | [#1566](https://github.com/YanChao001/serial-workbench/pull/1566) 已验[规则预览](./acceptance/display.md#文本高亮规则disp-07)、长按和超限。[#1623](https://github.com/YanChao001/serial-workbench/pull/1623) 区分启动和匹配超时，已验取消和恢复。[#1634](https://github.com/YanChao001/serial-workbench/pull/1634) 校验中收到首行也着色。系统输入法另验。 |
+| P1     | 接收区 → 显示选项 → 文本高亮规则                   | [#1566](https://github.com/YanChao001/serial-workbench/pull/1566) 已验规则预览、长按和超限。[#1623](https://github.com/YanChao001/serial-workbench/pull/1623) 超时恢复。[#1634](https://github.com/YanChao001/serial-workbench/pull/1634) 首行着色。[#1841](https://github.com/YanChao001/serial-workbench/pull/1841) 选词不改匹配和顺序。                |
 | P1     | 接收区 → 显示选项 → 时间显示                       | [#1567](https://github.com/YanChao001/serial-workbench/pull/1567) 毫秒显示曾补零，超长模板被截断后可能生效。已验[时间格式与精度](./acceptance/display.md#时间格式与精度disp-04perf-11)、中英窄窗、按行查看时钟、回焦和撤权。                                                                                                                              |
 | P1     | 接收区 → 显示选项 → 静默分帧                       | [#1568](https://github.com/YanChao001/serial-workbench/pull/1568) 旧包阈值原先仅悬停可查。已验[按包查看静默间隔](./acceptance/display.md#静默分帧disp-09)、键盘取消、边界值、合并行时刻和消息隔离。                                                                                                                                                       |
 | P1     | 接收区 → 接收编码                                  | [#1569](https://github.com/YanChao001/serial-workbench/pull/1569) 识别完成时选项重排曾丢焦，首包到达时末项曾移出菜单。已验[逐行预览与原字节重解](./acceptance/display.md#编码识别与重解term-07)、键盘选取与取消、延迟、失败及中英文窄窗。系统输入法另验。                                                                                                 |
@@ -600,7 +600,8 @@
 | 工作台／终端 | P0 | 工作台 → ANSI 工具栏和 Shell 设置 | 独立终端回复对端尺寸请求，核对单次发送后的焦点、长按重复与撤权后松手 | 已验 |
 | 工作台／分帧与协议定义 | P1 | 分帧与回放 → 字段解析、构造预览、协议字节图 | 编辑数值期间切换原始帧与构造预览，核对字段、字节来源和焦点 | 已验 |
 | 工作台／分帧与协议定义 | P1 | 协议分帧 → 协议模板目录 | 目录与下方工具折叠时多层边框占位，复验从目录定位到各工具、键盘展开和草稿保留 | 已验 |
-| 工作台／原始流 | P1 | 接收区 → 显示选项 → 文本高亮规则 | 用浏览器受控选词更改表达式和试样，核对实时着色、匹配预览、取消和排序 | 待审 |
+| 工作台／原始流 | P1 | 接收区 → 显示选项 → 文本高亮规则 | 用浏览器受控选词更改表达式和试样，核对实时着色、匹配预览、取消和排序 | 已验 |
+| 工作台／发送配置 | P0 | 收发工具 → 字符重映射 | 发送替换内容选词中按下应用或切换方向，核对规则归属、草稿与实际发送字节 | 待审 |
 | 插件／插件列表与详情 | P0 | 本地插件选取、安装与恢复 | 原生选择器取消安装与恢复 | 待环境 |
 | 工作台／测试套件与夹具 | P0 | 工作区菜单 → 离线录制夹具 → 创建、运行和导出 | 原生选择器取消夹具导出 | 待环境 |
 | 工作台／诊断与自检 | P0 | 虚拟环回与实体端口接线确认 | 专用设备接线后核对环回目标 | 待环境 |

@@ -236,6 +236,8 @@ pnpm test:ui e2e/browser/ansi-interactions.spec.ts e2e/browser/ansi-screen.spec.
 
 ## 文本高亮规则（DISP-07）
 
+[#1841](https://github.com/YanChao001/serial-workbench/pull/1841) [规则与试样](../../e2e/browser/receive-history.spec.ts)用 Chromium 输入法候选复验。接收“超时 42”后，在规则“超”后输入拼音 `shi`，再接收“超时 43”。确认前预览和两条接收记录都只突出“超”，确认后才同时突出“超时”。取消试样选词及按住移位、删除、添加时均不改顺序和数量。跨行粘贴保留原值，明确上移后再打开仍为新顺序。系统输入法另验。
+
 [#1634](https://github.com/YanChao001/serial-workbench/pull/1634) [批次交接](../../src/features/workbench/use-stream-highlights.test.ts)分别从空视口和单条超限数据开始。挂起不含可匹配文本的规则校验，收到首行后再交回校验结果，不追加第二行。核对首行只补算一次，保留旧页淘汰和超限保护。[浏览器回归](../../e2e/browser/receive-history.spec.ts)另验编辑预览、退出、首行颜色和零发送。
 
 **规则编辑**　[#1566](https://github.com/YanChao001/serial-workbench/pull/1566) 在 470 × 554 窗口复现编辑第 4 条时预览滚出视口、按住上移跳到第 2 条。现在只有规则列表滚动，按住上移停在第 3 条。8 条时添加按钮仍可见，移焦到删除按钮不会误删，主动删除后回到相邻表达式。360 × 412 窗口用 Tab 进入长预览，用 End 查看末尾。中文深色窗口复核加粗效果。

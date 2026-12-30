@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { HighlightTextInput } from "./highlight-text-input";
+import { keepComposition } from "./use-draft-input";
 import type { WorkbenchLabels } from "./labels";
 import {
   hasVisibleHighlightStyle,
@@ -19,6 +20,8 @@ import {
 } from "./stream-highlight";
 
 export type HighlightRuleProps = {
+  composing: boolean;
+  onComposingChange: (active: boolean) => void;
   rules: readonly StreamHighlightRule[];
   onRulesChange: (rules: StreamHighlightRule[]) => void;
   invalid?: readonly string[];
@@ -26,12 +29,15 @@ export type HighlightRuleProps = {
 };
 
 export default function HighlightRuleControls({
+  composing,
+  onComposingChange,
   rules,
   onRulesChange,
   invalid,
   labels,
 }: HighlightRuleProps) {
   const id = useId();
+  const protect = composing ? keepComposition : undefined;
   const focusTarget = useRef<string | undefined>(undefined);
   useLayoutEffect(() => {
     const target = focusTarget.current;
@@ -91,7 +97,8 @@ export default function HighlightRuleControls({
         <Button
           type="button"
           variant="outline"
-          disabled={rules.length >= MAX_HIGHLIGHT_RULES}
+          disabled={composing || rules.length >= MAX_HIGHLIGHT_RULES}
+          {...protect}
           id={`${id}-add`}
           onClick={add}
         >
@@ -109,6 +116,8 @@ export default function HighlightRuleControls({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <label className="flex items-center gap-2">
                     <Switch
+                      disabled={composing}
+                      {...protect}
                       checked={rule.enabled}
                       onCheckedChange={(enabled) => patch(index, { enabled })}
                     />
@@ -121,7 +130,8 @@ export default function HighlightRuleControls({
                       id={`${id}-up-${rule.id}`}
                       aria-label={labels.highlightUp}
                       title={labels.highlightUp}
-                      disabled={index === 0}
+                      disabled={composing || index === 0}
+                      {...protect}
                       onClick={() => move(index, index - 1)}
                     >
                       <ArrowUp aria-hidden="true" />
@@ -132,7 +142,8 @@ export default function HighlightRuleControls({
                       id={`${id}-down-${rule.id}`}
                       aria-label={labels.highlightDown}
                       title={labels.highlightDown}
-                      disabled={index === rules.length - 1}
+                      disabled={composing || index === rules.length - 1}
+                      {...protect}
                       onClick={() => move(index, index + 1)}
                     >
                       <ArrowDown aria-hidden="true" />
@@ -142,6 +153,8 @@ export default function HighlightRuleControls({
                       variant="ghost"
                       aria-label={labels.highlightRemove}
                       title={labels.highlightRemove}
+                      disabled={composing}
+                      {...protect}
                       onClick={() => remove(index)}
                     >
                       <Trash2 aria-hidden="true" />
@@ -151,6 +164,7 @@ export default function HighlightRuleControls({
                 <div className="flex flex-wrap items-start gap-2">
                   <Select
                     value={rule.mode}
+                    disabled={composing}
                     onValueChange={(mode) => {
                       if (mode === "keyword" || mode === "regex")
                         patch(index, { mode });
@@ -169,6 +183,7 @@ export default function HighlightRuleControls({
                     </SelectContent>
                   </Select>
                   <HighlightTextInput
+                    onComposingChange={onComposingChange}
                     id={`${id}-pattern-${rule.id}`}
                     label={labels.highlightPattern}
                     tooLong={labels.highlightTooLong}
@@ -184,6 +199,8 @@ export default function HighlightRuleControls({
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                   <label className="flex items-center gap-2">
                     <Switch
+                      disabled={composing}
+                      {...protect}
                       checked={rule.bold}
                       onCheckedChange={(bold) => patch(index, { bold })}
                     />
@@ -197,6 +214,7 @@ export default function HighlightRuleControls({
                   ).map(([property, label, fallback]) => (
                     <HighlightColor
                       key={property}
+                      composing={composing}
                       label={label}
                       value={rule[property]}
                       fallback={fallback}
@@ -221,12 +239,14 @@ export default function HighlightRuleControls({
 }
 
 function HighlightColor({
+  composing,
   label,
   value,
   fallback,
   onChange,
 }: {
   label: string;
+  composing: boolean;
   value: string | undefined;
   fallback: string;
   onChange: (color: string | undefined) => void;
@@ -236,6 +256,8 @@ function HighlightColor({
     <div className="flex items-center gap-1.5">
       <label className="flex items-center gap-2">
         <Switch
+          disabled={composing}
+          {...(composing && keepComposition)}
           checked={!!value}
           onCheckedChange={(checked) => {
             if (value) previous.current = value;
@@ -249,6 +271,7 @@ function HighlightColor({
           className="h-7 w-9 p-0.5"
           aria-label={label}
           type="color"
+          disabled={composing}
           value={value}
           onChange={(event) => onChange(event.target.value)}
         />

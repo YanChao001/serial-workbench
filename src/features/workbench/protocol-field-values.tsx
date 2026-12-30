@@ -231,7 +231,7 @@ export function ProtocolFieldValues({
                 {description}
                 {rejected?.field === reading.id && (
                   <span role="status" className="block text-foreground">
-                    {t("workbench.fields.rejected")}
+                    {t("workbench.singleLineRequired")}
                   </span>
                 )}
               </span>

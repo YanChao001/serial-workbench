@@ -1,6 +1,12 @@
 /// <reference lib="dom" />
-import { holdEnter, repeatEnterAfterTab } from "./keyboard";
+import {
+  confirmWhilePressed,
+  holdEnter,
+  repeatEnterAfterTab,
+  withComposition,
+} from "./keyboard";
 import { writeFile } from "node:fs/promises";
+import { pasteLines } from "./automation-hex";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { auditAccessibility } from "./accessibility";
 import { holdWorkbenchChunk } from "./hold-workbench-chunk";
@@ -830,6 +836,82 @@ async function highlightWorkbench(page: Page) {
 
   return { terminal, log, display, editor, openEditor, rule, add, addText };
 }
+
+test("highlight candidates leave the preview, live RX and rule order intact", async ({
+  page,
+}, info) => {
+  const { openEditor, editor, rule, add, log, display, addText } =
+    await highlightWorkbench(page);
+  await page.setViewportSize({ width: 560, height: 680 });
+  const input = (n: number) =>
+    rule(n).getByRole("textbox", { name: "Pattern" });
+  const preview = editor.getByRole("status", { name: "Highlight preview" });
+  const sample = editor.getByRole("textbox", { name: "Sample text" });
+  const up = rule(2).getByRole("button", { name: "Move rule up" });
+  const remove = rule(2).getByRole("button", { name: "Remove rule" });
+  await addText("超时 42\n", 0, "1");
+  const live = page.locator("[role=log] [data-stream-highlight]");
+  await expect(log).toContainText("超时");
+  await openEditor();
+  await sample.fill("超时 42");
+  await add.click();
+  await input(1).fill("warn");
+  await add.click();
+  const pattern = input(2);
+  await pattern.fill("超");
+  const match = preview.locator("[data-stream-highlight]");
+  await expect(match).toHaveText("超");
+  await expect(live).toHaveText("超");
+  await withComposition(page, async (compose, commit) => {
+    await compose("shi");
+    await expect(pattern).toHaveValue("超shi");
+    await addText("超时 43\n", 10, "2");
+    await page.screenshot({ path: info.outputPath("highlight-candidate.png") });
+    await expect(match).toHaveText("超");
+    await expect(live).toHaveText(["超", "超"]);
+    await up.hover();
+    await confirmWhilePressed(page, up, () => compose(""));
+    await expect(pattern).toBeFocused();
+    await expect(pattern).toHaveValue("超");
+    await compose("shi");
+    await remove.hover();
+    await confirmWhilePressed(page, remove, () => commit("时"));
+  });
+  await expect(pattern).toHaveValue("超时");
+  await expect(match).toHaveText("超时");
+  await expect(live).toHaveText(["超时", "超时"]);
+  await pasteLines(pattern, "超\n时");
+  await expect(pattern).toHaveValue("超时");
+  await expect(pattern).toHaveAccessibleDescription(
+    en["workbench.singleLineRequired"],
+  );
+  await expect(match).toHaveText("超时");
+  await sample.press("End");
+  await withComposition(page, async (compose) => {
+    await compose("候选");
+    await expect(sample).toHaveValue("超时 42候选");
+    await expect(preview).toHaveText("超时 42");
+    await add.hover();
+    await confirmWhilePressed(page, add, () => compose(""));
+  });
+  await expect(sample).toBeFocused();
+  await expect(rule(3)).toHaveCount(0);
+  await up.click();
+  await expect(input(1)).toHaveValue("超时");
+  await expect(input(1)).toBeFocused();
+  await input(1).fill("超时 ");
+  await input(1).fill("超时");
+  await expect(match).toHaveText("超时");
+  await editor.screenshot({ path: info.outputPath("highlight-applied.png") });
+  await page.keyboard.press("Escape");
+  await expect(display).toBeFocused();
+  await openEditor();
+  await expect(input(1)).toHaveValue("超时");
+  await expect(input(2)).toHaveValue("warn");
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
 
 test("highlight editing keeps preview and actions reachable and avoids repeat changes", async ({
   page,
