@@ -5597,6 +5597,8 @@ export const zhCN = {
   "httpPush.checking": "正在检查发送权限…",
   "httpPush.preview": "预览本批",
   "httpPush.discard": "放弃本次预览",
+  "httpPush.batchDigest": "批次摘要",
+  "httpPush.receiptKey": "对账用幂等键",
   "httpPush.range": "事件 [{start}, {end}) · 接收 {count} 条 · {bytes} B",
   "httpPush.recoverHint": "有提交尚未确认送达，填写原接收地址后可复查。",
   "httpPush.recover": "查看未确认的提交（{count}）",
@@ -5614,7 +5616,7 @@ export const zhCN = {
     "原批次数据已变化或不完整，未恢复预览。请核对接收端记录。",
   "httpPush.restoredBatch":
     "已按原范围和摘要恢复预览。未发送，请先核对接收端记录。",
-  "httpPush.openHistory": "打开提交记录（JSON）",
+  "httpPush.openHistory": "导入提交记录…",
   "httpPush.invalidHistory":
     "无法使用此文件。请核对文件版本、主机、会话、插件和接收地址。",
   "httpPush.noSavedBatches": "没有待复核的未确认批次。",

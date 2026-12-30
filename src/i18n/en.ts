@@ -6186,6 +6186,8 @@ export const en = {
   "httpPush.checking": "Checking send permission…",
   "httpPush.preview": "Preview batch",
   "httpPush.discard": "Discard preview",
+  "httpPush.batchDigest": "Batch digest",
+  "httpPush.receiptKey": "Idempotency key",
   "httpPush.range": "Events [{start}, {end}) · RX events: {count} · {bytes} B",
   "httpPush.recoverHint":
     "Some submissions are unconfirmed. Enter the original endpoint to review them.",
@@ -6206,7 +6208,7 @@ export const en = {
     "The original batch has changed or is incomplete. Preview not restored. Check the receiver’s records.",
   "httpPush.restoredBatch":
     "Preview restored for the original range and digest. Nothing sent. Check the receiver’s records first.",
-  "httpPush.openHistory": "Open submission history (JSON)",
+  "httpPush.openHistory": "Import submission history…",
   "httpPush.invalidHistory":
     "Cannot use this file. Check the file version, host, session, plugin and endpoint.",
   "httpPush.noSavedBatches": "No unconfirmed batches to review.",
