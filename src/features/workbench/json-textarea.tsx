@@ -26,6 +26,7 @@ type Props = Pick<
   | "rows"
 > & {
   value: string;
+  highlight?: boolean;
   ref: RefObject<HTMLTextAreaElement | null>;
   onCompositionChange?: (active: boolean, text: string) => void;
 };
@@ -34,6 +35,7 @@ type Props = Pick<
 export function JsonTextarea({
   ref,
   value,
+  highlight = true,
   onCompositionChange,
   ...props
 }: Props) {
@@ -44,11 +46,12 @@ export function JsonTextarea({
     onCompositionChange?.(active, text);
   }
   const tokens = useMemo(() => {
-    if (!value || composing || value.length > maxHighlightLength) return;
+    if (!highlight || !value || composing || value.length > maxHighlightLength)
+      return;
     const parts = tokenizeJson(value.replace(/\r\n?/g, "\n"));
     // 符号密集的粘贴保留原文，避免一次挂载数万个节点。
     return parts.length <= 4096 ? parts : undefined;
-  }, [value, composing]);
+  }, [value, composing, highlight]);
   function syncScroll() {
     const layer = ink.current;
     const field = ref.current;

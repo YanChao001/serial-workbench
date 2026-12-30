@@ -1,8 +1,9 @@
-import { useId, type FormEvent, type RefObject } from "react";
+import { useId, useState, type FormEvent, type RefObject } from "react";
 import { guardActionEnter } from "@/commands/guard-action-enter";
 import { formatHex } from "@serial-workbench/host-client";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { SingleLineDraftInput } from "@/components/single-line-draft-input";
+import { draftCompositionEvents, keepComposition } from "./use-draft-input";
 import { useI18n } from "@/providers/i18n";
 import type { compileProtocolFieldDocument } from "../../../packages/plugin-sdk/examples/reference-framing/protocol-field-document";
 import {
@@ -43,18 +44,35 @@ export type Construction = {
   invalidField?: string;
 };
 
+export type FieldPreedit = {
+  source: Construction;
+  field: string;
+  text: string;
+};
+
 export function ProtocolFieldValues({
   construction,
   detached,
   firstInput,
+  preedit,
+  onPreedit,
+  composing,
   onChange,
 }: {
   construction: Construction;
   detached: boolean;
   firstInput: RefObject<HTMLInputElement | null>;
+  preedit?: FieldPreedit;
+  onPreedit: (draft?: FieldPreedit) => void;
+  composing: boolean;
   onChange: (next: Construction) => void;
 }) {
   const id = useId();
+  const [rejected, setRejected] = useState<{
+    source: Construction;
+    field: string;
+  }>();
+  if (rejected && rejected.source !== construction) setRejected(undefined);
   const { t } = useI18n();
   const preview = detached ? undefined : construction.preview;
   const overLimit = construction.fields.some(
@@ -62,9 +80,9 @@ export function ProtocolFieldValues({
       (construction.values[reading.id]?.length ?? 0) > valueLimit(reading),
   );
 
-  function generate(event: FormEvent) {
+  function generate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (detached || overLimit) return;
+    if (detached || overLimit || composing) return;
     const values = Object.fromEntries(
       construction.fields.map(({ reading }) => {
         const value = construction.values[reading.id] ?? "";
@@ -88,14 +106,17 @@ export function ProtocolFieldValues({
         },
       });
     } catch (error) {
-      onChange({
-        ...construction,
-        preview: undefined,
-        invalidField:
-          error instanceof ProtocolFieldError
-            ? error.path.slice(0, 120)
-            : "values",
-      });
+      const invalidField =
+        error instanceof ProtocolFieldError
+          ? error.path.slice(0, 120)
+          : "values";
+      onChange({ ...construction, preview: undefined, invalidField });
+      if (invalidField.startsWith("values.")) {
+        const field = event.currentTarget.elements.namedItem(
+          id + "-value-" + invalidField.slice(7),
+        );
+        if (field instanceof HTMLInputElement) field.focus();
+      }
     }
   }
 
@@ -105,7 +126,7 @@ export function ProtocolFieldValues({
       onSubmit={generate}
       onKeyDownCapture={guardActionEnter}
     >
-      <fieldset className="min-w-0 space-y-2">
+      <fieldset className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,15rem),1fr))] items-start gap-2">
         <legend className="text-sm font-medium">
           {t("workbench.fields.values")}
         </legend>
@@ -122,6 +143,24 @@ export function ProtocolFieldValues({
           const path = "values." + reading.id;
           const limit = valueLimit(reading);
           const value = construction.values[reading.id] ?? "";
+          const draft = preedit?.field === reading.id ? preedit : undefined;
+          function edit(active: boolean, text: string) {
+            if (detached) return;
+            setRejected(undefined);
+            if (active) {
+              onPreedit({ source: construction, field: reading.id, text });
+              return;
+            }
+            if (draft) onPreedit(undefined);
+            if (text === value) return;
+            onChange({
+              ...construction,
+              beforeReset: undefined,
+              values: { ...construction.values, [reading.id]: text },
+              preview: undefined,
+              invalidField: undefined,
+            });
+          }
           const exceeds = value.length > limit;
           const invalid = construction.invalidField === path;
           const byteWidth = reading.bytes.end - reading.bytes.start;
@@ -154,13 +193,14 @@ export function ProtocolFieldValues({
           return (
             <div
               key={reading.id}
-              className="grid min-w-0 gap-1.5 text-sm wrap-anywhere"
+              className="grid min-w-0 gap-1 text-sm wrap-anywhere"
             >
               <label htmlFor={inputId}>
                 {reading.id}
                 {reading.unit ? " (" + reading.unit + ")" : ""}
               </label>
-              <Input
+              <SingleLineDraftInput
+                type="text"
                 id={inputId}
                 ref={index === 0 ? firstInput : undefined}
                 readOnly={detached}
@@ -176,26 +216,24 @@ export function ProtocolFieldValues({
                 }
                 aria-invalid={invalid || exceeds}
                 spellCheck={false}
-                value={value}
-                onChange={(event) => {
-                  if (detached) return;
-                  onChange({
-                    ...construction,
-                    beforeReset: undefined,
-                    values: {
-                      ...construction.values,
-                      [reading.id]: event.currentTarget.value,
-                    },
-                    preview: undefined,
-                    invalidField: undefined,
-                  });
-                }}
+                value={draft?.text ?? value}
+                clearOnReject={false}
+                onRejected={() =>
+                  setRejected({ source: construction, field: reading.id })
+                }
+                onValueChange={(text) => edit(!!draft, text)}
+                {...draftCompositionEvents(!!draft, edit)}
               />
               <span
                 id={inputId + "-description"}
                 className="text-xs text-muted-foreground"
               >
                 {description}
+                {rejected?.field === reading.id && (
+                  <span role="status" className="block text-foreground">
+                    {t("workbench.fields.rejected")}
+                  </span>
+                )}
               </span>
               {exceeds && (
                 <p
@@ -213,34 +251,40 @@ export function ProtocolFieldValues({
           );
         })}
       </fieldset>
-      <Button type="submit" disabled={detached || overLimit}>
-        {t("workbench.fields.generate")}
-      </Button>
-      {construction.invalidField ? (
-        <p
-          id={id + "-value-error"}
-          role="alert"
-          className="text-sm text-destructive"
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          type="submit"
+          disabled={detached || overLimit || composing}
+          {...(composing && keepComposition)}
         >
-          {t("workbench.fields.invalidValue", {
-            path: construction.invalidField,
-          })}
-        </p>
-      ) : null}
-      {preview ? (
-        <div className="grid gap-1 text-sm">
-          <label htmlFor={id + "-generated"}>
-            {t("workbench.fields.generated")}
-          </label>
-          <output
-            id={id + "-generated"}
-            tabIndex={0}
-            className="max-h-32 overflow-auto wrap-anywhere rounded-md border p-2 font-mono text-xs"
+          {t("workbench.fields.generate")}
+        </Button>
+        {construction.invalidField ? (
+          <p
+            id={id + "-value-error"}
+            role="alert"
+            className="text-sm text-destructive"
           >
-            {preview.hex}
-          </output>
-        </div>
-      ) : null}
+            {t("workbench.fields.invalidValue", {
+              path: construction.invalidField,
+            })}
+          </p>
+        ) : null}
+        {preview ? (
+          <div className="flex min-w-0 flex-1 basis-52 items-center gap-2 text-sm">
+            <label htmlFor={id + "-generated"}>
+              {t("workbench.fields.generated")}
+            </label>
+            <output
+              id={id + "-generated"}
+              tabIndex={0}
+              className="min-w-0 max-h-32 flex-1 overflow-auto wrap-anywhere rounded-md border px-2 py-1 font-mono text-xs"
+            >
+              {preview.hex}
+            </output>
+          </div>
+        ) : null}
+      </div>
     </form>
   );
 }

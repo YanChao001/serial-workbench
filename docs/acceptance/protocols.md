@@ -89,6 +89,8 @@ Windows x64 无头 Chromium 用基线 `5fafacd9` 复现右侧读流撤权时，�
 
 ## 帧字段定义与报文构造（PROTO-02、PROTO-05、PROTO-07、PROTO-19）
 
+[#1839](https://github.com/YanChao001/serial-workbench/pull/1839) [字段编辑](../../e2e/browser/protocol-field-edits.spec.ts)在中英宽窄窗分别复验选词、撤销还原、跨行粘贴与越界回焦。跨行值不插入，原值和预览均保留。定义或数值仍在选词时不生成报文，取消后保留结果和撤销记录。[接收帧复验](../../e2e/browser/framing-tool.spec.ts)用 `41 0A` 构造 `42 0A`。取消选词后字节图仍显示生成范围 `[0, 2)`，确认修改后才回到原始范围 `[7, 9)`。
+
 [#1668](https://github.com/YanChao001/serial-workbench/pull/1668) [报文编辑](../../e2e/browser/framing-tool.spec.ts)中按住 Enter 载入数值示例，光标落在首个 `{` 前。编辑框内重新按住可连续插入两个换行，再次载入并取消保留这两行和插入点，显式替换后只留下原示例。
 
 在原始或构造字节区按左右键，按偏移逐项查看字段。共用起点的位字段按定义顺序查看，跳过未分类字节，到边界停住。长帧应在字节区内显示目标。点击字节后再按方向键，焦点回到字节区。用字段按钮定位时焦点留在按钮上。Tab 仍可进入字段按钮。用 `pnpm test protocol-byte-map` 和 `pnpm test:ui e2e/browser/framing-tool.spec.ts -g "scans only visible"` 复验（UX-02）。
