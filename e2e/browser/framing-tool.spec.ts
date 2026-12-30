@@ -4121,6 +4121,127 @@ async function openFrameTemplate(page: Page, t: typeof en | typeof zhCN) {
   return { dialog, form, preview, load };
 }
 
+for (const [language, theme, t] of [
+  ["zh", "dark", zhCN],
+  ["en", "light", en],
+] as const) {
+  test(`long frame errors select the original bytes and allow correction without sending (${language})`, async ({
+    page,
+  }, info) => {
+    await page.setViewportSize({ width: 420, height: 460 });
+    await seedWorkbenchFixture(page, { language, theme });
+    await page.goto("./#/");
+    const draft = page.locator(".workbench-draft");
+    await draft.fill("KEEP");
+    const { dialog, form, load } = await openFrameTemplate(page, t);
+    await form
+      .getByRole("combobox", { name: t["workbench.frameTemplate.mode"] })
+      .press("ArrowDown");
+    await page
+      .getByRole("option", {
+        name: t["workbench.frameTemplate.decode"],
+        exact: true,
+      })
+      .click();
+    const source = form.getByRole("textbox", {
+      name: t["workbench.frameTemplate.source"],
+    });
+    const verify = form.getByRole("button", {
+      name: t["workbench.frameTemplate.decode"],
+    });
+    const issue = form.getByRole("alert");
+    const prefix = "aa55 f0\t0201\n" + "00000000 00000000\n".repeat(30);
+    const frame = prefix + "fe 0d";
+    await source.fill(frame);
+    await source.press("Control+Home");
+    await verify.click();
+    await expect(source).toBeFocused();
+    await expect(issue).toContainText(
+      t["workbench.frameTemplate.invalidChecksum"],
+    );
+    await dialog.screenshot({
+      path: info.outputPath("checksum-" + language + ".png"),
+    });
+    await expect(source).toHaveJSProperty("selectionStart", prefix.length);
+    await expect(source).toHaveJSProperty("selectionEnd", prefix.length + 2);
+    await expect(issue).toContainText("[245, 246)");
+    await expect(issue).toContainText(
+      t["workbench.frameTemplate.calculated"].replace("{hex}", "03"),
+    );
+    expect(
+      await source.evaluate(
+        (node) => node.scrollHeight - node.clientHeight - node.scrollTop,
+      ),
+    ).toBeLessThanOrEqual(1);
+    await expect(issue).toBeInViewport({ ratio: 1 });
+    await expect(source).toHaveValue(frame);
+    await expect(load).toHaveCount(0);
+    await page.keyboard.insertText("03");
+    await expect(issue).toHaveCount(0);
+    await verify.click();
+    const result = form.getByRole("textbox", {
+      name: t["workbench.frameTemplate.result"],
+    });
+    await expect(result).toHaveValue(
+      "AA 55 F0 02 01 " + "00 ".repeat(240) + "03 0D",
+    );
+    await dialog.screenshot({
+      path: info.outputPath("decoded-" + language + ".png"),
+    });
+    const trace = form.getByRole("region", {
+      name: t["workbench.frameTemplate.trace"],
+    });
+    await trace.scrollIntoViewIfNeeded();
+    await dialog.screenshot({
+      path: info.outputPath("trace-" + language + ".png"),
+    });
+    expect(
+      await trace.evaluate(
+        (element) => element.scrollWidth - element.clientWidth,
+      ),
+    ).toBeLessThanOrEqual(1);
+    const payload = trace.locator("details");
+    await payload.locator("summary").press("Enter");
+    await expect(payload).toContainText("00 ".repeat(240).trim());
+    await payload.locator("summary").press("Enter");
+    await expect(payload).toHaveJSProperty("open", false);
+    const field = trace.getByRole("button", {
+      name: t["workbench.frameTemplate.locate"]
+        .replace("{field}", t["workbench.frameTemplate.length"])
+        .replace("{range}", "[2, 3)"),
+    });
+    await field.press("Enter");
+    await expect(source).toBeFocused();
+    await expect(source).toHaveJSProperty("selectionStart", 5);
+    await expect(source).toHaveJSProperty("selectionEnd", 7);
+    await expect(source).toHaveJSProperty("scrollTop", 0);
+    await page.keyboard.insertText("f1");
+    await expect(result).toHaveCount(0);
+    await verify.click();
+    await expect(issue).toContainText(
+      t["workbench.frameTemplate.invalidLength"],
+    );
+    await expect(source).toHaveJSProperty("selectionStart", 5);
+    await page.keyboard.insertText("f0");
+    const compact =
+      "aa55f00201" + "00".repeat(120) + "😅" + "00".repeat(120) + "030d";
+    await source.fill(compact);
+    await source.press("Control+Home");
+    await verify.click();
+    await expect(issue).toHaveText(t["workbench.escape.hex"]);
+    await expect(source).toHaveJSProperty("selectionStart", 250);
+    await expect(source).toHaveJSProperty("selectionEnd", 252);
+    expect(await source.evaluate((node) => node.scrollTop)).toBeGreaterThan(0);
+    await dialog.screenshot({
+      path: info.outputPath("middle-" + language + ".png"),
+    });
+    await expect(draft).toHaveValue("KEEP");
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+  });
+}
+
 for (const [width, height, language, theme, t] of [
   [420, 510, "zh", "dark", zhCN],
   [1240, 760, "en", "light", en],
@@ -4481,14 +4602,26 @@ for (const { width, height, language, theme, t } of [
     });
     expect(
       await trace.evaluate(
-        (element) => element.scrollWidth > element.clientWidth,
+        (element) => element.scrollWidth - element.clientWidth,
       ),
-    ).toBe(width === 420);
+    ).toBeLessThanOrEqual(1);
+    await trace
+      .getByRole("button", {
+        name: t["workbench.frameTemplate.locate"]
+          .replace("{field}", t["workbench.frameTemplate.payload"])
+          .replace("{range}", "[5, 8)"),
+      })
+      .click();
+    await expect(result).toBeFocused();
+    await expect(result).toHaveJSProperty("selectionStart", 15);
+    await expect(result).toHaveJSProperty("selectionEnd", 23);
     await payload.fill("F");
     await expect(result).toHaveCount(0);
     await preview.click();
     await expect(payload).toHaveAttribute("aria-invalid", "true");
-    await expect(form.getByRole("alert")).toContainText("values.payload");
+    await expect(form.getByRole("alert")).toHaveText(
+      t["workbench.frameTemplate.payloadRule"].replace("{format}", "HEX"),
+    );
     await payload.fill("10 20 30");
     await preview.click();
     await result.scrollIntoViewIfNeeded();
@@ -4537,7 +4670,7 @@ for (const { width, height, language, theme, t } of [
     );
     await source.fill("AA 55 03 02 01 10 20 30 04 0D");
     await verify.click();
-    await expect(form.getByRole("alert")).toHaveText(
+    await expect(form.getByRole("alert")).toContainText(
       t["workbench.frameTemplate.invalidChecksum"],
     );
     await source.fill("AA 55 03 02 01 10 20 30 03 0D");
