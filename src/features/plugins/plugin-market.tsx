@@ -123,7 +123,7 @@ export function PluginMarket({
               id={item.id}
               name={label}
               disambiguator={disambiguator}
-              version={item.releases[0]?.version}
+              version={market.versionFor(item)}
               open={() => setOpenId(item.id)}
             />
           ))}
@@ -168,6 +168,10 @@ export function PluginMarket({
               <MarketPackageDetails
                 key={page.catalogDigest + ":" + selected.id}
                 item={selected}
+                version={market.versionFor(selected)}
+                setVersion={(version) =>
+                  market.chooseVersion(selected, version)
+                }
                 installed={installedById.get(selected.id)}
                 manageInstalled={manageInstalled}
                 activity={activity}
@@ -198,6 +202,8 @@ function MarketPackageDetails({
   activity,
   manageInstalled,
   item,
+  version,
+  setVersion,
   installed,
   sourceKeys,
   blocked,
@@ -205,6 +211,8 @@ function MarketPackageDetails({
   manageSources,
 }: InstalledDetails & {
   item: NodeMarketPackage;
+  version: string | undefined;
+  setVersion: (version: string) => void;
   installed: NodePackageListResult["packages"][number] | undefined;
   sourceKeys: readonly NodePackageSourceKey[] | undefined;
   blocked: boolean;
@@ -213,7 +221,6 @@ function MarketPackageDetails({
 }) {
   const { t, language } = useI18n();
   const id = useId();
-  const [version, setVersion] = useState(item.releases[0]?.version);
   const release = item.releases.find(
     (candidate) => candidate.version === version,
   );

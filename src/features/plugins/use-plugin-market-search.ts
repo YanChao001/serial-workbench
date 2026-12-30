@@ -1,5 +1,8 @@
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
-import type { NodeMarketSearchResult } from "@serial-workbench/contracts";
+import type {
+  NodeMarketPackage,
+  NodeMarketSearchResult,
+} from "@serial-workbench/contracts";
 import { HostRequestError } from "@serial-workbench/host-client";
 import { hostSearchNodeMarket } from "@/lib/tauri";
 
@@ -16,9 +19,26 @@ export function usePluginMarketSearch(generation: string) {
       Array.from(query).length > MARKET_QUERY_LIMIT);
   const [page, setPage] = useState<NodeMarketSearchResult>();
   const [openId, setOpenId] = useState<string>();
+  // 续页复用原包对象。版本只属于当前查询中的这份包，不跨目录或重新搜索。
+  const [versions, setVersions] = useState<
+    ReadonlyMap<NodeMarketPackage, string>
+  >(() => new Map());
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const pending = useRef<AbortController | null>(null);
+
+  function chooseVersion(item: NodeMarketPackage, version: string) {
+    setVersions((previous) =>
+      previous.get(item) === version
+        ? previous
+        : new Map(previous).set(item, version),
+    );
+  }
+  function clearResults() {
+    setPage(undefined);
+    setOpenId(undefined);
+    setVersions(new Map());
+  }
   // 页面隐藏后仍保留已读目录。放弃本次等待，返回时只允许用户手动续读。
   const stopWaiting = useCallback(() => {
     pending.current?.abort();
@@ -30,8 +50,7 @@ export function usePluginMarketSearch(generation: string) {
   function updateText(value: string) {
     stopWaiting();
     setText(value);
-    setPage(undefined);
-    setOpenId(undefined);
+    clearResults();
     setError(null);
   }
 
@@ -43,10 +62,7 @@ export function usePluginMarketSearch(generation: string) {
     pending.current = waiting;
     setLoading(true);
     setError(null);
-    if (!continuation) {
-      setPage(undefined);
-      setOpenId(undefined);
-    }
+    if (!continuation) clearResults();
     try {
       const read = await hostSearchNodeMarket(
         generation,
@@ -75,8 +91,7 @@ export function usePluginMarketSearch(generation: string) {
             reason.code === "INTEGRITY_FAILED" ||
             reason.code === "INVALID_ARGUMENT")
         ) {
-          setPage(undefined);
-          setOpenId(undefined);
+          clearResults();
         }
         setError(reason);
       }
@@ -99,6 +114,9 @@ export function usePluginMarketSearch(generation: string) {
     error,
     openId,
     setOpenId,
+    versionFor: (item: NodeMarketPackage) =>
+      versions.get(item) ?? item.releases[0]?.version,
+    chooseVersion,
     search,
   };
 }

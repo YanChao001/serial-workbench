@@ -9,7 +9,7 @@ export const zhCN = {
   "plugins.market.title": "插件市场",
   "plugins.queryTooLong": "搜索词最多 {limit} 个字符，不计首尾空白。",
   "plugins.searchLabel": "搜索插件",
-  "plugins.searchInstalled": "插件名称或 ID",
+  "plugins.searchInstalled": "名称、ID 或版本号",
   "plugins.market.search": "搜索",
   "plugins.market.more": "加载更多",
   "plugins.market.start": "按 Enter 搜索，留空浏览全部。",
