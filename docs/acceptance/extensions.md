@@ -186,6 +186,8 @@ Windows 无头工作台运行 `pnpm test:ui e2e/browser/plugins.spec.ts --worker
 
 ## 终端参考包验收
 
+[#1814](https://github.com/YanChao001/serial-workbench/pull/1814) [配对端内嵌视图](../../e2e/browser/paired-view.spec.ts)。中英文下等待视图就绪时，从 960 × 640 缩至 360 × 320，侧栏自动收起，加载提示和关闭按钮完整可见。弹窗内 Ctrl+B 不改侧栏偏好。中断读取连接，按 Tab 到重新加载，Enter 后只重新附着一次并显示原会话。恢复宽窗并关闭，焦点回到入口，Ctrl+B 恢复生效。未发现需要修改的界面问题。
+
 [#1754](https://github.com/YanChao001/serial-workbench/pull/1754) [监视器](../../e2e/browser/plugin-view.spec.ts)延迟返回首份会话信息，切换语言后核对等待文字和标题，快照送达才显示正文。[图表](../../e2e/browser/chart-view.spec.ts)分别阻断页面握手、会话回执和批次确认，另验插件提前停止。等待时 Tab 不进入未就绪页面。批次超时时，焦点从失效的样本表回到恢复提示。补送迟到快照并推进 10.5 秒，核对停止原因不变、只请求一次停止且不再拉取。
 
 运行 `pnpm test:ui e2e/browser/plugin-view.spec.ts -g "offline SDK terminal"` 复验[自建终端](../../packages/plugin-sdk/offline.md#试用只读终端)。从同一 ZIP 加载后台和页面资源。核对 `lab.demo.monitor.open` 返回的会话 ID 与代次，再用对应快照驱动隔离页面。检查中英切换、跨批换行、收发与缺口显示、停止后保留正文且不再轮询。该场景使用受控页面外壳，安装和原生权限另验。
