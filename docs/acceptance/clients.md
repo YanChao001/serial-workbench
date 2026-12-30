@@ -203,6 +203,8 @@ Windows 另用[固定 Node 测试](../../crates/host/src/node_actions/activation
 
 ### 收发区停靠（UX-05）
 
+[#1817](https://github.com/YanChao001/serial-workbench/pull/1817) [桌面模拟](../../e2e/browser/panel-dock.spec.ts)全屏拖动发送区或接收区，组字尾键保留预览。独立 Esc 只取消拖动，松开鼠标前已释放指针捕获。按 ↓ 打开布局菜单，Esc 归焦手柄，下一次 Esc 才退出全屏。全程只有一次进入和一次退出，未更改停靠位置、草稿或发送数据。另验[侧栏](../../e2e/browser/sidebar-dock.spec.ts)取消后打开快速操作再关闭，焦点回到原手柄。
+
 [#1652](https://github.com/YanChao001/serial-workbench/pull/1652) 拖动[发送区手柄](../../e2e/browser/panel-dock.spec.ts)到上方或拖动[侧栏标题](../../e2e/browser/sidebar-dock.spec.ts)到对边，按 Ctrl+K。搜索框聚焦时预览消失，松手不改布局，按 Esc 回到原手柄，仍可再次操作。另在右侧停靠时选中部分草稿，折叠接收区、打开会话控制并缩到 390 × 520。关闭后焦点回到可见入口，F6 返回原选区。展开接收区并放宽窗口后仍靠右，未发送数据。
 
 [#1624](https://github.com/YanChao001/serial-workbench/pull/1624) 在 [410 × 258 的工作台](../../e2e/browser/panel-dock.spec.ts)上保留完整的接收工具栏和可读的接收区。高度不足时允许纵向滚动，聚焦草稿与接收编码均能看到焦点，Esc 退出菜单，恢复窗口后不多出滚动条，草稿和停靠不变，全程零发送。在 [420 × 360](../../e2e/browser/workbench.spec.ts) 下按收发区可用高度临时缩短编辑框，恢复窗口后应取回保存的面板高度。
