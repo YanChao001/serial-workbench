@@ -3,6 +3,85 @@ import { expect, test } from "@playwright/test";
 import { pasteLines } from "./automation-hex";
 import { writeFile } from "node:fs/promises";
 import { seedWorkbenchFixture } from "./workbench.fixture";
+import { en } from "../../src/i18n/en";
+
+test("Shift-JIS mode changes preserve the exact body, CRLF and checksum", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 480, height: 640 });
+  await seedWorkbenchFixture(page, {
+    language: "en",
+    theme: "dark",
+    sidebarCollapsed: true,
+  });
+  await page.goto("./#/");
+  await page.getByRole("button", { name: "Open Virtual serial" }).click();
+  const sender = page.getByRole("region", { name: "Send", exact: true });
+  const draft = sender.locator("textarea.workbench-draft");
+  const mode = (name: string) =>
+    sender.getByRole("radio", { name, exact: true });
+  const checksum = sender.getByRole("button", {
+    name: "Send checksum",
+    exact: true,
+  });
+  const setup = page.getByRole("dialog", {
+    name: "Send checksum",
+    exact: true,
+  });
+  const final = setup.getByLabel("Final bytes (HEX)", { exact: true });
+  const count = sender.getByRole("note", { name: "Bytes to send" });
+  const sent = () => page.evaluate(() => window.workbenchFixture.sentBytes);
+  await mode("HEX").click();
+  await sender.getByRole("combobox", { name: "Send encoding" }).click();
+  await page.getByRole("option", { name: "Shift-JIS", exact: true }).click();
+  await sender.getByRole("combobox", { name: "Line ending" }).click();
+  await page.getByRole("option", { name: "CRLF", exact: true }).click();
+  await draft.fill("87 54");
+  await checksum.click();
+  await setup.getByRole("combobox", { name: "Algorithm" }).click();
+  await page.getByRole("option", { name: "Sum-8", exact: true }).click();
+  await expect(final).toHaveText("87 54 0D 0A DB");
+  await page.keyboard.press("Escape");
+  await mode("Text").click();
+  await expect(draft).toHaveValue("Ⅰ");
+  await expect(count).toHaveText("5 B");
+  await checksum.click();
+  await expect(final).toHaveText("87 54 0D 0A DB");
+  await page.keyboard.press("Escape");
+  await mode("HEX").click();
+  await expect(draft).toHaveValue("87 54");
+
+  // 同一个字符的另一种字节序列，转为文本后重新编码将变成 87 54。
+  await draft.fill("FA 4A");
+  await checksum.click();
+  await expect(final).toHaveText("FA 4A 0D 0A 44");
+  await page.keyboard.press("Escape");
+  for (const target of ["Text", "Line"]) {
+    await mode(target).click();
+    await expect(
+      page
+        .getByRole("alert")
+        .filter({ hasText: en["workbench.invalidEncoding"] }),
+    ).toBeVisible();
+    if (target === "Text")
+      await page.screenshot({ path: info.outputPath("shift-jis-kept.png") });
+    await checksum.click();
+    await setup.screenshot({
+      path: info.outputPath("shift-jis-checksum-" + target + ".png"),
+    });
+    await expect(final).toHaveText("FA 4A 0D 0A 44");
+    await page.keyboard.press("Escape");
+    await expect(checksum).toBeFocused();
+    await expect(draft).toHaveValue("FA 4A");
+    await expect(mode("HEX")).toBeChecked();
+    await expect(count).toHaveText("5 B");
+  }
+  expect(await sent()).toEqual([]);
+  await sender.getByRole("button", { name: "Send", exact: true }).click();
+  await expect
+    .poll(sent)
+    .toEqual([Buffer.from([0xfa, 0x4a, 0x0d, 0x0a, 0x44]).toString("base64")]);
+});
 
 test("the checksum setup verifies the range and submits the displayed Modbus bytes", async ({
   page,

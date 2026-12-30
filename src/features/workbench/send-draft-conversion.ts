@@ -37,6 +37,15 @@ export function convertSendDraft(
       fatal: true,
       ignoreBOM: true,
     }).decode(bytes);
+    // 传统编码可能把多组字节解成同一字符，切换模式不能默默替换发送正文。
+    if (encoding !== "utf-8" && bytes.length > 0) {
+      const encoded = encodeText(decoded, encoding);
+      if (
+        encoded.length !== bytes.length ||
+        encoded.some((byte, index) => byte !== bytes[index])
+      )
+        return { ok: false, code: "INVALID_ENCODING" };
+    }
     return { ok: true, draft: decoded };
   } catch {
     return {
