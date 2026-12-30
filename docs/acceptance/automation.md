@@ -153,6 +153,8 @@ cargo test --locked -p serial-workbench-cli --test commands headless_offline_ --
 
 ## 规则触发（AUTO-07）
 
+[#1826](https://github.com/YanChao001/serial-workbench/pull/1826) [自动应答](../../e2e/browser/rule-trigger.spec.ts)。原先候选内容会进入武装请求。现用受控组字分别按住保存和武装，确认后松手仍零提交，焦点留在原框，不提示权限变化。独立保存后核对文件全文，重新武装仅提交一次，响应为 `4F 4B`。编辑下一版选词时仍可停止当前规则。取消选词后停止，核对原任务回执。
+
 [#1786](https://github.com/YanChao001/serial-workbench/pull/1786) [受控自动应答](../../e2e/browser/rule-trigger.spec.ts)提交 250 ms 延时，再把本地草稿改为 750 ms。取消退出保留草稿，放弃后切入空工作区，未选会话不能操作原任务。放弃临时视图不打断工作区切换。切回并选中原虚拟会话，摘要仍为 250 ms，只提交一次，只对原任务请求一次停止，未发送调试字节。摘要只在本窗口跟踪任务期间保留，[按任务和会话代次核验](../../src/features/workbench/rule-task-observations.test.ts)，不保存动作参数。未接真实设备。
 
 [#1702](https://github.com/YanChao001/serial-workbench/pull/1702) 用 `pnpm test:ui e2e/browser/rule-trigger.spec.ts --grep "auto-reply press expires|rule blocks pending configuration|a delayed stop reply|a late admission receipt|stopping while the rule|a stop during admission"` 复验[自动应答](#自动应答proto-14)。在 430 × 580 深色窗按住鼠标或空格，让配置进入待确认再恢复。松手零调用，草稿保留，目标处提示未提交。仅聚焦不误报，编辑中的焦点不被抢走。重新按 Enter 只武装一次，未匹配时零写入。
@@ -423,6 +425,8 @@ SEC-05 的候选 `90ade42b` 在 Windows x64、Linux x64、macOS arm64 和 macOS 
 用 `node --test scripts/command-sequence.test.mjs` 核对迟到旧应答、部分写入、缺失 TX 证据、重试之间的外部写入、预算和最终超时分支。用 `pnpm test:ui e2e/browser/command-sequence.spec.ts --workers 1` 核对预览、重叠应答拒绝、显式运行和逐次结果。原生用例 `native_node_bundled_protocol_registers_on_first_start_and_restart` 中，独立对端确认收到两次不同写入，首次超时、重试匹配。用例收据来自 `a7792a62` 的 [Windows](https://github.com/YanChao001/serial-workbench/actions/runs/49577744862/job/152714612772)、[macOS ARM](https://github.com/YanChao001/serial-workbench/actions/runs/49577744862/job/152714612977)、[macOS Intel](https://github.com/YanChao001/serial-workbench/actions/runs/49577744862/job/152714612724) 和 `5502ef12` 的 [Ubuntu](https://github.com/YanChao001/serial-workbench/actions/runs/49560296628/job/152655054663)。实际串口对端和正式离线发行继续专项验收。
 
 ## 测试套件与报告（AUTO-06）
+
+[#1826](https://github.com/YanChao001/serial-workbench/pull/1826) [套件执行](../../e2e/browser/test-suite.spec.ts)。候选字节 `fa` 曾进入用例请求。现按住保存或运行再选词，零导出、零提交。独立保存后核对全文，重新运行只提交一条用例，发送值为已确认的 `55`，期望值仍为 `53`。使用受控对端，未操作真实串口。
 
 [#1787](https://github.com/YanChao001/serial-workbench/pull/1787) [运行与重跑](../../e2e/browser/test-suite.spec.ts)在 375 × 420 英文浅色窗核对当前用例、排队项及停止等待，在 420 × 560 中文深色窗核对长用例名。运行时收起编辑器、历史与导出，当前行随进度移动，结束后保留 CSV 输入区原来的展开状态。停止请求未确认时允许重试，后续用例不再启动。
 
