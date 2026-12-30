@@ -309,6 +309,8 @@ Windows 上使用 `main@1dbb7d1b` 的同源 Host 和工作台、固定 Node 26.1
 
 ## 菜单与侧栏布局
 
+[#1816](https://github.com/YanChao001/serial-workbench/pull/1816) [折叠菜单](../../e2e/browser/title-navigation.spec.ts)。浏览器从 721 缩到 320 像素后切换英文和大字号。侧栏命令完整显示自定义 Ctrl+Shift+F7，可访问名称只含命令名，快捷键单独提供。禁用或无绑定的命令不声明可执行快捷键。Esc 返回菜单按钮。页面列表与触发框等宽对齐，主从站和收发调试可见。原 Ctrl+B 不再折叠，新键生效，放宽到 721 像素后显示已折叠的侧栏。
+
 [#1801](https://github.com/YanChao001/serial-workbench/pull/1801) [侧栏分隔条](../../e2e/browser/sidebar-dock.spec.ts)分别在左右停靠下从 216 px 拖到 264 px，按住鼠标从 1120 缩至 880 px。宽度上限未变，原先旧拖动仍可提交。现缩放即终止预览，松手不改宽度。缩至 320 px 时暂限 120 px，草稿完整可见。放大后焦点仍在分隔条，明确保存一次，重开恢复原停靠侧和 216 px，零发送。
 
 [#1683](https://github.com/YanChao001/serial-workbench/pull/1683) 在[浏览器标题栏](../../e2e/browser/title-navigation.spec.ts)用 390 px 窗口选择「加宽后折叠侧栏」，放宽到 721 px 后应为折叠。缩至 720 px，在快速操作输入旧词「切换侧栏」，选择「加宽后展开侧栏」，放宽后应为展开。保持 720 px 进入全屏，命令和设置不再提示加宽，退出全屏后恢复提示。中英各验一次。
