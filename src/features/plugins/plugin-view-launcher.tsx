@@ -11,6 +11,10 @@ import { guardActionEnter } from "@/commands/guard-action-enter";
 import { isOperationActive } from "@/lib/operation-state";
 import { Button } from "@/components/ui/button";
 import { SingleTokenInput } from "../workbench/single-token-input";
+import {
+  keepComposition,
+  useSingleLinePreedit,
+} from "../workbench/use-draft-input";
 import { isRecord } from "@/lib/settings-model";
 import { parseU64 } from "@/lib/u64";
 import { Label } from "@/components/ui/label";
@@ -192,8 +196,6 @@ export function PluginViewLauncher({
     )
       document.getElementById(id)?.focus();
   }, [missing, busy, id]);
-  if (!available.length && !exports.length) return null;
-
   const selection = session?.key ?? "";
   const range =
     draft?.connection === connection && draft.session === selection
@@ -208,11 +210,28 @@ export function PluginViewLauncher({
         supportsSampling(sessionActions.get(actionId)?.inputSchema),
       ),
   );
+  const {
+    input: startInput,
+    composing: editingStart,
+    reset: resetStart,
+  } = useSingleLinePreedit(range.start, (start) => editRange({ start }));
+  const {
+    input: countInput,
+    composing: editingCount,
+    reset: resetCount,
+  } = useSingleLinePreedit(range.count, (count) => editRange({ count }));
+  const composing = editingStart || editingCount;
+  const showRange = sampled.size > 0;
+  useLayoutEffect(() => {
+    resetStart();
+    resetCount();
+  }, [connection, selection, showRange, resetStart, resetCount]);
+  if (!available.length && !exports.length) return null;
   function canRun(actionId: string) {
     return (
       !!session &&
       !busy &&
-      (!sampled.has(actionId) || (startValid && countValid))
+      (!sampled.has(actionId) || (!composing && startValid && countValid))
     );
   }
   function editRange(change: Partial<typeof defaultRange>) {
@@ -452,6 +471,7 @@ export function PluginViewLauncher({
         variant={view ? "default" : "outline"}
         className="h-auto max-w-full min-h-[var(--control-small-height,1.5rem)] min-w-0 whitespace-normal wrap-anywhere"
         title={view && views.length > 1 ? view.id : undefined}
+        {...(composing && sampled.has(actionId) && !stop && keepComposition)}
         disabled={!canRun(actionId) && !stop && !submitting}
         aria-disabled={submitting || undefined}
         aria-busy={submitting || undefined}
@@ -497,7 +517,7 @@ export function PluginViewLauncher({
           hadFocus.current = !relatedTarget && target.matches(":disabled");
         }}
       >
-        <div className="grid min-w-0 gap-1.5">
+        <div className="grid min-w-0 flex-[1_1_12rem] gap-1.5 [&>button]:w-full">
           <Label htmlFor={id} className="text-xs">
             {t("plugins.viewSession")}
           </Label>
@@ -514,19 +534,21 @@ export function PluginViewLauncher({
             }}
           />
         </div>
-        {sampled.size > 0 && (
-          <div className="flex min-w-0 max-w-full flex-wrap items-end gap-2">
+        {showRange && (
+          <div
+            key={selection}
+            className="grid min-w-0 flex-[1_1_17rem] grid-cols-[minmax(0,1fr)_minmax(0,6rem)] items-end gap-2"
+          >
             <div className="grid min-w-0 gap-1.5">
               <Label htmlFor={id + "-start"} className="text-xs">
                 {t("plugins.chartStart")}
               </Label>
               <SingleTokenInput
                 id={id + "-start"}
-                className="w-[22ch] max-w-full font-mono"
+                className="w-full font-mono"
                 inputMode="numeric"
                 disabled={busy || !session}
-                value={range.start}
-                onValueChange={(nextText) => editRange({ start: nextText })}
+                {...startInput}
                 aria-invalid={!startValid}
                 aria-describedby={startValid ? undefined : id + "-start-error"}
               />
@@ -537,34 +559,39 @@ export function PluginViewLauncher({
               </Label>
               <SingleTokenInput
                 id={id + "-count"}
-                className="w-24 font-mono"
+                className="w-full font-mono"
                 inputMode="numeric"
                 disabled={busy || !session}
-                value={range.count}
-                onValueChange={(nextText) => editRange({ count: nextText })}
+                {...countInput}
                 aria-invalid={!countValid}
                 aria-describedby={countValid ? undefined : id + "-count-error"}
               />
             </div>
           </div>
         )}
-        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
-          {available.map((view) => {
-            const name = viewName(view);
-            return actionButton(
-              view.actionId,
-              name
-                ? t("plugins.openNamedView", { view: name })
-                : t("plugins.openView"),
-              view,
-            );
-          })}
-          {exports.map(({ actionId, label }) =>
-            actionButton(actionId, t(label)),
-          )}
-        </div>
+        {available.length > 0 && (
+          <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
+            {available.map((view) => {
+              const name = viewName(view);
+              return actionButton(
+                view.actionId,
+                name
+                  ? t("plugins.openNamedView", { view: name })
+                  : t("plugins.openView"),
+                view,
+              );
+            })}
+          </div>
+        )}
+        {exports.length > 0 && (
+          <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
+            {exports.map(({ actionId, label }) =>
+              actionButton(actionId, t(label)),
+            )}
+          </div>
+        )}
       </div>
-      {sampled.size > 0 && (!startValid || !countValid) && (
+      {showRange && (!startValid || !countValid) && (
         <div className="text-sm text-destructive" role="alert">
           {!startValid && (
             <p id={id + "-start-error"}>{t("plugins.chartStartError")}</p>
