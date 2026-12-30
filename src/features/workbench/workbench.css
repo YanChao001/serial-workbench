@@ -701,26 +701,18 @@
   height: var(--workbench-control-size);
   padding: 0;
 }
-.workbench[data-workspace-page="terminal"]
-  :is(.workbench-ansi-search, .workbench-ansi-history)
-  > summary {
-  list-style: none;
-  cursor: pointer;
-  min-height: var(--ansi-summary-size);
-  display: flex;
-  align-items: center;
-  gap: 0.125rem;
-}
-.workbench[data-workspace-page="terminal"]
-  .workbench-ansi-panels
-  > details[open]
-  > summary
-  .ansi-tool-label {
-  position: static;
-  width: auto;
-  height: auto;
-  clip-path: none;
+.workbench[data-workspace-page="terminal"] .workbench-ansi-history {
+  height: var(--workbench-control-size);
+  max-width: 100%;
+  padding-inline: 0.375rem;
+  gap: 0.25rem;
+  font-variant-numeric: tabular-nums;
   white-space: normal;
+}
+.workbench[data-workspace-page="terminal"] .workbench-ansi-search {
+  width: var(--workbench-control-size);
+  height: var(--workbench-control-size);
+  padding: 0;
 }
 .workbench[data-workspace-page="terminal"] .workbench-ansi-view {
   flex: 1;
@@ -754,8 +746,6 @@
   display: none;
 }
 .workbench[data-workspace-page="terminal"] .workbench-ansi-panels {
-  /* 外层 details 已有两侧各 1px 的边框。 */
-  --ansi-summary-size: calc(var(--workbench-control-size) - 2px);
   gap: var(--workbench-gap);
   margin: 0;
   align-items: center;
@@ -778,13 +768,6 @@
   > details
   > summary {
   padding: 0 0.375rem;
-}
-.workbench[data-workspace-page="terminal"]
-  .workbench-ansi-search:not([open])
-  > summary {
-  width: var(--ansi-summary-size);
-  padding: 0;
-  justify-content: center;
 }
 .workbench[data-workspace-page="terminal"]
   .workbench-ansi-tools

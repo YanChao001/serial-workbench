@@ -1278,23 +1278,21 @@ for (const language of ["zh", "en"] as const) {
         terminalTools.evaluate((e) => e.getBoundingClientRect().height),
       )
       .toBeLessThan(44);
-    await expect(
-      screen.locator(".workbench-ansi-history summary"),
-    ).toContainText(/\d+ × \d+/);
+    await expect(screen.locator(".workbench-ansi-history")).toContainText(
+      /\d+ × \d+/,
+    );
     await photo("terminal-page");
-    const find = screen.locator(".workbench-ansi-search summary");
+    const find = screen.locator(".workbench-ansi-search");
     await find.press("Enter");
     await expect(
-      screen.getByRole("textbox", { name: t["workbench.ansiSearch"] }),
+      page.getByRole("textbox", { name: t["workbench.ansiSearch"] }),
     ).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(find).toBeFocused();
-    await screen.locator(".workbench-ansi-history summary").click();
-    await expect(screen.locator(".workbench-ansi-history")).toHaveJSProperty(
-      "open",
-      true,
-    );
-    await screen.locator(".workbench-ansi-history summary").click();
+    const historyTool = screen.locator(".workbench-ansi-history");
+    await historyTool.click();
+    await expect(historyTool).toHaveAttribute("aria-expanded", "true");
+    await historyTool.click();
     await keys.click();
     await expect(keys).toBeChecked();
     await go("nav.plugins");
@@ -8099,6 +8097,63 @@ test("bus load marks earlier windows as uncovered after moving to the next frame
 });
 
 for (const language of ["zh", "en"] as const) {
+  test(`terminal floating tools preserve the terminal viewport in large type (${language})`, async ({
+    page,
+  }, info) => {
+    const t = language === "zh" ? zhCN : en;
+    await page.setViewportSize({ width: 440, height: 440 });
+    await seedWorkbenchFixture(page, {
+      language,
+      theme: language === "zh" ? "dark" : "light",
+      sharedSettings: { fontSize: "lg" },
+      motion: "reduced",
+    });
+    await page.goto("./#/terminal");
+    const toolbar = page.locator(".workbench-ansi-tools");
+    const screen = page.locator(".workbench-ansi-screen");
+    const history = toolbar.locator(".workbench-ansi-history");
+    const search = toolbar.locator(".workbench-ansi-search");
+    await expect(history).toContainText(/\d+ × \d+/);
+    const screenBefore = await screen.boundingBox();
+    const searchBefore = await search.boundingBox();
+    await search.click();
+    const field = page.getByRole("textbox", {
+      name: t["workbench.ansiSearch"],
+    });
+    await expect(field).toBeFocused();
+    await field.fill("READY");
+    await page.screenshot({
+      path: info.outputPath("search-" + language + ".png"),
+    });
+    await expect.poll(() => screen.boundingBox()).toEqual(screenBefore);
+    await history.click();
+    await expect(field).toBeHidden();
+    const panel = page.getByRole("dialog", {
+      name: t["workbench.ansiScrollback"],
+    });
+    await expect(panel).toBeVisible();
+    await page.screenshot({
+      path: info.outputPath("history-" + language + ".png"),
+    });
+    const box = (await panel.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.y + box.height).toBeLessThanOrEqual(440);
+    expect(
+      await panel.evaluate((el) => el.scrollWidth - el.clientWidth),
+    ).toBeLessThanOrEqual(1);
+    expect(await screen.boundingBox()).toEqual(screenBefore);
+    expect(await search.boundingBox()).toEqual(searchBefore);
+    await page.keyboard.press("Escape");
+    await expect(history).toBeFocused();
+    await search.press("Enter");
+    await expect(field).toHaveValue("READY");
+    await page.keyboard.press("Escape");
+    await expect(search).toBeFocused();
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+  });
+
   test(`terminal page aligns its toolbar and fills the reading surface (${language})`, async ({
     page,
   }, info) => {
@@ -8118,9 +8173,9 @@ for (const language of ["zh", "en"] as const) {
     const toolbar = page.locator(".workbench-ansi-tools");
     const footer = page.locator(".workbench-stream-totals");
     await expect(screen.locator(".xterm-screen")).toBeVisible();
-    await expect(
-      toolbar.locator(".workbench-ansi-history summary"),
-    ).toContainText(/\d+ × \d+/);
+    await expect(toolbar.locator(".workbench-ansi-history")).toContainText(
+      /\d+ × \d+/,
+    );
     await page.screenshot({
       path: info.outputPath("terminal-" + language + ".png"),
     });
@@ -8137,7 +8192,7 @@ for (const language of ["zh", "en"] as const) {
     expect(surface.y + surface.height).toBeCloseTo(stats.y + stats.height, 0);
     const controls = await toolbar
       .locator(
-        ':is([data-slot="select-trigger"], .workbench-icon-button, [role="switch"]):not(details *), .workbench-ansi-panels > details',
+        ':is([data-slot="select-trigger"], .workbench-icon-button, [role="switch"]):not(details *), .workbench-ansi-panels > button',
       )
       .evaluateAll((nodes) =>
         nodes.map((node) => {
@@ -8169,12 +8224,11 @@ for (const language of ["zh", "en"] as const) {
     );
     expect((await history.boundingBox())!.y).toBeCloseTo(searchBox.y, 0);
     for (const panel of [search, history]) {
-      const summary = panel.locator("summary");
-      await summary.press("Enter");
-      await expect(panel).toHaveJSProperty("open", true);
+      await panel.press("Enter");
+      await expect(panel).toHaveAttribute("aria-expanded", "true");
       await page.keyboard.press("Escape");
-      await expect(summary).toBeFocused();
-      await expect(panel).toHaveJSProperty("open", false);
+      await expect(panel).toBeFocused();
+      await expect(panel).toHaveAttribute("aria-expanded", "false");
     }
     expect(
       await page.evaluate(() => window.workbenchFixture.sentBytes),

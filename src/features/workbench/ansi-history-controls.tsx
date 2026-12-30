@@ -1,6 +1,6 @@
 import { History } from "lucide-react";
 import { useId, useState } from "react";
-import { handleAnsiPanelKey } from "./ansi-panel-key";
+import { AnsiToolPanel } from "./ansi-tool-panel";
 import { Button } from "@/components/ui/button";
 import { NumericDraftInput } from "./numeric-draft-input";
 import { Label } from "@/components/ui/label";
@@ -16,6 +16,7 @@ function wholeNumber(value: string): number | undefined {
 }
 
 export function AnsiHistoryControls({
+  compact,
   labels,
   limit,
   onLimitChange,
@@ -26,6 +27,7 @@ export function AnsiHistoryControls({
   exporting,
   exportError,
 }: {
+  compact?: boolean;
   labels: WorkbenchLabels;
   limit: number;
   onLimitChange?: (value: number) => void;
@@ -53,26 +55,31 @@ export function AnsiHistoryControls({
   );
 
   return (
-    <details className="workbench-ansi-history" onKeyDown={handleAnsiPanelKey}>
-      <summary
-        title={
-          labels.ansiScrollback +
-          " · " +
-          labels.ansiScrollbackLimit +
-          " " +
-          limit.toLocaleString()
-        }
-      >
-        <History aria-hidden="true" className="ansi-tool-icon" />
-        <span className="ansi-tool-label">
-          {labels.ansiScrollback} · {labels.ansiScrollbackLimit}{" "}
-          {limit.toLocaleString()}
-          {snapshot && " · "}
-        </span>
-        {snapshot && snapshot.cols + " × " + snapshot.rows}
-        {snapshot?.lostEarlierLines && ` · ${labels.ansiScrollbackTrimmed}`}
-      </summary>
-      <div className="grid min-w-0 gap-2 px-3 pb-2">
+    <AnsiToolPanel
+      compact={compact}
+      className="workbench-ansi-history"
+      label={labels.ansiScrollback}
+      title={
+        labels.ansiScrollback +
+        " · " +
+        labels.ansiScrollbackLimit +
+        " " +
+        limit.toLocaleString()
+      }
+      trigger={
+        <>
+          <History aria-hidden="true" className="ansi-tool-icon" />
+          <span className="ansi-tool-label">
+            {labels.ansiScrollback} · {labels.ansiScrollbackLimit}{" "}
+            {limit.toLocaleString()}
+            {snapshot && " · "}
+          </span>
+          {snapshot && snapshot.cols + " × " + snapshot.rows}
+          {snapshot?.lostEarlierLines && ` · ${labels.ansiScrollbackTrimmed}`}
+        </>
+      }
+    >
+      <div className="grid min-w-0 gap-2">
         {snapshot && (
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <span id={id + "-range"} className="tabular-nums">
@@ -216,6 +223,6 @@ export function AnsiHistoryControls({
           </div>
         )}
       </div>
-    </details>
+    </AnsiToolPanel>
   );
 }

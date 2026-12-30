@@ -2,7 +2,7 @@ import { Search } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import type { IBufferRange, Terminal } from "@xterm/xterm";
 import { searchEnterStep } from "@/commands/guard-action-enter";
-import { handleAnsiPanelKey } from "./ansi-panel-key";
+import { AnsiToolPanel } from "./ansi-tool-panel";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useQueryInput } from "@/hooks/use-query-input";
@@ -105,6 +105,15 @@ export function AnsiSearchControls({
   function discard() {
     clearJob(job.current);
     job.current = undefined;
+    setReport(undefined);
+  }
+
+  function closeSearch() {
+    const current = job.current;
+    if (!compact || !current?.selection) return discard();
+    // 浮层可能盖住命中行。收起后保留定位，释放快照；下一次编辑或屏幕变化时再核对并清除选区。
+    current.lines = [];
+    current.matches = [];
     setReport(undefined);
   }
 
@@ -211,25 +220,24 @@ export function AnsiSearchControls({
         }[visible.kind]);
 
   return (
-    <details
+    <AnsiToolPanel
+      compact={compact}
       className="workbench-ansi-search"
-      onToggle={(event) => {
-        if (event.currentTarget.open) input.current?.focus();
-        else discard();
-      }}
-      onKeyDown={(event) => handleAnsiPanelKey(event, discard)}
-    >
-      <summary title={labels.ansiSearch}>
-        {compact ? (
+      label={labels.ansiSearch}
+      onOpen={() => input.current?.focus()}
+      onClose={closeSearch}
+      trigger={
+        compact ? (
           <>
             <Search aria-hidden="true" className="ansi-tool-icon" />
             <span className="ansi-tool-label">{labels.ansiSearch}</span>
           </>
         ) : (
           labels.ansiSearch
-        )}
-      </summary>
-      <div className="px-3 pb-2">
+        )
+      }
+    >
+      <div>
         <form
           className="flex flex-wrap items-center gap-2"
           onSubmit={(event) => {
@@ -319,6 +327,6 @@ export function AnsiSearchControls({
           {tooLong ? labels.ansiSearchTooLong : status}
         </p>
       </div>
-    </details>
+    </AnsiToolPanel>
   );
 }
