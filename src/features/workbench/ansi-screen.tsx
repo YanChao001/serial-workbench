@@ -919,6 +919,7 @@ export default function AnsiScreen({
         )}
         <div className="workbench-ansi-panels">
           <AnsiHistoryControls
+            compact={!!pageTools}
             labels={labels}
             limit={scrollback}
             onLimitChange={onScrollbackChange}

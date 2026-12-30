@@ -2401,6 +2401,41 @@ for (const language of ["zh", "en"] as const) {
   });
 }
 
+test("terminal search keeps the located text in view without sending keys", async ({
+  page,
+}, info) => {
+  const ansi = await openAnsi(page, "dark");
+  await page.goto("./#/terminal");
+  const keys = page.getByRole("switch", { name: "Send keyboard input" });
+  await keys.click();
+  await expect(keys).toBeChecked();
+  await ansi.feed("READY 01\r\nREADY 02\r\n");
+  const terminal = page.locator(".workbench-ansi-screen .xterm");
+  await expect(terminal.locator(".xterm-rows")).toContainText("READY 02");
+  const search = page.locator(".workbench-ansi-search");
+  await search.click();
+  const panel = page.getByRole("dialog", { name: "Search ANSI screen" });
+  const field = panel.getByRole("textbox");
+  await expect(field).toBeFocused();
+  await page.keyboard.type("READY");
+  await field.press("Enter");
+  await expect(panel.getByText("1/2", { exact: true })).toBeVisible();
+  await field.press("Enter");
+  await expect(panel.getByText("2/2", { exact: true })).toBeVisible();
+  await field.press("Escape");
+  await expect(search).toBeFocused();
+  const hit = terminal.locator(".xterm-selection > div");
+  await expect(hit.first()).toBeVisible();
+  await page.screenshot({ path: info.outputPath("terminal-found.png") });
+  await ansi.feed("next\r\n");
+  await expect(terminal.locator(".xterm-rows")).toContainText("next");
+  await expect(hit).toHaveCount(0);
+  await expect(keys).toBeChecked();
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
 test("ANSI screen search highlights rendered results and leaves overwritten bytes searchable", async ({
   page,
 }) => {
