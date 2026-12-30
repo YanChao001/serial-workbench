@@ -3094,7 +3094,7 @@ export const zhCN = {
   "loopback.field.count": "帧数",
   "loopback.field.seed": "种子",
   "loopback.field.timeoutMs": "每帧等待（ms）",
-  "loopback.wired": "已短接 {port} 的 TX 和 RX",
+  "loopback.wired": "已短接此端口的 TX 和 RX",
   "workbench.integerRange": "请输入 {min} 至 {max} 的整数。",
   "loopback.duration": "帧数乘以每帧等待时间须在 15 秒以内。",
   "loopback.nextRoundChanged": "会话已变化或暂不可写，下一轮未提交。",

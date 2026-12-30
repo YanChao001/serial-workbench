@@ -929,23 +929,38 @@ it.each([false, true])(
 const stopButton = () =>
   screen.getByRole("button", { name: en["loopback.stop"] });
 
-it.each(["access", "configuration", "port", "source"] as const)(
+it.each([
+  "access",
+  "configuration",
+  "port",
+  "source",
+  "sessionEpoch",
+  "instanceEpoch",
+] as const)(
   "requires fresh wiring confirmation after a change to %s",
   async (change) => {
     const { access, view } = setup();
     const { rerender } = render(view([], "serial_loopback"));
     const check = () =>
       screen.getByRole("checkbox", { name: /wired together/ });
+    expect(check()).toHaveAccessibleName(
+      en["loopback.wired"] + " " + access.port,
+    );
     fireEvent.click(check());
     rerender(view([], "serial_loopback"));
     expect(check()).toBeChecked();
     if (change === "access") rerender(view([], "unavailable"));
     if (change === "source") rerender(view([]));
     if (change === "port") access.port = "replacement";
+    if (change === "sessionEpoch" || change === "instanceEpoch")
+      access.origin = { ...access.origin, [change]: "28" };
     if (change === "configuration")
       access.origin = { ...access.origin, configurationRevision: "24" };
     rerender(view([], "serial_loopback"));
     expect(check()).not.toBeChecked();
+    expect(check()).toHaveAccessibleName(
+      en["loopback.wired"] + " " + access.port,
+    );
     expect(start()).toBeDisabled();
     fireEvent.click(start());
     expect(access.invoke).not.toHaveBeenCalled();
