@@ -112,7 +112,10 @@ test("virtual loopback uses shared wide form and renders scoped real-result fiel
   await page.setViewportSize({ width: 1240, height: 760 });
   const { dialog, menu } = await openVirtualLoopback(page);
   await expect(
-    dialog.getByText("Virtual Echo · Virtual loopback"),
+    dialog.getByTitle("Virtual Echo", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    dialog.getByText("Virtual loopback", { exact: true }),
   ).toBeVisible();
   const size = dialog.getByRole("spinbutton", { name: "Bytes per frame" });
   const count = dialog.getByRole("spinbutton", { name: "Frame count" });
@@ -661,6 +664,92 @@ for (const interrupt of ["stop", "configuration", "revision"] as const) {
   });
 }
 
+test("switching loopback targets keeps wiring visible and never carries it to another port", async ({
+  page,
+}, info) => {
+  const name = "Bench-42 · " + "USB-UART-Engineering-".repeat(7) + "Station-08";
+  const virtual = "A Virtual Echo";
+  const hostId = "workbench-gui-host";
+  await seedWorkbenchFixture(page, {
+    sidebarCollapsed: true,
+    language: "en",
+    theme: "light",
+    device: {
+      deviceId: "virtual:echo",
+      systemName: virtual,
+      hostId,
+      fingerprint: { transport: "virtual", evidence: "unreliable" },
+      capabilities,
+    },
+    secondDevice: {
+      deviceId: "fixture-serial",
+      systemName: name,
+      hostId,
+      fingerprint: { transport: "serial", evidence: "unreliable" },
+      capabilities,
+    },
+    automation: { action: spec, state: "held" },
+  });
+  await page.setViewportSize({ width: 860, height: 600 });
+  await page.goto("./#/");
+  const open = async (port: string) => {
+    await page
+      .getByRole("button", { name: "Open " + port, exact: true })
+      .click();
+    await expect(
+      page.getByRole("tab", { name: port, exact: true }),
+    ).toHaveAttribute("aria-selected", "true");
+  };
+  const tool = async () =>
+    (await openLoopback(page, "Loopback self-test")).dialog;
+  await open(virtual);
+  const dialog = await tool();
+  const start = dialog.getByRole("button", { name: "Run self-test" });
+  const wiring = dialog.getByRole("checkbox", { name: /wired together/ });
+  await expect(dialog.getByText(/Virtual loopback/)).toBeVisible();
+  await expect(wiring).toHaveCount(0);
+  await expect(start).toBeEnabled();
+  await page.keyboard.press("Escape");
+  await page
+    .getByRole("combobox", { name: "Choose device", exact: true })
+    .click();
+  await page.getByRole("option").filter({ hasText: "Bench-42" }).click();
+  await open(name);
+  await page.setViewportSize({ width: 390, height: 340 });
+  await tool();
+  await expect(wiring).not.toBeChecked();
+  await expect(start).toBeDisabled();
+  await dialog.screenshot({ path: info.outputPath("physical-first.png") });
+  await expect(wiring).toBeInViewport({ ratio: 1 });
+  await expect(wiring).toHaveAccessibleName(
+    "TX and RX on this port are wired together " + name,
+  );
+  await expect(
+    dialog.getByText("Physical serial port", { exact: true }),
+  ).toBeInViewport({ ratio: 1 });
+  await expect(dialog.getByRole("spinbutton").last()).toBeInViewport({
+    ratio: 1,
+  });
+  await expect(start).toBeInViewport({ ratio: 1 });
+  await wiring.press("Space");
+  await expect(start).toBeEnabled();
+  await page.keyboard.press("Escape");
+  await page.getByRole("tab", { name: virtual, exact: true }).click();
+  await tool();
+  await expect(wiring).toHaveCount(0);
+  await expect(start).toBeEnabled();
+  await dialog.screenshot({ path: info.outputPath("virtual-return.png") });
+  await page.keyboard.press("Escape");
+  await page.getByRole("tab", { name, exact: true }).click();
+  await tool();
+  await expect(wiring).not.toBeChecked();
+  await expect(start).toBeDisabled();
+  expect(await starts(page)).toHaveLength(0);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
 test("short physical-port tool requires wiring and waits for cancelled terminal state", async ({
   page,
 }, info) => {
@@ -684,6 +773,9 @@ test("short physical-port tool requires wiring and waits for cancelled terminal 
   const start = dialog.getByRole("button", { name: "启动自检" });
   await expect(dialog.getByRole("spinbutton")).toHaveCount(4);
   const confirmation = dialog.getByRole("checkbox", { name: /已短接/ });
+  await expect(confirmation).toHaveAccessibleName(
+    "已短接此端口的 TX 和 RX " + name,
+  );
   await expect(start).toBeDisabled();
   expect(await starts(page)).toHaveLength(0);
   await confirmation.check();

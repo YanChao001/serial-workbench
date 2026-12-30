@@ -3396,8 +3396,8 @@ export const en = {
   "loopback.field.frameBytes": "Bytes per frame",
   "loopback.field.count": "Frame count",
   "loopback.field.seed": "Seed",
-  "loopback.field.timeoutMs": "Wait per frame (ms)",
-  "loopback.wired": "TX and RX on {port} are wired together",
+  "loopback.field.timeoutMs": "Frame wait (ms)",
+  "loopback.wired": "TX and RX on this port are wired together",
   "workbench.integerRange": "Enter an integer from {min} to {max}.",
   "loopback.duration":
     "Frame count times wait per frame must be 15 seconds or less.",

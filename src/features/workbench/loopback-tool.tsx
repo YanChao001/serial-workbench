@@ -26,6 +26,7 @@ import {
 } from "@/lib/host-target";
 import { isOperationActive } from "@/lib/operation-state";
 import { Button } from "@/components/ui/button";
+import { CompactLabel } from "@/components/compact-label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { NumericDraftInput } from "./numeric-draft-input";
 import { readVerifiedFile } from "@/lib/host-reader";
@@ -385,6 +386,7 @@ export function LoopbackTool({
     undefined,
   );
   const validationId = useId();
+  const portId = useId();
   const [confirmedWiring, setConfirmedWiring] = useState<string>();
   const wiringTarget =
     access?.source === "serial_loopback"
@@ -781,9 +783,34 @@ export function LoopbackTool({
       onKeyDownCapture={guardControlActivation}
     >
       {access ? (
-        <p className="wrap-anywhere font-medium">
-          {access.port} · {t(`loopback.source.${access.source}`)}
-        </p>
+        <div className="grid min-w-0 shrink-0 gap-2">
+          <p className="flex min-w-0 items-center gap-2">
+            <span className="min-w-0 truncate font-medium" title={access.port}>
+              <span aria-hidden="true">
+                <CompactLabel name={access.port} />
+              </span>
+              <span className="sr-only" id={portId}>
+                {access.port}
+              </span>
+            </span>
+            <span className="shrink-0 border-s ps-2 text-muted-foreground">
+              {t(`loopback.source.${access.source}`)}
+            </span>
+          </p>
+          {physical && (
+            <label key={wiringTarget} className="flex items-center gap-2">
+              <Checkbox
+                aria-labelledby={portId + "-wiring " + portId}
+                checked={wired}
+                onCheckedChange={(value) =>
+                  setConfirmedWiring(value === true ? wiringTarget : undefined)
+                }
+                disabled={busy}
+              />
+              <span id={portId + "-wiring"}>{t("loopback.wired")}</span>
+            </label>
+          )}
+        </div>
       ) : (
         <p role="status">{t("loopback.unavailable")}</p>
       )}
@@ -856,18 +883,6 @@ export function LoopbackTool({
               disabled={busy}
             />
             <span>{t("loopback.stopOnBitError")}</span>
-          </label>
-        )}
-        {physical && (
-          <label className="flex items-start gap-2">
-            <Checkbox
-              checked={wired}
-              onCheckedChange={(value) =>
-                setConfirmedWiring(value === true ? wiringTarget : undefined)
-              }
-              disabled={busy}
-            />
-            <span>{t("loopback.wired", { port: access.port })}</span>
           </label>
         )}
         {multiRound && <p>{t("loopback.seriesHint")}</p>}
