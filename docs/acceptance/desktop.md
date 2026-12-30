@@ -90,6 +90,8 @@
 
 [#1674](https://github.com/YanChao001/serial-workbench/pull/1674) 在[设置搜索](../../e2e/browser/desktop-ui.spec.ts)按中英文逐条核对 29 个索引项。含 340 × 260 大字号浏览器和 400 × 260 桌面模拟，目标上缘位于正文内，浏览器隐藏 3 个桌面专属项。在 [360 × 260 英文和 400 × 260 中文窗口](../../e2e/browser/window-presets.spec.ts)搜索窗口大小，标题和说明完整可见。按住 Enter 后 Tab 到紧凑预设，重复回车不改尺寸，Ctrl+, 返回已清空的搜索框。
 
+[#1815](https://github.com/YanChao001/serial-workbench/pull/1815) [设置直达与语言切换](../../e2e/browser/desktop-ui.spec.ts)。大字号下在 340 × 260 浏览器和 400 × 260 桌面模拟中搜索「运行环境」，按住 Enter 后「应用信息」保持展开，环境值完整可见。Ctrl+, 回到搜索，定位「语言」后用 Tab 和 Home 或 End 切换语言，焦点回到选择器。新语言下再次搜索可看到翻译后的环境值。浏览器刷新后保留中文，桌面模拟只提交一次英文设置，无串口发送。
+
 **设置搜索定位（UX-01、UX-02）。** 在[设置页](../../e2e/browser/desktop-ui.spec.ts)按[注册表](../../src/commands/settings-search.ts)逐项搜索中英文标题，确认首项匹配，回车后目标获得焦点且可见。浏览器不列桌面专用入口。输入 `font`，用 ↑ ↓ 在搜索框、字体、字号和终端排版间移动。越过边界回到输入框且保留原词，Esc 清空并返回。空结果时按住 Enter，再输入匹配词。重复回车不能跳转，松开后重新按下才定位首项。对照[快捷键搜索](../../e2e/browser/smoke.spec.ts)复验多项匹配不改键、唯一可编辑项可直达。
 
 [#1729](https://github.com/YanChao001/serial-workbench/pull/1729) [设置搜索](../../e2e/browser/desktop-ui.spec.ts)在 360 × 520 中英文窗口查 `a`，↑ 到末项、↓ 回到输入框，改查 `e`。原先仍显示「多窗口」，Enter 却定位「诊断与恢复」。现在首项可见，回车与首项一致。拼音候选与取消保留列表位置，提交中文后才筛选。按住 Esc 清词再输入 `font`，重复键不能清掉新词。
