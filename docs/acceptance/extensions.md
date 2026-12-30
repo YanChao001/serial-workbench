@@ -258,6 +258,10 @@ Windows 四目标桌面作业和 Windows 原生预检各用真实系统对话框
 
 ## 图表参考包后台采样
 
+[#1831](https://github.com/YanChao001/serial-workbench/pull/1831) [插件详情采样范围](../../e2e/browser/plugins.spec.ts)。中英文受控环境曾在候选 8 未确认时调用采样。重连后选定会话代次 2，样本数选词时按住打开、确认 4 再松手，起点选词时按住 CSV、确认 11 再松手，两次均零提交。独立打开指定视图只调用一次，参数为起点 11、数量 4。390 和 850 像素窗口均保持两个视图同排、三种导出同组。[离线图表](../../e2e/browser/chart-view.spec.ts)另验 420 像素下打开、停止等待和继续。
+
+[导出与任务复用](../../src/features/plugins/plugin-view-launcher.test.tsx)核对原会话候选失效、选词不替换已接纳任务、恢复等待不重复调用，以及明确提交后只保存对应 CSV 一次。系统输入法与原生文件选择器另验。
+
 [#1755](https://github.com/YanChao001/serial-workbench/pull/1755) [图表候选](../../e2e/browser/chart-view.spec.ts)从暂停按钮按住回车，Tab 到样本标题，再次独立按下回车并移到统计标题。重复键不能展开下一项或收起刚打开的内容，组字确认不切换，空格仍可折叠。切换语言后保持暂停和游标可用。[终端](../../e2e/browser/plugin-view.spec.ts)从暂停移到停止再返回，继续读取并保留选区，松开后可单独停止。
 
 [#1763](https://github.com/YanChao001/serial-workbench/pull/1763) 随包 0.1.3 和候选均在 [375 像素窄窗](../../e2e/browser/chart-view.spec.ts)按住回车从样本移至统计。只展开样本，焦点保留在统计。组字确认不切换，独立空格、回车和点击正常。[配对子帧](../../e2e/browser/plugin-view.spec.ts)长按只切换一次，滑块方向键和未消费的 Esc 仍可用。无头 Chromium 加载与桌面相同的[按键脚本](../../resources/plugin-summary.js)，桌面和 Host 已做离线编译检查。系统 WebView 与真实输入法留待独立原生环境复验。
