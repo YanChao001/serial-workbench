@@ -338,9 +338,33 @@ describe("unified application commands", () => {
     );
     fireEvent.keyDown(screen.getByText("Actions menu"), { key: "ArrowDown" });
     const item = await screen.findByRole("menuitem", { name: "保存" });
+    expect(item).not.toHaveAttribute("aria-keyshortcuts");
     expect(item.querySelector("svg")).toHaveClass("lucide-save", "size-4");
     expect(item.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
     fireEvent.click(item);
     expect(run).toHaveBeenCalledOnce();
+  });
+
+  it("does not announce a disabled menu shortcut as active", async () => {
+    const items: AppCommand[] = [
+      {
+        id: "test",
+        labelKey: "common.save",
+        group: "tools",
+        shortcuts: [{ key: "F7" }],
+        available: () => false,
+        run: vi.fn(),
+      },
+    ];
+    render(
+      <Harness>
+        <RegisteredActions items={items} />
+      </Harness>,
+    );
+    fireEvent.keyDown(screen.getByText("Actions menu"), { key: "ArrowDown" });
+    const item = await screen.findByRole("menuitem", { name: "保存" });
+    expect(item).toHaveAttribute("aria-disabled", "true");
+    expect(item).not.toHaveAttribute("aria-keyshortcuts");
+    expect(item).toHaveTextContent("F7");
   });
 });
