@@ -1001,7 +1001,7 @@ export const en = {
   "workbench.encodingGuessHelp":
     "Estimated from a bounded byte sample. Short text and binary data can be ambiguous. Select an encoding manually if needed.",
   "workbench.invalidEncoding":
-    "These bytes are invalid for the selected encoding. The original draft is kept.",
+    "Converting to text with this encoding would lose or change bytes. The HEX draft is unchanged.",
   "workbench.unrepresentableEncoding":
     "Some characters cannot be represented in this encoding. Choose another encoding.",
   "workbench.encodingLoading": "Loading encoding…",

@@ -317,8 +317,7 @@ export const labels: WorkbenchLabels = {
   encodingPending: "Auto · waiting",
   encodingGuessHelp:
     "Detected from a byte sample. Select an encoding manually if needed.",
-  invalidEncoding:
-    "These bytes are invalid for the selected encoding. The draft is unchanged.",
+  invalidEncoding: en["workbench.invalidEncoding"],
   unrepresentableEncoding:
     "Some characters cannot be represented in this encoding. Choose another encoding.",
   encodingLoading: "Loading encoding…",

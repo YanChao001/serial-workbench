@@ -906,7 +906,8 @@ export const zhCN = {
   "workbench.encodingEvidenceGuess": "字节分布",
   "workbench.encodingGuessHelp":
     "根据有界字节样本推测编码，短文本或二进制数据可能无法准确判断，可手动切换。",
-  "workbench.invalidEncoding": "这些字节不符合所选编码，已保留原草稿。",
+  "workbench.invalidEncoding":
+    "按当前编码转为文本会丢失或改变字节，已保留 HEX 草稿。",
   "workbench.unrepresentableEncoding":
     "当前编码无法表示部分字符，请选择其他编码。",
   "workbench.encodingLoading": "正在加载编码…",

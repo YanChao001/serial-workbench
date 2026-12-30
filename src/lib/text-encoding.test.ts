@@ -53,14 +53,29 @@ it.each([
       decoder.decode(Uint8Array.of(byte), { stream: true }),
     );
     expect(chunks.join("") + decoder.decode()).toBe(text);
+    const hex = expected
+      .map((byte) => byte.toString(16).padStart(2, "0").toUpperCase())
+      .join(" ");
     expect(convertSendDraft(text, "text", "hex", encoding)).toEqual({
       ok: true,
-      draft: expected
-        .map((byte) => byte.toString(16).padStart(2, "0").toUpperCase())
-        .join(" "),
+      draft: hex,
+    });
+    expect(convertSendDraft(hex, "hex", "text", encoding)).toEqual({
+      ok: true,
+      draft: text,
     });
   },
 );
+it("keeps alternate Shift-JIS bytes that cannot round-trip through text", () => {
+  expect(convertSendDraft("87 54", "hex", "text", "shift-jis")).toEqual({
+    ok: true,
+    draft: "Ⅰ",
+  });
+  expect(convertSendDraft("FA 4A", "hex", "text", "shift-jis")).toEqual({
+    ok: false,
+    code: "INVALID_ENCODING",
+  });
+});
 it("captures custom suffixes before callers mutate them and isolates subsequent byte readers", () => {
   const ending: LineEnding = { kind: "custom", bytesBase64: "/wA=" };
   const preview = createTextSendPreview("A", "text", ending, "utf-8");

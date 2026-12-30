@@ -973,7 +973,8 @@ export function SendPanel({
               key={value}
               value={value}
               disabled={
-                mode === "text" && value === "hex" && encodingStatus !== "ready"
+                encodingStatus !== "ready" &&
+                (mode === "hex" ? value !== "hex" : value === "hex")
               }
             >
               {value === "line" ? labels.lineInput : labels[value]}
