@@ -5722,6 +5722,8 @@ export const zhCN = {
   "workbench.guide.unknownLoss": "来源缺口原因未知",
   "workbench.guide.latestReaderGap": "最近读取缺口 · 事件序号",
   "workbench.guide.nextEvent": "下一个事件序号",
+  "workbench.guide.afterSourceGap": "来源缺口后的事件序号",
+  "workbench.guide.locateNext": "定位接续记录 · HEX",
   "workbench.guide.readerGapDetected":
     "当前读端曾漏取事件。记录数只统计留存范围。",
   "workbench.guide.readerGapBytes": "读端缺失量",

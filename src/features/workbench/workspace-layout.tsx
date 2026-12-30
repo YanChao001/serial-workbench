@@ -177,6 +177,7 @@ import {
   StreamView,
   type StreamReadings,
   type StreamViewProps,
+  type InspectHex,
 } from "./stream-view";
 import type { StreamBookmark } from "./stream-location";
 import type {
@@ -485,6 +486,7 @@ export type WorkbenchToolContext = {
     | "receiveEncoding"
     | "onApplyEncoding"
     | "onReviewBinding"
+    | "onLocateGap"
     | "platform"
     | "initialMode"
   >;
@@ -1167,6 +1169,7 @@ export function WorkspaceLayout({
   }, [promptDevice, transportPrompt, stopWorkspaceStartupConnection]);
   const [editing, setEditing] = useState(false);
   const dialogTrigger = useRef<HTMLElement | null>(null);
+  const inspectHexRef = useRef<InspectHex>(null);
   const [broadcastMemory] = useState<BroadcastMemory>(() => new Map());
   // 任务独立于工具面板。只在原 Host、原会话代次保留待确认的接纳凭据。
   const [pendingRepeats] = useState(() => new Map<string, Operation>());
@@ -4010,6 +4013,42 @@ export function WorkspaceLayout({
     [dialog, modbusPage, workspaceVisible],
   );
   const terminalPage = workspacePage === "terminal";
+  const canInspectHex =
+    session && receiveScope && !isReplay && !isCapture && !isReplayPeer;
+  const pendingHexFocus = useRef<{
+    scope: string;
+    from: typeof workspacePage;
+  } | null>(null);
+  useLayoutEffect(() => {
+    const pending = pendingHexFocus.current;
+    if (!pending) return;
+    if (!dialog && workspaceVisible && receiveScope === pending.scope) {
+      if (workspacePage === pending.from) return;
+      if (workspacePage === "traffic") {
+        const log = workbenchRoot.current?.querySelector<HTMLElement>(
+          ".workbench-stream-log:not([hidden])",
+        );
+        if (log) {
+          dialogTrigger.current = log;
+          log.focus({ preventScroll: true });
+        }
+      }
+    }
+    pendingHexFocus.current = null;
+  }, [workspacePage, workspaceVisible, receiveScope, dialog]);
+  function inspectHex(event?: Parameters<InspectHex>[0]) {
+    if (!canInspectHex || activeReceiveScope.current !== receiveScope) return;
+    const destination = inspectHexRef.current?.(event);
+    if (!destination) return;
+    if (collapsed === "receive") changePanels?.({ dock, collapsed: "none" });
+    if (event) setChartLink(undefined);
+    if ((terminalPage || modbusPage) && revealActivityPage) {
+      pendingHexFocus.current = { scope: receiveScope, from: workspacePage };
+      revealActivityPage("workbench", "push");
+    }
+    dialogTrigger.current = destination;
+    setDialog(null);
+  }
   const liveTerminal = terminalPage && !isCapture && !isReplay && !isReplayPeer;
   const pageTitle = terminalPage
     ? t("nav.terminal")
@@ -4565,6 +4604,7 @@ export function WorkspaceLayout({
           ) : (
             <StreamView
               terminalPage={liveTerminal}
+              inspectHexRef={inspectHexRef}
               allowTerminalLinks={!isReplay && !isCapture}
               collapseRs485Echo={
                 !isReplay && !isCapture && turnaround.collapseEcho
@@ -5766,6 +5806,7 @@ export function WorkspaceLayout({
                     ? {
                         initialMode:
                           entry === "inspectLoss" ? "loss" : undefined,
+                        onLocateGap: canInspectHex ? inspectHex : undefined,
                         onReviewBinding:
                           !disabled &&
                           !state.devicesStale &&
@@ -5904,13 +5945,7 @@ export function WorkspaceLayout({
                   }),
                 openError:
                   dialog === "diagnostics" ? selectedOpenFailure : openError,
-                onInspectBytes:
-                  session && !isReplay && !isCapture
-                    ? () => {
-                        changeViewFormat({ receiveMode: "hex" });
-                        setDialog(null);
-                      }
-                    : undefined,
+                onInspectBytes: canInspectHex ? () => inspectHex() : undefined,
               })}
           </FrameDraftContext>
         )}

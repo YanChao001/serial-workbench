@@ -677,6 +677,34 @@ it("keeps the latest reader gap distinct from retained counts and hides it outsi
   expect(screen.getByText("Next event")).toBeInTheDocument();
   expect(screen.getByText("5")).toBeInTheDocument();
   expect(screen.queryByText(labels.noGap)).not.toBeInTheDocument();
+  const received = (eventSeq: string) =>
+    ({
+      kind: "source",
+      event: {
+        ...latestSourceGap,
+        kind: "rx",
+        eventSeq,
+        payload: { byteStart: "0", byteEnd: "1", bytesBase64: "QQ==" },
+      },
+    }) as const;
+  const afterReader = received("5");
+  const afterSource = received("9");
+  const onLocateGap = vi.fn();
+  const retained = { ...props, items: [afterReader, afterSource], onLocateGap };
+  rerender(<DiagnosticPanel {...retained} />);
+  for (const item of retained.items) {
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: labels.locateNext + " · " + item.event.eventSeq,
+      }),
+    );
+    expect(onLocateGap).toHaveBeenLastCalledWith(item.event);
+  }
+  rerender(
+    <DiagnosticPanel {...retained} items={[received("6"), received("10")]} />,
+  );
+  expect(screen.queryByText(labels.locateNext)).not.toBeInTheDocument();
+  expect(screen.getByText("5")).toBeInTheDocument();
   for (const mismatch of [
     { sourceHostId: "other" },
     { sourceInstanceEpoch: "4" },
@@ -690,7 +718,8 @@ it("keeps the latest reader gap distinct from retained counts and hides it outsi
       }),
     },
   ]) {
-    rerender(<DiagnosticPanel {...props} {...mismatch} />);
+    rerender(<DiagnosticPanel {...retained} {...mismatch} />);
+    expect(screen.queryByText(labels.locateNext)).not.toBeInTheDocument();
     expect(screen.queryByText(/Reader queue overflow/)).not.toBeInTheDocument();
     expect(screen.queryByText(labels.latestSourceGap)).not.toBeInTheDocument();
     expect(screen.queryByText("Next event")).not.toBeInTheDocument();

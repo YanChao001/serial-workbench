@@ -2123,6 +2123,7 @@
 }
 .workbench-dialog:has([data-gap-report]) {
   --workbench-dialog-width: 38rem;
+  --workbench-dialog-height: 30rem;
 }
 .workbench-dialog[data-workbench-size="workspace"] {
   --workbench-dialog-width: 45rem;

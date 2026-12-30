@@ -463,7 +463,7 @@ test("retained byte ranges distinguish reader loss from unknown source loss", as
   ).toBeInViewport();
   await expect(
     guide.getByRole("button", { name: en["workbench.diagnosisLoad"] }),
-  ).toBeInViewport();
+  ).toBeInViewport({ ratio: 1 });
   await page.screenshot({ path: info.outputPath("gap-wide.png") });
   await guide
     .getByRole("button", { name: en["workbench.tools.hex"], exact: true })
