@@ -57,7 +57,7 @@ import type { OperationInputReader } from "./operation-input";
 import type { ProtocolDefinitionFileAccess } from "./protocol-definition-file";
 import type { ModbusTransactionAccess } from "./modbus-transaction";
 import type { OpenModbus } from "./modbus-navigation";
-import { ProtocolFieldsTool } from "./protocol-fields-tool";
+import { ProtocolFieldsTool, ProtocolToolGroup } from "./protocol-fields-tool";
 import { fixedFramingRules } from "./live-fixed-framing";
 import type { FramingInspection } from "./framing-anomalies-model";
 import { WorkbenchNotice } from "./workbench-notice";
@@ -403,7 +403,7 @@ export function FramingTool({
     );
   }
   return (
-    <div className="workbench-framing space-y-4">
+    <ProtocolToolGroup live>
       {/* 目录变动只撤下扫描入口，同一会话的分帧参数和字段草稿继续由原编辑器持有。 */}
       {!available && (
         <div className="space-y-2">
@@ -789,6 +789,6 @@ export function FramingTool({
         sourceSelection={sourceSelection}
         onRevealSource={onRevealSource}
       />
-    </div>
+    </ProtocolToolGroup>
   );
 }

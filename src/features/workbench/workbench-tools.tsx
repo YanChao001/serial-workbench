@@ -84,7 +84,7 @@ import { calendarActionIds } from "./calendar-tool-model";
 import { CalendarTaskMemoryContext } from "./calendar-task-memory";
 import { builtinRepeatSendAction, repeatSendAction } from "./repeat-send-model";
 import { protocolAccess } from "./modbus-access";
-import { ProtocolFieldsTool } from "./protocol-fields-tool";
+import { ProtocolFieldsTool, ProtocolToolGroup } from "./protocol-fields-tool";
 import { frameCodecsFor, protocolLearningActionFor } from "./framing-action";
 import { modbusStartEventSeq } from "./modbus-timeline-model";
 import { workbenchToolLabels } from "./tool-labels";
@@ -1351,7 +1351,7 @@ export function WorkbenchTools({
     };
     if (!ready || !target?.sessionId || context.isReplay)
       return (
-        <div className="space-y-3">
+        <ProtocolToolGroup>
           <p>{t("workbench.framing.selectSession")}</p>
           <ProtocolFieldsTool
             onOpenModbus={context.onOpenModbus}
@@ -1359,7 +1359,7 @@ export function WorkbenchTools({
             workspaceChart={context.workspaceChart}
             fileAccess={definitionFileAccess}
           />
-        </div>
+        </ProtocolToolGroup>
       );
     const key = JSON.stringify([
       target.hostId,

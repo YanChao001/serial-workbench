@@ -552,45 +552,47 @@ export default function ProtocolFieldPreview({
             )}
           </div>
         ) : null}
-        <label className="grid gap-1.5 text-sm" htmlFor={id + "-format"}>
-          <span>{t("workbench.fields.format")}</span>
-          <OptionsSelect
-            id={id + "-format"}
-            disabled={valuesDirty || composing}
-            aria-describedby={valuesDirty ? id + "-locked" : undefined}
-            value={format}
-            options={[
-              { value: "json", label: "JSON" },
-              { value: "yaml", label: "YAML" },
-            ]}
-            onValueChange={(value) => {
-              if (
-                valuesDirty ||
-                value === format ||
-                (value !== "json" && value !== "yaml")
-              )
-                return;
-              changeDefinition(text);
-              setFormat(value);
-            }}
-          />
-        </label>
-        <label className="grid gap-1.5 text-sm" htmlFor={id + "-definition"}>
-          <span>{t("workbench.fields.definition")}</span>
-          <JsonTextarea
-            highlight={format === "json"}
-            id={id + "-definition"}
-            ref={editor}
-            aria-invalid={tooLong || !!issue}
-            readOnly={valuesDirty}
-            aria-describedby={
-              id +
-              (valuesDirty ? "-locked" : tooLong || issue ? "-error" : "-help")
-            }
-            className="min-h-24 max-h-64 overflow-y-auto font-mono text-xs"
-            {...definitionDraft.input}
-          />
-        </label>
+        <div className="flex flex-wrap items-center justify-between gap-1 text-sm">
+          <label htmlFor={id + "-definition"}>
+            {t("workbench.fields.definition")}
+          </label>
+          <div className="w-24 max-w-full">
+            <OptionsSelect
+              label={t("workbench.fields.format")}
+              id={id + "-format"}
+              disabled={valuesDirty || composing}
+              aria-describedby={valuesDirty ? id + "-locked" : undefined}
+              value={format}
+              options={[
+                { value: "json", label: "JSON" },
+                { value: "yaml", label: "YAML" },
+              ]}
+              onValueChange={(value) => {
+                if (
+                  valuesDirty ||
+                  value === format ||
+                  (value !== "json" && value !== "yaml")
+                )
+                  return;
+                changeDefinition(text);
+                setFormat(value);
+              }}
+            />
+          </div>
+        </div>
+        <JsonTextarea
+          highlight={format === "json"}
+          id={id + "-definition"}
+          ref={editor}
+          aria-invalid={tooLong || !!issue}
+          readOnly={valuesDirty}
+          aria-describedby={
+            id +
+            (valuesDirty ? "-locked" : tooLong || issue ? "-error" : "-help")
+          }
+          className="min-h-24 max-h-64 overflow-y-auto font-mono text-xs"
+          {...definitionDraft.input}
+        />
         <div className="flex flex-wrap items-start gap-2 text-xs text-muted-foreground">
           <p id={id + "-help"} className="min-w-0 flex-1">
             {t("workbench.fields.help")}

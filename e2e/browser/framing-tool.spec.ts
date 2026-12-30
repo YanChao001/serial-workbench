@@ -6267,6 +6267,74 @@ async function openProtocolCatalog(page: Page, language: "zh" | "en" = "en") {
 }
 
 for (const language of ["zh", "en"] as const) {
+  test(`protocol catalog collapses without losing filters or repeating the jump (${language})`, async ({
+    page,
+  }, info) => {
+    const t = language === "zh" ? zhCN : en;
+    await page.setViewportSize({
+      width: language === "zh" ? 420 : 1040,
+      height: 740,
+    });
+    const dialog = await openProtocolCatalog(page, language);
+    const title = dialog
+      .locator("summary")
+      .filter({ hasText: t["workbench.catalog.title"] });
+    const search = dialog.getByRole("searchbox", {
+      name: t["workbench.catalog.search"],
+    });
+    const open = dialog.getByRole("button", {
+      name: t["workbench.catalog.open"],
+      exact: true,
+    });
+    await search.fill("RFC 1055");
+    await expect(open).toBeEnabled();
+    await title.click();
+    await expect(search).toBeHidden();
+    const closed = await title.evaluate(
+      (el) => el.parentElement!.getBoundingClientRect().height,
+    );
+    const header = await title.evaluate(
+      (el) => el.getBoundingClientRect().height,
+    );
+    await page.screenshot({ path: info.outputPath("tools-start.png") });
+    const escape = dialog.locator('[data-protocol-tool="escape"]');
+    const summary = escape.locator(":scope > summary");
+    await summary.focus();
+    await page.screenshot({ path: info.outputPath("tools-list.png") });
+    expect(closed - header).toBeLessThanOrEqual(2);
+    expect(header).toBeLessThanOrEqual(36);
+    await title.press("Enter");
+    await expect(search).toBeVisible();
+    await expect(search).toHaveValue("RFC 1055");
+    await search.press("End");
+    await withComposition(page, async (compose) => {
+      await compose("x");
+      await open.hover();
+      await confirmWhilePressed(page, open, () => compose(""));
+      await expect(search).toBeFocused();
+      await expect(escape).not.toHaveAttribute("open");
+    });
+    await holdEnter(page, open);
+    await expect(summary).toBeFocused();
+    await expect(escape).toHaveAttribute("open");
+    const input = dialog.getByRole("textbox", {
+      name: t["workbench.escape.input"],
+    });
+    await expect(input).toBeInViewport({ ratio: 0.98 });
+    await expect(
+      dialog.getByRole("button", { name: t["workbench.escape.encode"] }),
+    ).toBeInViewport({ ratio: 0.98 });
+    await page.screenshot({ path: info.outputPath("tools-located.png") });
+    await input.fill("DE AD BE EF");
+    await summary.press("Space");
+    await expect(input).toBeHidden();
+    await open.click();
+    await expect(summary).toBeFocused();
+    await expect(input).toHaveValue("DE AD BE EF");
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+  });
   test(`protocol template catalog keeps the chosen tool through composition (${language})`, async ({
     page,
   }, info) => {

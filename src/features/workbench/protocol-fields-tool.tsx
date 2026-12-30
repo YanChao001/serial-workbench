@@ -1,5 +1,6 @@
 import type { WorkspaceChartBinding } from "@serial-workbench/contracts";
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useState, type ReactNode } from "react";
+import { guardActionEnter } from "@/commands/guard-action-enter";
 import { useI18n } from "@/providers/i18n";
 import type { FramingFrame } from "./framing-model";
 import type { LiveFieldInput } from "./live-field-table";
@@ -24,6 +25,34 @@ const ChannelFrameTool = lazy(() => import("./channel-frame-tool"));
 const MidiTool = lazy(() => import("./midi-tool"));
 const NmeaTool = lazy(() => import("./nmea-tool"));
 const AtTool = lazy(() => import("./at-tool"));
+
+export function ProtocolToolGroup({
+  children,
+  live = false,
+}: {
+  children: ReactNode;
+  live?: boolean;
+}) {
+  return (
+    <div
+      className={
+        live
+          ? "workbench-protocol-tools workbench-framing"
+          : "workbench-protocol-tools"
+      }
+      onKeyDownCapture={(event) => {
+        // 从目录跳到工具后，按住的回车不能再次折叠目标。
+        if (
+          event.target instanceof HTMLElement &&
+          event.target.matches("summary")
+        )
+          guardActionEnter(event);
+      }}
+    >
+      {children}
+    </div>
+  );
+}
 
 function ChannelPanel({
   protocol,
@@ -82,20 +111,21 @@ export function ProtocolFieldsTool({
   onRevealSource?: ChartSourceReveal;
 }) {
   const { t } = useI18n();
-  const [catalogOpen, setCatalogOpen] = useState(false);
+  const [catalogLoaded, setCatalogLoaded] = useState(false);
   const [loadedMidi, loadMidi] = useState(false);
   const [loadedEscapes, loadEscapes] = useState(false);
   const [traceOpen, setTraceOpen] = useState(false);
   return (
     <Suspense fallback={<p role="status">{t("common.loading")}</p>}>
       <details
-        className="rounded-md border p-3"
-        onToggle={(event) => setCatalogOpen(event.currentTarget.open)}
+        onToggle={(event) => {
+          if (event.currentTarget.open) setCatalogLoaded(true);
+        }}
       >
         <summary className="cursor-pointer text-sm font-medium">
           {t("workbench.catalog.title")}
         </summary>
-        {catalogOpen && (
+        {catalogLoaded && (
           <Suspense fallback={<p role="status">{t("common.loading")}</p>}>
             <ProtocolCatalog
               onOpenModbus={onOpenModbus}

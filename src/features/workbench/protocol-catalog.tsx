@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useId, useLayoutEffect, useState } from "react";
 import type { OpenModbus } from "./modbus-navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -6,6 +6,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { OptionsSelect } from "@/components/options-select";
 import { useI18n } from "@/providers/i18n";
 import { useQueryInput } from "@/hooks/use-query-input";
+import { keepComposition } from "./use-draft-input";
 import { protocolSamples } from "./protocol-samples";
 
 type Access = {
@@ -191,10 +192,30 @@ export default function ProtocolCatalog({
   const { t } = useI18n();
   const id = useId();
   const [search, setSearch] = useState("");
-  const { inputProps } = useQueryInput(search, setSearch);
+  const { inputProps, composing } = useQueryInput(search, setSearch);
+  const protect = composing ? keepComposition : undefined;
   const [role, setRole] = useState<Role | "all">("all");
   const [need, setNeed] = useState<Need | "all">("all");
   const [choice, setChoice] = useState("");
+  const [destination, setDestination] = useState<HTMLDetailsElement>();
+  useLayoutEffect(() => {
+    const title = destination?.querySelector("summary");
+    if (!destination || !title) return;
+    // 第一次打开时正文可能仍在加载。只在标题持有焦点期间跟进展开后的高度。
+    const release = () => setDestination(undefined);
+    const reveal = () => {
+      if (!destination.open || title.ownerDocument.activeElement !== title)
+        return release();
+      destination.scrollIntoView({ block: "start" });
+    };
+    const observer = new ResizeObserver(reveal);
+    observer.observe(destination);
+    title.addEventListener("blur", release);
+    return () => {
+      observer.disconnect();
+      title.removeEventListener("blur", release);
+    };
+  }, [destination]);
   const terms = search.trim().toLowerCase().split(/\s+/);
   const filtered = entries.filter((entry) => {
     if (
@@ -225,6 +246,7 @@ export default function ProtocolCatalog({
           <label htmlFor={id + "-role"}>{t("workbench.catalog.role")}</label>
           <OptionsSelect<Role | "all">
             id={id + "-role"}
+            disabled={composing}
             value={role}
             onValueChange={setRole}
             options={(
@@ -239,6 +261,7 @@ export default function ProtocolCatalog({
           <label htmlFor={id + "-need"}>{t("workbench.catalog.need")}</label>
           <OptionsSelect<Need | "all">
             id={id + "-need"}
+            disabled={composing}
             value={need}
             onValueChange={setNeed}
             options={(
@@ -253,6 +276,8 @@ export default function ProtocolCatalog({
           type="button"
           size="sm"
           variant="outline"
+          disabled={composing}
+          {...protect}
           onClick={() => {
             setSearch("");
             setRole("all");
@@ -273,6 +298,7 @@ export default function ProtocolCatalog({
             </label>
             <OptionsSelect
               id={id + "-entry"}
+              disabled={composing}
               multiline
               value={current.id}
               onValueChange={setChoice}
@@ -301,7 +327,8 @@ export default function ProtocolCatalog({
             <Button
               type="button"
               size="sm"
-              disabled={!!reason}
+              disabled={composing || !!reason}
+              {...protect}
               aria-describedby={id + "-hint"}
               onClick={(event) => {
                 const { tool } = current;
@@ -320,7 +347,8 @@ export default function ProtocolCatalog({
                 );
                 if (!panel) return;
                 panel.open = true;
-                panel.querySelector("summary")?.focus();
+                panel.querySelector("summary")?.focus({ preventScroll: true });
+                setDestination(panel);
               }}
             >
               {t("workbench.catalog.open")}
