@@ -24,10 +24,12 @@ export function SidebarActionHint({
   right,
   label,
   children,
+  dragging = false,
 }: {
   right: boolean;
   label: ReactNode;
   children: ReactNode;
+  dragging?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   return (
@@ -36,7 +38,7 @@ export function SidebarActionHint({
       <TooltipTrigger asChild onBlur={() => setOpen(false)}>
         {children}
       </TooltipTrigger>
-      {open && (
+      {open && !dragging && (
         <TooltipContent side={right ? "left" : "right"}>{label}</TooltipContent>
       )}
     </Tooltip>
@@ -87,7 +89,9 @@ export function SidebarDockHandle({
     return (
       x >= 0 &&
       x <= Math.min(160, window.innerWidth / 3) &&
-      event.clientY >= 0 &&
+      event.clientY >=
+        (document.getElementById("app-chrome")?.getBoundingClientRect()
+          .bottom ?? 0) &&
       event.clientY < window.innerHeight
     );
   }
@@ -104,6 +108,7 @@ export function SidebarDockHandle({
     <>
       <SidebarActionHint
         right={right}
+        dragging={!!preview}
         label={
           <>
             {children} · {label}
@@ -174,7 +179,7 @@ export function SidebarDockHandle({
           <span
             data-sidebar-drop={preview}
             aria-hidden="true"
-            className={`pointer-events-none fixed inset-y-0 z-20 w-[min(160px,33.333vw)] border-2 border-dashed border-primary ${right ? "left-0" : "right-0"} ${preview === "ready" ? "bg-primary/20" : "bg-primary/5"}`}
+            className={`pointer-events-none fixed top-(--app-chrome-height) bottom-0 z-20 w-[min(160px,33.333vw)] border-2 border-dashed border-primary ${right ? "left-0" : "right-0"} ${preview === "ready" ? "bg-primary/20" : "bg-primary/5"}`}
           />,
           document.body,
         )}

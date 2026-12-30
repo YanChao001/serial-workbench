@@ -3127,7 +3127,7 @@ test("a dark workspace keeps its connection and action menus compact", async ({
   await expect(
     options.getByRole("option", { name: "Serial bench", exact: true }),
   ).toBeVisible();
-  expect((await options.boundingBox())!.width).toBeLessThan(triggerWidth);
+  expect((await options.boundingBox())!.width).toBeCloseTo(triggerWidth, 0);
   await page.keyboard.press("Escape");
   await expect(workspaceSelect).toBeFocused();
 });

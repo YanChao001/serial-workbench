@@ -83,7 +83,6 @@
   --control-large-height: 2rem;
   --menu-min-width: 8rem;
   --menu-max-width: 22rem;
-  --listbox-trigger-max-width: 14rem;
   --listbox-content-max-width: 24rem;
   --menu-max-height: min(18rem, calc(100dvh - 1rem));
   --menu-padding: var(--app-space-1);

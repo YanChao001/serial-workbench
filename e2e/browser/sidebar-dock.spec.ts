@@ -387,6 +387,24 @@ test("plugin navigation keeps the workspace edge, grip, width and draft", async 
       })
       .hover();
     await page.mouse.down();
+    const x = side === "right" ? 1380 : 20;
+    const preview = page.locator("[data-sidebar-drop]");
+    await page.mouse.move(x, 190, { steps: 5 });
+    await expect(preview).toBeVisible();
+    await page.screenshot({
+      path: info.outputPath("preview-" + side + ".png"),
+    });
+    const bounds = (await preview.boundingBox())!;
+    const sidebar = (await bar.boundingBox())!;
+    expect(bounds.y).toBeCloseTo(sidebar.y, 0);
+    expect(bounds.height).toBeCloseTo(sidebar.height, 0);
+    await page.mouse.move(x, sidebar.y / 2);
+    await expect(preview).toHaveAttribute("data-sidebar-drop", "drag");
+    await page.mouse.up();
+    await expect(preview).toHaveCount(0);
+    await expectDock(page, side === "right" ? "left" : "right");
+    await bar.locator(".app-sidebar-dock").hover();
+    await page.mouse.down();
     await page.mouse.move(side === "right" ? 1380 : 20, 190, { steps: 5 });
     await expect(page.locator("[data-sidebar-drop]")).toHaveAttribute(
       "data-sidebar-drop",
