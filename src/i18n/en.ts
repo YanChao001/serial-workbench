@@ -2326,6 +2326,12 @@ export const en = {
   "workbench.replayPeer.title": "Recorded peer",
   "workbench.replayPeer.sourceUnavailable":
     "The recording is unavailable to this simulated session.",
+  "workbench.replayPeer.accessDenied":
+    "This session does not have access to recording progress.",
+  "workbench.replayPeer.sourceChanged":
+    "The recording has changed. Open the simulated peer again.",
+  "workbench.replayPeer.readFailed":
+    "Couldn’t read simulated peer progress. Reload progress before sending.",
   "workbench.replayPeer.loading": "Checking the recorded peer…",
   "workbench.replayPeer.mismatchAt":
     "Input differs at byte {position} of the recorded request. The matching position is unchanged.",

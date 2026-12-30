@@ -3026,7 +3026,7 @@ async function seedRecordedPeer(
         allowed: true,
         eligible: true,
         tooLarge: false,
-        failNextRead: false,
+        failNextRead: "",
         omitResponses: false,
         invocations: [] as unknown[],
       };
@@ -3113,13 +3113,15 @@ async function seedRecordedPeer(
                 call.actionId === "replay.peer.state" &&
                 fixture.failNextRead
               ) {
-                fixture.failNextRead = false;
+                const code = fixture.failNextRead;
+                fixture.failNextRead = "";
+                if (code === "PERMISSION_DENIED") fixture.allowed = false;
                 return {
                   ok: false,
                   error: {
-                    code: "IO",
+                    code,
                     message: "Private recording path",
-                    retryable: true,
+                    retryable: code === "IO",
                   },
                 };
               }
@@ -3483,13 +3485,18 @@ test("recorded peer ignores a late selection after switching workspace", async (
   );
 });
 
-async function failNextPeerRead(page: Page) {
-  await page.evaluate(() =>
-    Reflect.set(
-      Reflect.get(window, "recordedPeerFixture"),
-      "failNextRead",
-      true,
-    ),
+async function failNextPeerRead(
+  page: Page,
+  code: "IO" | "PERMISSION_DENIED" | "SOURCE_CHANGED" = "IO",
+) {
+  await page.evaluate(
+    (failure) =>
+      Reflect.set(
+        Reflect.get(window, "recordedPeerFixture"),
+        "failNextRead",
+        failure,
+      ),
+    code,
   );
 }
 
@@ -3662,6 +3669,66 @@ test("a held peer close does not transfer across tabs", async ({
   );
 });
 
+for (const reason of ["PERMISSION_DENIED", "SOURCE_CHANGED"] as const) {
+  test(
+    "recorded peer blocks progress retry after " + reason,
+    async ({ page }, info) => {
+      await seedRecordedPeer(page);
+      await failNextPeerRead(page, reason);
+      await selectReplayCommand(page, "Simulate recorded peer");
+      const peer = page.getByRole("region", {
+        name: "Recorded peer",
+        exact: true,
+      });
+      if (reason === "PERMISSION_DENIED") {
+        await expect(peer.getByRole("status")).toHaveText(
+          en["workbench.replayPeer.accessDenied"],
+        );
+        await expect(peer.getByRole("textbox")).toHaveCount(0);
+      } else {
+        await expect(peer.getByRole("alert")).toHaveText(
+          en["workbench.replayPeer.sourceChanged"],
+        );
+        await peer.getByRole("textbox").fill("01 02");
+        await expect(
+          peer.getByRole("button", { name: "Send to simulated peer" }),
+        ).toBeDisabled();
+      }
+      await expect(
+        peer.getByRole("button", { name: "Reload progress" }),
+      ).toHaveCount(0);
+      await expect(peer).not.toContainText("Private recording path");
+      await peer.screenshot({
+        path: info.outputPath("blocked-" + reason + ".png"),
+      });
+      if (reason === "PERMISSION_DENIED") {
+        await page.evaluate(() =>
+          Reflect.set(
+            Reflect.get(window, "recordedPeerFixture"),
+            "allowed",
+            true,
+          ),
+        );
+        await expect(peer.getByRole("status")).toContainText(
+          "Requests matched",
+        );
+        await expect(peer.getByRole("textbox")).toHaveValue("");
+      }
+      expect(
+        await page.evaluate(() =>
+          Reflect.get(
+            Reflect.get(window, "recordedPeerFixture"),
+            "invocations",
+          ),
+        ),
+      ).toMatchObject([{ actionId: "replay.peer.open" }]);
+      expect(
+        await page.evaluate(() => window.workbenchFixture.sentBytes),
+      ).toEqual([]);
+    },
+  );
+}
+
 test("a simulated peer keeps the Chinese HEX draft through read failure and retry", async ({
   page,
 }, info) => {
@@ -3690,9 +3757,25 @@ test("a simulated peer keeps the Chinese HEX draft through read failure and retr
   await input.fill("01 02");
   await expect(submit).toBeDisabled();
   await page.screenshot({ path: info.outputPath("peer-retry-zh.png") });
-  await peer
-    .getByRole("button", { name: zhCN["workbench.replayPeer.reload"] })
-    .press("Enter");
+  await expect(peer.getByRole("alert")).toHaveText(
+    "未能读取模拟对端进度。请重新读取进度后再提交。",
+  );
+  await expect(input).toHaveAccessibleDescription(
+    zhCN["workbench.replayPeer.readFailed"],
+  );
+  await failNextPeerRead(page);
+  const reload = peer.getByRole("button", {
+    name: zhCN["workbench.replayPeer.reload"],
+  });
+  await reload.press("Enter");
+  await expect(reload).toBeEnabled();
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue("01 02");
+  await expect(submit).toBeDisabled();
+  await expect(input).toHaveAccessibleDescription(
+    zhCN["workbench.replayPeer.readFailed"],
+  );
+  await reload.press("Enter");
   await expect(input).toBeFocused();
   await expect(input).toHaveValue("01 02");
   await expect(submit).toBeEnabled();
@@ -3709,7 +3792,9 @@ test("quick actions open the simulated peer without serial writes", async ({
   await selectReplayCommand(page, "Simulate recorded peer");
   const peer = page.getByRole("region", { name: "Recorded peer", exact: true });
   const input = peer.getByRole("textbox");
-  await expect(peer.getByRole("alert")).toBeVisible();
+  await expect(peer.getByRole("alert")).toHaveText(
+    "Couldn’t read simulated peer progress. Reload progress before sending.",
+  );
   await input.fill("01");
   await expect(
     peer.getByRole("button", { name: "Send to simulated peer" }),
@@ -3866,8 +3951,8 @@ test("keeps interactive recorded sends on the simulated peer and clears response
     Reflect.set(Reflect.get(window, "recordedPeerFixture"), "allowed", false),
   );
   await expect(peer.getByText("DE AD", { exact: true })).toBeHidden();
-  await expect(peer.getByRole("status")).toContainText(
-    "recording is unavailable",
+  await expect(peer.getByRole("status")).toHaveText(
+    en["workbench.replayPeer.accessDenied"],
   );
   await page
     .getByRole("button", { name: "Close session", exact: true })
