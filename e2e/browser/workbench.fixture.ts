@@ -1292,6 +1292,7 @@ export async function seedWorkbenchFixture(
     let operationPosition = 0;
     let transferOperation: Operation | undefined;
     let transferCall: Call | undefined;
+    let droppedSource: SelectedFileResource | undefined;
     let sourceRead = "0";
     const deviceFileResults = new Map<
       string,
@@ -3280,7 +3281,10 @@ export async function seedWorkbenchFixture(
               )
                 throw new Error("Invalid drop claim");
               fixture.transferDropClaims.push(args.ticket);
-              if (fixture.holdFile) return fixture.holdFile();
+              if (fixture.holdFile) {
+                droppedSource = await fixture.holdFile();
+                return droppedSource;
+              }
               return transferSource ?? null;
             case "choose_file_resource": {
               fixture.filePickerCalls.push({
@@ -6099,19 +6103,27 @@ export async function seedWorkbenchFixture(
                     value: { operation: framingOperation },
                   },
                 };
-              if (
-                transferSource &&
+              const sampleSource =
                 query.actionId === "file.read" &&
-                query.target.id === transferSource.reference.id
+                droppedSource?.reference.id === query.target.id
+                  ? droppedSource
+                  : transferSource;
+              if (
+                sampleSource &&
+                query.actionId === "file.read" &&
+                query.target.id === sampleSource.reference.id
               ) {
                 const prefix = [0, 0xfe, 0x23, 0xff, 1, 2, 3, 4, 5, 6];
-                const bytes = transferSourceContent
-                  ? Array.from(
-                      atob(transferSourceContent.bytesBase64),
-                      (byte) => byte.charCodeAt(0),
+                const content =
+                  sampleSource === transferSource
+                    ? transferSourceContent
+                    : undefined;
+                const bytes = content
+                  ? Array.from(atob(content.bytesBase64), (byte) =>
+                      byte.charCodeAt(0),
                     )
                   : Array.from(
-                      { length: Number(transferSource.length) },
+                      { length: Number(sampleSource.length) },
                       (_, index) => prefix[index] ?? index % 251,
                     );
                 const offset = Number(query.params.offset);
@@ -6123,8 +6135,7 @@ export async function seedWorkbenchFixture(
                   offset >= bytes.length ||
                   !Number.isSafeInteger(limit) ||
                   limit < 1 ||
-                  limit >
-                    (transferSourceContent ? Math.max(16, bytes.length) : 16)
+                  limit > (content ? Math.max(16, bytes.length) : 16)
                 )
                   throw new Error("Unexpected transfer sample request");
                 const end = Math.min(offset + limit, bytes.length);
@@ -6133,12 +6144,11 @@ export async function seedWorkbenchFixture(
                   result: {
                     kind: "file_read",
                     value: {
-                      fileRef: transferSource.reference,
+                      fileRef: sampleSource.reference,
                       offset: String(offset),
                       nextOffset: String(end),
                       totalBytes: String(bytes.length),
-                      fingerprint:
-                        transferSourceContent?.fingerprint ?? "a".repeat(64),
+                      fingerprint: content?.fingerprint ?? "a".repeat(64),
                       atEnd: end === bytes.length,
                       bytesBase64: btoa(
                         String.fromCharCode(...bytes.slice(offset, end)),

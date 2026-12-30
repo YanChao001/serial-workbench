@@ -1,5 +1,5 @@
 import { pasteLines } from "./automation-hex";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { Operation, SessionSnapshot } from "@serial-workbench/contracts";
 import { operation } from "../../src/features/workbench/test-fixtures";
 import { auditAccessibility } from "./accessibility";
@@ -50,6 +50,89 @@ async function openFileTransfer(page: Page) {
   });
 }
 
+function dropAtSource(dialog: Locator) {
+  return dialog.getByLabel("Source file", { exact: true }).evaluate((node) => {
+    const { x, y, width, height } = node.getBoundingClientRect();
+    window.workbenchFixture.dropTransferFile(
+      (x + width / 2) * devicePixelRatio,
+      (y + height / 2) * devicePixelRatio,
+    );
+  });
+}
+
+test("a same-name drop updates the raw range, sample and pacing before confirmation", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 420, height: 580 });
+  await openSerial(page);
+  const dialog = await openFileTransfer(page);
+  const send = dialog.getByRole("button", { name: "Send file", exact: true });
+  const range = dialog.getByLabel("Bytes to send", { exact: true });
+  const sample = dialog.getByLabel("Beginning of selected bytes");
+  const target = dialog.getByText(/Target · Virtual serial/);
+  const transfers = () =>
+    page.evaluate(() =>
+      window.workbenchFixture.invocations.filter(
+        (call) => call.actionId === "transfer.file",
+      ),
+    );
+  await dialog.getByRole("button", { name: "Select source file" }).click();
+  await dialog.getByRole("tab", { name: "Advanced", exact: true }).click();
+  for (const [name, value] of [
+    ["Length (bytes)", "6"],
+    ["Byte offset", "2"],
+    ["Chunk size (bytes)", "4"],
+    ["Bytes per second", "8"],
+  ] as const)
+    await dialog.getByLabel(name, { exact: true }).fill(value);
+  await dialog.getByRole("tab", { name: "General", exact: true }).click();
+  await expect(range).toHaveText("[2, 8) / 10");
+  await expect(dialog.getByText("10 B", { exact: true })).toBeVisible();
+  await expect(sample).toHaveText("2: 23 FF 01 02 03 04");
+  await expect(
+    dialog.getByText(/Chunks: 2 · Estimated pacing delay: 250 ms/),
+  ).toBeVisible();
+  await expect(target).toBeInViewport({ ratio: 1 });
+  const destination = await target.innerText();
+  await dialog.screenshot({ path: info.outputPath("same-name-original.png") });
+  const hold = await holdNextFile(
+    page,
+    transferFile("short-source", "payload.bin", "3"),
+  );
+  await dropAtSource(dialog);
+  await hold.started();
+  await expect(send).toBeDisabled();
+  await expect(dialog.getByText(/Estimated pacing delay/)).toHaveCount(0);
+  await hold.release();
+  await expect(range).toHaveText("[0, 3) / 3");
+  await expect(dialog.getByLabel("Source file", { exact: true })).toHaveValue(
+    "payload.bin",
+  );
+  await expect(dialog.getByText("3 B", { exact: true })).toBeVisible();
+  await expect(sample).toHaveText("0: 00 FE 23");
+  await expect(
+    dialog.getByText(/Chunks: 1 · Estimated pacing delay: 0 ms/),
+  ).toBeInViewport();
+  await expect(target).toHaveText(destination);
+  await expect(target).toBeInViewport({ ratio: 1 });
+  await expect(send).toBeEnabled();
+  await dialog.screenshot({ path: info.outputPath("same-name-short.png") });
+  expect(await transfers()).toEqual([]);
+  await send.click();
+  await expect.poll(transfers).toMatchObject([
+    {
+      target: { id: "session", sessionEpoch: "1" },
+      params: {
+        sourceRef: { id: "short-source", revision: "1" },
+        offset: "0",
+        length: "3",
+        chunkBytes: "4",
+        bytesPerSecond: "8",
+      },
+    },
+  ]);
+});
+
 for (const kind of ["choose", "drop"] as const) {
   test(`raw ${kind} discards late replacements and keeps the edited range`, async ({
     page,
@@ -69,17 +152,7 @@ for (const kind of ["choose", "drop"] as const) {
     await expect(range).toHaveText("[2, 5) / 10");
     const hold = await holdNextFile(page, transferFile("old", "old.bin", "20"));
     if (kind === "choose") await pick.press("Enter");
-    else {
-      await dialog
-        .getByLabel("Source file", { exact: true })
-        .evaluate((node) => {
-          const { x, y, width, height } = node.getBoundingClientRect();
-          window.workbenchFixture.dropTransferFile(
-            (x + width / 2) * devicePixelRatio,
-            (y + height / 2) * devicePixelRatio,
-          );
-        });
-    }
+    else await dropAtSource(dialog);
     await hold.started();
     await expect(send).toBeDisabled();
     await dialog.screenshot({
