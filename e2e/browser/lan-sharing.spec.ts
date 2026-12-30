@@ -345,6 +345,120 @@ for (const outcome of ["pair", "unpair", "failure", "conflict"] as const) {
   });
 }
 
+for (const language of ["zh", "en"] as const) {
+  test(`LAN listener rechecks the actual port on return (${language})`, async ({
+    page,
+  }, info) => {
+    const { manage, panel, t, copy } = await sharing(page, language);
+    const start = language === "zh";
+    const original = "127.0.0.1:8022";
+    const replacement = "127.0.0.1:9137";
+    if (!start) {
+      await page.setViewportSize({ width: 940, height: 680 });
+      await page.evaluate((address) => {
+        const f = window.workbenchFixture;
+        f.setLanStatus({
+          ...f.lanStatus(),
+          listener: { kind: "listening", address },
+        });
+      }, original);
+    }
+    await manage.click();
+    if (start) await panel.getByLabel(t["lanAccess.address"]).fill(original);
+    await delaySharing(page);
+    const changes = [start ? "enable" : "disable"];
+    await panel
+      .getByRole("button", {
+        name: start ? t["lanAccess.start"] : t["lanAccess.stop"],
+        exact: true,
+      })
+      .press("Enter");
+    await expect.poll(() => lanChanges(page)).toEqual(changes);
+    const draft = await leaveSharing(page, t["workbench.draft"]);
+    await release(page);
+    await page.evaluate((address) => {
+      const f = window.workbenchFixture;
+      f.setLanStatus({
+        ...f.lanStatus(),
+        listener: { kind: "listening", address },
+      });
+    }, replacement);
+    await delaySharing(page, "status");
+    await returnToSharing(page);
+    await expect(panel).toBeVisible();
+    await page.screenshot({
+      path: info.outputPath("return-" + language + ".png"),
+    });
+    await expect(panel.getByText(t["lanAccess.loading"])).toBeVisible({
+      timeout: 1800,
+    });
+    await expect(copy).toHaveCount(0);
+    await expect(panel).not.toContainText(original);
+    await page.keyboard.press("Enter");
+    await release(page);
+    await expect(panel.getByText(new RegExp("9137"))).toBeVisible();
+    await expect(
+      panel.getByRole("button", { name: t["lanAccess.stop"], exact: true }),
+    ).toBeEnabled();
+    await page.screenshot({
+      path: info.outputPath("current-" + language + ".png"),
+    });
+    await copy.click();
+    await expect
+      .poll(() => page.evaluate(() => window.workbenchFixture.copiedLanInfo))
+      .toEqual([expect.stringContaining(replacement)]);
+    await page.keyboard.press("Escape");
+    await page.evaluate(() => {
+      location.hash = "#/";
+    });
+    await expect(draft).toHaveValue("keep local");
+    expect(await lanChanges(page)).toEqual(changes);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+  });
+}
+
+test("LAN listener hides obsolete actions after a lost reply and failed status", async ({
+  page,
+}, info) => {
+  const { manage, panel, t, copy } = await sharing(page, "zh");
+  await manage.click();
+  const address = panel.getByLabel(t["lanAccess.address"]);
+  await address.fill("127.0.0.1:8022");
+  await delaySharing(page, "failure");
+  const start = panel.getByRole("button", {
+    name: t["lanAccess.start"],
+    exact: true,
+  });
+  await start.press("Enter");
+  await expect.poll(() => lanChanges(page)).toEqual(["enable"]);
+  await page.evaluate(() => {
+    const f = window.workbenchFixture;
+    f.setLanStatus({
+      ...f.lanStatus(),
+      listener: { kind: "listening", address: "127.0.0.1:8022" },
+    });
+    f.setLanStatus();
+  });
+  await release(page);
+  const retry = panel.getByRole("button", { name: t["lanAccess.retry"] });
+  await expect(retry).toBeFocused({ timeout: 1800 });
+  await expect(panel.getByRole("alert")).toHaveText(t["lanAccess.readFailed"]);
+  await page.screenshot({ path: info.outputPath("unknown.png") });
+  await expect(start).toHaveCount(0);
+  await expect(copy).toHaveCount(0);
+  await page.evaluate(() =>
+    window.workbenchFixture.setLanStatus(window.workbenchFixture.lanStatus()),
+  );
+  await retry.press("Enter");
+  await expect(panel.getByText(/127\.0\.0\.1:8022/)).toBeFocused();
+  expect(await lanChanges(page)).toEqual(["enable"]);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
 test("accepted LAN listener changes settle while settings are cached", async ({
   page,
 }) => {
@@ -377,7 +491,7 @@ test("accepted LAN listener changes settle while settings are cached", async ({
     await page.evaluate(() =>
       window.workbenchFixture.lanCommands.map((c) => c.kind),
     ),
-  ).toEqual(["status", "enable", "disable"]);
+  ).toEqual(["status", "enable", "status", "disable"]);
   expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
     [],
   );
@@ -493,7 +607,7 @@ test("LAN initial read failure explains reload and restores keyboard focus", asy
   const reload = panel.getByRole("button", { name: t["lanAccess.retry"] });
   await expect(reload).toBeEnabled();
   await page.screenshot({ path: info.outputPath("read-error.png") });
-  await expect(panel.getByRole("alert")).toBeVisible();
+  await expect(panel.getByRole("alert")).toHaveText(t["lanAccess.readFailed"]);
   await page.evaluate(() =>
     window.workbenchFixture.setLanStatus(window.workbenchFixture.lanStatus()),
   );

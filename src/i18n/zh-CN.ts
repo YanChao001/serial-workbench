@@ -1561,6 +1561,7 @@ export const zhCN = {
   "lanAccess.copy": "复制本机配对信息",
   "lanAccess.copied": "已复制配对信息",
   "lanAccess.loading": "正在读取共享设置…",
+  "lanAccess.readFailed": "无法读取共享设置，当前监听状态未知。",
   "lanAccess.retry": "重新读取",
   "lanAccess.peer": "粘贴对端配对信息",
   "lanAccess.invalidPeer": "请粘贴对端刚复制的完整配对信息。",
