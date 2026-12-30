@@ -254,7 +254,7 @@
 | P2     | 会话对比 → 设备时间轴 → 缺口定位与恢复跟随         | [#1546](https://github.com/YanChao001/serial-workbench/pull/1546) 修复本机换代丢远端固定、记录移出后无法恢复跟随。已验缺口后首条、独立时钟、校准过期、焦点与零发送，[证据](./acceptance/charts.md#多设备时间轴viz-15)。                                                                                                                                   |
 | P2     | 运行状态 → 检查缺口 → 原会话 HEX 或指标            | [#1547](https://github.com/YanChao001/serial-workbench/pull/1547) 长标签曾挤窄结果，首个 Tab 先到共享日志。现已优先显示会话与检查操作。[#1811](https://github.com/YanChao001/serial-workbench/pull/1811) [接续定位](./acceptance/desktop.md#故障向导diag-02)按缺口类型找原会话 RX，已验跨页、订阅更换与焦点。                                             |
 | P0     | 设置与独立诊断页、环境摘要、帮助菜单采集与复制诊断 | [#1548](https://github.com/YanChao001/serial-workbench/pull/1548) 长按回车取消后重复弹出保存框，刷新时可误读旧报告。现已保护按键、标记采集时间和日志范围。已验[预览一致性](./acceptance/desktop.md#桌面诊断包diag-06)、帮助命令与运行环境。                                                                                                               |
-| P0     | 虚拟环回与实体端口接线确认                         | [#1549](https://github.com/YanChao001/serial-workbench/pull/1549) 修复目标变化沿用旧确认和准备晚到仍提交。已查[受控启停、误码、导出与接线确认](./acceptance/desktop.md#环回自检diag-01line-15)。实体接线待验。                                                                                                                                            |
+| P0     | 虚拟环回与实体端口接线确认                         | [#1549](https://github.com/YanChao001/serial-workbench/pull/1549) 修复目标变化沿用旧确认和准备晚到仍提交。[#1812](https://github.com/YanChao001/serial-workbench/pull/1812) [长端口名和接线确认](./acceptance/desktop.md#环回自检diag-01line-15)在短窗同屏，切换虚拟与未接线端口不启动任务。实体接线待验。                                                |
 | P0     | 串口网络桥 → TCP 监听、写入与双向转发              | [#1550](https://github.com/YanChao001/serial-workbench/pull/1550) 修复监听范围改变后沿用发送许可、失联仍可操作旧客户端和停止中混入草稿。[#1644](https://github.com/YanChao001/serial-workbench/pull/1644) 标明受限的一端，换设备须重选。已验[目标复核、长按启停、撤权、失联和恢复](./acceptance/network.md#串口网络桥net-07)。                            |
 | P0     | 连接配置 → 连接时序                                | [#1551](https://github.com/YanChao001/serial-workbench/pull/1551) 修复长按连续移位、删除后误添加及恢复原内容仍提示未保存。错误关联具体字段。已验[流控、时限、HEX、零提交、取消和会话回执](./acceptance/connections.md#连接时序编排conn-10)。                                                                                                              |
 | P1     | 会话模板 → 示例和目标                              | [#1552](https://github.com/YanChao001/serial-workbench/pull/1552) 修复旧配置仍可打开和重复确认，目标与打开操作同排。已验[参数继承、示例预览、插件返回和显式连接](./acceptance/clients.md#会话模板sess-03)。                                                                                                                                               |
@@ -551,7 +551,7 @@
 | 工作台／录制 | P1 | 录制工具 → 录制来源与替换确认 | 长录制名与多来源同屏时复核覆盖提示、来源和滚动区域 | 已验 |
 | 工作台／回放与证据导出 | P1 | 模拟录制对端 → 提交与重读进度 | 初读失败时明确指出进度读取失败，区分文件写入错误与权限变化 | 已验 |
 | 工作台／指标与缺口 | P1 | 运行状态 → 检查缺口 → 原会话 HEX 或指标 | 指标列表刷新时定位跨页缺口，核对会话与跳转后的首条记录 | 已验 |
-| 工作台／诊断与自检 | P1 | 虚拟环回与实体端口接线确认 | 切换虚拟环回与未接线设备时，对照测试状态和引导文案 | 待审 |
+| 工作台／诊断与自检 | P1 | 虚拟环回与实体端口接线确认 | 切换虚拟环回与未接线设备时，对照测试状态和引导文案 | 已验 |
 | 插件／插件列表与详情 | P1 | 插件市场 → 切换版本与管理已安装插件 | 按版本筛选后返回已安装列表，核对选中项、按钮层级和版本说明 | 待审 |
 | 插件／插件视图与专业分析 | P1 | 插件视图打开与退出 | 内嵌视图加载时折叠侧栏，核对加载、重试和关闭的可达性 | 待审 |
 | 设置／外观、输入与应用偏好 | P1 | 设置搜索与直达 | 设置搜索直达折叠项后换语言，核对焦点、滚动与修改反馈 | 待审 |

@@ -481,6 +481,8 @@ Windows 无头 Rust 回归复现了未加引号的分组 HEX 凭据在旧诊断�
 
 ## 环回自检（DIAG-01／LINE-15）
 
+[#1812](https://github.com/YanChao001/serial-workbench/pull/1812) [双会话复查](../../e2e/browser/loopback-tool.spec.ts)在 390 × 340 切换虚拟回环和模拟的未接线端口。原先长端口名使确认框完全移出首屏。现将名称首尾与端口类型同行显示，确认框紧邻目标，悬停或读屏可核对全名。切回原端口仍未勾选，启动不可用。确认、关闭和切页不启动任务，不发送字节。另验 Host 或会话换代后撤销确认。实体接线另验。
+
 [#1613](https://github.com/YanChao001/serial-workbench/pull/1613) [虚拟回环](../../e2e/browser/loopback-tool.spec.ts)向每帧字节数粘贴两行数字，保留范围说明，不得拼成可启动的帧长。更正后核对计划字节数、轮间等待和停止。
 
 **接线确认与启动。** [#1549](https://github.com/YanChao001/serial-workbench/pull/1549) 在[模拟端口](../../src/features/workbench/loopback-tool.test.tsx)上勾选接线后刷新同一目标，保留确认。变更端口名、线路配置、来源或暂时失去访问后，必须重新确认。准备中切换端口，放行旧请求后应提示未提交，调用次数为零。已接纳任务仍按真实回执处理。
