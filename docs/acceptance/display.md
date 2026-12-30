@@ -157,6 +157,8 @@ Linux 同一用例通过 [PTY 夹具](../../scripts/fixtures/ansi-size-peer.py)�
 
 ## ANSI 历史与搜索（TERM-15、TERM-16）
 
+[#1837](https://github.com/YanChao001/serial-workbench/pull/1837) [回滚上限与行号](../../e2e/browser/ansi-interactions.spec.ts)在独立和内嵌终端各接收 240 行。选词中按下按钮、松手前确认或取消、关闭再打开均未保存或跳转，仍能定位首行。明确应用 10 行后仅保存一次，焦点留在上限框，设备零写入。独立终端在 500 像素宽时裁剪前后历史按钮等宽，浮层内可查生效值和裁剪提示。
+
 [#1835](https://github.com/YanChao001/serial-workbench/pull/1835) [独立终端](../../e2e/browser/framing-tool.spec.ts)在 440 × 440、中英大字号下展开搜索，原来屏幕从 10 行缩到 2 行。改用按钮浮层后，搜索与历史相互切换，屏幕保留 34 × 10，按钮不移位，历史内容可纵向滚动。Esc 回焦，重开保留查询。另验 1120 × 740 七个控件居中、420 × 640 右侧同排。
 
 [受控会话](../../e2e/browser/ansi-interactions.spec.ts)启用键盘发送，键入 READY，回车定位第二处后收起浮层。保留命中选区，下一次接收后清除，零写入。收发调试里的 ANSI 仍内嵌展开，关闭清除搜索选区。
