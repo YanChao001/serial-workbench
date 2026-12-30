@@ -34,7 +34,7 @@
 
 主站时序先显示本次结果、实际单元和地址。重发后标明末次响应耗时，归属不确定时不报耗时。修改草稿不能改写上次结果。源时钟、事件编号和精度留在可展开的明细中。
 
-独立终端的工具栏与收发调试等高、左右对齐，控件垂直居中。历史和搜索在按钮旁浮出，保持终端行列、命中位置和工具栏布局。终端字体仅用于屏幕，底部统计延续终端底色。保留完整字符格，行高取整的余量留在屏幕内。
+独立终端的工具栏与收发调试等高、左右对齐，控件垂直居中。历史、搜索、输入选项和 Shell 设置在按钮旁浮出，保持终端行列和命中位置。键盘发送开关常驻，尺寸请求、失败和权限变化直接提示。终端字体仅用于屏幕，底部统计延续终端底色。保留完整字符格，行高取整的余量留在屏幕内。
 
 [Modbus Poll 手册](https://www.modbustools.com/mbpoll-user-manual.html)与 [Modbus Slave 手册](https://www.modbustools.com/mbslave-user-manual.html)把数据区和数值格作为操作入口，支持按行数排列、隐藏空列。主从站共用地址、值与 HEX 表格。相同状态在表头说明一次，连续地址在宽窗分组并排。点值进入编辑，设备写入需另行确认。[QModMaster](https://sourceforge.net/projects/qmodmaster/) 的报文监视和 [ModbusMechanic](https://modbusmechanic.scifidryer.com/) 的格式转换供按需工具设计参考。
 
