@@ -104,6 +104,22 @@ it("commits only the final drop and suppresses the trailing click", () => {
   expect(document.querySelector("[data-panel-drop]")).toBeNull();
 });
 
+it("only a fresh Escape cancels the drag and consumes the key", () => {
+  const { button, drag } = setup();
+  drag();
+  for (const key of [
+    { repeat: true },
+    { isComposing: true },
+    { keyCode: 229 },
+  ]) {
+    fireEvent.keyDown(button, { key: "Escape", ...key });
+    expect(document.querySelector("[data-panel-drop]")).toBeTruthy();
+  }
+  expect(fireEvent.keyDown(button, { key: "Escape" })).toBe(false);
+  expect(document.querySelector("[data-panel-drop]")).toBeNull();
+  expect(fireEvent.keyDown(button, { key: "Escape" })).toBe(true);
+});
+
 it.each([
   "escape",
   "pointercancel",

@@ -1,5 +1,9 @@
 import { CompactLabel } from "@/components/compact-label";
-import { guardActionEnter, guardDragKey } from "@/commands/guard-action-enter";
+import {
+  guardActionEnter,
+  guardDragKey,
+  listenForDragEscape,
+} from "@/commands/guard-action-enter";
 import { isContextMenuShortcut, isImeKey } from "@/commands/shortcuts";
 import { DEFAULT_CUSTOM_ACCENT } from "@/lib/accent-colors";
 import type { PointerEvent, ReactElement } from "react";
@@ -158,7 +162,7 @@ function WindowTab({
           button.setPointerCapture(pointerId);
           // 标签失焦或窗口失焦都终止拖动，松手不能再把会话送到另一个窗口。
           const finish = () => {
-            window.removeEventListener("keydown", onEscape, true);
+            stopEscape();
             window.removeEventListener("blur", abandon);
             drag.current = null;
           };
@@ -168,11 +172,8 @@ function WindowTab({
             if (button.hasPointerCapture(pointerId))
               button.releasePointerCapture(pointerId);
           };
-          const onEscape = (key: KeyboardEvent) => {
-            if (key.key === "Escape") abandon();
-          };
+          const stopEscape = listenForDragEscape(drag, abandon);
           window.addEventListener("blur", abandon);
-          window.addEventListener("keydown", onEscape, true);
           drag.current = {
             finish,
             abandon,

@@ -364,6 +364,7 @@ export type WorkbenchFixture = {
   releaseReopen?: () => void;
   connectRequests: { deviceId: string; params: unknown }[];
   maximized: boolean;
+  fullscreenChanges: boolean[];
   maximizeCalls: number;
   windowWorkNames: string[];
   requestLifecycle: (
@@ -2166,6 +2167,7 @@ export async function seedWorkbenchFixture(
       },
       connectRequests: [],
       maximized: initialMaximized,
+      fullscreenChanges: [],
       maximizeCalls: 0,
       windowWorkNames: [],
       lifecycleReplies: [],
@@ -3027,7 +3029,12 @@ export async function seedWorkbenchFixture(
             case "plugin:window|is_maximized":
               return fixture.maximized;
             case "plugin:window|is_fullscreen":
-              return false;
+              return fixture.fullscreenChanges.at(-1) ?? false;
+            case "plugin:window|set_fullscreen":
+              if (typeof args.value !== "boolean")
+                throw new Error("Invalid fullscreen state");
+              fixture.fullscreenChanges.push(args.value);
+              return null;
             case "get_autostart_enabled":
               fixture.autostartReads++;
               return fixture.readAutostart?.() ?? false;
