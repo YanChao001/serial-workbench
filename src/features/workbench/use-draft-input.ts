@@ -3,6 +3,7 @@ import {
   useRef,
   useState,
   type ChangeEvent,
+  type CompositionEvent,
   type FocusEvent,
   type PointerEvent,
 } from "react";
@@ -18,6 +19,29 @@ export const keepComposition = {
     event.currentTarget.parentElement?.setPointerCapture(event.pointerId);
   },
 } as const;
+
+export function draftCompositionEvents(
+  composing: boolean,
+  change: (active: boolean, text: string) => void,
+) {
+  return {
+    onCompositionStart({
+      currentTarget,
+    }: CompositionEvent<HTMLTextAreaElement>) {
+      change(true, currentTarget.value);
+    },
+    onCompositionEnd({ currentTarget }: CompositionEvent<HTMLTextAreaElement>) {
+      change(false, currentTarget.value);
+    },
+    onBlur({ currentTarget }: FocusEvent<HTMLTextAreaElement>) {
+      if (
+        composing &&
+        currentTarget.ownerDocument.activeElement !== currentTarget
+      )
+        change(false, currentTarget.value);
+    },
+  };
+}
 
 // 临时候选只写回编辑框。确认后才更新定义，以免预览、参数绑定和执行读取拼写。
 export function useDraftPreedit(value: string, commit: (text: string) => void) {

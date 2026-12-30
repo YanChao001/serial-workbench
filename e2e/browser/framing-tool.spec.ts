@@ -1,4 +1,9 @@
-import { holdEnter, repeatEnterAfterTab, withComposition } from "./keyboard";
+import {
+  confirmWhilePressed,
+  holdEnter,
+  repeatEnterAfterTab,
+  withComposition,
+} from "./keyboard";
 import { auditAccessibility } from "./accessibility";
 import { pasteLines } from "./automation-hex";
 import { buildOfflineFraming } from "../../scripts/test-fixtures/offline-plugin.mjs";
@@ -2956,6 +2961,53 @@ async function verifyLiveSlave(
   const settings = slave.getByRole("button", {
     name: labels["workbench.modbusServer.options"],
   });
+  if (transport === "tcp") {
+    // 让启动按钮与模型浮层同时可见，避免按压落到浮层内部。
+    await page.setViewportSize({ width: 1240, height: 760 });
+    await slave
+      .getByRole("button", { name: labels["workbench.modbusServer.advanced"] })
+      .click();
+    const field = slave.getByRole("textbox", {
+      name: labels["workbench.modbusServer.model"],
+    });
+    const original = await field.inputValue();
+    await field.focus();
+    const unit = original.indexOf('"unitId": 1');
+    expect(unit).toBeGreaterThanOrEqual(0);
+    const selectUnit = () =>
+      field.evaluate(
+        (el: HTMLTextAreaElement, at) => el.setSelectionRange(at, at + 1),
+        unit + '"unitId": '.length,
+      );
+    await selectUnit();
+    await withComposition(page, async (compose, commit) => {
+      await compose("8");
+      await expect(field).toHaveValue(
+        original.replace('"unitId": 1', '"unitId": 8'),
+      );
+      await expect(slavePage.getByText(/Unit identifier 1/)).toBeVisible();
+      await start.hover();
+      await page.screenshot({ path: info.outputPath("slave-preedit.png") });
+      await confirmWhilePressed(page, start, async () => {
+        await expect(field).toBeFocused();
+        await commit("7");
+      });
+      await expect(field).toBeFocused();
+      await expect(slavePage.getByText(/Unit identifier 7/)).toBeVisible();
+      await expect(
+        page.getByRole("dialog", {
+          name: labels["workbench.modbusServer.live.review"],
+        }),
+      ).toBeHidden();
+      await selectUnit();
+      await compose("9");
+      await commit("1");
+      await expect(field).toHaveValue(original);
+      await expect(slavePage.getByText(/Unit identifier 1/)).toBeVisible();
+    });
+    await page.keyboard.press("Escape");
+    await page.setViewportSize({ width: 720, height: 650 });
+  }
   await settings.click();
   await repeatEnterAfterTab(page, delay, start, settings);
   expect(await modbusCalls(page, "slave.serve")).toHaveLength(0);
@@ -3024,6 +3076,20 @@ async function verifyLiveSlave(
     .getByText(labels["workbench.modbusServer.current"], { exact: true })
     .click();
   await expect(slave.locator("pre")).toContainText("258");
+  await expect(
+    slave.locator("pre [data-token=property]").first(),
+  ).toBeVisible();
+  const models = page.locator(".modbus-popup");
+  await expect
+    .poll(() =>
+      models.evaluate((node) => node.scrollHeight - node.clientHeight),
+    )
+    .toBeLessThanOrEqual(1);
+  await expect(models.locator("pre")).toBeInViewport({ ratio: 0.99 });
+  await expect(models.locator("textarea")).toBeInViewport({ ratio: 0.99 });
+  await page
+    .locator(".modbus-popup")
+    .screenshot({ path: info.outputPath("models-" + transport + ".png") });
   const calls = await modbusCalls(page, "slave.serve");
   expect(calls).toHaveLength(1);
   const [invocation] = calls;
@@ -3036,6 +3102,7 @@ async function verifyLiveSlave(
     },
     params: {
       transport,
+      model: { unitId: 1 },
       requestLimit: processed.length,
       durationMs: 15000,
       replyDelayMs: 0,
@@ -5528,6 +5595,16 @@ test("Modbus simulator retains a successful write across requests and resets to 
     ),
   ).toContain("G");
   await request.fill(originalRequest);
+  await request.press("Control+End");
+  await withComposition(page, async (compose) => {
+    await compose("fa");
+    await confirmWhilePressed(page, simulate, async () => {
+      await expect(request).toBeFocused();
+      await compose("");
+    });
+  });
+  await expect(response).toHaveCount(0);
+  await expect(request).toHaveValue(originalRequest);
   await simulate.click();
   await expect(response).toHaveText("00 01 00 00 00 06 01 06 00 01 01 02");
   await page
@@ -5539,6 +5616,23 @@ test("Modbus simulator retains a successful write across requests and resets to 
   await slavePage
     .getByText(en["workbench.modbusServer.current"], { exact: true })
     .click();
+  await expect(slavePage.locator("pre")).toContainText("258");
+
+  await model.focus();
+  await model.press("Control+Home");
+  await withComposition(page, async (compose) => {
+    await compose("quxiao");
+    await expect(slavePage.locator("pre")).toContainText("258");
+    const local = page.getByRole("button", {
+      name: en["workbench.modbusServer.local"],
+      exact: true,
+    });
+    await local.click();
+    await expect(model).toBeFocused();
+    await expect(request).toBeHidden();
+    await compose("");
+  });
+  await expect(model).toHaveValue(originalModel);
   await expect(slavePage.locator("pre")).toContainText("258");
 
   await page

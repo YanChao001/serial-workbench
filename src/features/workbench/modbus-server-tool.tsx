@@ -28,6 +28,7 @@ import { matchesSessionOperation } from "@/lib/host-target";
 import { OptionsSelect } from "@/components/options-select";
 import { guardControlActivation } from "@/commands/guard-action-enter";
 import { Button } from "@/components/ui/button";
+import { CodeBlock } from "@/components/code-block";
 import { ModbusServerTable } from "./modbus-server-table";
 import { NumericDraftInput } from "./numeric-draft-input";
 import { Textarea } from "@/components/ui/textarea";
@@ -36,7 +37,13 @@ import { useI18n } from "@/providers/i18n";
 import { useUnsavedWork } from "@/providers/unsaved-work";
 import { changedDraft, ProtocolDraftButton } from "./protocol-draft-button";
 import { useBeforeWorkbenchLeave } from "./workbench-dialog-exit";
-import { focusDraftIssue, useDraftInput } from "./use-draft-input";
+import {
+  draftCompositionEvents,
+  focusDraftIssue,
+  keepComposition,
+  useDraftInput,
+  useDraftPreedit,
+} from "./use-draft-input";
 import {
   useModbusAction,
   type ModbusTransactionAccess,
@@ -102,6 +109,19 @@ export default function ModbusServerTool({
   const [popup, setPopup] = useState<"settings" | "model" | "simulate">();
   const advanced = popup === "model";
   const simulate = popup === "simulate";
+  const currentModelText = useMemo(
+    () => (advanced && model ? JSON.stringify(model, null, 2) : undefined),
+    [advanced, model],
+  );
+  const modelDraft = useDraftPreedit(draft.definition, (definition) =>
+    change({ definition }),
+  );
+  const requestDraft = useDraftPreedit(draft.request, (request) =>
+    change({ request }),
+  );
+  const composing = modelDraft.composing || requestDraft.composing;
+  if (!advanced && modelDraft.composing) modelDraft.reset();
+  if (!simulate && requestDraft.composing) requestDraft.reset();
   function toggle(kind: NonNullable<typeof popup>) {
     return (open: boolean) =>
       setPopup((previous) =>
@@ -151,7 +171,7 @@ export default function ModbusServerTool({
   useUnsavedWork({
     id,
     label: t("workbench.modbusServer.title"),
-    dirty: draft.definition !== "" || draft.request !== "",
+    dirty: composing || draft.definition !== "" || draft.request !== "",
     retainAfterUnmount: false,
     discard: () => {
       live.invalidate();
@@ -244,7 +264,7 @@ export default function ModbusServerTool({
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (live.busy) return;
+    if (composing || live.busy) return;
     live.clearError();
     stop.clearError();
     setResult(undefined);
@@ -268,7 +288,14 @@ export default function ModbusServerTool({
   }
 
   function reviewLive() {
-    if (!access?.available || live.busy || stop.busy || !validSettings) return;
+    if (
+      composing ||
+      !access?.available ||
+      live.busy ||
+      stop.busy ||
+      !validSettings
+    )
+      return;
     setIssue(undefined);
     live.clearError();
     stop.clearError();
@@ -431,6 +458,7 @@ export default function ModbusServerTool({
   return (
     <ModbusPanel
       tool="server"
+      composing={composing}
       title={t("workbench.modbusServer.title")}
       initiallyExpanded={initiallyExpanded}
       collapse={() => {
@@ -562,43 +590,48 @@ export default function ModbusServerTool({
             label={t("workbench.modbusServer.local")}
             icon={<FlaskConical aria-hidden="true" />}
             open={simulate}
+            composing={requestDraft.composing}
             onOpenChange={toggle("simulate")}
           >
-            <form onSubmit={submit}>
-              <fieldset className="min-w-0 space-y-2" disabled={live.busy}>
-                <label
-                  className="grid gap-1.5 text-sm"
-                  htmlFor={id + "-request"}
-                >
-                  {t("workbench.modbus.requestFrame")}
-                  <Textarea
-                    ref={requestEditor}
-                    id={id + "-request"}
-                    value={draft.request}
-                    className="h-14 min-h-12 resize-y font-mono text-xs"
-                    spellCheck={false}
-                    aria-invalid={issue?.field === "request"}
-                    aria-describedby={
-                      id + (issue?.field === "request" ? "-error" : "-help")
-                    }
-                    onChange={(event) =>
-                      change({ request: event.currentTarget.value })
-                    }
-                  />
-                </label>
-                {issue?.field === "request" && feedback}
-                <p id={id + "-help"} className="text-xs text-muted-foreground">
-                  {t("workbench.modbusServer.help")}
-                </p>
-                <Button
-                  type="submit"
-                  size="sm"
-                  onKeyDown={guardControlActivation}
-                  disabled={!draft.request.trim() || !draft.definition.trim()}
-                >
-                  {t("workbench.modbusServer.run")}
-                </Button>
-              </fieldset>
+            <form onSubmit={submit} className="min-w-0 space-y-2">
+              <label className="grid gap-1.5 text-sm" htmlFor={id + "-request"}>
+                {t("workbench.modbus.requestFrame")}
+                <Textarea
+                  ref={requestEditor}
+                  id={id + "-request"}
+                  disabled={live.busy}
+                  value={requestDraft.input.value}
+                  {...draftCompositionEvents(
+                    requestDraft.composing,
+                    requestDraft.input.onCompositionChange,
+                  )}
+                  className="h-14 min-h-12 resize-y font-mono text-xs"
+                  spellCheck={false}
+                  aria-invalid={issue?.field === "request"}
+                  aria-describedby={
+                    id + (issue?.field === "request" ? "-error" : "-help")
+                  }
+                  onChange={requestDraft.input.onChange}
+                />
+              </label>
+              {issue?.field === "request" && feedback}
+              <p id={id + "-help"} className="text-xs text-muted-foreground">
+                {t("workbench.modbusServer.help")}
+              </p>
+              <Button
+                type="submit"
+                size="sm"
+                onKeyDown={guardControlActivation}
+                {...(composing && keepComposition)}
+                disabled={
+                  live.busy ||
+                  composing ||
+                  !draft.request.trim() ||
+                  !draft.definition.trim()
+                }
+              >
+                {t("workbench.modbusServer.run")}
+              </Button>
             </form>
             {result ? (
               <div className="space-y-2">
@@ -628,42 +661,38 @@ export default function ModbusServerTool({
             label={t("workbench.modbusServer.advanced")}
             icon={<Braces aria-hidden="true" />}
             open={advanced}
+            composing={modelDraft.composing}
             onOpenChange={toggle("model")}
             onOpen={focusModel}
           >
-            <fieldset className="min-w-0 space-y-2" disabled={live.busy}>
-              <div className="grid gap-1.5 text-sm">
-                <label htmlFor={id + "-model"}>
-                  {t("workbench.modbusServer.model")}
-                </label>
-                <JsonTextarea
-                  ref={modelEditor}
-                  id={id + "-model"}
-                  value={draft.definition}
-                  className="h-56 min-h-16 resize-y"
-                  aria-invalid={issue?.field === "model"}
-                  aria-describedby={
-                    issue?.field === "model" ? id + "-error" : undefined
-                  }
-                  onChange={(event) =>
-                    change({ definition: event.currentTarget.value })
-                  }
-                />
-              </div>
-              {issue?.field === "model" && feedback}
-            </fieldset>
-            {model && advanced ? (
-              <details>
-                <summary className="cursor-pointer text-sm font-medium">
+            <div className="grid min-w-0 gap-1.5 text-sm">
+              <label htmlFor={id + "-model"}>
+                {t("workbench.modbusServer.model")}
+              </label>
+              <JsonTextarea
+                ref={modelEditor}
+                id={id + "-model"}
+                disabled={live.busy}
+                {...modelDraft.input}
+                className="h-56 min-h-16 resize-y"
+                aria-invalid={issue?.field === "model"}
+                aria-describedby={
+                  issue?.field === "model" ? id + "-error" : undefined
+                }
+              />
+            </div>
+            {issue?.field === "model" && feedback}
+            {currentModelText ? (
+              <details className="modbus-current-model">
+                <summary className="text-sm font-medium">
                   {t("workbench.modbusServer.current")}
                 </summary>
-                <pre
-                  tabIndex={0}
+                <CodeBlock
+                  language="json"
+                  code={currentModelText}
                   aria-label={t("workbench.modbusServer.current")}
-                  className="mt-2 max-h-52 overflow-auto rounded-md border p-2 text-xs"
-                >
-                  {JSON.stringify(model, null, 2)}
-                </pre>
+                  className="mt-1 overflow-auto rounded-md border px-3 py-2 text-xs"
+                />
               </details>
             ) : null}
           </ModbusPopup>
@@ -734,7 +763,10 @@ export default function ModbusServerTool({
                     onKeyDown={guardControlActivation}
                     onClick={reviewLive}
                     aria-disabled={live.busy || stop.busy || undefined}
-                    disabled={!draft.definition.trim() || !validSettings}
+                    {...(composing && keepComposition)}
+                    disabled={
+                      composing || !draft.definition.trim() || !validSettings
+                    }
                   >
                     {t("workbench.modbusServer.live.start")}
                   </Button>

@@ -9,6 +9,7 @@ import {
 import { CodeTokens } from "@/components/code-tokens";
 import { Textarea } from "@/components/ui/textarea";
 import { tokenizeJson } from "@/lib/json-highlight";
+import { draftCompositionEvents } from "./use-draft-input";
 
 const maxHighlightLength = 32 * 1024;
 
@@ -37,9 +38,9 @@ export function JsonTextarea({
 }: Props) {
   const ink = useRef<HTMLSpanElement>(null);
   const [composing, setComposing] = useState(false);
-  function composition(active: boolean, field: HTMLTextAreaElement) {
+  function composition(active: boolean, text: string) {
     setComposing(active);
-    onCompositionChange?.(active, field.value);
+    onCompositionChange?.(active, text);
   }
   const tokens = useMemo(() => {
     if (!value || composing || value.length > maxHighlightLength) return;
@@ -70,19 +71,7 @@ export function JsonTextarea({
         autoComplete="off"
         value={value}
         onScroll={syncScroll}
-        onCompositionStart={({ currentTarget }) =>
-          composition(true, currentTarget)
-        }
-        onCompositionEnd={({ currentTarget }) =>
-          composition(false, currentTarget)
-        }
-        onBlur={({ currentTarget }) => {
-          if (
-            composing &&
-            currentTarget.ownerDocument.activeElement !== currentTarget
-          )
-            composition(false, currentTarget);
-        }}
+        {...draftCompositionEvents(composing, composition)}
       />
     </span>
   );
