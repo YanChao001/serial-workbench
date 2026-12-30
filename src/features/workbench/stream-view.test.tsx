@@ -21,9 +21,43 @@ import { createTranslator } from "@/i18n/translate";
 import * as tauri from "@/lib/tauri";
 import * as streamSearch from "./stream-search-client";
 import { StreamView } from "./stream-view";
+import { renderStreamHighlights } from "./stream-highlight-text";
 import { workbenchLayoutLabels } from "./layout-labels";
 import { labels, txItem } from "./test-fixtures";
 import { compactStreamTime } from "./stream-presentation";
+
+it("keeps rule colors on both sides of a search hit without duplicating text", () => {
+  const { container } = render(
+    <span>
+      {renderStreamHighlights(
+        "123456789",
+        [
+          { start: 1, end: 4, rule: 0 },
+          { start: 5, end: 8, rule: 0 },
+        ],
+        [
+          {
+            id: "code",
+            mode: "keyword",
+            enabled: true,
+            bold: true,
+            pattern: "code",
+          },
+        ],
+        { start: 2, end: 7 },
+      )}
+    </span>,
+  );
+  expect(container.textContent).toBe("123456789");
+  expect(container.querySelector("mark")?.textContent).toBe("34567");
+  expect(
+    Array.from(
+      container.querySelectorAll("[data-stream-highlight]"),
+      (el) => el.textContent,
+    ),
+  ).toEqual(["2", "8"]);
+});
+
 it.each(["text", "hex"] as const)(
   "keeps empty messages distinct at the same byte offset during %s replay",
   (mode) => {

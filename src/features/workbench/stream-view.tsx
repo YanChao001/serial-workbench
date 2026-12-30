@@ -192,7 +192,10 @@ import {
   type StreamHighlightRule,
 } from "./stream-highlight";
 import { StreamHighlightEditor } from "./stream-highlight-editor";
-import { renderStreamHighlights } from "./stream-highlight-text";
+import {
+  renderStreamHighlights,
+  streamTextMatch,
+} from "./stream-highlight-text";
 import { useStreamHighlights } from "./use-stream-highlights";
 import {
   readingPosition,
@@ -1877,9 +1880,9 @@ export function StreamView({
       revealUnmounted(activeMatch.itemIndex);
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
-        mountedRowForItem(activeMatch.itemIndex)?.scrollIntoView({
-          block: "nearest",
-        });
+        const row = mountedRowForItem(activeMatch.itemIndex);
+        const target = row?.querySelector(".workbench-payload mark") ?? row;
+        target?.scrollIntoView({ block: "nearest", inline: "nearest" });
       });
     };
     scrollToMatch();
@@ -1899,7 +1902,7 @@ export function StreamView({
       observer.disconnect();
       cancelAnimationFrame(frame);
     };
-  }, [activeMatch, showTransmitEcho]);
+  }, [activeMatch, showTransmitEcho, mode, wrapReceiveText]);
   const highlightTexts = useMemo(
     () =>
       highlightEnabled
@@ -1923,11 +1926,12 @@ export function StreamView({
     highlightEnabled,
   );
   const highlightText = useCallback(
-    (text: string) =>
+    (text: string, current?: ReturnType<typeof streamTextMatch>) =>
       renderStreamHighlights(
         text,
         highlights?.rows.get(text)?.ranges,
         highlightRules,
+        current,
       ),
     [highlightRules, highlights],
   );
@@ -2082,6 +2086,22 @@ export function StreamView({
             (item) =>
               item > activeMatch.itemIndex && item <= span.lastItemIndex,
           ));
+      const matchedText =
+        inMatch && textSearch && activeMatch && mode !== "hex"
+          ? (text: string, offset: bigint, end: bigint) =>
+              highlightText(
+                text,
+                streamTextMatch(
+                  text,
+                  row.kind === "tx" ? sendCodec : receiveCodec,
+                  offset,
+                  end,
+                  activeMatch,
+                  displayed,
+                  row.itemIndexes,
+                ),
+              )
+          : undefined;
       const unwrapped = mode !== "hex" && row.kind === "rx" && !wrapReceiveText;
       return (
         <div
@@ -2209,15 +2229,21 @@ export function StreamView({
                 hexFormat={hexFormat}
                 hexSource={row.hexSource}
                 highlight={
-                  highlightEnabled
-                    ? { track: trackLongText, render: highlightText }
+                  highlightEnabled || matchedText
+                    ? {
+                        track: highlightEnabled ? trackLongText : undefined,
+                        render: matchedText ?? ((text) => highlightText(text)),
+                      }
                     : undefined
                 }
                 receipt={row.kind === "tx" ? row.receipt : undefined}
               />
             ) : row.kind === "rx" || row.kind === "tx" ? (
               <>
-                {mode !== "hex" && row.kind === "rx" && !highlightEnabled ? (
+                {mode !== "hex" &&
+                row.kind === "rx" &&
+                !highlightEnabled &&
+                !matchedText ? (
                   <ReceiveText
                     text={row.text}
                     unwrapped={unwrapped}
@@ -2232,7 +2258,15 @@ export function StreamView({
                     data-unwrapped={unwrapped || undefined}
                     tabIndex={unwrapped ? 0 : undefined}
                   >
-                    {mode === "hex" ? row.text : highlightText(row.text)}
+                    {mode === "hex"
+                      ? row.text
+                      : matchedText
+                        ? matchedText(
+                            row.text,
+                            BigInt(row.offset!),
+                            BigInt(row.byteEnd!),
+                          )
+                        : highlightText(row.text)}
                   </span>
                 )}
                 {mode !== "text" && (
@@ -2276,6 +2310,7 @@ export function StreamView({
     rowWindow.windows,
     rowKey,
     activeMatch,
+    textSearch,
     locateRequest,
     longRecordReading,
     showRecordNumbers,

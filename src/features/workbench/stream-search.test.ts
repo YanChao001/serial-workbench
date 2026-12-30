@@ -2,18 +2,18 @@ import { expect, it } from "vitest";
 import type { StreamItem } from "@serial-workbench/contracts";
 import { txItem } from "./test-fixtures";
 import { searchStream } from "./stream-search";
+import { streamTextMatch } from "./stream-highlight-text";
 import { encodeText, prepareTextEncoding } from "@/lib/text-encoding";
 
 it("finds GBK and UTF-16 text across receive chunks with original byte offsets", async () => {
   await prepareTextEncoding("gbk");
   for (const encoding of ["gbk", "utf-16le", "utf-16be"] as const) {
     const bytes = encodeText("A你好B", encoding);
-    const result = searchStream(
-      [rx(bytes.slice(0, 2)), rx(bytes.slice(2), "2")],
-      "你好",
-      "text",
-      { ...options, encoding },
-    );
+    const items = [rx(bytes.slice(0, 2)), rx(bytes.slice(2), "2")];
+    const result = searchStream(items, "你好", "text", {
+      ...options,
+      encoding,
+    });
     const start = encoding === "gbk" ? "1" : "2";
     expect(result.matches).toEqual([
       {
@@ -22,7 +22,53 @@ it("finds GBK and UTF-16 text across receive chunks with original byte offsets",
         itemIndex: encoding === "gbk" ? 0 : 1,
       },
     ]);
+    expect(
+      streamTextMatch(
+        "A你好B",
+        encoding,
+        0n,
+        BigInt(bytes.length),
+        result.matches[0]!,
+        items,
+        [0, 1],
+      ),
+    ).toEqual({ start: 1, end: 3 });
   }
+});
+
+it("maps only the visible page and refuses an ambiguous partial character", () => {
+  const start = 9007199254740993n;
+  const items = [rx(encodeText("x中🔋end", "utf-8"), String(start))];
+  const match = {
+    itemIndex: 0,
+    offset: String(start + 8n),
+    end: String(start + 11n),
+  };
+  expect(
+    streamTextMatch(
+      "🔋end",
+      "utf-8",
+      start + 4n,
+      start + 11n,
+      match,
+      items,
+      [0],
+    ),
+  ).toEqual({ start: 2, end: 5 });
+  expect(
+    streamTextMatch("x中", "utf-8", start, start + 4n, match, items, [0]),
+  ).toBeUndefined();
+  expect(
+    streamTextMatch(
+      "中🔋end",
+      "utf-8",
+      start + 2n,
+      start + 11n,
+      match,
+      items,
+      [0],
+    ),
+  ).toBeUndefined();
 });
 
 const options = { caseSensitive: false, wholeWord: false, regex: false };
