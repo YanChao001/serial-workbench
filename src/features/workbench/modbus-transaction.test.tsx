@@ -642,6 +642,47 @@ it("counts late responses within timeouts and excludes unconfirmed writes", asyn
   }
 });
 
+it("shows an unattributed serial retry without claiming a response latency", async () => {
+  const retry = matched().attempts[0]!;
+  retry.response!.attributionKnown = false;
+  vi.spyOn(transaction, "runModbusTransaction").mockResolvedValue({
+    turnaroundMs: undefined,
+    attempts: [
+      {
+        operationId: "initial-timeout",
+        outcome: "response_timeout",
+        ignoredFrames: 0,
+      },
+      retry,
+    ],
+  });
+  render(
+    <I18nContext.Provider value={language}>
+      <ModbusTimelineTool access={access()} />
+    </I18nContext.Provider>,
+  );
+  fireEvent.click(screen.getByText(en["workbench.timeline.title"]));
+  fireEvent.click(
+    screen.getByRole("button", { name: en["workbench.modbus.example"] }),
+  );
+  fireEvent.keyDown(screen.getByLabelText(en["workbench.timeline.retry"]), {
+    key: "Enter",
+  });
+  fireEvent.keyDown(screen.getByRole("option", { name: "1" }), {
+    key: "Enter",
+  });
+  await act(async () => {
+    fireEvent.click(
+      screen.getByRole("button", { name: en["workbench.timeline.send"] }),
+    );
+  });
+  const status = screen.getByRole("status");
+  expect(status).toHaveTextContent(en["workbench.timeline.indeterminate"]);
+  expect(status).not.toHaveTextContent(en["workbench.timeline.finalLatency"]);
+  expect(status).toHaveTextContent("Retries used 1 of 1");
+  expect(screen.queryByText(/First-attempt samples/)).toBeNull();
+});
+
 it.each([
   "configuration",
   "access",
