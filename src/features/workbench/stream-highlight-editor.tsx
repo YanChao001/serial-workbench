@@ -20,7 +20,7 @@ const HighlightRuleControls = lazy(() =>
   })),
 );
 
-type Props = HighlightRuleProps & {
+type Props = Omit<HighlightRuleProps, "composing" | "onComposingChange"> & {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   restoreFocus: () => void;
@@ -63,6 +63,7 @@ function HighlightForm({
   labels,
 }: Omit<Props, "open" | "onOpenChange" | "restoreFocus">) {
   const [sample, setSample] = useState("RX ERROR code=42");
+  const [composing, setComposing] = useState(false);
   const texts = useMemo(() => [sample], [sample]);
   const preview = useStreamHighlights(
     rules,
@@ -90,6 +91,7 @@ function HighlightForm({
             tooLong={labels.highlightTooLong}
             value={sample}
             onChange={setSample}
+            onComposingChange={setComposing}
           />
         </label>
         <output
@@ -108,6 +110,8 @@ function HighlightForm({
       <Suspense fallback={<p role="status">{labels.loading}</p>}>
         <HighlightRuleControls
           rules={rules}
+          composing={composing}
+          onComposingChange={setComposing}
           onRulesChange={onRulesChange}
           invalid={invalid}
           labels={labels}
