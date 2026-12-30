@@ -745,7 +745,10 @@ export default function AnsiScreen({
       >
         {pageTools}
         <div className="workbench-ansi-controls">
-          <label className="flex items-center gap-2">
+          <label
+            className="flex items-center gap-2"
+            title={labels.ansiKeyboard}
+          >
             <Switch
               onKeyDown={guardActionEnter}
               ref={keyboardSwitch}
@@ -756,7 +759,12 @@ export default function AnsiScreen({
                 setArmed(next ? keyboardScope : null);
               }}
             />
-            {labels.ansiKeyboard}
+            <span className="ansi-keyboard-full">{labels.ansiKeyboard}</span>
+            {pageTools && (
+              <span className="ansi-keyboard-short">
+                {labels.ansiKeyboardShort}
+              </span>
+            )}
           </label>
           {enabled && (
             <label className="flex items-center gap-2">

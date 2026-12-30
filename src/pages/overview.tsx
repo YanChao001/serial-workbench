@@ -862,6 +862,7 @@ export default function Overview({
       ansiScreenBusy: t("workbench.ansiScreenBusy"),
       ansiConvertLf: t("workbench.ansiConvertLf"),
       ansiKeyboard: t("workbench.ansiKeyboard"),
+      ansiKeyboardShort: t("workbench.ansiKeyboardShort"),
       ansiKeyHelp: t("workbench.ansiKeyHelp"),
       ansiKeyboardExit: t("workbench.ansiKeyboardExit"),
       ansiLocalEcho: t("workbench.ansiLocalEcho"),

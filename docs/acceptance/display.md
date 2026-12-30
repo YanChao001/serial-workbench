@@ -60,7 +60,9 @@
 
 ## ANSI 基础序列（TERM-01）
 
-运行 `pnpm test:ui e2e/browser/framing-tool.spec.ts -g "terminal page aligns|direct tool routes|dedicated workspace pages"`。在同一窗口从收发调试切到终端，核对工具栏高度、左右边界和控件中心。深浅主题下屏幕与统计之间无异色条，窄窗仍能操作搜索和历史。仅切页时发送字节为零。
+运行 `pnpm test:ui e2e/browser/framing-tool.spec.ts -g "terminal page aligns|direct tool routes|dedicated workspace pages"`。在同一窗口从收发调试切到终端，核对工具栏高度、左右边界和控件中心。深浅主题下屏幕与统计之间无异色条，仅切页时发送字节为零。
+
+[#1810](https://github.com/YanChao001/serial-workbench/pull/1810) [独立终端工具栏](../../e2e/browser/framing-tool.spec.ts)在 1120 × 740 下七个控件垂直居中。在 420 × 640 下保留展开的侧栏，未连接时用「发送按键」或 Send keys。英文工具栏从三行缩到两行，默认终端从 17 行增至 18 行。中英文下历史与搜索同排靠右，Enter 打开，Esc 关闭并归还焦点。
 
 [固定屏幕回归](https://github.com/YanChao001/serial-workbench/pull/664)分别整包输入和跨 ESC、CSI 参数切成七段。切块时先确认第 4 行显示 `old`，再清屏。清除默认制表位并在第 5 列设位，首行应为 `A   B`。保存光标与红色属性、跨行移动、覆盖并擦除行尾后，第二行显示红色 `RS` 和恢复默认颜色的句点，第三行只剩 `X!`，第四行为空。切到 HEX 逐字节核对原始 RX，包含已擦除的文字和全部控制序列。全程无发送。
 

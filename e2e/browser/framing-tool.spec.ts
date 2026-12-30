@@ -7528,6 +7528,34 @@ for (const language of ["zh", "en"] as const) {
     expect(controls).toHaveLength(7);
     for (const center of controls)
       expect(center).toBeCloseTo(bar.y + bar.height / 2, 0);
+    await page.setViewportSize({ width: 420, height: 640 });
+    await page.screenshot({
+      path: info.outputPath("compact-tools-" + language + ".png"),
+      animations: "disabled",
+    });
+    const compact = (await toolbar.boundingBox())!;
+    expect(compact.height).toBeLessThanOrEqual(row.height * 2);
+    const keys = toolbar.getByRole("switch");
+    await expect(keys).toHaveAccessibleName(
+      (zh ? zhCN : en)["workbench.ansiKeyboardShort"],
+    );
+    await expect(keys).toBeDisabled();
+    const history = toolbar.locator(".workbench-ansi-history");
+    const search = toolbar.locator(".workbench-ansi-search");
+    const searchBox = (await search.boundingBox())!;
+    expect(searchBox.x + searchBox.width).toBeCloseTo(
+      compact.x + compact.width,
+      0,
+    );
+    expect((await history.boundingBox())!.y).toBeCloseTo(searchBox.y, 0);
+    for (const panel of [search, history]) {
+      const summary = panel.locator("summary");
+      await summary.press("Enter");
+      await expect(panel).toHaveJSProperty("open", true);
+      await page.keyboard.press("Escape");
+      await expect(summary).toBeFocused();
+      await expect(panel).toHaveJSProperty("open", false);
+    }
     expect(
       await page.evaluate(() => window.workbenchFixture.sentBytes),
     ).toEqual([]);
