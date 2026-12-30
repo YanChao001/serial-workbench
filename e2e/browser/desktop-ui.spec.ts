@@ -20,6 +20,87 @@ import { renderedPixel } from "./rendered-pixel";
 import { withComposition } from "./keyboard";
 
 for (const desktop of [false, true]) {
+  test(`settings search keeps the disclosure and language change in view (${desktop ? "desktop" : "browser"})`, async ({
+    page,
+  }, info) => {
+    const initial = desktop ? zhCN : en;
+    const next = desktop ? en : zhCN;
+    await page.setViewportSize({ width: desktop ? 400 : 340, height: 260 });
+    if (desktop)
+      await seedWorkbenchFixture(page, {
+        language: "zh",
+        sharedSettings: { fontSize: "lg" },
+      });
+    else await seed(page, { language: "en", fontSize: "lg", theme: "light" });
+    await page.goto("./#/settings?focus=search");
+    const search = page.getByRole("searchbox");
+    const about = page.locator("#settings-about");
+    const summary = page.locator("#settings-environment");
+    const environment = desktop ? "app.native" : "app.preview";
+    await expect(search).toBeFocused();
+    await expect(about).toHaveJSProperty("open", false);
+    await search.fill(initial["settings.environment"]);
+    await page.keyboard.down("Enter");
+    await expect(summary).toBeFocused();
+    await page.keyboard.down("Enter");
+    await page.keyboard.up("Enter");
+    await expect(about).toHaveJSProperty("open", true);
+    await expect(summary).toBeInViewport({ ratio: 1 });
+    await page.screenshot({ path: info.outputPath("environment.png") });
+    await expect(
+      about.getByText(initial[environment], { exact: true }),
+    ).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press("Control+,");
+    await expect(search).toBeFocused();
+    await search.fill(initial["common.language"]);
+    await search.press("Enter");
+    const row = page.locator("#settings-language");
+    await expect(row).toBeFocused();
+    await page.keyboard.press("Tab");
+    const language = row.getByRole("combobox");
+    await expect(language).toBeFocused();
+    await language.press("Enter");
+    const label = desktop ? "English" : "简体中文";
+    await page.keyboard.press(desktop ? "End" : "Home");
+    await expect(
+      page.getByRole("option", { name: label, exact: true }),
+    ).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(language).toHaveText(label);
+    await expect(language).toHaveAccessibleName(next["common.language"]);
+    await expect(language).toBeFocused();
+    await page.screenshot({ path: info.outputPath("translated.png") });
+    await expect(language).toBeInViewport({ ratio: 1 });
+    await expect(about).toHaveJSProperty("open", true);
+    await page.keyboard.press("Control+,");
+    await expect(search).toBeFocused();
+    await search.fill(next["settings.environment"]);
+    await search.press("Enter");
+    await expect(summary).toBeFocused();
+    await page.screenshot({ path: info.outputPath("revisited.png") });
+    await expect(
+      about.getByText(next[environment], { exact: true }),
+    ).toBeInViewport({ ratio: 1 });
+    if (desktop) {
+      await expect
+        .poll(() =>
+          page.evaluate(() =>
+            window.workbenchFixture.settingsWrites.map((item) => item.language),
+          ),
+        )
+        .toEqual(["en"]);
+      expect(
+        await page.evaluate(() => window.workbenchFixture.sentBytes),
+      ).toEqual([]);
+    } else {
+      await page.reload();
+      await expect(search).toHaveAccessibleName(next["settings.search"]);
+      await expect(language).toHaveText(label);
+    }
+  });
+}
+
+for (const desktop of [false, true]) {
   for (const language of ["zh", "en"] as const) {
     test(`registered settings search destinations receive focus (${desktop ? "desktop" : "browser"}, ${language})`, async ({
       page,
