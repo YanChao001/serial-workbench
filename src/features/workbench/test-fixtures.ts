@@ -324,6 +324,7 @@ export const labels: WorkbenchLabels = {
   encodingLoadFailed: "Encoding could not load. Change the encoding and retry.",
   sending: "Sending",
   holdSendHint: "Hold to repeat. Release to stop.",
+  finishComposition: "Finish or cancel text input first.",
   holdingSend: "Repeating send while held.",
   sendPressInterrupted: "Not sent. Check the target and data, then confirm.",
   sendWaitFailed: "Could not confirm the write. Check the send receipt.",

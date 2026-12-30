@@ -1,6 +1,7 @@
 /// <reference lib="dom" />
 import { expect, test } from "@playwright/test";
 import { seedWorkbenchFixture } from "./workbench.fixture";
+import { withComposition } from "./keyboard";
 import { en } from "../../src/i18n/en";
 import { zhCN } from "../../src/i18n/zh-CN";
 
@@ -456,6 +457,150 @@ for (const [language, theme, t] of [
     expect(await writes()).toEqual([]);
   });
 }
+
+for (const action of ["send", "saveDrafts", "clearDraft"] as const) {
+  test(`pointer down during draft composition cannot trigger ${action} on blur`, async ({
+    page,
+  }, info) => {
+    await page.setViewportSize({ width: 1120, height: 740 });
+    const language = action === "send" ? "zh" : "en";
+    const words = language === "zh" ? zhCN : en;
+    await seedWorkbenchFixture(page, {
+      language,
+      theme: language === "zh" ? "dark" : "light",
+    });
+    await page.goto("./#/");
+    await page.getByRole("button", { name: /Virtual serial$/ }).click();
+    const panel = page.getByRole("region", {
+      name: words["workbench.send"],
+      exact: true,
+    });
+    const draft = panel.getByRole("textbox", {
+      name: words["workbench.draft"],
+      exact: true,
+    });
+    const button = panel.getByRole("button", {
+      name: words[`workbench.${action}`],
+      exact: true,
+    });
+    await draft.fill("AT+");
+    await draft.press("End");
+    await expect(button).toBeEnabled();
+    const snapshot = () =>
+      page.evaluate(() => ({
+        sent: window.workbenchFixture.sentBytes,
+        saved: window.workbenchFixture.clientStateWrites.map(
+          (write) => write.drafts,
+        ),
+      }));
+    const initial = await snapshot();
+    await withComposition(page, async (compose, commit) => {
+      await compose("ceshi");
+      await expect(draft).toHaveValue("AT+ceshi");
+      await expect(button).toBeDisabled();
+      await panel.screenshot({
+        path: info.outputPath("composing-" + action + ".png"),
+      });
+      const box = await button.boundingBox();
+      if (!box) throw new Error("Missing draft action");
+      // 复现按下、失焦到点击的实际顺序，不等选词结束后再点击。
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+      await page.evaluate(
+        () =>
+          new Promise<void>((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+          ),
+      );
+      expect(await snapshot()).toEqual(initial);
+      await expect(draft).toHaveValue("AT+ceshi");
+      await expect(draft).toBeFocused();
+      // 释放前确认选词，原按压也不应被重新启用的按钮接管。
+      await page.mouse.down();
+      try {
+        await commit("测试");
+        await expect(button).toBeEnabled();
+      } finally {
+        await page.mouse.up();
+      }
+    });
+    await expect(draft).toHaveValue("AT+测试");
+    expect(await snapshot()).toEqual(initial);
+    await expect(button).toBeEnabled();
+    await button.click();
+    if (action === "send") {
+      await expect
+        .poll(async () => (await snapshot()).sent)
+        .toEqual([Buffer.from("AT+测试").toString("base64")]);
+    } else {
+      if (action === "clearDraft") await expect(draft).toHaveValue("");
+      else
+        await expect
+          .poll(async () =>
+            Object.values((await snapshot()).saved.at(-1) ?? {}),
+          )
+          .toContain("AT+测试");
+      expect((await snapshot()).sent).toEqual([]);
+    }
+  });
+}
+
+test("held Enter after Chromium composition stays inert across save and clear", async ({
+  page,
+}, info) => {
+  await seedWorkbenchFixture(page, { language: "zh", theme: "dark" });
+  await page.goto("./#/");
+  await page.getByRole("button", { name: /Virtual serial$/ }).click();
+  const draft = page.getByRole("textbox", {
+    name: zhCN["workbench.draft"],
+    exact: true,
+  });
+  const save = page.getByRole("button", {
+    name: zhCN["workbench.saveDrafts"],
+    exact: true,
+  });
+  const clear = page.getByRole("button", {
+    name: zhCN["workbench.clearDraft"],
+    exact: true,
+  });
+  await draft.fill("AT+");
+  await draft.press("End");
+  const writes = () =>
+    page.evaluate(() => window.workbenchFixture.clientStateWrites.length);
+  const baseline = await writes();
+  await withComposition(page, async (compose, commit) => {
+    await compose("ni");
+    await page.keyboard.down("Enter");
+    try {
+      await commit("你");
+      await expect(draft).toHaveValue("AT+你");
+      await page.keyboard.press("Shift+Tab");
+      await expect(clear).toBeFocused();
+      await page.keyboard.down("Enter");
+      await save.focus();
+      await page.keyboard.down("Enter");
+      await expect(save).toBeFocused();
+      await expect(draft).toHaveValue("AT+你");
+    } finally {
+      await page.keyboard.up("Enter");
+    }
+    expect(await writes()).toBe(baseline);
+    await draft.focus();
+    await compose("hao");
+    await expect(draft).toHaveValue("AT+你hao");
+    await compose("");
+    await expect(draft).toHaveValue("AT+你");
+    await expect(save).toBeEnabled();
+    await expect(clear).toBeEnabled();
+  });
+  await page.screenshot({ path: info.outputPath("ime-enter-release.png") });
+  await save.press("Enter");
+  await expect(save).toBeDisabled();
+  await expect(draft).toBeFocused();
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+  expect(await writes()).toBe(baseline + 1);
+});
 
 test("holding Enter across save and clear never erases or persists a draft by repeat", async ({
   page,

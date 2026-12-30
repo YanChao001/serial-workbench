@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type PointerEvent,
   type ReactNode,
 } from "react";
 import {
@@ -134,6 +135,18 @@ import {
   type CharacterRemapRules,
 } from "./character-remap";
 const NO_LINE_ENDING: LineEnding = { kind: "none" };
+
+// 按下到点击之间的失焦会结束组字并重新启用按钮。保留指针命中，阻止本次按下转移焦点。
+const keepComposition = {
+  style: { pointerEvents: "auto" },
+  onPointerDownCapture(event: PointerEvent<HTMLButtonElement>) {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    event.stopPropagation();
+    // 即使松手前选词完成，释放也应归属外层，不能在重新启用的按钮上合成点击。
+    event.currentTarget.parentElement?.setPointerCapture(event.pointerId);
+  },
+} as const;
 type SendPreview = {
   prepared?: TextSendPreview;
   ending?: Uint8Array;
@@ -828,9 +841,9 @@ export function SendPanel({
     }
   }
   const sendDisabled =
-    disabled || preview.invalid || !preview.prepared?.byteLength;
+    composing || disabled || preview.invalid || !preview.prepared?.byteLength;
   const sendScope =
-    !composing && !sendDisabled && holdSend
+    !sendDisabled && holdSend
       ? JSON.stringify([
           holdSend.scope,
           sessionScope,
@@ -888,19 +901,16 @@ export function SendPanel({
     if (!canHold || !globalDraft) return;
     return registerGlobalTarget?.((signal) => globalSend.current?.(signal));
   }, [canHold, globalDraft, registerGlobalTarget, sendScope]);
-  const sendButtonHint = hold.holding
-    ? labels.holdingSend
-    : canHold && !busy
-      ? `${sendHint} · ${labels.holdSendHint}`
-      : sendHint;
+  const sendButtonHint = composing
+    ? labels.finishComposition
+    : hold.holding
+      ? labels.holdingSend
+      : canHold && !busy
+        ? `${sendHint} · ${labels.holdSendHint}`
+        : sendHint;
 
   const lineReady =
-    lineInput &&
-    !sendDisabled &&
-    !busy &&
-    !hold.holding &&
-    !composing &&
-    !accessStatus;
+    lineInput && !sendDisabled && !busy && !hold.holding && !accessStatus;
   const sessionOpen = session?.state === "open";
   const emptyDraft = draft.length === 0;
   const invalidChecksum = preview.reason === "checksum";
@@ -1156,9 +1166,12 @@ export function SendPanel({
           {onSaveDrafts && (
             <WorkbenchIconButton
               label={labels.saveDrafts}
-              tooltip={draftSaveIssue}
+              {...(composing && keepComposition)}
+              tooltip={composing ? labels.finishComposition : draftSaveIssue}
               aria-describedby={draftSaveIssue ? `${id}-draft-save` : undefined}
-              disabled={draftReadOnly || !draftsDirty || !!draftSaveIssue}
+              disabled={
+                composing || draftReadOnly || !draftsDirty || !!draftSaveIssue
+              }
               onClick={() => {
                 draftInput.current?.focus({ preventScroll: true });
                 onSaveDrafts();
@@ -1251,7 +1264,9 @@ export function SendPanel({
             </WorkbenchIconButton>
             <WorkbenchIconButton
               label={labels.clearDraft}
-              disabled={draftReadOnly || emptyDraft}
+              {...(composing && keepComposition)}
+              tooltip={composing ? labels.finishComposition : undefined}
+              disabled={composing || draftReadOnly || emptyDraft}
               onClick={() => {
                 setConversionError(undefined);
                 setEscapeError(undefined);
@@ -1286,6 +1301,7 @@ export function SendPanel({
       endingEnd,
       draftActions,
       onSaveDrafts,
+      composing,
       draftsDirty,
       draftSaveIssue,
       composer,
@@ -1516,6 +1532,7 @@ export function SendPanel({
         </div>
         <WorkbenchIconButton
           {...hold.handlers}
+          {...(composing && keepComposition)}
           label={busy && !hold.holding ? labels.sending : labels.send}
           tooltip={sendButtonHint}
           variant="default"

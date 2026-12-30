@@ -274,6 +274,7 @@ export type WorkbenchLabels = {
   | "invalidUtf8"
   | "sending"
   | "holdSendHint"
+  | "finishComposition"
   | "holdingSend"
   | "sendPressInterrupted"
   | "sendWaitFailed"

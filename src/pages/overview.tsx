@@ -699,6 +699,7 @@ export default function Overview({
       invalidUtf8: t("workbench.invalidUtf8"),
       sending: t("workbench.sending"),
       holdSendHint: t("workbench.holdSendHint"),
+      finishComposition: t("workbench.finishComposition"),
       holdingSend: t("workbench.holdingSend"),
       sendPressInterrupted: t("workbench.sendPressInterrupted"),
       sendWaitFailed: t("workbench.sendWaitFailed"),

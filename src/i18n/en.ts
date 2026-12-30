@@ -1107,6 +1107,7 @@ export const en = {
     "These bytes are not valid UTF-8. The HEX draft is unchanged.",
   "workbench.sending": "Sending",
   "workbench.holdSendHint": "Hold to repeat. Release to stop.",
+  "workbench.finishComposition": "Finish or cancel text input first.",
   "workbench.holdingSend": "Repeating send while held.",
   "workbench.sendWaitFailed":
     "Could not confirm the write. Check the send receipt.",

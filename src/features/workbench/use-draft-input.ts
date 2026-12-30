@@ -95,6 +95,10 @@ function guardDraftInput(input: HTMLTextAreaElement) {
   input.addEventListener(
     "beforeinput",
     (event) => {
+      // Chromium 的选词回车可能在 compositionend 前单独请求换行。
+      // 只取消额外的换行，不拦截候选提交或正常的多行输入。
+      if (active && !event.isComposing && event.inputType === "insertLineBreak")
+        event.preventDefault();
       if (
         replay &&
         commit &&

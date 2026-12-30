@@ -998,6 +998,7 @@ export const zhCN = {
   "workbench.invalidUtf8": "这些字节不是有效的 UTF-8，已保留 HEX 草稿。",
   "workbench.sending": "正在发送",
   "workbench.holdSendHint": "按住连发，松开停止。",
+  "workbench.finishComposition": "请先完成或取消输入法选词。",
   "workbench.holdingSend": "正在按住连发。",
   "workbench.sendWaitFailed": "无法确认写入结果，请查看发送回执。",
   "workbench.noReceipt": "暂无回执",
