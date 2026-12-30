@@ -1,6 +1,8 @@
 import { Buffer } from "node:buffer";
 import { expect, test, type Page } from "@playwright/test";
 import { en } from "../../src/i18n/en";
+import { confirmWhilePressed, withComposition } from "./keyboard";
+import { pasteLines } from "./automation-hex";
 import { seedWorkbenchFixture } from "./workbench.fixture";
 import { workbenchStreamItems } from "./workbench-stream.fixture";
 
@@ -558,6 +560,99 @@ test("an active mapped tail opens the original HEX page at its start offset", as
     log.getByText("Byte offset [65536, 131072) · 2/2"),
   ).toBeVisible();
   await expect(log.locator("[data-hex-source]")).toContainText("42 42 42");
+});
+
+test("remap preedit keeps direction, saved rules and sent bytes separate", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 960, height: 720 });
+  await seedWorkbenchFixture(page, {
+    language: "en",
+    sidebarCollapsed: true,
+    manualSendReceipts: true,
+  });
+  await page.goto("./#/");
+  await page.getByRole("button", { name: "Open Virtual serial" }).click();
+  const draft = page.getByRole("textbox", { name: "Send draft" });
+  await draft.fill("a1");
+  const menu = page.getByRole("button", {
+    name: "Workspace menu",
+    exact: true,
+  });
+  await menu.press("ArrowDown");
+  await page
+    .getByRole("menuitem", { name: "Character remapping", exact: true })
+    .click();
+  const dialog = page.getByRole("dialog", { name: "Character remapping" });
+  const tx = dialog.getByRole("radio", { name: "Send preview" });
+  const rx = dialog.getByRole("radio", { name: "Receive preview" });
+  const add = dialog.getByRole("button", { name: "Add replacement" });
+  const source = dialog.getByRole("textbox", { name: "Source character" });
+  const replacement = dialog.getByRole("textbox", { name: "Replacement text" });
+  const apply = dialog.getByRole("button", { name: "Apply to send" });
+  const after = dialog.getByRole("textbox", { name: "After mapping" });
+  const status = dialog.getByRole("status");
+  const sent = () => page.evaluate(() => window.workbenchFixture.sentBytes);
+  await tx.click();
+  await add.click();
+  await source.fill("a");
+  await replacement.fill("值");
+  await apply.click();
+  await expect(status).toHaveText("Send mapping active");
+  await replacement.press("End");
+  await withComposition(page, async (compose, commit) => {
+    await compose("shi");
+    await expect(replacement).toHaveValue("值shi");
+    await dialog.screenshot({ path: info.outputPath("remap-candidate.png") });
+    await expect(after).toHaveValue("值1");
+    await expect(status).toHaveText("Send mapping active");
+    await confirmWhilePressed(page, apply, () => commit("是"));
+    await expect(replacement).toBeFocused();
+    await expect(after).toHaveValue("值是1");
+    await expect(status).toHaveText("Previous rules still active");
+    await compose("er");
+    await confirmWhilePressed(page, rx, () => compose(""));
+    await expect(tx).toBeChecked();
+    await expect(replacement).toHaveValue("值是");
+    await source.press("End");
+    await compose("zi");
+    await expect(after).toHaveValue("值是1");
+    await confirmWhilePressed(
+      page,
+      dialog.getByRole("button", { name: "Remove", exact: true }),
+      () => compose(""),
+    );
+    await expect(source).toHaveValue("a");
+  });
+  await rx.click();
+  await expect(source).toHaveCount(0);
+  await tx.click();
+  await expect(replacement).toHaveValue("值是");
+  await pasteLines(replacement, "X\r\nY");
+  await expect(replacement).toHaveAccessibleDescription(/Original value kept/);
+  await expect(replacement).toHaveValue("值是");
+  const rowTops = await Promise.all(
+    [source, replacement].map((input) =>
+      input.evaluate((node) => node.getBoundingClientRect().top),
+    ),
+  );
+  expect(rowTops[0]).toBe(rowTops[1]);
+  await dialog.screenshot({ path: info.outputPath("remap-rejected.png") });
+  await page.keyboard.insertText("M\tN");
+  await expect(after).toHaveValue("M\\tN1");
+  await dialog.getByRole("button", { name: "Revert edits" }).click();
+  await expect(replacement).toHaveValue("值");
+  await expect(after).toHaveValue("值1");
+  await dialog.screenshot({ path: info.outputPath("remap-reverted.png") });
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeFocused();
+  await expect(draft).toHaveValue("a1");
+  expect(await sent()).toEqual([]);
+  await page
+    .getByRole("region", { name: "Send", exact: true })
+    .getByRole("button", { name: "Send", exact: true })
+    .click();
+  await expect.poll(sent).toEqual([Buffer.from("值1").toString("base64")]);
 });
 
 test("applied send mapping uses the preview bytes and keeps the original draft", async ({

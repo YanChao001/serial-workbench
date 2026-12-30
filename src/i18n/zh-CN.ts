@@ -2943,6 +2943,7 @@ export const zhCN = {
   "characterRemap.replacements": "自定义替换",
   "characterRemap.add": "添加替换",
   "characterRemap.source": "源字符",
+  "characterRemap.singleLine": "已保留原值。请在「换行」中设置换行符。",
   "characterRemap.replacement": "替换文本",
   "characterRemap.remove": "移除",
   "characterRemap.revert": "还原修改",
