@@ -1365,6 +1365,78 @@ test("saving an existing command keeps the filtered page and keyboard position",
   );
 });
 
+test("pointer save on the last matching page keeps the toolbar steady and identifies the edited template", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 406, height: 640 });
+  const { entry, dialog } = await mockLibrary(page);
+  const draft = page.getByRole("textbox", {
+    name: "Send draft",
+    exact: true,
+    includeHidden: true,
+  });
+  await draft.fill("AT+STATUS");
+  const button = (name: string) =>
+    dialog.getByRole("button", { name, exact: true });
+  await entry.click();
+  await button("Modem").click();
+  const filter = dialog.getByRole("searchbox");
+  await filter.fill("Command");
+  await expect(button("Command 0")).toBeVisible();
+  await filter.press("PageDown");
+  const command = button("Command 32");
+  await expect(command).toBeVisible();
+  const toolbar = () =>
+    Promise.all(
+      [
+        filter,
+        button("Import commands…"),
+        button("Export commands…"),
+        button("New group"),
+      ].map((control) => control.boundingBox()),
+    );
+  const before = await toolbar();
+  await command.click();
+  const body = dialog.getByRole("textbox", {
+    name: "Command body",
+    exact: true,
+  });
+  await body.fill("AT+READ=${slot}");
+  await dialog
+    .getByRole("textbox", { name: "Note", exact: true })
+    .fill("Read channel");
+  const reads = await libraryReadCount(page);
+  await button("Save").click();
+  await letSaveFinish(page, 1);
+  await expect(command).toBeFocused();
+  await expect(filter).toHaveValue("Command");
+  await filter.click();
+  await dialog.screenshot({
+    path: info.outputPath("command-page-pointer-en.png"),
+  });
+  expect(await toolbar()).toEqual(before);
+  await expect(command).toHaveAttribute("aria-current", "true");
+  await expect(command).toHaveAccessibleDescription("Read channel");
+  await expect(dialog.getByRole("status")).toBeInViewport();
+  expect(await libraryReadCount(page)).toBe(reads);
+  await filter.press("PageUp");
+  await expect(button("Command 0")).toBeVisible();
+  await filter.press("PageDown");
+  await expect(command).toBeVisible();
+  await expect(command).not.toHaveAttribute("aria-current", "true");
+  await command.click();
+  await expect(body).toHaveValue("AT+READ=${slot}");
+  await dialog.getByRole("textbox", { name: "Variable slot" }).fill("7");
+  await expect(dialog.getByText("AT+READ=7", { exact: true })).toBeVisible();
+  await expect(draft).toHaveValue("AT+STATUS");
+  expect(
+    await page.evaluate(() => window.commandLibraryFixture.acceptedWrites),
+  ).toBe(1);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
 for (const keepNote of [true, false]) {
   test(`renaming on the second page keeps the saved row visible (matching note: ${keepNote})`, async ({
     page,
