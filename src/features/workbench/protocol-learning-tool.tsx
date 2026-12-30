@@ -42,7 +42,16 @@ type LearningProps = {
   onRevealSource?: ChartSourceReveal;
   onLocalDraftChange?: (keep: boolean) => void;
 };
-type Draft = { text: string; byteLength: number; manual?: boolean };
+type Draft = {
+  text: string;
+  byteLength: number;
+  manual?: boolean;
+  source: {
+    version: number;
+    numbers: string;
+    origin: "market" | "builtin" | "reference";
+  };
+};
 const start: DraftPosition = {
   selection: { start: 0, end: 0, direction: "none" },
   top: 0,
@@ -182,13 +191,35 @@ export default function ProtocolLearningTool({
           access={access}
           onRevealSource={onRevealSource}
           locked={dirty || request.busy}
-          edit={(next) => {
-            if (!dirty && !saving.current) changeDraft(next, start);
+          edit={(candidate, numbers, origin) => {
+            if (!dirty && !saving.current)
+              changeDraft(
+                {
+                  text: candidate.text,
+                  byteLength: candidate.byteLength,
+                  source: { version: page.version, numbers, origin },
+                },
+                start,
+              );
           }}
         />
       )}
       {draft && (
         <div className="grid min-w-0 gap-2 border-t pt-2">
+          {access && (
+            <p
+              id={id + "-source"}
+              className="text-xs text-muted-foreground wrap-anywhere"
+            >
+              {t(
+                draft.source.version === page.version
+                  ? "workbench.learning.draftSource"
+                  : "workbench.learning.pastDraftSource",
+                { numbers: draft.source.numbers },
+              )}{" "}
+              · {t(`workbench.learning.origin.${draft.source.origin}`)}
+            </p>
+          )}
           <label className="grid min-w-0 gap-1 text-sm">
             {t("workbench.learning.editor")}
             <Textarea
@@ -197,7 +228,13 @@ export default function ProtocolLearningTool({
               value={draft.text}
               readOnly={request.busy}
               aria-invalid={!!validation}
-              aria-describedby={validation ? id + "-validation" : undefined}
+              aria-describedby={
+                validation
+                  ? id + "-validation"
+                  : access
+                    ? id + "-source"
+                    : undefined
+              }
               className="max-h-64 min-w-0 overflow-y-auto font-mono text-xs"
               spellCheck={false}
               onChange={(event) =>
@@ -304,7 +341,11 @@ function LearningSamples({
 }: Required<Pick<LearningProps, "inspection" | "access" | "items">> &
   Pick<LearningProps, "onRevealSource"> & {
     locked: boolean;
-    edit: (next: Draft) => void;
+    edit: (
+      candidate: ProtocolLearningReport["drafts"][number],
+      numbers: string,
+      origin: Draft["source"]["origin"],
+    ) => void;
   }) {
   const { t } = useI18n();
   const id = useId();
@@ -334,6 +375,11 @@ function LearningSamples({
   const report = completed?.report;
   const candidate = report?.candidates[Number(candidateId)];
   const draft = report?.drafts[Number(draftId)];
+  const draftFrames =
+    completed &&
+    draft?.samples
+      .map((sample) => completed.samples[sample - 1]!.number)
+      .join(", ");
   const distinct = useMemo(() => {
     const keys = new Map<string, number>();
     for (const [i, frame] of frames.entries()) {
@@ -637,7 +683,7 @@ function LearningSamples({
               </ul>
             </section>
           )}
-          {draft && (
+          {draft && draftFrames && (
             <div className="col-span-full flex min-w-0 flex-wrap items-end gap-2">
               <label className="grid min-w-0 gap-1 text-sm">
                 {t("workbench.learning.draft")}
@@ -658,18 +704,12 @@ function LearningSamples({
                 size="sm"
                 type="button"
                 disabled={locked}
-                onClick={() =>
-                  edit({ text: draft.text, byteLength: draft.byteLength })
-                }
+                onClick={() => edit(draft, draftFrames, origin)}
               >
                 {t("workbench.learning.edit")}
               </Button>
               <span className="self-end pb-1 text-xs text-muted-foreground wrap-anywhere">
-                {t("workbench.learning.draftFrames", {
-                  numbers: draft.samples
-                    .map((sample) => completed.samples[sample - 1]!.number)
-                    .join(", "),
-                })}
+                {t("workbench.learning.draftFrames", { numbers: draftFrames })}
               </span>
               {locked && (
                 <p className="w-full text-xs text-muted-foreground">

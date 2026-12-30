@@ -230,6 +230,8 @@ Windows 本机的隔离 HTTPS 用例安装了签发工具输出的原始 ZIP，�
 
 ## 协议学习模式（PROTO-12、FUT-05）
 
+[#1819](https://github.com/YanChao001/serial-workbench/pull/1819) [候选与草案换样](../../e2e/browser/protocol-learning.spec.ts)先用帧 1、3、4 编辑草案，切换帧头与帧尾候选，再用内容相同的帧 2 替换帧 1。新证据与候选显示帧 2、3、4，编辑区和撤销恢复的草案仍标明帧 1、3、4 及原推断来源。保存只导出编辑正文，不发送数据。[权限回归](../../src/features/workbench/protocol-learning-tool.test.tsx)核对撤权隐藏来源、恢复权限保留手改文本，分帧条件变更后标明先前扫描。
+
 [#1668](https://github.com/YanChao001/serial-workbench/pull/1668) [协议草案](../../e2e/browser/protocol-learning.spec.ts)在 420 和 1240 像素下选中末尾字符，放弃修改后按住 Enter 撤销。恢复原文、焦点、反向选择与滚动位置，重复按键不插入换行，输入法选词不保存。
 
 从工作台「协议分帧」扫描实时 RX 留存选区，再在「协议学习模式」勾选完整帧。工作台优先调用已安装启用的 `swb.market.protocol-learning.infer`。动作目录只有旧首方或参考包时，依次检查 `swb.builtin.protocol-learning.infer` 与 `swb.reference.protocol-learning.infer`。三种来源的 `samples` 都是按原顺序排列的 1–16 帧 canonical Base64，每帧 1–4096 字节。回执保留独立样本及重复计数。独立样本不足三帧时返回 `insufficient`。

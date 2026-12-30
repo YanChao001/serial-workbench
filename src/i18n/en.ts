@@ -4455,6 +4455,9 @@ export const en = {
   "workbench.learning.clear": "Clear selection",
   "workbench.learning.frameNumber": "Frame {number}",
   "workbench.learning.draftFrames": "Frames {numbers}",
+  "workbench.learning.draftSource": "Draft from frames {numbers}",
+  "workbench.learning.pastDraftSource":
+    "Draft from an earlier scan · Frames {numbers}",
   "workbench.learning.locked":
     "Save or discard your changes before editing another draft.",
   "workbench.learning.editing":

@@ -392,6 +392,41 @@ for (const { width, height, language, theme, strings, actions, actionId } of [
     await expect(editor).toBeFocused();
     const changed = editProtocolLearningDraft(await editor.inputValue());
     await editor.fill(changed);
+    const candidate = dialog.getByRole("combobox", {
+      name: strings["workbench.learning.candidate"],
+    });
+    const initial = await candidate.innerText();
+    await candidate.press("ArrowDown");
+    await page.getByRole("option").nth(1).click();
+    await expect(candidate).not.toHaveText(initial);
+    await expect(evidence.getByText("7E", { exact: true })).toHaveCount(3);
+    // 前两帧内容相同。替换样本后即便推断结果完全一致，来源也已不同。
+    await checks.nth(0).uncheck();
+    await expect(evidence).toHaveCount(0);
+    await checks.nth(1).check();
+    await analyze.click();
+    await expect(evidence.getByText("A5F1", { exact: true })).toHaveCount(3);
+    await expect(candidate).toHaveText(initial);
+    await expect(evidence.getByRole("listitem").first()).toContainText(
+      strings["workbench.learning.frameNumber"].replace("{number}", "2"),
+    );
+    expect(analyses()).toBe(2);
+    await expect(edit).toBeDisabled();
+    await expect(editor).toHaveValue(changed);
+    await edit.scrollIntoViewIfNeeded();
+    await dialog.screenshot({
+      path: info.outputPath("learning-reselect-" + language + ".png"),
+    });
+    await expect(
+      dialog.getByText(
+        strings["workbench.learning.draftFrames"].replace(
+          "{numbers}",
+          "2, 3, 4",
+        ),
+        { exact: true },
+      ),
+    ).toBeVisible();
+    await expect(editor).toHaveAccessibleDescription(/1, 3, 4/);
     expect(
       await page.evaluate(
         () => window.workbenchFixture.savedTextExports.length,
@@ -439,6 +474,7 @@ for (const { width, height, language, theme, strings, actions, actionId } of [
     await expect(editor).toHaveJSProperty("selectionEnd", changed.length);
     await expect(editor).toHaveJSProperty("selectionDirection", "backward");
     await expect(editor).toHaveJSProperty("scrollTop", lastScroll);
+    await expect(editor).toHaveAccessibleDescription(/1, 3, 4/);
     await dialog.screenshot({ path: info.outputPath("learning-undo.png") });
     await save.dispatchEvent("compositionstart", { data: "" });
     await save.press("Enter");
