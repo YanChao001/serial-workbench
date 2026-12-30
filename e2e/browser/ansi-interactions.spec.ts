@@ -783,6 +783,82 @@ test("ANSI full-screen peer redraws from the reported size after shrink and grow
   }
 });
 
+for (const language of ["en", "zh"] as const) {
+  test(`terminal one-shot size reply preserves the viewport and never inherits a held action (${language})`, async ({
+    page,
+  }, info) => {
+    const zh = language === "zh";
+    await seedWorkbenchFixture(page, {
+      sidebarCollapsed: true,
+      language,
+      theme: zh ? "light" : "dark",
+    });
+    await page.goto("./#/");
+    const ansi = await showAnsi(page, zh);
+    await page.goto("./#/terminal");
+    await page.setViewportSize({ width: zh ? 420 : 760, height: 560 });
+    const keys = page.getByRole("switch", {
+      name: zh ? "发送按键" : "Send keyboard input",
+    });
+    const history = page.locator(".workbench-ansi-history");
+    const once = page.getByRole("button", {
+      name: zh ? "发送一次尺寸" : "Send size once",
+    });
+    const receipt = page.getByText(
+      zh ? /^Host 最近写入 CSI/ : /^Last Host write: CSI/,
+    );
+    const writes = () => page.evaluate(() => window.workbenchFixture.sentBytes);
+    await keys.click();
+    await ansi.feed("READY\r\n");
+    await expect(
+      page.locator(".workbench-ansi-screen .xterm-rows"),
+    ).toContainText("READY");
+    const geometry = async () =>
+      (await history.innerText()).match(/(\d+) × (\d+)/)?.[0];
+    await expect.poll(geometry).toBeTruthy();
+    const initial = await geometry();
+    if (!initial) throw new Error("Missing terminal geometry");
+    const [cols, rows] = initial.split(" × ");
+    const expected = [
+      Buffer.from("\x1b[8;" + rows + ";" + cols + "t").toString("base64"),
+    ];
+    await ansi.feed("\x1b[18t");
+    await expect(once).toBeEnabled();
+    await once.focus();
+    await page.screenshot({ path: info.outputPath("size-query.png") });
+    expect(await writes()).toEqual([]);
+    expect(await geometry()).toBe(initial);
+    await page.keyboard.down("Enter");
+    try {
+      await expect(once).toBeHidden();
+      await page.keyboard.down("Enter");
+      await expect(receipt).toBeFocused();
+      await page.screenshot({ path: info.outputPath("size-written.png") });
+      expect(await geometry()).toBe(initial);
+      expect(await writes()).toEqual(expected);
+      await ansi.feed("\x1b[18t");
+      await expect(once).toBeEnabled();
+      await page.keyboard.down("Enter");
+    } finally {
+      await page.keyboard.up("Enter");
+    }
+    await once.hover();
+    await page.mouse.down();
+    try {
+      await keys.press("Enter");
+      await expect(keys).not.toBeChecked();
+      await expect(once).toBeHidden();
+    } finally {
+      await page.mouse.up();
+    }
+    await keys.click();
+    await expect(keys).toBeChecked();
+    await expect(once).toBeHidden();
+    await expect(history).toContainText(initial);
+    expect(await writes()).toEqual(expected);
+  });
+}
+
 test("ANSI answers a split CSI 18t query only on explicit one-shot consent", async ({
   page,
 }) => {

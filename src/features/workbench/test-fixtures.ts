@@ -506,8 +506,7 @@ export const labels: WorkbenchLabels = {
     "PTY resizing stopped. Check peer availability and permissions.",
   ansiSizeReport: "Send CSI window size",
   ansiSizeOnce: "Send size once",
-  ansiSizeQuery:
-    "Peer requested the window size (CSI 18 t). Send once to reply.",
+  ansiSizeQuery: "Peer requested the window size (CSI 18 t)",
   ansiSizeWaiting: "Waiting for the first size write receipt",
   ansiSizeWritten: "Last Host write: {sequence} · Peer unconfirmed",
   ansiSizeReportHint:

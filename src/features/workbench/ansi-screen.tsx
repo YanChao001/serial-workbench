@@ -204,7 +204,7 @@ export default function AnsiScreen({
   labels,
 }: {
   pageTools?: ReactNode;
-  pageFooter?: ReactNode;
+  pageFooter?: (status: ReactNode) => ReactNode;
   items: readonly StreamItem[];
   sourceItems?: readonly StreamItem[];
   encoding: TextEncoding;
@@ -220,6 +220,7 @@ export default function AnsiScreen({
 }) {
   const element = useRef<HTMLDivElement>(null);
   const keyboardSwitch = useRef<HTMLButtonElement>(null);
+  const sizeResult = useRef<HTMLParagraphElement>(null);
   const localEchoText = useRef<HTMLPreElement>(null);
   const active = useRef<Projection | null>(null);
   const savingSnapshot = useRef(false);
@@ -697,6 +698,50 @@ export default function AnsiScreen({
   }
 
   const sizeMessage = sizeStatus();
+  // 独立终端使用固定高度的状态栏，避免尺寸查询和回执自己改变回复的行数。
+  const sizeReply = enabled && (!pageTools || sizeRequested) && (
+    <Button
+      type="button"
+      size="sm"
+      variant="outline"
+      className={pageTools ? "workbench-size-reply" : undefined}
+      aria-describedby={sizeRequested ? sizeHintId + "-status" : undefined}
+      aria-disabled={!canReplySize}
+      tabIndex={canReplySize ? undefined : -1}
+      onKeyDown={guardActionEnter}
+      onClick={() => {
+        if (!canReplySize) return;
+        const terminal = active.current?.terminal;
+        if (
+          terminal &&
+          writer.current?.reportWindowSize(terminal.rows, terminal.cols, "once")
+        ) {
+          if (pageTools) sizeResult.current?.focus({ preventScroll: true });
+          setSizeRequested(false);
+          setOncePending(true);
+          setWrittenSize(null);
+        }
+      }}
+    >
+      {labels.ansiSizeOnce}
+    </Button>
+  );
+  const sizeNotice = enabled && (
+    <p
+      ref={sizeResult}
+      id={sizeHintId + "-status"}
+      aria-live={live}
+      tabIndex={pageTools ? -1 : undefined}
+      title={pageTools ? sizeMessage : undefined}
+      className={
+        pageTools
+          ? "min-w-0 truncate tabular-nums focus-visible:outline-1 focus-visible:-outline-offset-1"
+          : "min-w-0 tabular-nums"
+      }
+    >
+      {sizeMessage ?? (pageTools ? null : labels.ansiSizeReportHint)}
+    </p>
+  );
   const activeModes = [
     mouseEnabled && labels.ansiMouse,
     sizeReportEnabled && labels.ansiSizeReport,
@@ -865,37 +910,7 @@ export default function AnsiScreen({
             ) : (
               inputOptions
             ))}
-          {enabled && (!pageTools || sizeRequested) && (
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              aria-describedby={
-                sizeRequested ? sizeHintId + "-status" : undefined
-              }
-              aria-disabled={!canReplySize}
-              tabIndex={canReplySize ? undefined : -1}
-              onKeyDown={guardActionEnter}
-              onClick={() => {
-                if (!canReplySize) return;
-                const terminal = active.current?.terminal;
-                if (
-                  terminal &&
-                  writer.current?.reportWindowSize(
-                    terminal.rows,
-                    terminal.cols,
-                    "once",
-                  )
-                ) {
-                  setSizeRequested(false);
-                  setOncePending(true);
-                  setWrittenSize(null);
-                }
-              }}
-            >
-              {labels.ansiSizeOnce}
-            </Button>
-          )}
+          {!pageTools && sizeReply}
           {keyboardScope && <AnsiKeyHelp label={labels.ansiKeyHelp} />}
           {failure && (
             <span role="status" aria-live={live}>
@@ -931,7 +946,7 @@ export default function AnsiScreen({
         {enabled && (
           <div
             className={
-              pageTools && pasteAvailable && !sizeMessage
+              pageTools && pasteAvailable
                 ? "sr-only"
                 : "flex flex-wrap gap-x-4 gap-y-1 font-sans text-xs text-muted-foreground wrap-anywhere"
             }
@@ -945,13 +960,7 @@ export default function AnsiScreen({
             <p id={sizeHintId} hidden>
               {labels.ansiSizeReportHint}
             </p>
-            <p
-              id={sizeHintId + "-status"}
-              aria-live={live}
-              className="min-w-0 tabular-nums"
-            >
-              {sizeMessage ?? (pageTools ? null : labels.ansiSizeReportHint)}
-            </p>
+            {!pageTools && sizeNotice}
           </div>
         )}
         {enabled && localEcho !== null && (
@@ -1097,7 +1106,12 @@ export default function AnsiScreen({
           style={{ backgroundColor: palette.background }}
         >
           {screenBody}
-          {pageFooter}
+          {pageFooter?.(
+            <>
+              {sizeReply}
+              {sizeNotice}
+            </>,
+          )}
         </div>
       ) : (
         screenBody

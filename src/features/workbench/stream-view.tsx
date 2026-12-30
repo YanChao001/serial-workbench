@@ -3044,9 +3044,10 @@ export function StreamView({
       </div>
     );
   }
-  const totalsBar = (
+  const totalsBar = (terminalStatus?: ReactNode) => (
     <div className="workbench-stream-totals" aria-live="off">
       <div className="workbench-stream-status">
+        {terminalStatus}
         {frozen && <span>{labels.displayPaused}</span>}
         {frozen && pendingCount > 0 && (
           <span className="workbench-pending-count">
@@ -3596,7 +3597,7 @@ export function StreamView({
             </div>
           </div>
         </StreamContextMenu>
-        {!terminalPage && totalsBar}
+        {!terminalPage && totalsBar()}
       </div>
       <WorkbenchNotice
         inline={readDenied && readDenialInline}
