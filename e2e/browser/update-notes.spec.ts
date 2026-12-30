@@ -71,6 +71,7 @@ type UpdateNotesFixture = {
 declare global {
   interface Window {
     updateNotesFixture: UpdateNotesFixture;
+    stageRecoveryRetry?: () => Promise<RecoveryStatus>;
   }
 }
 
@@ -591,6 +592,8 @@ async function seedUpdateFixture(
                 fixture.recoveryCalls++;
                 if (fixture.recoveryCalls === 1)
                   throw { code: "STORAGE_IO", message: "fixture private path" };
+                if (window.stageRecoveryRetry)
+                  return window.stageRecoveryRetry();
                 if (fixture.holdRecovery) {
                   await new Promise<void>((resolve) => {
                     fixture.finishRecovery = resolve;
@@ -2066,6 +2069,160 @@ for (const [language, approve] of [
     ).toEqual([]);
   });
 }
+
+for (const language of ["zh", "en"] as const) {
+  test(`startup recovery settles a retry after leaving the page (${language})`, async ({
+    page,
+  }, info) => {
+    const t = language === "zh" ? zhCN : en;
+    const origin = language === "zh" ? "recovery" : "diagnostics";
+    const away = origin === "recovery" ? "diagnostics" : "recovery";
+    await page.setViewportSize({
+      width: language === "zh" ? 390 : 880,
+      height: 576,
+    });
+    const reason =
+      language === "zh" ? "无法读取原设置" : "Original settings unreadable";
+    const archiveId = "previous-recovery";
+    await seedUpdateFixture(page, {
+      language,
+      body: null,
+      theme: language === "zh" ? "dark" : "light",
+      recovery: { active: true, pending: false, reason, archiveId },
+    });
+    await page.goto("./#/recovery");
+    const schedule = page.getByRole("button", {
+      name: t["recovery.schedule"],
+      exact: true,
+    });
+    await expect(schedule).toBeVisible();
+    if (origin === "diagnostics") {
+      await page.goto("./#/diagnostics");
+      await expect(page.locator("#diagnostics-recovery")).toBeVisible();
+    }
+    await schedule.click();
+    const dialog = page.getByRole("dialog", {
+      name: t["recovery.confirmTitle"],
+    });
+    const action = dialog.getByRole("button", { name: t["recovery.confirm"] });
+    await action.press("Enter");
+    await expect(dialog.getByRole("alert")).toBeVisible();
+    await page.evaluate(() => {
+      window.updateNotesFixture.holdRecovery = true;
+    });
+    await action.press("Enter");
+    await expect(dialog.getByRole("status")).toHaveText(
+      t["recovery.preparing"],
+    );
+    await page.goto("./#/" + away);
+    await expect(dialog).toBeHidden();
+    await expect(schedule).toBeDisabled();
+    await expect(
+      page.getByRole("status").filter({ hasText: t["recovery.preparing"] }),
+    ).toBeVisible();
+    await page.evaluate(() => window.updateNotesFixture.finishRecovery?.());
+    await expect
+      .poll(() =>
+        page.evaluate(() => !!window.updateNotesFixture.finishRecovery),
+      )
+      .toBe(false);
+    const restart = page.getByRole("button", { name: t["recovery.restart"] });
+    await expect(restart).toBeEnabled();
+    await expect(restart).not.toBeFocused();
+    await page.goto("./#/" + origin);
+    await expect(page.locator("#diagnostics-recovery")).toBeVisible({
+      visible: origin === "diagnostics",
+    });
+    await expect(dialog).toBeHidden({ timeout: 2400 });
+    await expect(restart).toBeEnabled({ timeout: 2400 });
+    await expect(restart).not.toBeFocused();
+    await expect(
+      page
+        .getByRole("region", { name: t["recovery.isolated"] })
+        .getByText(reason, { exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByText(new RegExp(archiveId)).filter({ visible: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("status").filter({ hasText: t["recovery.pending"] }),
+    ).toBeVisible();
+    await page.screenshot({
+      path: info.outputPath("recovery-return-" + language + ".png"),
+    });
+    expect(
+      await page.evaluate(() => {
+        const { recoveryCalls, relaunchCalls, unexpectedCommands } =
+          window.updateNotesFixture;
+        return [recoveryCalls, relaunchCalls, unexpectedCommands];
+      }),
+    ).toEqual([2, 0, []]);
+  });
+}
+
+test("startup recovery reads the accepted retry after the requesting window closes", async ({
+  page,
+  context,
+}, info) => {
+  const closing = await context.newPage();
+  const recovery: RecoveryStatus = {
+    active: true,
+    pending: false,
+    reason: "Original settings unreadable",
+    archiveId: "preserved-originals",
+  };
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let writes = 0;
+  await closing.exposeFunction("stageRecoveryRetry", async () => {
+    writes++;
+    await held;
+    recovery.pending = true;
+    return recovery;
+  });
+  await seedUpdateFixture(closing, { body: null, language: "en", recovery });
+  await closing.goto("./#/recovery");
+  await closing
+    .getByRole("button", { name: en["recovery.schedule"], exact: true })
+    .click();
+  const dialog = closing.getByRole("dialog", {
+    name: en["recovery.confirmTitle"],
+  });
+  const action = dialog.getByRole("button", { name: en["recovery.confirm"] });
+  await action.press("Enter");
+  await expect(dialog.getByRole("alert")).toBeVisible();
+  await action.press("Enter");
+  await expect.poll(() => writes).toBe(1);
+  await expect(action).toBeDisabled();
+  await expect(dialog.getByRole("status")).toHaveText(en["recovery.preparing"]);
+  expect(
+    await closing.evaluate(() => window.updateNotesFixture.relaunchCalls),
+  ).toBe(0);
+  await closing.close();
+  release();
+  await expect.poll(() => recovery.pending).toBe(true);
+  await seedUpdateFixture(page, { body: null, language: "en", recovery });
+  await page.goto("./#/recovery");
+  const restart = page.getByRole("button", { name: en["recovery.restart"] });
+  await expect(restart).toBeEnabled();
+  await expect(restart).not.toBeFocused();
+  await expect(page.getByText(/preserved-originals/)).toBeVisible();
+  await expect(page.getByText(en["recovery.pending"])).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: en["recovery.schedule"], exact: true }),
+  ).toHaveCount(0);
+  await page.screenshot({ path: info.outputPath("reopened.png") });
+  expect(
+    await page.evaluate(() => {
+      const { recoveryCalls, relaunchCalls, unexpectedCommands } =
+        window.updateNotesFixture;
+      return [recoveryCalls, relaunchCalls, unexpectedCommands];
+    }),
+  ).toEqual([0, 0, []]);
+  expect(writes).toBe(1);
+});
 
 test("startup recovery requires a fresh Enter for restart after a delayed retry", async ({
   page,

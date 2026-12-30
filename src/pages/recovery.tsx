@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { Navigate, useLocation } from "react-router-dom";
 import { notifyMessage } from "@/lib/notifications";
 import { guardControlActivation } from "@/commands/guard-action-enter";
@@ -20,6 +20,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useI18n } from "@/providers/i18n";
+import { RecoveryContext } from "@/providers/recovery-context";
 import { useNativeResource } from "@/hooks/use-native-resource";
 import { useLatestTranslator } from "@/hooks/use-latest-translator";
 import { errorMessage, nativeErrorText } from "@/lib/native-error";
@@ -50,15 +51,20 @@ export function RecoveryContent({
   const latest = useLatestTranslator();
   const load = useCallback(() => recoveryStatus(), []);
   const {
-    data: status,
+    data,
     error: statusError,
     loading,
     reload,
     acceptNativeValue,
   } = useNativeResource(load);
+  const shared = useContext(RecoveryContext);
+  const preparing = shared?.stage === "preparing";
+  const status =
+    shared?.stage && shared.stage !== "preparing" ? shared.stage : data;
   const [error, setError] = useState<unknown>(null);
   const [recoveryError, setRecoveryError] = useState<unknown>(null);
-  const [busy, setBusy] = useState(false);
+  const [working, setWorking] = useState(false);
+  const busy = working || preparing;
   const [confirm, setConfirm] = useState(false);
   const running = useRef(false);
   const restartButton = useRef<HTMLButtonElement>(null);
@@ -91,21 +97,21 @@ export function RecoveryContent({
   async function run(action: () => Promise<void>) {
     if (busy || running.current) return;
     running.current = true;
-    setBusy(true);
+    setWorking(true);
     setError(null);
     try {
       await action();
     } catch (reason) {
-      if (mounted.current) reportError(reason);
+      if (mounted.current || confirm) reportError(reason);
     } finally {
       running.current = false;
-      if (mounted.current) setBusy(false);
+      // 缓存页隐藏时只停止副作用，待处理状态仍需收尾。
+      setWorking(false);
     }
   }
-  async function schedule() {
-    let result: RecoveryStatus;
+  async function stageOrReadBack(): Promise<RecoveryStatus> {
     try {
-      result = await stageRecovery();
+      return await stageRecovery();
     } catch (reason) {
       // 另一窗口可能已先安排恢复。只读回状态，不重放写入。
       if (
@@ -116,10 +122,20 @@ export function RecoveryContent({
         throw reason;
       const current = await recoveryStatus().catch(() => null);
       if (!current?.pending) throw reason;
-      result = current;
+      return current;
     }
-    if (!mounted.current) return;
-    acceptNativeValue(result);
+  }
+  async function schedule() {
+    shared?.setStage("preparing");
+    let result: RecoveryStatus;
+    try {
+      result = await stageOrReadBack();
+    } catch (reason) {
+      shared?.setStage(null);
+      throw reason;
+    }
+    shared?.setStage(result);
+    if (mounted.current) acceptNativeValue(result);
     setRecoveryError(null);
     setConfirm(false);
   }
@@ -213,6 +229,11 @@ export function RecoveryContent({
               </HelpTooltip>
             </h3>
           </legend>
+          {preparing && !confirm && (
+            <p role="status" className="text-sm text-muted-foreground">
+              {t("recovery.preparing")}
+            </p>
+          )}
           {pending ? (
             <>
               <p
@@ -252,7 +273,7 @@ export function RecoveryContent({
         </p>
       ) : null}
       <Dialog
-        open={confirm}
+        open={confirm && !pending}
         onOpenChange={(open) => {
           if (!busy) setConfirm(open);
         }}
