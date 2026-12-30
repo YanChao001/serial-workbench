@@ -194,7 +194,7 @@
 | P0     | Modbus 寄存器表与仪表 → 写入设备                   | [#1486](https://github.com/YanChao001/serial-workbench/pull/1486) 已验地址基准、舍入、取消、回执和回读。[#1828](https://github.com/YanChao001/serial-workbench/pull/1828) 地址与值选词不触发复核，切换设备清除候选。                                                                                                                                      |
 | P0     | Modbus 寄存器 → 监视与只读跟随                     | [#1487](https://github.com/YanChao001/serial-workbench/pull/1487) 单元号未填时换基准会改到首地址，读取出错仍显示上轮成功。已验换算后的实际请求、停止等待与焦点、换会话、错误恢复、只读换源零发送及窄窗显示。                                                                                                                                              |
 | P0     | 协议模板 → 示例、跨模式载入和恢复模拟模型          | [#1488](https://github.com/YanChao001/serial-workbench/pull/1488) 示例直接覆盖报文或要求先清空。已验 Modbus 双栏、HEX 与 JSON 互载、主站请求、模拟模型、AT、NMEA、DMX512、S.Bus 和 MIDI 的草稿保护、焦点和离线零发送。                                                                                                                                    |
-| P0     | Modbus 主站时序 → 写请求与广播                     | [#1489](https://github.com/YanChao001/serial-workbench/pull/1489) 写入和广播曾直接提交。已验四种写入功能码、地址和值、串行广播与 TCP 单元 0 的区别、长明细键盘滚动、长按、换会话、撤权和取消零发送。                                                                                                                                                      |
+| P0     | Modbus 主站时序 → 写请求与广播                     | [#1489](https://github.com/YanChao001/serial-workbench/pull/1489) 已验写入、广播、TCP 单元 0、长按、撤权与取消。[#1829](https://github.com/YanChao001/serial-workbench/pull/1829) 请求及等待参数选词期间不提交，单站和广播不串用。                                                                                                                        |
 | P1     | Modbus 主站时序 → 读取重试与结果                   | [#1490](https://github.com/YanChao001/serial-workbench/pull/1490) 原表单允许超出总等待上限，报告缺少停止原因。已验超限和串行短窗口零提交、边界提交一次、残帧与时间不足、迟到和发送未确认、按原请求统计及换配置清除。                                                                                                                                      |
 | P0     | Modbus 从站模拟 → 离线、实时与会话模板             | [#1491](https://github.com/YanChao001/serial-workbench/pull/1491) 已验启动确认、串行广播、TCP 路由、停机与旧结果隔离。[#1827](https://github.com/YanChao001/serial-workbench/pull/1827) 选词不改变启动站号，取消保留模拟值。[复验](./acceptance/protocols.md#modbus-从站模拟proto-17proto-20)。                                                           |
 | P1     | 图表与监控 → 实时字段曲线                          | [#1492](https://github.com/YanChao001/serial-workbench/pull/1492) 报警挤出曲线，窗口外报警染红历史。下移明细，区分事件与游标，标出缺帧。已验中英窄窗、长按启停、百万点、报警定位、撤权与字节交接。[#1628](https://github.com/YanChao001/serial-workbench/pull/1628) 已验单次选帧，跟踪 Orca 偶发重读。                                                    |
@@ -588,7 +588,8 @@
 | 工作台／测试套件与夹具 | P0 | 工作区菜单 → 测试套件 → 运行与停止 | 编辑套件定义时确认或取消选词，核对执行用例与导出文件 | 已验 |
 | 工作台／Modbus | P0 | Modbus 从站模拟 → 离线、实时与会话模板 | 高级模型选词期间切换寄存器表、模拟或启动，核对模型与实际生效值 | 已验 |
 | 工作台／字段与寄存器 | P0 | Modbus 寄存器表与仪表 → 写入设备 | 写入值为合法数字候选时点击复核，核对选中地址、编码字和实际请求 | 已验 |
-| 工作台／Modbus | P0 | Modbus 主站时序 → 写请求与广播 | 输入完整可解析的请求帧候选，核对单站、广播复核与直接读取的提交边界 | 待审 |
+| 工作台／Modbus | P0 | Modbus 主站时序 → 写请求与广播 | 输入完整可解析的请求帧候选，核对单站、广播复核与直接读取的提交边界 | 已验 |
+| 工作台／Modbus | P1 | Modbus 主站时序 → 读取重试与结果 | 窄窗首屏区分匹配、迟到、超时与旧结果，检查时钟标识和纳秒精度的展示层级 | 待审 |
 | 插件／插件列表与详情 | P0 | 本地插件选取、安装与恢复 | 原生选择器取消安装与恢复 | 待环境 |
 | 工作台／测试套件与夹具 | P0 | 工作区菜单 → 离线录制夹具 → 创建、运行和导出 | 原生选择器取消夹具导出 | 待环境 |
 | 工作台／诊断与自检 | P0 | 虚拟环回与实体端口接线确认 | 专用设备接线后核对环回目标 | 待环境 |

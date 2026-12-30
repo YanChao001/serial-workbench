@@ -26,7 +26,14 @@ import { useUnsavedWork } from "@/providers/unsaved-work";
 import { changedDraft, ProtocolDraftButton } from "./protocol-draft-button";
 import { ModbusWriteReview } from "./modbus-write-review";
 import { ModbusWriteValues } from "./modbus-write-values";
-import { focusDraftIssue, useDraftInput } from "./use-draft-input";
+import {
+  draftCompositionEvents,
+  focusDraftIssue,
+  keepComposition,
+  useDraftInput,
+  useDraftPreedit,
+  useSingleLinePreedit,
+} from "./use-draft-input";
 import {
   decodeModbusFrame,
   encodeModbusFrame,
@@ -197,6 +204,19 @@ export default function ModbusTimelineTool({
   const [reviewing, setReviewing] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const [issue, setIssue] = useState(false);
+  const frameDraft = useDraftPreedit(request, (text) => {
+    setRequest(text);
+    setIssue(false);
+  });
+  const timeoutDraft = useSingleLinePreedit(timeout, setTimeoutMs);
+  const lateDraft = useSingleLinePreedit(late, setLate);
+  const composing =
+    frameDraft.composing || timeoutDraft.composing || lateDraft.composing;
+  if (!access.available && composing) {
+    frameDraft.reset();
+    timeoutDraft.reset();
+    lateDraft.reset();
+  }
   const [report, setReport] = useState<
     ReturnType<typeof parseModbusTimeline> & {
       requestHex: string;
@@ -298,7 +318,7 @@ export default function ModbusTimelineTool({
   useUnsavedWork({
     id,
     label: t("workbench.timeline.title"),
-    dirty: request.trim().length > 0,
+    dirty: composing || request.trim().length > 0,
     retainAfterUnmount: false,
     discard: () => {
       action.invalidate();
@@ -322,7 +342,7 @@ export default function ModbusTimelineTool({
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!access.available || action.busy || invalidTiming) return;
+    if (composing || !access.available || action.busy || invalidTiming) return;
     if (!frame) {
       setIssue(true);
       focusDraftIssue(
@@ -342,6 +362,7 @@ export default function ModbusTimelineTool({
 
   function handleSend() {
     if (
+      composing ||
       !frame ||
       !access.available ||
       action.busy ||
@@ -443,12 +464,15 @@ export default function ModbusTimelineTool({
         </p>
       ) : (
         <form
-          className="mt-3 space-y-3"
+          className="mt-2 space-y-2"
           onSubmit={handleSubmit}
           onChange={action.clearError}
         >
-          <fieldset disabled={action.busy} className="space-y-3">
-            <div className="flex flex-wrap gap-2 [&>div]:min-w-0 [&>div]:grow">
+          <fieldset
+            disabled={action.busy}
+            className="modbus-transaction-fields"
+          >
+            <div className="modbus-route flex flex-wrap gap-2 [&>div]:min-w-0 [&>div]:grow">
               <div className="space-y-1">
                 <label htmlFor={`${id}-transport`}>
                   {t("workbench.modbus.transport")}
@@ -480,7 +504,7 @@ export default function ModbusTimelineTool({
                 </div>
               ) : null}
             </div>
-            <div className="space-y-1">
+            <div className="modbus-request space-y-1">
               <label htmlFor={`${id}-request`}>
                 {t("workbench.modbus.requestFrame")}
               </label>
@@ -491,13 +515,14 @@ export default function ModbusTimelineTool({
                 required
                 rows={2}
                 spellCheck={false}
-                value={request}
+                value={frameDraft.input.value}
+                {...draftCompositionEvents(
+                  frameDraft.composing,
+                  frameDraft.input.onCompositionChange,
+                )}
+                onChange={frameDraft.input.onChange}
                 aria-invalid={issue || undefined}
                 aria-describedby={issue ? `${id}-invalid` : undefined}
-                onChange={(event) => {
-                  setRequest(event.target.value);
-                  setIssue(false);
-                }}
               />
               {issue ? (
                 <p
@@ -514,8 +539,8 @@ export default function ModbusTimelineTool({
               ) : null}
             </div>
             {!frame?.broadcast && (
-              <div className="workbench-form-grid [&>div]:content-end">
-                <div className="space-y-1">
+              <div className="workbench-form-grid modbus-timing">
+                <div>
                   <label htmlFor={`${id}-timeout`}>
                     {t("workbench.timeline.timeout")}
                   </label>
@@ -533,8 +558,7 @@ export default function ModbusTimelineTool({
                           ? timingHint
                           : undefined
                     }
-                    value={timeout}
-                    onValueChange={setTimeoutMs}
+                    {...timeoutDraft.input}
                   />
                   {timeoutError && (
                     <p
@@ -546,7 +570,7 @@ export default function ModbusTimelineTool({
                     </p>
                   )}
                 </div>
-                <div className="space-y-1">
+                <div>
                   <label htmlFor={`${id}-late`}>
                     {t("workbench.timeline.lateWindow")}
                   </label>
@@ -560,8 +584,7 @@ export default function ModbusTimelineTool({
                       lateError ? id + "-late-error" : timingHint
                     }
                     max={3000}
-                    value={late}
-                    onValueChange={setLate}
+                    {...lateDraft.input}
                   />
                   {lateError && (
                     <p
@@ -573,7 +596,7 @@ export default function ModbusTimelineTool({
                     </p>
                   )}
                 </div>
-                <div className="space-y-1">
+                <div>
                   <label htmlFor={`${id}-retry`}>
                     {t("workbench.timeline.retry")}
                   </label>
@@ -621,7 +644,8 @@ export default function ModbusTimelineTool({
                 ref={trigger}
                 onKeyDown={guardControlActivation}
                 type="submit"
-                disabled={invalidTiming}
+                {...(composing && keepComposition)}
+                disabled={composing || invalidTiming}
                 aria-haspopup={write ? "dialog" : undefined}
                 variant={frame?.broadcast ? "destructive" : "default"}
               >
@@ -635,6 +659,7 @@ export default function ModbusTimelineTool({
                   : t("workbench.timeline.send")}
               </Button>
               <ProtocolDraftButton
+                composing={composing}
                 label={t("workbench.modbus.example")}
                 affected={[
                   changedDraft(

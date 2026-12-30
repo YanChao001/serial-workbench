@@ -353,6 +353,50 @@
 .workbench [data-tool-page] [data-protocol-tool="timeline"] > summary {
   padding: 0.125rem 0.25rem;
 }
+.workbench [data-tool-page] fieldset.modbus-transaction-fields {
+  display: grid;
+  gap: var(--app-space-2);
+  border: 0;
+  padding: 0;
+}
+.modbus-transaction-fields > * {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+.modbus-request textarea {
+  display: block;
+  field-sizing: content;
+  min-height: var(--workbench-control-size);
+  max-height: 10rem;
+  line-height: calc(var(--workbench-control-size) - 2px);
+  padding: 0 var(--app-space-2);
+}
+.modbus-timing > div {
+  display: grid;
+  grid-row: span 3;
+  grid-template-rows: subgrid;
+  row-gap: 0;
+  align-items: start;
+  min-width: 0;
+}
+.modbus-timing > div > label {
+  align-self: end;
+  margin-bottom: var(--app-space-1);
+}
+@container workbench-tool (width >= 32rem) {
+  .modbus-transaction-fields {
+    grid-template-columns: 10rem minmax(0, 1fr);
+  }
+  .modbus-route:has(> :only-child) {
+    grid-column: 1;
+  }
+  .modbus-route:has(> :only-child) + .modbus-request {
+    grid-column: 2;
+  }
+  .workbench [data-tool-page] .modbus-timing {
+    grid-template-columns: 1.45fr 1fr 1fr;
+  }
+}
 .modbus-stage,
 .modbus-master-stage,
 .modbus-panel {

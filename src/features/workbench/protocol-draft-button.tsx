@@ -20,6 +20,7 @@ import {
 import { useI18n } from "@/providers/i18n";
 
 import { dismissWorkbenchPopup } from "./workbench-dialog-exit";
+import { keepComposition } from "./use-draft-input";
 
 export function changedDraft(label: string, current: string, next: string) {
   return current.trim() !== "" && current !== next && label;
@@ -33,8 +34,10 @@ export function ProtocolDraftButton({
   destination,
   icon,
   size,
+  composing = false,
 }: {
   label: string;
+  composing?: boolean;
   size?: "sm";
   icon?: ReactNode;
   affected: (string | false)[];
@@ -69,6 +72,8 @@ export function ProtocolDraftButton({
     <>
       <Button
         type="button"
+        {...(composing && keepComposition)}
+        disabled={composing}
         size={icon ? "icon-sm" : size}
         className={icon ? "workbench-icon-button" : undefined}
         aria-label={icon ? label : undefined}

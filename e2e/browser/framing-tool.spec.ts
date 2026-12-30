@@ -2267,6 +2267,98 @@ function modbusCalls(page: Page, action: "transaction" | "slave.serve") {
   );
 }
 
+test("Modbus master never submits a candidate read frame or timing field", async ({
+  page,
+}, info) => {
+  const { view } = await openModbusTool(
+    page,
+    fixtureResult("candidate-read", { functionCode: 3, values: [42] }),
+    false,
+    "zh",
+    "timeline",
+  );
+  const request = view.getByRole("textbox", {
+    name: zhCN["workbench.modbus.requestFrame"],
+  });
+  const send = view.getByRole("button", {
+    name: zhCN["workbench.timeline.send"],
+  });
+  const read = (address: number) =>
+    Buffer.from(
+      encodeModbusFrame("rtu", "request", {
+        unitId: 1,
+        pdu: { functionCode: 3, address, quantity: 1 },
+      }),
+    );
+  await request.focus();
+  const example = view.getByRole("button", {
+    name: zhCN["workbench.modbus.example"],
+  });
+  await withComposition(page, async (compose, commit) => {
+    await compose(read(111).toString("hex"));
+    await expect(example).toBeDisabled();
+    await send.hover();
+    await page.screenshot({ path: info.outputPath("master-read-preedit.png") });
+    await confirmWhilePressed(page, send, async () => {
+      await expect(request).toBeFocused();
+      await commit(read(101).toString("hex"));
+    });
+  });
+  await expect(request).toHaveValue(read(101).toString("hex"));
+  for (const [name, confirmed] of [
+    [zhCN["workbench.timeline.timeout"], "750"],
+    [zhCN["workbench.timeline.lateWindow"], "150"],
+  ] as const) {
+    const field = view.getByRole("spinbutton", { name });
+    await field.selectText();
+    await withComposition(page, async (compose, commit) => {
+      await compose("333");
+      await send.hover();
+      await confirmWhilePressed(page, send, async () => {
+        await expect(field).toBeFocused();
+        await commit(confirmed);
+      });
+    });
+    await expect(field).toHaveValue(confirmed);
+  }
+  expect(await modbusCalls(page, "transaction")).toHaveLength(0);
+  await send.click();
+  await expect(
+    view.getByRole("region", { name: zhCN["workbench.timeline.result"] }),
+  ).toBeVisible();
+  expect(await modbusCalls(page, "transaction")).toEqual([
+    expect.objectContaining({
+      params: expect.objectContaining({
+        requestBase64: read(101).toString("base64"),
+        responseTimeoutMs: 750,
+        lateResponseWaitMs: 150,
+      }),
+    }),
+  ]);
+  const result = view.getByRole("status");
+  await expect(result).toBeInViewport({ ratio: 1 });
+  const route = view.getByRole("combobox", {
+    name: zhCN["workbench.modbus.transport"],
+  });
+  const row = await route.or(request).evaluateAll((nodes) =>
+    nodes.map((node) => {
+      const { top, height } = node.getBoundingClientRect();
+      return { top, height };
+    }),
+  );
+  expect(row).toHaveLength(2);
+  expect(row[0]).toEqual(row[1]);
+  const tops = await view
+    .getByRole("spinbutton")
+    .or(view.getByRole("combobox", { name: zhCN["workbench.timeline.retry"] }))
+    .evaluateAll((nodes) =>
+      nodes.map((node) => node.getBoundingClientRect().top),
+    );
+  expect(tops).toHaveLength(3);
+  expect(Math.max(...tops) - Math.min(...tops)).toBeLessThanOrEqual(1);
+  await page.screenshot({ path: info.outputPath("master-read.png") });
+});
+
 test("Modbus read retries respect the total window and explain an early stop", async ({
   page,
 }, info) => {
@@ -3565,7 +3657,32 @@ test("Modbus master replaces a cancelled broadcast with a single-station write",
   await page.keyboard.press("Escape");
   await expect(broadcast).toBeFocused();
   const wire = bytes(1, pdu.address, pdu.value);
-  await request.fill(wire.toString("hex"));
+  await request.selectText();
+  await withComposition(page, async (compose, commit) => {
+    await compose(wire.toString("hex"));
+    await expect(noReply).toBeVisible();
+    await broadcast.hover();
+    await confirmWhilePressed(
+      page,
+      view.locator('button[type="submit"]'),
+      async () => {
+        await expect(request).toBeFocused();
+        await commit(wire.toString("hex"));
+      },
+    );
+  });
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await request.selectText();
+  await withComposition(page, async (compose, commit) => {
+    await compose(bytes(0, 100, 23).toString("hex"));
+    await expect(noReply).toHaveCount(0);
+    await send.hover();
+    await confirmWhilePressed(page, send, async () => {
+      await expect(request).toBeFocused();
+      await commit(wire.toString("hex"));
+    });
+  });
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(noReply).toHaveCount(0);
   await expect(broadcast).toHaveCount(0);
   await expect(view.getByRole("spinbutton").first()).toBeEnabled();
