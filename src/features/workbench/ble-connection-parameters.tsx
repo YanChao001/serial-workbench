@@ -241,7 +241,7 @@ export function BleConnectionParameters({
                     )}
                   </SelectValue>
                 </SelectTrigger>
-                <SelectContent className="w-(--radix-select-trigger-width)">
+                <SelectContent>
                   {peripherals.map(({ id, name }) => (
                     <SelectItem
                       key={id}

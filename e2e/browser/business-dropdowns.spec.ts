@@ -66,14 +66,9 @@ async function popupAppearance(popup: Locator) {
 }
 
 async function expectShortOptionsWidth(popup: Locator, triggerWidth: number) {
-  const rootFontSize = await popup.evaluate((element) =>
-    Number.parseFloat(
-      getComputedStyle(element.ownerDocument.documentElement).fontSize,
-    ),
-  );
   await expect
     .poll(async () => (await popup.boundingBox())!.width)
-    .toBeCloseTo(Math.min(triggerWidth, 14 * rootFontSize), 0);
+    .toBeCloseTo(triggerWidth, 0);
 }
 
 async function selectOption(
@@ -136,7 +131,7 @@ async function workbenchRectangles(page: Page) {
   );
 }
 
-test("the workspace directory widens for a long name and wraps it inside a narrow window", async ({
+test("the workspace directory wraps long names within the field width", async ({
   page,
 }, info) => {
   const width = 420;
@@ -167,7 +162,7 @@ test("the workspace directory widens for a long name and wraps it inside a narro
   await expect(longOption).toBeVisible();
   await expect
     .poll(async () => (await popup.boundingBox())!.width)
-    .toBeGreaterThan(trigger.width);
+    .toBeCloseTo(trigger.width, 0);
   const bounds = (await popup.boundingBox())!;
   expect(bounds.x).toBeGreaterThanOrEqual(7.5);
   expect(bounds.x + bounds.width).toBeLessThanOrEqual(width - 7.5);

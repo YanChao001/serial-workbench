@@ -1814,14 +1814,23 @@
   [data-slot="popover-content"][data-layout="choices"]
 ) {
   --listbox-max-width: min(
-    var(--listbox-content-max-width),
     calc(100vw - 1rem),
     var(--listbox-available-width, 100vw)
   );
   inline-size: max-content;
+  max-inline-size: min(
+    var(--listbox-content-max-width),
+    var(--listbox-max-width)
+  );
+}
+/* 字段和列表共用两侧边线。端口详情、编码预览等多列列表可单独指定宽度。 */
+:where(
+  [data-slot="select-content"][data-align-trigger="false"],
+  [data-slot="popover-content"][data-layout="choices"][role="listbox"]
+) {
+  inline-size: var(--listbox-trigger-width, max-content);
   min-inline-size: min(
     var(--listbox-trigger-width, 0px),
-    var(--listbox-trigger-max-width),
     var(--listbox-max-width)
   );
   max-inline-size: var(--listbox-max-width);
@@ -1998,12 +2007,18 @@ html[data-active="false"]
   pointer-events: none;
 }
 :is(
-  [data-slot="popover-content"],
+  [data-slot="popover-content"]:not([data-layout="choices"]),
   [data-slot="dropdown-menu-content"],
-  [data-slot="select-content"],
   [data-slot="tooltip-content"]
 )[data-state="open"] {
   animation: app-popup-in 120ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+:is(
+  [data-slot="popover-content"]:not([data-layout="choices"]),
+  [data-slot="dropdown-menu-content"],
+  [data-slot="tooltip-content"]
+)[data-state="closed"] {
+  animation: app-popup-out 90ms ease-in both;
 }
 :is(
   [data-slot="popover-content"],
@@ -2011,7 +2026,6 @@ html[data-active="false"]
   [data-slot="select-content"],
   [data-slot="tooltip-content"]
 )[data-state="closed"] {
-  animation: app-popup-out 90ms ease-in both;
   pointer-events: none;
 }
 /* 工具类在后层设置动画名。仅缩短到 1ms 仍会让退场的弹层持有键盘焦点。 */

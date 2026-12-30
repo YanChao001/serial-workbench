@@ -860,16 +860,8 @@ for (const { appMotion, systemMotion, ...sample } of [
     const directory = page.getByRole("listbox");
     await expect(directory).toBeVisible();
     expect(await frame()).toEqual(baseFrame);
-    const rootFontSize = await page
-      .locator("html")
-      .evaluate((element) =>
-        Number.parseFloat(getComputedStyle(element).fontSize),
-      );
     const directoryBounds = (await directory.boundingBox())!;
-    expect(directoryBounds.width).toBeCloseTo(
-      Math.min(pickerBounds.width, 14 * rootFontSize),
-      0,
-    );
+    expect(directoryBounds.width).toBeCloseTo(pickerBounds.width, 0);
     expect(Math.abs(directoryBounds.x - pickerBounds.x)).toBeLessThanOrEqual(1);
     if (sample.width === 880)
       await page.screenshot({
@@ -1092,6 +1084,11 @@ for (const { appMotion, systemMotion, ...sample } of [
     }
     expect(await frame()).toEqual(baseFrame);
     const iconBounds = (await iconPicker.boundingBox())!;
+    const rootFontSize = await page
+      .locator("html")
+      .evaluate((element) =>
+        Number.parseFloat(getComputedStyle(element).fontSize),
+      );
     expect(iconBounds.width).toBeCloseTo(16 * rootFontSize, 0);
     expect(iconBounds.x).toBeGreaterThanOrEqual(7.5);
     expect(iconBounds.x + iconBounds.width).toBeLessThanOrEqual(

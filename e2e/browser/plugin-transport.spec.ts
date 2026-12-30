@@ -1331,6 +1331,69 @@ test("TCP client checks pasted address and port before any request", async ({
   ]);
 });
 
+test("TCP role list follows the field without horizontal animation", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 1120, height: 740 });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await seedWorkbenchFixture(page, {
+    device: builtinTcp,
+    language: "zh",
+    theme: "dark",
+    motion: "full",
+  });
+  await page.goto("./#/");
+  await page
+    .getByRole("button", {
+      name: `${zhCN["workbench.open"]} ${zhCN["tcpConnection.title"]}`,
+      exact: true,
+    })
+    .click();
+  const dialog = page.getByRole("dialog", {
+    name: zhCN["tcpConnection.title"],
+  });
+  const role = dialog.getByRole("combobox", {
+    name: zhCN["tcpConnection.role"],
+  });
+  await expect(role).toBeVisible();
+  await dialog.evaluate(async (el) => {
+    await Promise.all(
+      el.getAnimations().map((animation) => animation.finished),
+    );
+  });
+  const field = (await role.boundingBox())!;
+  await role.press("ArrowDown");
+  const list = page.getByRole("listbox");
+  await expect(list).toBeVisible();
+  const widths = await list.evaluate(async (element) => {
+    const samples = [element.getBoundingClientRect().width];
+    for (let i = 0; i < 10; i++) {
+      await new Promise(requestAnimationFrame);
+      samples.push(element.getBoundingClientRect().width);
+    }
+    return samples;
+  });
+  await page.screenshot({ path: info.outputPath("tcp-role.png") });
+  const bounds = (await list.boundingBox())!;
+  expect(bounds.width).toBeCloseTo(field.width, 0);
+  expect(Math.abs(bounds.x - field.x)).toBeLessThanOrEqual(1);
+  expect(Math.max(...widths) - Math.min(...widths)).toBeLessThanOrEqual(0.5);
+  await page.keyboard.press("Escape");
+  await expect(role).toBeFocused();
+  await page.setViewportSize({ width: 390, height: 530 });
+  const narrow = (await role.boundingBox())!;
+  await role.click();
+  await expect(list).toBeVisible();
+  expect((await list.boundingBox())!.width).toBeCloseTo(narrow.width, 0);
+  await page.screenshot({ path: info.outputPath("tcp-role-narrow.png") });
+  await page.keyboard.press("Escape");
+  await expect(role).toBeFocused();
+  await expect(dialog).toBeVisible();
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
 test("the narrow Chinese TCP client keeps an editable draft after a Host failure", async ({
   page,
 }, info) => {
