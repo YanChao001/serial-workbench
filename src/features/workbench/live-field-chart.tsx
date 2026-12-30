@@ -2,7 +2,8 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { DashboardPage } from "@serial-workbench/contracts";
 import { DashboardView } from "./dashboard-view";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, Pause } from "lucide-react";
+import { LiveChartCursor } from "./live-chart-cursor";
 import { guardActionEnter } from "@/commands/guard-action-enter";
 import { GuardedActionButton } from "./guarded-action-button";
 import { isImeKey } from "@/commands/shortcuts";
@@ -483,6 +484,11 @@ export function LiveFieldChart({
               : "workbench.fieldChart.livePause",
           )}
         </Button>
+        {paused && frame && (
+          <span id={id + "-paused"} className="text-xs text-muted-foreground">
+            {t("workbench.fieldChart.pausedSampling")}
+          </span>
+        )}
         <span
           role="status"
           aria-live={notice || !retained ? live : "off"}
@@ -622,7 +628,6 @@ export function LiveFieldChart({
             {preview.traces.map((trace, index) => {
               const x = (position: number) =>
                 chartFrameX(position, preview.start, preview.end);
-              const cursorX = x(frame.index);
               const marks =
                 alarm.history?.field === trace.id &&
                 trace.minimum !== undefined &&
@@ -700,15 +705,7 @@ export function LiveFieldChart({
                         vectorEffect="non-scaling-stroke"
                       />
                     )}
-                    <line
-                      x1={cursorX}
-                      x2={cursorX}
-                      y1="4"
-                      y2="92"
-                      stroke="currentColor"
-                      strokeDasharray="4 4"
-                      opacity="0.65"
-                    />
+                    <LiveChartCursor preview={preview} />
                     <path
                       d={trace.path}
                       fill="none"
@@ -784,24 +781,25 @@ export function LiveFieldChart({
               <span id={id + "-cursor-label"}>
                 {t("workbench.fieldChart.cursor")}
               </span>
+              {paused && (
+                <span
+                  title={t("workbench.fieldChart.pausedSampling")}
+                  className="self-center"
+                >
+                  <Pause className="size-3.5" aria-hidden="true" />
+                </span>
+              )}
               <span className="font-medium tabular-nums">
                 {t("workbench.fieldChart.frame", {
                   value: number.format(frame.index + 1),
                 })}
               </span>
-              {paused && (
-                <span
-                  id={id + "-paused"}
-                  className="text-xs text-muted-foreground"
-                >
-                  {t("workbench.fieldChart.pausedSampling")}
-                </span>
-              )}
             </div>
             <Slider
               ref={slider}
               id={id + "-cursor"}
               aria-labelledby={id + "-cursor-label"}
+              aria-describedby={paused ? id + "-paused" : undefined}
               min={preview.start}
               max={preview.end - 1}
               value={[frame.index]}

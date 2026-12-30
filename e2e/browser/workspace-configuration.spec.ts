@@ -628,6 +628,141 @@ test("dashboard pages follow a single explicitly started chart reader by field I
   );
 });
 
+test("narrow dashboard keeps units and exponents visible while follow is paused", async ({
+  page,
+}, info) => {
+  const view = meterWorkspace.views[0]!;
+  const fields = ["voltage", "current"].map((id, index) => ({
+    id,
+    kind: "integer",
+    byteOffset: index * 4,
+    width: 4,
+    order: "big",
+    unit: index ? "microamperes/channel" : "microvolts/channel",
+  }));
+  const chart = {
+    ...view.chart!,
+    definition: JSON.stringify({ version: "1", byteLength: 8, fields }),
+    pages: [
+      {
+        name: "Supply",
+        widgets: [
+          { slot: 0, kind: "value", field: "voltage" },
+          { slot: 11, kind: "trend", field: "current" },
+        ],
+      },
+    ] satisfies DashboardPage[],
+  };
+  const bytes = [255, 255, 255, 255, 128, 0, 0, 0];
+  const { dialog, rx } = await openVerifiedFrame(page, bytes, {
+    workspace: { ...meterWorkspace, views: [{ ...view, chart }] },
+    fixedOnly: true,
+    theme: "dark",
+  });
+  await dialog.getByRole("button", { name: "Load workspace chart" }).click();
+  await dialog.getByText("Live field chart", { exact: true }).click();
+  const dashboard = dialog.getByRole("region", {
+    name: "Dashboard",
+    exact: true,
+  });
+  await page.evaluate(() => {
+    window.workbenchFixture.automationCursorPosition = "3";
+  });
+  await dialog
+    .getByRole("button", { name: "Start sampling", exact: true })
+    .click();
+  const readers = () =>
+    page.evaluate(() => window.workbenchFixture.rawSubscriptions);
+  await expect.poll(readers).toHaveLength(2);
+  const active = await readers();
+  const emit = async (sequence: number, payload: number[]) => {
+    expect(
+      await page.evaluate(
+        ({ item, id }) =>
+          window.workbenchFixture.emitRaw([item], undefined, id),
+        {
+          item: rx(sequence, (sequence - 3) * 8, payload),
+          id: active[1]!,
+        },
+      ),
+    ).toBe(1);
+  };
+  await emit(3, bytes);
+  const outputs = dashboard.locator("output");
+  await expect(outputs).toHaveText(["4.294967295E9", "2.147483648E9"]);
+  await dialog.getByRole("button", { name: "Pause chart follow" }).click();
+  await emit(4, [0, 0, 0, 12, 0, 0, 0, 34]);
+  await expect(dialog.getByText("2 retained / 2 sampled")).toBeVisible();
+  await expect(outputs).toHaveText(["4.294967295E9", "2.147483648E9"]);
+  const resume = dialog.getByRole("button", { name: "Resume chart follow" });
+  const trend = dashboard.getByRole("img", { name: "Trend for current" });
+  const plot = dialog.getByRole("img", { name: "Live trace for current" });
+  const cursor = dialog.getByRole("slider", {
+    name: en["workbench.fieldChart.cursor"],
+  });
+  await expect(cursor).toHaveAccessibleDescription(
+    en["workbench.fieldChart.pausedSampling"],
+  );
+  for (const graph of [trend, plot])
+    await expect(graph.locator("line")).toHaveAttribute("x1", "16");
+  for (const { id, unit } of fields)
+    await expect(dashboard.getByText(id + " (" + unit + ")")).toBeVisible();
+  await resume.scrollIntoViewIfNeeded();
+  await dashboard.screenshot({ path: info.outputPath("narrow-readings.png") });
+  await page.screenshot({ path: info.outputPath("narrow-pause.png") });
+  const clipped = await dashboard
+    .locator("[data-dashboard-slot] > :is(span,output)")
+    .evaluateAll((nodes) =>
+      nodes
+        .filter(
+          (node) =>
+            node.scrollWidth > node.clientWidth + 1 ||
+            node.scrollHeight > node.clientHeight + 1,
+        )
+        .map((node) => node.textContent),
+    );
+  expect(clipped).toEqual([]);
+  await expect(
+    dialog.getByText(en["workbench.fieldChart.pausedSampling"]),
+  ).toBeInViewport();
+  await expect(resume).toHaveAccessibleDescription(
+    en["workbench.fieldChart.pausedSampling"],
+  );
+  const cards = dashboard.locator("[data-dashboard-slot]");
+  const columns = () =>
+    cards.evaluateAll((nodes) =>
+      nodes.map((node) => getComputedStyle(node).gridColumnStart),
+    );
+  expect(await columns()).toEqual(["auto", "auto"]);
+  const rowDistance = () =>
+    cards.evaluateAll(
+      ([first, last]) =>
+        last!.getBoundingClientRect().top - first!.getBoundingClientRect().top,
+    );
+  expect(await rowDistance()).toBe(0);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect.poll(columns).toEqual(["1", "4"]);
+  // 第 12 格在第三行，第二行即便没有控件也要保留。
+  expect(await rowDistance()).toBeGreaterThanOrEqual(
+    2 * (await cards.first().boundingBox())!.height,
+  );
+  await dashboard.screenshot({ path: info.outputPath("wide-readings.png") });
+  await resume.click();
+  await expect(outputs).toHaveText(["12", "34"]);
+  for (const graph of [trend, plot])
+    await expect(graph.locator("line")).toHaveAttribute("x1", "624");
+  await expect(
+    dialog.getByText(en["workbench.fieldChart.pausedSampling"]),
+  ).toHaveCount(0);
+  expect(await readers()).toEqual(active);
+  expect(
+    await page.evaluate(() => {
+      const { workspaceWrites, sentBytes } = window.workbenchFixture;
+      return { workspaceWrites, sentBytes };
+    }),
+  ).toEqual({ workspaceWrites: [], sentBytes: [] });
+});
+
 test("a saved workspace chart can be loaded before connecting without starting I/O", async ({
   page,
 }) => {

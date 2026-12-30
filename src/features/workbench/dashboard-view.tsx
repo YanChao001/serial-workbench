@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import type { DashboardPage } from "@serial-workbench/contracts";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/providers/i18n";
+import { LiveChartCursor } from "./live-chart-cursor";
 import type { LiveChartPreview } from "./live-field-chart-model";
 
 export function DashboardView({
@@ -22,7 +23,7 @@ export function DashboardView({
   if (!page) return null;
   return (
     <section
-      className="mt-3 grid min-w-0 gap-2"
+      className="@container mt-3 grid min-w-0 gap-2"
       aria-label={t("workbench.dashboard.liveTitle")}
     >
       <div className="flex flex-wrap items-center gap-1">
@@ -52,7 +53,7 @@ export function DashboardView({
           {t("workbench.dashboard.liveEmpty")}
         </p>
       ) : (
-        <div className="grid auto-rows-[7rem] grid-cols-[repeat(4,minmax(4.75rem,1fr))] gap-2 overflow-x-auto">
+        <div className="grid auto-rows-[minmax(7rem,auto)] grid-cols-1 gap-2 @[19rem]:grid-cols-2 @[38rem]:grid-cols-4">
           {page.widgets.map(({ field, kind, slot }) => {
             // 通道可临时增删、重排，只按当前快照的字段 ID 找读数和路径。
             const index =
@@ -69,16 +70,17 @@ export function DashboardView({
               <div
                 key={slot}
                 data-dashboard-slot={slot}
-                className="flex min-w-0 flex-col gap-1 rounded-md border bg-muted/30 p-2"
-                style={{
-                  gridColumn: (slot % 4) + 1,
-                  gridRow: Math.floor(slot / 4) + 1,
-                }}
+                className="flex min-w-0 flex-col gap-1 rounded-md border bg-muted/30 p-2 wrap-anywhere @[38rem]:col-start-(--slot-column) @[38rem]:row-start-(--slot-row)"
+                // 窄窗按格号紧排，宽窗还原已保存的四列坐标。
+                style={
+                  {
+                    order: slot,
+                    "--slot-column": (slot % 4) + 1,
+                    "--slot-row": Math.floor(slot / 4) + 1,
+                  } as CSSProperties
+                }
               >
-                <span
-                  className="truncate text-xs text-muted-foreground"
-                  title={label}
-                >
+                <span className="text-xs text-muted-foreground" title={label}>
                   {label}
                 </span>
                 <output
@@ -89,21 +91,22 @@ export function DashboardView({
                   title={display}
                   className={
                     kind === "value"
-                      ? "my-auto truncate font-mono text-lg font-semibold"
-                      : "truncate font-mono text-sm"
+                      ? "my-auto font-mono text-base font-semibold"
+                      : "font-mono text-sm"
                   }
                 >
                   {display}
                 </output>
-                {kind === "trend" && trace?.path && (
+                {kind === "trend" && preview && trace?.path && (
                   <svg
                     role="img"
                     aria-label={t("workbench.dashboard.liveTrend", { field })}
                     viewBox="0 0 640 96"
                     data-surface="artwork"
-                    className="min-h-0 w-full flex-1 text-primary"
+                    className="min-h-8 w-full flex-1 text-primary"
                     preserveAspectRatio="none"
                   >
+                    <LiveChartCursor preview={preview} />
                     <path
                       d={trace.path}
                       fill="none"
