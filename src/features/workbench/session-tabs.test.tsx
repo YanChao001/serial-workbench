@@ -156,7 +156,8 @@ it("窗口内释放、位移不足、取消、捕获丢失、禁用和目标切�
   fireEvent.blur(button);
   up();
   down();
-  fireEvent.keyDown(button, { key: "Escape" });
+  expect(fireEvent.keyDown(button, { key: "Escape" })).toBe(false);
+  expect(fireEvent.keyDown(button, { key: "Escape" })).toBe(true);
   up();
   down();
   fireEvent.pointerMove(button, { clientX: -10 });

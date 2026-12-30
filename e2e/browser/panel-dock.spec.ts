@@ -233,6 +233,80 @@ test("narrow receive handle explains both sides and cancelling a drag leaves the
   await expectNoSend(page);
 });
 
+for (const panel of ["Send", "Receive"] as const) {
+  test(`cancelling a ${panel} drag keeps fullscreen and releases capture before the menu`, async ({
+    page,
+  }, info) => {
+    await openBench(page);
+    const shell = page.locator(".app-shell");
+    const draft = page.getByRole("textbox", {
+      name: "Send draft",
+      exact: true,
+    });
+    await draft.fill("KEEP unsent");
+    await draft.press("F11");
+    await expect(shell).toHaveClass(/app-shell-immersive/);
+    const handle = page.getByRole("button", {
+      name: panel + " panel layout",
+      exact: true,
+    });
+    const panels = page.locator(".workbench-panels");
+    const area = (await panels.boundingBox())!;
+    const capture = await handle.evaluateHandle((node) => {
+      let pointer: number | undefined;
+      node.addEventListener(
+        "gotpointercapture",
+        (event) => {
+          pointer = (event as PointerEvent).pointerId;
+        },
+        { once: true },
+      );
+      return () => pointer !== undefined && node.hasPointerCapture(pointer);
+    });
+    const preview = page.locator("[data-panel-drop]");
+    await handle.hover();
+    await page.mouse.down();
+    try {
+      await page.mouse.move(
+        area.x + area.width - 10,
+        area.y + area.height / 2,
+        { steps: 6 },
+      );
+      await expect(preview).toBeVisible();
+      expect(await capture.evaluate((read) => read())).toBe(true);
+      await handle.dispatchEvent("keydown", { key: "Escape", keyCode: 229 });
+      await expect(preview).toBeVisible();
+      await page.keyboard.down("Escape");
+      await page.keyboard.down("Escape");
+      await page.keyboard.up("Escape");
+      await expect(preview).toHaveCount(0);
+      expect(await capture.evaluate((read) => read())).toBe(false);
+      await expect(handle).toBeFocused();
+      await expect(shell).toHaveClass(/app-shell-immersive/);
+    } finally {
+      await page.mouse.up();
+      await capture.dispose();
+    }
+    await page.keyboard.press("ArrowDown");
+    const menu = page.getByRole("menu");
+    await expect(menu).toBeVisible();
+    await page.screenshot({
+      path: info.outputPath("cancel-" + panel + ".png"),
+    });
+    await page.keyboard.press("Escape");
+    await expect(handle).toBeFocused();
+    await expect(shell).toHaveClass(/app-shell-immersive/);
+    await expect(panels).toHaveAttribute("data-send-dock", "bottom");
+    await expect(draft).toHaveValue("KEEP unsent");
+    await page.keyboard.press("Escape");
+    await expect(shell).not.toHaveClass(/app-shell-immersive/);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.fullscreenChanges),
+    ).toEqual([true, false]);
+    await expectNoSend(page);
+  });
+}
+
 test("quick actions take focus without committing a panel drag behind the dialog", async ({
   page,
 }, info) => {

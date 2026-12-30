@@ -21,6 +21,7 @@ import {
 import {
   guardControlActivation,
   guardDragKey,
+  listenForDragEscape,
 } from "@/commands/guard-action-enter";
 import { useI18n } from "@/providers/i18n";
 import { WorkbenchIconButton } from "./workbench-icon-button";
@@ -187,14 +188,11 @@ export function PanelDockHandle({
   }
   useLayoutEffect(() => {
     setOpen(false);
-    function escape(event: KeyboardEvent) {
-      if (event.key === "Escape") cancel();
-    }
-    window.addEventListener("keydown", escape);
+    const stopEscape = listenForDragEscape(drag, cancel);
     window.addEventListener("blur", cancel);
     window.addEventListener("resize", cancel);
     return () => {
-      window.removeEventListener("keydown", escape);
+      stopEscape();
       window.removeEventListener("blur", cancel);
       window.removeEventListener("resize", cancel);
       cancel();

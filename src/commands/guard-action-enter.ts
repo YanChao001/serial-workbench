@@ -1,5 +1,25 @@
-import type { KeyboardEvent } from "react";
+import type { KeyboardEvent, RefObject } from "react";
 import { isInitialShortcutPress } from "./shortcuts";
+
+// 在文档分派退出全屏等命令之前，只让本次拖动消费独立按下的 Esc。
+export function listenForDragEscape(
+  drag: RefObject<unknown>,
+  cancel: () => void,
+) {
+  function escape(event: globalThis.KeyboardEvent) {
+    if (
+      !drag.current ||
+      event.key !== "Escape" ||
+      !isInitialShortcutPress(event)
+    )
+      return;
+    event.preventDefault();
+    event.stopPropagation();
+    cancel();
+  }
+  window.addEventListener("keydown", escape, true);
+  return () => window.removeEventListener("keydown", escape, true);
+}
 
 // 指针仍在决定落点时，不让键盘同时触发同一控件。空格可能在松键时才合成点击。
 export function guardDragKey(

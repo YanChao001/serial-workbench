@@ -4,7 +4,11 @@ import type {
   DashboardWidget,
   WorkspaceChartBinding,
 } from "@serial-workbench/contracts";
-import { guardActionEnter, guardDragKey } from "@/commands/guard-action-enter";
+import {
+  guardActionEnter,
+  guardDragKey,
+  listenForDragEscape,
+} from "@/commands/guard-action-enter";
 import { ChartConfirmation, ChartEditDialog } from "./chart-edit-dialog";
 import { Button } from "@/components/ui/button";
 
@@ -234,16 +238,10 @@ function PageEditor({
   }
   const [over, setOver] = useState<number>();
   useLayoutEffect(() => {
-    function escape(event: KeyboardEvent) {
-      if (!drag.current || event.key !== "Escape") return;
-      event.preventDefault();
-      event.stopPropagation();
-      cancelDrag();
-    }
-    window.addEventListener("keydown", escape, true);
+    const stopEscape = listenForDragEscape(drag, cancelDrag);
     window.addEventListener("blur", cancelDrag);
     return () => {
-      window.removeEventListener("keydown", escape, true);
+      stopEscape();
       window.removeEventListener("blur", cancelDrag);
       cancelDrag();
     };
