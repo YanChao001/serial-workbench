@@ -2,6 +2,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type ChangeEvent,
   type FocusEvent,
   type PointerEvent,
 } from "react";
@@ -17,6 +18,27 @@ export const keepComposition = {
     event.currentTarget.parentElement?.setPointerCapture(event.pointerId);
   },
 } as const;
+
+// 临时候选只写回编辑框。确认后才更新定义，以免预览、参数绑定和执行读取拼写。
+export function useDraftPreedit(value: string, commit: (text: string) => void) {
+  const [preedit, setPreedit] = useState<string>();
+  const composing = preedit !== undefined;
+  return {
+    composing,
+    reset: () => setPreedit(undefined),
+    input: {
+      value: preedit ?? value,
+      onCompositionChange(active: boolean, text: string) {
+        setPreedit(active ? text : undefined);
+        if (!active && text !== value) commit(text);
+      },
+      onChange({ currentTarget }: ChangeEvent<HTMLTextAreaElement>) {
+        if (composing) setPreedit(currentTarget.value);
+        else commit(currentTarget.value);
+      },
+    },
+  };
+}
 
 export function useDraftComposition(onStart?: () => void) {
   const [composing, setComposing] = useState(false);

@@ -16,7 +16,11 @@ import {
 import { formatHex, HostRequestError } from "@serial-workbench/host-client";
 import { sameTarget } from "@/lib/host-target";
 import { isOperationActive } from "@/lib/operation-state";
-import { useDraftInput } from "./use-draft-input";
+import {
+  keepComposition,
+  useDraftInput,
+  useDraftPreedit,
+} from "./use-draft-input";
 import { useFileActionFocus } from "./use-file-action-focus";
 import {
   guardActionEnter,
@@ -359,6 +363,11 @@ export function CommandSequenceTool({
     setFileIssue(undefined);
     onDraftChange((previous) => ({ ...previous, definition: value }));
   };
+  const {
+    composing,
+    input: definitionInput,
+    reset: resetPreedit,
+  } = useDraftPreedit(definition, setDefinition);
   const [run, setRun] = useState<Run>({ phase: "idle" });
   const [submittedAssertions, setSubmittedAssertions] = useState<{
     operationId: string;
@@ -601,9 +610,12 @@ export function CommandSequenceTool({
   useUnsavedWork({
     id,
     label: t("commandSequence.definition"),
-    dirty: definition !== saved,
+    dirty: composing || definition !== saved,
     retainAfterUnmount: false,
-    discard: () => setDefinition(saved),
+    discard: () => {
+      resetPreedit();
+      setDefinition(saved);
+    },
   });
 
   // 先登记编辑器的离开保护，再释放录制器里的原稿。
@@ -612,7 +624,7 @@ export function CommandSequenceTool({
   }, [onDraftRegistered]);
 
   function reviewCredentials() {
-    if (packet) return;
+    if (packet || composing) return;
     if (
       !access ||
       restriction ||
@@ -644,7 +656,14 @@ export function CommandSequenceTool({
   }
 
   async function start(review?: CredentialReview) {
-    if (!access || !actionId || busy || command.current || fileRequest.current)
+    if (
+      !access ||
+      !actionId ||
+      composing ||
+      busy ||
+      command.current ||
+      fileRequest.current
+    )
       return;
     const lookup = !!review?.packet && review.receipt !== "missing";
     if (review) {
@@ -1034,7 +1053,8 @@ export function CommandSequenceTool({
 
   async function save() {
     const signal = lifetime.current?.signal;
-    if (!plan || !signal || fileRequest.current || command.current) return;
+    if (composing || !plan || !signal || fileRequest.current || command.current)
+      return;
     triggerRef.current = document.getElementById(id + "-save");
     setFileIssue(undefined);
     fileRequest.current = true;
@@ -1117,8 +1137,7 @@ export function CommandSequenceTool({
               disabled={busy}
               aria-invalid={!!error}
               aria-describedby={error ? id + "-error" : undefined}
-              value={definition}
-              onChange={(event) => setDefinition(event.currentTarget.value)}
+              {...definitionInput}
             />
             {error && (
               <div id={id + "-error"} className="text-sm text-destructive">
@@ -1156,7 +1175,8 @@ export function CommandSequenceTool({
                 type="button"
                 variant="outline"
                 size="sm"
-                disabled={busy}
+                {...(composing && keepComposition)}
+                disabled={busy || composing}
                 id={id + "-open"}
                 aria-describedby={
                   fileIssue?.action === "open" ? id + "-file-error" : undefined
@@ -1169,7 +1189,8 @@ export function CommandSequenceTool({
                 type="button"
                 variant="outline"
                 size="sm"
-                disabled={busy || !plan}
+                {...(composing && keepComposition)}
+                disabled={busy || composing || !plan}
                 id={id + "-save"}
                 aria-describedby={
                   fileIssue?.action === "save" ? id + "-file-error" : undefined
@@ -1184,7 +1205,8 @@ export function CommandSequenceTool({
                 type="button"
                 variant="ghost"
                 size="sm"
-                disabled={busy}
+                {...(composing && keepComposition)}
+                disabled={busy || composing}
                 onClick={() =>
                   void replaceDefinition(() => setDefinition(example))
                 }
@@ -1590,7 +1612,8 @@ export function CommandSequenceTool({
               type="button"
               ref={startButton}
               size="sm"
-              disabled={!actionId || busy}
+              {...(composing && keepComposition)}
+              disabled={!actionId || busy || composing}
               onClick={() => {
                 if (access && packet) {
                   void start({
@@ -1606,6 +1629,7 @@ export function CommandSequenceTool({
             </Button>
           ) : (
             <ScheduleStartButton
+              composing={composing}
               inputs={[definition, values, currentFiles, credentialNames]}
               ref={startButton}
               access={access}
