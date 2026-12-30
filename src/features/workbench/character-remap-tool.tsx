@@ -10,7 +10,7 @@ import type { StreamItem, TextEncoding } from "@serial-workbench/contracts";
 import { guardControlActivation } from "@/commands/guard-action-enter";
 import { OptionsSelect } from "@/components/options-select";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { SingleLineDraftInput } from "@/components/single-line-draft-input";
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useEncodingDetection } from "@/hooks/use-encoding-detection";
@@ -18,6 +18,7 @@ import { createTextDecoder } from "@/lib/text-encoding";
 import { useI18n } from "@/providers/i18n";
 import { useUnsavedWork } from "@/providers/unsaved-work";
 import { receiveTextSample } from "./encoding-sample";
+import { draftCompositionEvents, keepComposition } from "./use-draft-input";
 import {
   characterRemapLimits,
   remapCharacters,
@@ -120,6 +121,10 @@ export function CharacterRemapTool({
   const addReplacement = useRef<HTMLButtonElement>(null);
   const focusRow = useRef<number | "add" | null>(null);
   const [direction, setDirection] = useState<Direction>("rx");
+  const [preedit, setPreedit] = useState<{ id: string; text: string }>();
+  const [rejected, setRejected] = useState<string>();
+  const composing = !!preedit;
+  const guard = composing ? keepComposition : undefined;
   const [drafts, setDrafts] = useState(() => ({
     rx: draftFromRules(appliedReceive),
     tx: draftFromRules(appliedSend),
@@ -135,11 +140,13 @@ export function CharacterRemapTool({
         : document.getElementById(id + "-" + row + "-source");
     control?.focus();
   }, [draft.replacements, id]);
-  const change = (patch: Partial<RemapDraft>) =>
+  const change = (patch: Partial<RemapDraft>) => {
+    setRejected(undefined);
     setDrafts((current) => ({
       ...current,
       [direction]: { ...current[direction], ...patch },
     }));
+  };
   const rules = rulesOf(draft);
   const applied = direction === "rx" ? appliedReceive : appliedSend;
   const apply = direction === "rx" ? onApplyReceive : onApplySend;
@@ -249,10 +256,15 @@ export function CharacterRemapTool({
     >
       <ToggleGroup
         type="single"
+        disabled={composing}
+        {...guard}
         value={direction}
         aria-label={t("characterRemap.direction")}
         onValueChange={(value) => {
-          if (value === "rx" || value === "tx") setDirection(value);
+          if (value === "rx" || value === "tx") {
+            setRejected(undefined);
+            setDirection(value);
+          }
         }}
       >
         <ToggleGroupItem value="rx">
@@ -265,6 +277,7 @@ export function CharacterRemapTool({
         <div className="workbench-form-grid">
           <Field label={t("characterRemap.newline")} id={id + "-newline"}>
             <OptionsSelect
+              disabled={composing}
               id={id + "-newline"}
               value={draft.newline}
               options={newlineOptions}
@@ -273,6 +286,7 @@ export function CharacterRemapTool({
           </Field>
           <Field label={t("characterRemap.backspace")} id={id + "-backspace"}>
             <OptionsSelect
+              disabled={composing}
               id={id + "-backspace"}
               value={draft.backspace}
               options={backspaceOptions}
@@ -281,6 +295,7 @@ export function CharacterRemapTool({
           </Field>
           <Field label={t("characterRemap.case")} id={id + "-case"}>
             <OptionsSelect
+              disabled={composing}
               id={id + "-case"}
               value={draft.letterCase}
               options={caseOptions}
@@ -299,10 +314,12 @@ export function CharacterRemapTool({
             </h3>
             <Button
               ref={addReplacement}
+              {...guard}
               type="button"
               size="sm"
               variant="outline"
               disabled={
+                composing ||
                 draft.replacements.length >= characterRemapLimits.replacements
               }
               onClick={() => {
@@ -322,55 +339,61 @@ export function CharacterRemapTool({
           {draft.replacements.map((value, index) => {
             const row = id + "-" + value.id;
             const issue = rowIssues.find((entry) => entry.row === index)?.code;
-            const sourceInvalid = issue === "source" || issue === "duplicate";
+            const rejectedRow =
+              rejected === row + "-source" || rejected === row + "-replacement";
             return (
               <div key={value.id} className="space-y-1.5">
                 <div className="workbench-remap-row">
-                  <Field
-                    label={t("characterRemap.source")}
-                    id={row + "-source"}
-                  >
-                    <Input
-                      id={row + "-source"}
-                      className="font-mono"
-                      spellCheck={false}
-                      value={value.source}
-                      aria-invalid={sourceInvalid}
-                      aria-describedby={
-                        sourceInvalid ? row + "-issue" : undefined
-                      }
-                      onChange={(event) =>
-                        updateRow(value.id, "source", event.currentTarget.value)
-                      }
-                    />
-                  </Field>
-                  <Field
-                    label={t("characterRemap.replacement")}
-                    id={row + "-replacement"}
-                  >
-                    <Input
-                      id={row + "-replacement"}
-                      className="font-mono"
-                      spellCheck={false}
-                      value={value.replacement}
-                      aria-invalid={issue === "replacement"}
-                      aria-describedby={
-                        issue === "replacement" ? row + "-issue" : undefined
-                      }
-                      onChange={(event) =>
-                        updateRow(
-                          value.id,
-                          "replacement",
-                          event.currentTarget.value,
-                        )
-                      }
-                    />
-                  </Field>
+                  {(["source", "replacement"] as const).map((field) => {
+                    const fieldId = row + "-" + field;
+                    const invalid =
+                      field === "source"
+                        ? issue === "source" || issue === "duplicate"
+                        : issue === "replacement";
+                    const candidate =
+                      preedit?.id === fieldId ? preedit : undefined;
+                    function edit(active: boolean, text: string) {
+                      setRejected(undefined);
+                      setPreedit(active ? { id: fieldId, text } : undefined);
+                      if (!active && text !== value[field])
+                        updateRow(value.id, field, text);
+                    }
+                    return (
+                      <Field
+                        key={field}
+                        label={t(`characterRemap.${field}`)}
+                        id={fieldId}
+                      >
+                        <SingleLineDraftInput
+                          id={fieldId}
+                          type="text"
+                          className="font-mono"
+                          spellCheck={false}
+                          value={candidate?.text ?? value[field]}
+                          aria-invalid={invalid}
+                          aria-describedby={
+                            rejected === fieldId
+                              ? row + "-rejected"
+                              : invalid
+                                ? row + "-issue"
+                                : undefined
+                          }
+                          allowInlineControls
+                          clearOnReject={false}
+                          onRejected={() => setRejected(fieldId)}
+                          onValueChange={(text) => edit(!!candidate, text)}
+                          {...draftCompositionEvents(!!candidate, edit)}
+                        />
+                      </Field>
+                    );
+                  })}
                   <Button
                     type="button"
                     variant="outline"
                     size="sm"
                     className="justify-self-start"
+                    disabled={composing}
+                    {...guard}
                     onClick={() => {
                       const neighbor =
                         draft.replacements[index + 1] ??
@@ -386,6 +409,15 @@ export function CharacterRemapTool({
                     {t("characterRemap.remove")}
                   </Button>
                 </div>
+                {rejectedRow && (
+                  <p
+                    id={row + "-rejected"}
+                    role="status"
+                    className="text-xs text-destructive"
+                  >
+                    {t("characterRemap.singleLine")}
+                  </p>
+                )}
                 {issue && (
                   <p
                     className="text-sm text-destructive"
@@ -409,6 +441,8 @@ export function CharacterRemapTool({
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <ToggleGroup
               type="single"
+              disabled={composing}
+              {...guard}
               value={draft.sample}
               aria-label={t("characterRemap.sample")}
               onValueChange={(value) => {
@@ -481,7 +515,9 @@ export function CharacterRemapTool({
           type="button"
           variant="outline"
           size="sm"
-          aria-disabled={!changed}
+          disabled={composing}
+          {...guard}
+          aria-disabled={composing || !changed}
           className="aria-disabled:opacity-50"
           onClick={() => {
             if (changed)
@@ -493,7 +529,10 @@ export function CharacterRemapTool({
         <Button
           type="button"
           size="sm"
-          disabled={!apply || (!mapped.ok && mapped.code !== "output")}
+          {...guard}
+          disabled={
+            composing || !apply || (!mapped.ok && mapped.code !== "output")
+          }
           onClick={() => apply?.(rules)}
         >
           {t(

@@ -3235,6 +3235,8 @@ export const en = {
   "characterRemap.replacements": "Custom replacements",
   "characterRemap.add": "Add replacement",
   "characterRemap.source": "Source character",
+  "characterRemap.singleLine":
+    "Original value kept. Use Newlines to configure line breaks.",
   "characterRemap.replacement": "Replacement text",
   "characterRemap.remove": "Remove",
   "characterRemap.revert": "Revert edits",

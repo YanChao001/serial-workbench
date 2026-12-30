@@ -10,8 +10,13 @@ import { Input } from "@/components/ui/input";
 // 拒绝被过滤的整段内容。可执行操作默认清空草稿，离线预览可保留原值并解释拒绝原因。
 const decimal = /^-?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
 
-function accepts(type: "number" | "text", text: string) {
-  return type === "number" ? decimal.test(text.trim()) : !/\p{Cc}/u.test(text);
+function accepts(
+  type: "number" | "text",
+  text: string,
+  allowInlineControls: boolean,
+) {
+  if (type === "number") return decimal.test(text.trim());
+  return allowInlineControls ? !/[\r\n]/u.test(text) : !/\p{Cc}/u.test(text);
 }
 
 export function SingleLineDraftInput({
@@ -20,6 +25,7 @@ export function SingleLineDraftInput({
   ref,
   onRejected,
   clearOnReject = true,
+  allowInlineControls = false,
   ...props
 }: Omit<
   ComponentProps<typeof Input>,
@@ -31,6 +37,8 @@ export function SingleLineDraftInput({
   ref?: RefObject<HTMLInputElement | null>;
   onRejected?: () => void;
   clearOnReject?: boolean;
+  /** 字符映射允许制表符等原始字符。单行框会丢掉 CR/LF，仍需整段拒绝。 */
+  allowInlineControls?: boolean;
 }) {
   const local = useRef<HTMLInputElement>(null);
   const input = ref ?? local;
@@ -46,7 +54,7 @@ export function SingleLineDraftInput({
         !event.cancelable ||
         !text ||
         (type === "number" && text.length < 2) ||
-        accepts(type, text)
+        accepts(type, text, allowInlineControls)
       )
         return;
       event.preventDefault();
@@ -55,7 +63,14 @@ export function SingleLineDraftInput({
     }
     field.addEventListener("beforeinput", inspect);
     return () => field.removeEventListener("beforeinput", inspect);
-  }, [clearOnReject, input, onRejected, onValueChange, type]);
+  }, [
+    allowInlineControls,
+    clearOnReject,
+    input,
+    onRejected,
+    onValueChange,
+    type,
+  ]);
 
   function inspectTransfer(
     event: { preventDefault(): void },
@@ -63,7 +78,7 @@ export function SingleLineDraftInput({
   ) {
     if (
       input.current?.matches(":disabled, [readonly]") ||
-      accepts(type, data.getData("text/plain"))
+      accepts(type, data.getData("text/plain"), allowInlineControls)
     )
       return;
     event.preventDefault();
