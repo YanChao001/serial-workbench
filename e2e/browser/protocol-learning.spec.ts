@@ -1,5 +1,5 @@
 /// <reference lib="dom" />
-import { holdEnter } from "./keyboard";
+import { confirmWhilePressed, holdEnter, withComposition } from "./keyboard";
 import { auditAccessibility } from "./accessibility";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -437,6 +437,47 @@ for (const { width, height, language, theme, strings, actions, actionId } of [
       : dialog.getByRole("button", {
           name: strings["workbench.learning.save"],
         });
+    const ink = dialog.locator(".workbench-learning .workbench-json-ink");
+    const discard = dialog.getByRole("button", {
+      name: strings["workbench.learning.discard"],
+      exact: true,
+    });
+    await expect(ink.locator("[data-token=property]").first()).toBeVisible();
+    await editor.fill(changed.replace("serial_header", "old_header"));
+    await editor.evaluate((field: HTMLTextAreaElement) => {
+      const at = field.value.indexOf("old_header");
+      field.setSelectionRange(at, at + 3);
+    });
+    await withComposition(page, async (compose, commit) => {
+      await compose("ceshi");
+      await expect(editor).toHaveValue(
+        changed.replace("serial_header", "ceshi_header"),
+      );
+      await expect(ink).toHaveCount(0);
+      await expect(discard).toBeDisabled();
+      await save.scrollIntoViewIfNeeded();
+      await confirmWhilePressed(page, save, async () => {
+        await expect(editor).toBeFocused();
+        await commit("serial");
+      });
+      await expect(editor).toHaveValue(changed);
+      await expect(ink).toHaveText(changed);
+      await compose("quxiao");
+      await discard.scrollIntoViewIfNeeded();
+      await confirmWhilePressed(page, discard, async () => {
+        await expect(editor).toBeFocused();
+        await compose("");
+      });
+    });
+    await expect(editor).toHaveValue(changed);
+    await expect(editor).toBeFocused();
+    await expect(ink).toHaveText(changed);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.savedTextExports),
+    ).toEqual([]);
+    await dialog.screenshot({
+      path: info.outputPath("learning-confirmed.png"),
+    });
     const oversized = changed.padEnd(16384) + "!";
     await editor.selectText();
     await page.keyboard.insertText(oversized);
@@ -457,10 +498,6 @@ for (const { width, height, language, theme, strings, actions, actionId } of [
     await editor.press("Control+End");
     await editor.press("Shift+ArrowLeft");
     const lastScroll = await editor.evaluate((field) => field.scrollTop);
-    const discard = dialog.getByRole("button", {
-      name: strings["workbench.learning.discard"],
-      exact: true,
-    });
     await discard.click();
     await expect(editor).toHaveCount(0);
     const undo = dialog.getByRole("button", {
@@ -474,6 +511,7 @@ for (const { width, height, language, theme, strings, actions, actionId } of [
     await expect(editor).toHaveJSProperty("selectionEnd", changed.length);
     await expect(editor).toHaveJSProperty("selectionDirection", "backward");
     await expect(editor).toHaveJSProperty("scrollTop", lastScroll);
+    await expect(ink).toHaveJSProperty("scrollTop", lastScroll);
     await expect(editor).toHaveAccessibleDescription(/1, 3, 4/);
     await dialog.screenshot({ path: info.outputPath("learning-undo.png") });
     await save.dispatchEvent("compositionstart", { data: "" });

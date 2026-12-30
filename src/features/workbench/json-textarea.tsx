@@ -21,12 +21,26 @@ type Props = Pick<
   | "aria-invalid"
   | "disabled"
   | "readOnly"
-> & { value: string; ref: RefObject<HTMLTextAreaElement | null> };
+  | "rows"
+> & {
+  value: string;
+  ref: RefObject<HTMLTextAreaElement | null>;
+  onCompositionChange?: (active: boolean, text: string) => void;
+};
 
 // 原生输入框负责选区、撤销和复制。着色层只显示同一份文本，绝不重新序列化草稿。
-export function JsonTextarea({ ref, value, ...props }: Props) {
+export function JsonTextarea({
+  ref,
+  value,
+  onCompositionChange,
+  ...props
+}: Props) {
   const ink = useRef<HTMLSpanElement>(null);
   const [composing, setComposing] = useState(false);
+  function composition(active: boolean, field: HTMLTextAreaElement) {
+    setComposing(active);
+    onCompositionChange?.(active, field.value);
+  }
   const tokens = useMemo(() => {
     if (!value || composing || value.length > maxHighlightLength) return;
     const parts = tokenizeJson(value.replace(/\r\n?/g, "\n"));
@@ -56,9 +70,19 @@ export function JsonTextarea({ ref, value, ...props }: Props) {
         autoComplete="off"
         value={value}
         onScroll={syncScroll}
-        onCompositionStart={() => setComposing(true)}
-        onCompositionEnd={() => setComposing(false)}
-        onBlur={() => setComposing(false)}
+        onCompositionStart={({ currentTarget }) =>
+          composition(true, currentTarget)
+        }
+        onCompositionEnd={({ currentTarget }) =>
+          composition(false, currentTarget)
+        }
+        onBlur={({ currentTarget }) => {
+          if (
+            composing &&
+            currentTarget.ownerDocument.activeElement !== currentTarget
+          )
+            composition(false, currentTarget);
+        }}
       />
     </span>
   );
