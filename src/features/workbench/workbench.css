@@ -691,6 +691,9 @@
 .workbench[data-workspace-page="terminal"] .workbench-ansi-controls {
   display: contents;
 }
+.ansi-keyboard-short {
+  display: none;
+}
 .workbench[data-workspace-page="terminal"] .workbench-ansi-panels {
   /* 外层 details 已有两侧各 1px 的边框。 */
   --ansi-summary-size: calc(var(--workbench-control-size) - 2px);
@@ -698,6 +701,18 @@
   margin: 0;
   align-items: center;
   min-width: 0;
+}
+@container workbench-stream (max-width: 24rem) {
+  .workbench[data-workspace-page="terminal"] .ansi-keyboard-full {
+    display: none;
+  }
+  .workbench[data-workspace-page="terminal"] .ansi-keyboard-short {
+    display: inline;
+  }
+  .workbench[data-workspace-page="terminal"]
+    .workbench-ansi-panels:not(:has(details[open])) {
+    margin-inline-start: auto;
+  }
 }
 .workbench[data-workspace-page="terminal"]
   .workbench-ansi-panels

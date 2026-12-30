@@ -437,6 +437,7 @@ export type WorkbenchLabels = {
   | "ansiScreenBusy"
   | "ansiConvertLf"
   | "ansiKeyboard"
+  | "ansiKeyboardShort"
   | "ansiKeyHelp"
   | "ansiKeyboardExit"
   | "ansiLocalEcho"

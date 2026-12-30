@@ -491,6 +491,7 @@ export const labels: WorkbenchLabels = {
   ansiScreenBusy: "More terminal output is available in the display",
   ansiConvertLf: "Return to column one on LF",
   ansiKeyboard: "Send keyboard input",
+  ansiKeyboardShort: "Send keys",
   ansiLocalEcho: "Local keyboard echo",
   ansiLocalEchoHint: "Local input. Check Activity for delivery.",
   ansiKeyHelp: "Terminal keys",

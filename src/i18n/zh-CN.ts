@@ -1328,6 +1328,7 @@ export const zhCN = {
   "workbench.ansiScreenBusy": "终端还有更多输出，可在终端区查看",
   "workbench.ansiConvertLf": "收到 LF 时回到首列",
   "workbench.ansiKeyboard": "发送键盘输入",
+  "workbench.ansiKeyboardShort": "发送按键",
   "workbench.ansiKeyHelp": "终端键位",
   "workbench.ansiKeyMapping":
     "开启键盘发送并聚焦终端后，方向键和功能键发送对应序列。方向键序列随光标模式变化。例如，Ctrl+A 发送字节 0x01，Alt+X 发送 ESC 和小写 x。按 Shift+Tab 移出终端。",
