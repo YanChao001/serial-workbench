@@ -3514,6 +3514,7 @@
   line-height: 1.35;
   padding-block: 0.125rem;
 }
+.workbench-command-lists li[data-saved],
 .workbench-command-lists li[data-moving] {
   background: color-mix(in oklab, var(--primary) 10%, transparent);
   box-shadow: inset 2px 0 var(--primary);

@@ -43,7 +43,15 @@ import {
   parseHex,
   formatHex,
 } from "@serial-workbench/host-client";
-import { ChevronLeft, ChevronRight, GripVertical, Pencil } from "lucide-react";
+import {
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  GripVertical,
+  Pencil,
+  Upload,
+} from "lucide-react";
 import { WorkbenchIconButton } from "./workbench-icon-button";
 import { OptionsSelect } from "@/components/options-select";
 import { Button } from "@/components/ui/button";
@@ -269,9 +277,10 @@ export default function CommandLibraryPanel({
   const cancelReview = useRef<HTMLButtonElement>(null);
   const reviewButton = useRef<HTMLButtonElement>(null);
   const [problem, setProblem] = useState<{ error: unknown }>();
-  const [completed, setCompleted] = useState<
-    "saved" | "savedFilterCleared" | "imported" | "exported"
-  >();
+  const [completed, setCompleted] = useState<{
+    message: "saved" | "savedFilterCleared" | "imported" | "exported";
+    commandId?: string;
+  }>();
   const [query, setQuery] = useState("");
   const firstResult = useRef<HTMLButtonElement>(null);
   const [moveSource, setMoveSource] = useState<MoveSource>();
@@ -608,14 +617,17 @@ export default function CommandLibraryPanel({
           });
           const clear = !!filter && !matchesFilter(summary, filter);
           if (clear) setQuery("");
-          setCompleted(clear ? "savedFilterCleared" : "saved");
+          setCompleted({
+            message: clear ? "savedFilterCleared" : "saved",
+            commandId: summary.id,
+          });
           return;
         }
       }
       setRevision(undefined);
       setGroups(undefined);
       setCommands(undefined);
-      setCompleted("saved");
+      setCompleted({ message: "saved" });
       // 保存与随后的页面读取独立结算，刷新失败不撤销已提交的写入。
       await reload(signal, change.kind === "saveGroup" ? change.group : group);
     }, additional);
@@ -632,10 +644,10 @@ export default function CommandLibraryPanel({
       signal.throwIfAborted();
       if (!done) return;
       if (direction === "export") {
-        setCompleted("exported");
+        setCompleted({ message: "exported" });
         return;
       }
-      setCompleted("imported");
+      setCompleted({ message: "imported" });
       setRevision(undefined);
       setGroups(undefined);
       setCommands(undefined);
@@ -840,29 +852,51 @@ export default function CommandLibraryPanel({
           </div>
         )}
         {!editor && !moveSource && (
-          <WorkbenchListFilter
-            className="min-w-0 flex-[1_1_13rem]"
-            label={t("commandLibrary.filterPage")}
-            query={query}
-            onQueryChange={(value) => {
-              setQuery(value);
-              setCompleted(undefined);
-            }}
-            onPage={
-              group && commandPages
-                ? (direction) => {
-                    const cursors = commandPages[direction]?.();
-                    if (cursors) browseCommands(group, cursors, "filter");
-                  }
-                : undefined
-            }
-            disabled={busy || !commands?.items.length}
-            result={firstResult}
-          />
+          <div className="flex w-full min-w-0 items-center gap-1">
+            <WorkbenchListFilter
+              className="min-w-0 flex-1"
+              label={t("commandLibrary.filterPage")}
+              query={query}
+              onQueryChange={(value) => {
+                setQuery(value);
+                setCompleted(undefined);
+              }}
+              onPage={
+                group && commandPages
+                  ? (direction) => {
+                      const cursors = commandPages[direction]?.();
+                      if (cursors) browseCommands(group, cursors, "filter");
+                    }
+                  : undefined
+              }
+              disabled={busy || !commands?.items.length}
+              result={firstResult}
+            />
+            {access.files && (
+              <>
+                <WorkbenchIconButton
+                  label={t("commandLibrary.importArchive")}
+                  variant="outline"
+                  disabled={busy || !canBrowse}
+                  onClick={() => transferArchive("import")}
+                >
+                  <Upload aria-hidden="true" />
+                </WorkbenchIconButton>
+                <WorkbenchIconButton
+                  label={t("commandLibrary.exportArchive")}
+                  variant="outline"
+                  disabled={busy || !canBrowse}
+                  onClick={() => transferArchive("export")}
+                >
+                  <Download aria-hidden="true" />
+                </WorkbenchIconButton>
+              </>
+            )}
+          </div>
         )}
         {busy && <span role="status">{t("common.loading")}</span>}
-        {completed && (
-          <span role="status">{t(`commandLibrary.${completed}`)}</span>
+        {completed && !completed.commandId && (
+          <span role="status">{t(`commandLibrary.${completed.message}`)}</span>
         )}
         {conflict && (
           <span role="alert" className="min-w-0 wrap-anywhere text-destructive">
@@ -909,28 +943,6 @@ export default function CommandLibraryPanel({
           >
             {t("common.reload")}
           </Button>
-        )}
-        {!editor && !moveSource && access.files && (
-          <div className="ms-auto flex flex-wrap justify-end gap-2">
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={busy || !canBrowse}
-              onClick={() => transferArchive("import")}
-            >
-              {t("commandLibrary.importArchive")}
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={busy || !canBrowse}
-              onClick={() => transferArchive("export")}
-            >
-              {t("commandLibrary.exportArchive")}
-            </Button>
-          </div>
         )}
       </div>
       {!editor && (
@@ -1109,6 +1121,9 @@ export default function CommandLibraryPanel({
                     key={command.id}
                     className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-1"
                     draggable={canDrag}
+                    data-saved={
+                      completed?.commandId === command.id || undefined
+                    }
                     data-moving={picked?.id === command.id || undefined}
                     onDragStart={(event) => startDrag(event, command)}
                     onDragEnd={endDrag}
@@ -1120,6 +1135,12 @@ export default function CommandLibraryPanel({
                       variant="ghost"
                       className="workbench-command-name min-w-0 flex-1 justify-start"
                       ref={index === 0 ? firstResult : undefined}
+                      aria-current={
+                        completed?.commandId === command.id || undefined
+                      }
+                      aria-describedby={
+                        command.note ? `${id}-note-${index}` : undefined
+                      }
                       data-library-focus={`command:${command.id}`}
                       onClick={() => openCommand(command)}
                     >
@@ -1128,8 +1149,20 @@ export default function CommandLibraryPanel({
                       </span>
                     </Button>
                     {command.note && (
-                      <span className="order-last col-span-full min-w-0 wrap-anywhere px-2 pb-1 text-xs text-muted-foreground">
+                      <span
+                        id={`${id}-note-${index}`}
+                        className="order-last col-span-full min-w-0 wrap-anywhere px-2 pb-1 text-xs text-muted-foreground"
+                      >
                         {command.note}
+                      </span>
+                    )}
+                    {completed?.commandId === command.id && (
+                      <span
+                        role="status"
+                        className="order-last col-span-full flex items-center gap-1 px-2 pb-1 text-xs"
+                      >
+                        <Check aria-hidden="true" className="size-3 shrink-0" />
+                        {t(`commandLibrary.${completed.message}`)}
                       </span>
                     )}
                     {writable &&
