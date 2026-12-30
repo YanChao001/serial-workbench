@@ -3464,6 +3464,36 @@
   gap: 1rem;
 }
 /* 分帧结果和延后加载的工具使用同一窗口内的滚动区。 */
+.workbench-protocol-tools {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--app-space-1);
+}
+.workbench-protocol-tools > :not(details),
+.workbench-protocol-tools > details[open] {
+  margin-block: var(--app-space-1);
+}
+.workbench-protocol-tools > details {
+  padding: 0;
+  border: 0;
+}
+.workbench-protocol-tools > details > summary {
+  padding: 0.375rem 0.625rem;
+  line-height: 1.25rem;
+  border-radius: var(--radius-md);
+  overflow-wrap: anywhere;
+}
+.workbench-protocol-tools > details:not([open]) > summary {
+  margin: 0;
+}
+.workbench-protocol-tools > details > summary:hover {
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+.workbench-protocol-tools > details > summary:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
 .workbench-framing fieldset {
   display: grid;
   gap: var(--workbench-dialog-spacing);
