@@ -2111,6 +2111,10 @@ export const zhCN = {
     "当前录制超过交互模拟的容量上限。可用「打开回放」查看这份录制。",
   "workbench.replayPeer.title": "录制对端",
   "workbench.replayPeer.sourceUnavailable": "当前模拟会话无法读取这份录制。",
+  "workbench.replayPeer.accessDenied": "当前会话无权访问录制进度。",
+  "workbench.replayPeer.sourceChanged": "录制来源已变化，请重新打开模拟对端。",
+  "workbench.replayPeer.readFailed":
+    "未能读取模拟对端进度。请重新读取进度后再提交。",
   "workbench.replayPeer.loading": "正在检查录制对端…",
   "workbench.replayPeer.mismatchAt":
     "输入在录制请求的第 {position} 字节不匹配，当前位置保持不变。",

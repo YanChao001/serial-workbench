@@ -105,9 +105,11 @@ export function ReplayPeerPanel({
         <PeerExchange access={access} target={target} draft={draft} />
       ) : (
         <p role="status" className="text-sm text-muted-foreground">
-          {availability?.error || availability?.result
+          {availability?.error
             ? t("workbench.replayPeer.sourceUnavailable")
-            : t("workbench.replayPeer.loading")}
+            : availability?.result
+              ? t("workbench.replayPeer.accessDenied")
+              : t("workbench.replayPeer.loading")}
         </p>
       )}
     </section>
@@ -122,16 +124,13 @@ function parseInput(text: string): Uint8Array | undefined {
   }
 }
 
-function sourceUnavailable(code: string | undefined) {
+function blocksRead(code: string | undefined) {
   return (
     code === "PERMISSION_DENIED" ||
     code === "SOURCE_CHANGED" ||
-    code === "REFERENCE_CHANGED"
+    code === "REFERENCE_CHANGED" ||
+    code === "REPLAY_PEER_LIMIT"
   );
-}
-
-function blocksRead(code: string | undefined) {
-  return sourceUnavailable(code) || code === "REPLAY_PEER_LIMIT";
 }
 
 function PeerExchange({
@@ -174,8 +173,10 @@ function PeerExchange({
     }
     if (code === "REPLAY_PEER_COMPLETE")
       return t("workbench.replayPeer.complete");
-    if (sourceUnavailable(code))
-      return t("workbench.replayPeer.sourceUnavailable");
+    if (code === "PERMISSION_DENIED")
+      return t("workbench.replayPeer.accessDenied");
+    if (code === "REFERENCE_CHANGED" || code === "SOURCE_CHANGED")
+      return t("workbench.replayPeer.sourceChanged");
     return nativeErrorText(error, t);
   }
   const action = useToolAction(failureText);
@@ -245,13 +246,18 @@ function PeerExchange({
         : undefined;
   const canSubmit =
     state && !state.progress.atEnd && !action.busy && bytes?.length && !issue;
-  const errorText = failed
-    ? retryable && failed.submitted
-      ? t("workbench.replayPeer.submitted")
-      : failureText(failed.error)
-    : !mismatch
-      ? action.error
-      : undefined;
+  const reading = !current || (retryable && action.busy);
+  function exchangeError() {
+    if (!failed) return mismatch ? undefined : action.error;
+    if (!retryable) return failureText(failed.error);
+    if (reading) return;
+    return t(
+      failed.submitted
+        ? "workbench.replayPeer.submitted"
+        : "workbench.replayPeer.readFailed",
+    );
+  }
+  const errorText = exchangeError();
   return (
     <div className="grid min-w-0 items-start gap-4 @min-[36rem]/recorded-peer:grid-cols-2">
       <form
@@ -311,7 +317,9 @@ function PeerExchange({
           className="min-h-24 font-mono text-sm"
           spellCheck={false}
           aria-invalid={!!issue}
-          aria-describedby={issue ? id + "-issue" : undefined}
+          aria-describedby={
+            issue ? id + "-issue" : errorText ? id + "-error" : undefined
+          }
           readOnly={action.busy}
           onChange={(event) => {
             if (draft) draft.input = event.target.value;
@@ -330,6 +338,7 @@ function PeerExchange({
         )}
         {errorText && (
           <p
+            id={id + "-error"}
             role="alert"
             className={
               retryable && failed.submitted
@@ -359,7 +368,7 @@ function PeerExchange({
             </Button>
           )}
         </div>
-        {!current && (
+        {reading && (
           <p role="status" className="text-sm text-muted-foreground">
             {t("workbench.replayPeer.loading")}
           </p>
