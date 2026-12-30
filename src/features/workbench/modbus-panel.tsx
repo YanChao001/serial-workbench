@@ -9,6 +9,7 @@ import {
   PopoverTitle,
 } from "@/components/ui/popover";
 import { WorkbenchIconButton } from "./workbench-icon-button";
+import { keepComposition } from "./use-draft-input";
 import { useI18n } from "@/providers/i18n";
 
 export function ModbusPopup({
@@ -21,6 +22,7 @@ export function ModbusPopup({
   meter,
   onOpen,
   keepTarget,
+  composing = false,
 }: {
   label: string;
   icon: ReactNode;
@@ -31,6 +33,7 @@ export function ModbusPopup({
   meter?: boolean;
   onOpen?: () => void;
   keepTarget?: boolean;
+  composing?: boolean;
 }) {
   const { t } = useI18n();
   return (
@@ -68,6 +71,8 @@ export function ModbusPopup({
           <PopoverTitle>{label}</PopoverTitle>
           <WorkbenchIconButton
             label={t("common.close")}
+            {...(composing && keepComposition)}
+            disabled={composing}
             onKeyDown={guardControlActivation}
             onClick={() => onOpenChange(false)}
           >
@@ -81,6 +86,7 @@ export function ModbusPopup({
 }
 export function ModbusPanel({
   tool,
+  composing = false,
   title,
   initiallyExpanded,
   collapse,
@@ -89,6 +95,7 @@ export function ModbusPanel({
   children,
 }: {
   tool: "registers" | "server";
+  composing?: boolean;
   title: string;
   initiallyExpanded?: boolean;
   collapse: () => void;
@@ -100,7 +107,23 @@ export function ModbusPanel({
   const id = useId();
   const Chevron = open ? ChevronDown : ChevronRight;
   return (
-    <section data-protocol-tool={tool} className="modbus-panel">
+    <section
+      data-protocol-tool={tool}
+      className="modbus-panel"
+      onPointerDownCapture={(event) => {
+        // 编辑浮层挂在 Portal，表格和工具栏按下时不能先失焦、再用尚未确认的值执行。
+        if (
+          !composing ||
+          event.button !== 0 ||
+          !(event.target instanceof Node) ||
+          !event.currentTarget.contains(event.target)
+        )
+          return;
+        event.preventDefault();
+        event.stopPropagation();
+        event.currentTarget.setPointerCapture(event.pointerId);
+      }}
+    >
       <div
         className="workbench-toolbar workbench-receive-toolbar"
         data-surface="transparent"

@@ -403,6 +403,21 @@
 .modbus-popup [data-slot="popover-title"] {
   font-weight: 600;
 }
+.modbus-current-model {
+  border: 0;
+  background: transparent;
+}
+.modbus-current-model > summary {
+  padding: 0.25rem 0;
+}
+/* 展开当前值时让两份模型平分可读区域，分别滚动，保留浮层标题和关闭键。 */
+.modbus-popup:has(.modbus-current-model[open]) :is(textarea, pre) {
+  max-block-size: clamp(
+    6rem,
+    calc((var(--radix-popover-content-available-height, 100dvh) - 9rem) / 2),
+    14rem
+  );
+}
 .modbus-options {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
