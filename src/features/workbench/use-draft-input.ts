@@ -1,4 +1,42 @@
-import { useLayoutEffect, useRef } from "react";
+import {
+  useLayoutEffect,
+  useRef,
+  useState,
+  type FocusEvent,
+  type PointerEvent,
+} from "react";
+
+// 按下到点击之间的失焦会结束组字并重新启用按钮。保留指针命中，阻止本次按下转移焦点。
+export const keepComposition = {
+  style: { pointerEvents: "auto" },
+  onPointerDownCapture(event: PointerEvent<HTMLButtonElement>) {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    event.stopPropagation();
+    // 即使松手前选词完成，释放也应归属外层，不能在重新启用的按钮上合成点击。
+    event.currentTarget.parentElement?.setPointerCapture(event.pointerId);
+  },
+} as const;
+
+export function useDraftComposition(onStart?: () => void) {
+  const [composing, setComposing] = useState(false);
+  const finish = () => setComposing(false);
+  return {
+    composing,
+    onCompositionStart() {
+      onStart?.();
+      setComposing(true);
+    },
+    onCompositionEnd: finish,
+    onBlur(event: FocusEvent<HTMLTextAreaElement>) {
+      // 窗口切到后台时，草稿仍可能持有文档焦点和未确认的候选。
+      if (
+        event.currentTarget.ownerDocument.activeElement !== event.currentTarget
+      )
+        finish();
+    },
+  };
+}
 
 export function focusDraftIssue(
   input: HTMLTextAreaElement | null,

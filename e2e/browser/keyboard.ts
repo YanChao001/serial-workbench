@@ -27,6 +27,26 @@ export async function withComposition(
   }
 }
 
+// 直接点击禁用控件的实际位置。再按一次，在释放前完成选词，检查原按压不会被接管。
+export async function confirmWhilePressed(
+  page: Page,
+  button: Locator,
+  confirm: () => Promise<void>,
+) {
+  await expect(button).toBeDisabled();
+  const box = await button.boundingBox();
+  if (!box) throw new Error("Missing draft action");
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(button).toBeDisabled();
+  await page.mouse.down();
+  try {
+    await confirm();
+    await expect(button).toBeEnabled();
+  } finally {
+    await page.mouse.up();
+  }
+}
+
 // 输入法用回车完成选词后，系统仍可能重复派发同一按键。
 export async function holdCompositionEnter(page: Page, field: Locator) {
   await field.focus();

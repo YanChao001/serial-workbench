@@ -1,6 +1,90 @@
 /// <reference lib="dom" />
 import { expect, test } from "@playwright/test";
 import { seedWorkbenchFixture } from "./workbench.fixture";
+import { confirmWhilePressed, withComposition } from "./keyboard";
+import { auditAccessibility } from "./accessibility";
+
+for (const action of [
+  "HEX",
+  "Expand escapes to HEX",
+  "Mixed input",
+  "Use as HEX draft",
+] as const) {
+  test(`unfinished input cannot activate ${action} or replace the draft`, async ({
+    page,
+  }, info) => {
+    const applying = action === "Use as HEX draft";
+    await seedWorkbenchFixture(page, {
+      language: "en",
+      theme: applying ? "dark" : "light",
+    });
+    await page.goto("./#/");
+    const sender = page.getByRole("region", { name: "Send", exact: true });
+    const draft = page.locator(".workbench-compose-body .workbench-draft");
+    await draft.fill("KEEP");
+    const entry = sender.getByRole("button", {
+      name: "Mixed input",
+      exact: true,
+    });
+    const dialog = page.getByRole("dialog", { name: "Mixed input" });
+    if (applying) await entry.click();
+    const field = applying
+      ? dialog.getByRole("textbox", { name: "Mixed input" })
+      : draft;
+    const control = (applying ? dialog : sender).getByRole(
+      action === "HEX" ? "radio" : "button",
+      { name: action, exact: true },
+    );
+    await field.fill(applying ? '41 ""' : "A");
+    await field.press("End");
+    if (applying) await field.press("ArrowLeft");
+    await withComposition(page, async (compose, commit) => {
+      await compose("ni");
+      const before = applying ? '41 "ni"' : "Ani";
+      await expect(field).toHaveValue(before);
+      if (applying) {
+        await expect(dialog.getByRole("note")).toHaveCount(0);
+        await expect(dialog.getByRole("status")).toBeVisible();
+        await expect(dialog.locator(".workbench-source-backdrop")).toBeHidden();
+        await expect(field).not.toHaveCSS("color", "rgba(0, 0, 0, 0)");
+        await expect(
+          dialog.getByRole("button", { name: "Toggle block comment" }),
+        ).toBeDisabled();
+      }
+      await (applying ? dialog : sender).screenshot({
+        path: info.outputPath("ime-convert.png"),
+      });
+      await confirmWhilePressed(page, control, async () => {
+        await expect(draft).toHaveValue(applying ? "KEEP" : "Ani");
+        await expect(field).toBeFocused();
+        await commit("你");
+      });
+    });
+    await expect(field).toHaveValue(applying ? '41 "你"' : "A你");
+    await expect(field).toBeFocused();
+    if (applying) {
+      await expect(dialog.getByRole("note")).toHaveText("41 E4 BD A0");
+      await expect(dialog.locator(".workbench-source-backdrop")).toBeVisible();
+      await auditAccessibility(page, info, "mixed-composition-confirmed");
+      await expect(
+        dialog.getByRole("button", { name: "Toggle block comment" }),
+      ).toBeEnabled();
+      await dialog.screenshot({ path: info.outputPath("ime-confirmed.png") });
+    }
+    await control.click();
+    if (action === "Mixed input") {
+      await expect(dialog.getByRole("textbox")).toHaveValue("A你");
+      await page.keyboard.press("Escape");
+      await expect(draft).toHaveValue("A你");
+    } else {
+      await expect(draft).toHaveValue("41 E4 BD A0");
+      await expect(sender.getByRole("radio", { name: "HEX" })).toBeChecked();
+    }
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+  });
+}
 
 test("mixed input preserves selected text across held Enter and Space, focus changes and composition", async ({
   page,
@@ -166,8 +250,12 @@ test("an unconnected send draft can undo and redo without opening a port or send
 
 test("multiline sending keeps keyboard selection and undo while mixed comments stay out of TX", async ({
   page,
-}) => {
-  await seedWorkbenchFixture(page, { language: "en", sidebarCollapsed: true });
+}, info) => {
+  await seedWorkbenchFixture(page, {
+    language: "en",
+    theme: "light",
+    sidebarCollapsed: true,
+  });
   await page.goto("./#/");
   await page.getByRole("button", { name: "Open Virtual serial" }).click();
   const sender = page.getByRole("region", { name: "Send", exact: true });
@@ -235,6 +323,8 @@ test("multiline sending keeps keyboard selection and undo while mixed comments s
     '"AB"',
   );
   await expect(dialog.getByText("41 41 42", { exact: true })).toBeVisible();
+  await dialog.screenshot({ path: info.outputPath("mixed-syntax-light.png") });
+  await auditAccessibility(page, info, "mixed-comment");
   await mixed.press("Control+z");
   await expect(mixed).toHaveValue(original);
   await expect(dialog.getByText("41 42 41 42", { exact: true })).toBeVisible();

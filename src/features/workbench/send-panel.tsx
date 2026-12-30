@@ -7,7 +7,6 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
-  type PointerEvent,
   type ReactNode,
 } from "react";
 import {
@@ -108,6 +107,7 @@ import { convertSendDraft } from "./send-draft-conversion";
 import { expandSendEscapes, SendEscapeError } from "./send-escapes";
 import { MixedSendInput } from "./mixed-send-input";
 import { SendDraftEditor } from "./send-draft-editor";
+import { keepComposition, useDraftComposition } from "./use-draft-input";
 import { TextEncodingSelect } from "./text-encoding-select";
 import {
   createTextSendPreview,
@@ -136,17 +136,6 @@ import {
 } from "./character-remap";
 const NO_LINE_ENDING: LineEnding = { kind: "none" };
 
-// 按下到点击之间的失焦会结束组字并重新启用按钮。保留指针命中，阻止本次按下转移焦点。
-const keepComposition = {
-  style: { pointerEvents: "auto" },
-  onPointerDownCapture(event: PointerEvent<HTMLButtonElement>) {
-    if (event.button !== 0) return;
-    event.preventDefault();
-    event.stopPropagation();
-    // 即使松手前选词完成，释放也应归属外层，不能在重新启用的按钮上合成点击。
-    event.currentTarget.parentElement?.setPointerCapture(event.pointerId);
-  },
-} as const;
 type SendPreview = {
   prepared?: TextSendPreview;
   ending?: Uint8Array;
@@ -338,7 +327,12 @@ export function SendPanel({
 }: SendPanelProps) {
   const composer = useComposerLayout();
   const draftInput = useRef<HTMLTextAreaElement>(null);
-  const [composing, setComposing] = useState(false);
+  const globalSend = useRef<(signal: AbortSignal) => void>(undefined);
+  const editor = useDraftComposition(() => {
+    // 原生热键可在本次渲染撤销发送目标前到达。
+    globalSend.current = undefined;
+  });
+  const { composing } = editor;
 
   const currentDraft = useRef(draft);
   currentDraft.current = draft;
@@ -891,7 +885,6 @@ export function SendPanel({
   // 预检查按草稿防抖，授权快照只能启用对应的最终字节。
   const globalDraft =
     globalSendPreview === preview.prepared ? globalSendPreview : undefined;
-  const globalSend = useRef<(signal: AbortSignal) => void>(undefined);
   useLayoutEffect(() => {
     globalSend.current = (signal) => {
       if (!hold.isHolding()) void send(signal);
@@ -982,9 +975,11 @@ export function SendPanel({
             <ToggleGroupItem
               key={value}
               value={value}
+              {...(composing && keepComposition)}
               disabled={
-                encodingStatus !== "ready" &&
-                (mode === "hex" ? value !== "hex" : value === "hex")
+                composing ||
+                (encodingStatus !== "ready" &&
+                  (mode === "hex" ? value !== "hex" : value === "hex"))
               }
             >
               {value === "line" ? labels.lineInput : labels[value]}
@@ -1006,7 +1001,14 @@ export function SendPanel({
         {mode === "text" && (
           <WorkbenchIconButton
             label={labels.expandSendEscapes}
-            disabled={draftReadOnly || emptyDraft || encodingStatus !== "ready"}
+            {...(composing && keepComposition)}
+            tooltip={composing ? labels.finishComposition : undefined}
+            disabled={
+              composing ||
+              draftReadOnly ||
+              emptyDraft ||
+              encodingStatus !== "ready"
+            }
             onClick={() => {
               setEscapeError(undefined);
               setConversionError(undefined);
@@ -1036,6 +1038,7 @@ export function SendPanel({
         )}
         <MixedSendInput
           key={`mixed-${draftOwnerKey ?? ""}`}
+          draftComposing={composing}
           readDraft={() => currentDraft.current}
           encoding={encoding}
           disabled={draftReadOnly === true || encodingStatus !== "ready"}
@@ -1450,20 +1453,7 @@ export function SendPanel({
             className="workbench-draft font-mono"
             style={terminalTypographyStyle(terminalSettings?.typography)}
             rows={3}
-            onCompositionStart={() => {
-              // 原生热键可在本次渲染撤销发送目标前到达。
-              globalSend.current = undefined;
-              setComposing(true);
-            }}
-            onCompositionEnd={() => setComposing(false)}
-            onBlur={(event) => {
-              // 窗口切到后台时，草稿仍可能持有文档焦点和未确认的候选。
-              if (
-                event.currentTarget.ownerDocument.activeElement !==
-                event.currentTarget
-              )
-                setComposing(false);
-            }}
+            {...editor}
             onKeyDown={(event) => {
               const key = event.nativeEvent;
               // 选词确认留给输入法。组合结束后仍按住的回车不能接管草稿换行。
