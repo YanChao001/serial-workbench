@@ -15,6 +15,9 @@ export async function mountBrowserFixture(
     minify: true,
     tsconfig: "tsconfig.json",
     define: { "import.meta.env": "{}" },
+    // 浏览器预览已载入生产样式。夹具只挂载指定路由，不打包其他懒加载页面。
+    external: ["@/pages/*"],
+    loader: { ".css": "empty", ".svg": "dataurl" },
   });
   await page.route("**/assets/index-*.js", (route) =>
     route.fulfill({

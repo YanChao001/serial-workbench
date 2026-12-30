@@ -1,7 +1,84 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { mountBrowserFixture } from "./paired-browser";
 import { pairedFrameScript } from "./plugin-frame";
 import { getLocale } from "../../src/i18n/registry";
+
+async function serveView(page: Page, stallFirst: boolean) {
+  await mountBrowserFixture(page, "paired-view");
+  const frame = await pairedFrameScript();
+  let requests = 0;
+  await page.route("**/browser-plugin-frame", (route) => {
+    requests++;
+    return route.fulfill({
+      contentType: "text/html; charset=utf-8",
+      body:
+        stallFirst && requests === 1
+          ? "<body></body>"
+          : "<body><script>" + frame + "</script></body>",
+    });
+  });
+  return () => requests;
+}
+
+for (const language of ["zh", "en"] as const) {
+  test(`paired view keeps loading and retry usable across compact navigation (${language})`, async ({
+    page,
+  }, info) => {
+    const labels = getLocale(language).messages;
+    const requests = await serveView(page, true);
+    const wide = { width: 960, height: 640 };
+    const narrow = { width: 360, height: 320 };
+    await page.setViewportSize(wide);
+    await page.goto("./#" + language);
+    const sidebar = page.locator("#app-sidebar");
+    await expect(sidebar).toBeVisible();
+    const opener = page.getByRole("button", { name: "Open", exact: true });
+    await opener.click();
+    const dialog = page.getByRole("dialog");
+    const loading = dialog.getByRole("status");
+    const close = dialog.getByRole("button", { name: labels["common.close"] });
+    await expect(loading).toHaveText(labels["plugins.viewLoading"]);
+    await expect.poll(requests).toBe(1);
+    await close.focus();
+    await page.keyboard.press("Control+b");
+    await page.setViewportSize(narrow);
+    await expect(sidebar).toBeHidden();
+    await expect(sidebar).toHaveAttribute("data-collapsed", "false");
+    await expect(close).toBeFocused();
+    await expect(close).toBeInViewport({ ratio: 1 });
+    await expect(loading).toBeInViewport({ ratio: 1 });
+    await page.screenshot({
+      path: info.outputPath("loading-" + language + ".png"),
+    });
+    await page.evaluate(() => window.dispatchEvent(new Event("drop-reader")));
+    const retry = dialog.getByRole("button", {
+      name: labels["plugins.reloadView"],
+    });
+    await expect(dialog.getByRole("alert")).toHaveText(
+      labels["plugins.viewError"],
+    );
+    await expect(retry).toBeInViewport({ ratio: 1 });
+    await expect(close).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(retry).toBeFocused();
+    await page.screenshot({
+      path: info.outputPath("retry-" + language + ".png"),
+    });
+    await retry.press("Enter");
+    await expect(page.frameLocator("iframe").locator("pre")).toHaveText(
+      "RX · session",
+    );
+    await page.setViewportSize(wide);
+    await expect(sidebar).toBeVisible();
+    await expect(close).toBeFocused();
+    await close.press("Enter");
+    await expect(opener).toBeFocused();
+    await expect(page.locator("body")).toHaveAttribute("data-attachments", "2");
+    expect(requests()).toBe(2);
+    await opener.press("Control+b");
+    await expect(sidebar).toHaveAttribute("data-collapsed", "true");
+  });
+}
 
 for (const { language, event, message } of [
   { language: "en", event: "drop-reader", message: "plugins.viewInterrupted" },
@@ -14,18 +91,9 @@ for (const { language, event, message } of [
     page,
   }, info) => {
     const labels = getLocale(language).messages;
-    await mountBrowserFixture(page, "paired-view");
-    const frame = await pairedFrameScript();
     const timeout = event === "load-timeout";
+    await serveView(page, timeout);
     if (timeout) await page.clock.install();
-    await page.route("**/browser-plugin-frame", (route) =>
-      route.fulfill({
-        contentType: "text/html; charset=utf-8",
-        body: timeout
-          ? "<body></body>"
-          : "<body><script>" + frame + "</script></body>",
-      }),
-    );
     await page.setViewportSize({
       width: language === "zh" ? 360 : 940,
       height: 600,

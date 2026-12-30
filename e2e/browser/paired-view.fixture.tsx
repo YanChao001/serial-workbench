@@ -1,6 +1,13 @@
 import { HostRequestError } from "@serial-workbench/host-client";
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import { createRoot } from "react-dom/client";
+import { MemoryRouter } from "react-router-dom";
+import { TitleBar } from "@/components/title-bar";
+import { AppSidebar } from "@/components/app-sidebar";
+import { APP_ROUTES } from "@/routes";
+import { useAppChrome } from "@/hooks/use-app-chrome";
+import { CommandsProvider } from "@/providers/commands";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { defaults } from "@serial-workbench/contracts";
 import {
   BrowserPluginView,
@@ -8,7 +15,7 @@ import {
 } from "@/features/plugins/browser-plugin-view";
 import { I18nProvider } from "@/providers/i18n";
 import { SettingsProvider } from "@/providers/settings";
-import { STORAGE_KEY } from "@/lib/settings-model";
+import { SIDEBAR_DEFAULT_WIDTH, STORAGE_KEY } from "@/lib/settings-model";
 import { sha256Hex } from "@/lib/sha256";
 import type { HostConnection } from "@/lib/host-client";
 
@@ -131,24 +138,42 @@ const connection = {
 } as unknown as HostConnection;
 
 function Fixture() {
+  const chrome = useAppChrome();
   const [opener, open] = useState<HTMLButtonElement | null>(null);
   return (
-    <main tabIndex={-1}>
-      <button onClick={(e) => open(e.currentTarget)}>Open</button>
-      {opener && (
-        <BrowserPluginView
-          connection={connection}
-          view={{ ...view, opener }}
-          onClose={() => open(null)}
-        />
-      )}
-    </main>
+    <div
+      className="app-shell app-shell-browser"
+      style={
+        { "--app-sidebar-width": SIDEBAR_DEFAULT_WIDTH + "px" } as CSSProperties
+      }
+    >
+      <div className="app-chrome" ref={chrome}>
+        <TitleBar />
+      </div>
+      <AppSidebar routes={APP_ROUTES.filter((item) => !item.hidden)} />
+      <main className="app-main" tabIndex={-1}>
+        <button onClick={(e) => open(e.currentTarget)}>Open</button>
+        {opener && (
+          <BrowserPluginView
+            connection={connection}
+            view={{ ...view, opener }}
+            onClose={() => open(null)}
+          />
+        )}
+      </main>
+    </div>
   );
 }
 createRoot(document.getElementById("root")!).render(
   <SettingsProvider>
     <I18nProvider>
-      <Fixture />
+      <MemoryRouter initialEntries={["/plugins"]}>
+        <TooltipProvider>
+          <CommandsProvider>
+            <Fixture />
+          </CommandsProvider>
+        </TooltipProvider>
+      </MemoryRouter>
     </I18nProvider>
   </SettingsProvider>,
 );
