@@ -228,6 +228,8 @@ Windows 另用[固定 Node 测试](../../crates/host/src/node_actions/activation
 
 ## 会话标签（SESS-04）
 
+[#1799](https://github.com/YanChao001/serial-workbench/pull/1799) 模拟本地串口 `/dev/serial/by-id/usb-Controller-Bench-A017`，打开两个同名视图。选择器原先只保留公共前缀。在 320 至 960 像素间往返调整七种宽度，现选择器和当前标签同时保留 `A017`，另可辨认同名编号 `(2)`。悬停提示包含完整端口名，参数说明显示 115200，断开按钮可用，整栏无横向溢出。零发送、零断开。
+
 [#1714](https://github.com/YanChao001/serial-workbench/pull/1714) [快捷操作](../../e2e/browser/workbench-command-search.spec.ts)关闭其他视图前后都核对选中标签的正文和无障碍名称为 `Virtual serial (2)`。浏览器会在分段渲染的名称之间插入换行，不再混用换行后的文本和原字符串。关闭所有视图后会话仍在，未发送也未关闭串口。
 
 [#1712](https://github.com/YanChao001/serial-workbench/pull/1712) [工作区](../../e2e/browser/workspace-workflow.spec.ts)并排显示置顶的 A017 与两个同名前缀的 A018。修复前 1360 px 下只看到名称开头和重名编号，420 px 下中文选择框也遮住尾号。中英两组复验标签保留尾号及 `(2)`，键盘改选 `(1)` 后焦点回到选择框，零连接、零发送。[次窗](../../e2e/browser/session-window.spec.ts)从设置页接收会话，核对本窗长设备名、独立草稿及零重复连接。[双会话对比](../../e2e/browser/live-session-comparison.spec.ts)在 700 px 下仅一侧折行，两列首条记录齐平。缩至 420 px 后用空格交换，长名完整，焦点保留，零发送。
