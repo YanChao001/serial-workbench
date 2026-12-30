@@ -315,8 +315,7 @@ export function WorkbenchConnection({
     ? t("workbench.deviceListOutdated")
     : labels.bindingUnmatched;
   const showBinding = !serviceStatus && !!unmatchedDeviceName;
-  const compactRemoteName =
-    lan?.route &&
+  const compactName =
     !serviceStatus &&
     !showBinding &&
     !showSource &&
@@ -979,14 +978,14 @@ export function WorkbenchConnection({
               data-service-status={serviceStatus ? "" : undefined}
               data-show-source={showSource ? "" : undefined}
               data-unmatched={showBinding ? "" : undefined}
-              data-long-name={compactRemoteName ? "" : undefined}
+              data-long-name={compactName ? "" : undefined}
               data-lan={lan?.route ? "" : undefined}
               aria-label={toolLabels?.chooseDevice ?? labels.devices}
               aria-description={
                 [
                   recovery?.label,
                   directoryWarning,
-                  recovery || showSource || showBinding || compactRemoteName
+                  recovery || showSource || showBinding || compactName
                     ? pickerTarget
                     : undefined,
                   lan?.description,
@@ -1022,8 +1021,8 @@ export function WorkbenchConnection({
                         <bdi>{showSource}</bdi>
                       </span>
                     </>
-                  ) : compactRemoteName ? (
-                    <CompactLabel name={compactRemoteName} />
+                  ) : compactName ? (
+                    <CompactLabel name={compactName} />
                   ) : (
                     selectedName
                   ))}
