@@ -153,6 +153,10 @@ Linux 同一用例通过 [PTY 夹具](../../scripts/fixtures/ansi-size-peer.py)�
 
 ## ANSI 历史与搜索（TERM-15、TERM-16）
 
+[#1835](https://github.com/YanChao001/serial-workbench/pull/1835) [独立终端](../../e2e/browser/framing-tool.spec.ts)在 440 × 440、中英大字号下展开搜索，原来屏幕从 10 行缩到 2 行。改用按钮浮层后，搜索与历史相互切换，屏幕保留 34 × 10，按钮不移位，历史内容可纵向滚动。Esc 回焦，重开保留查询。另验 1120 × 740 七个控件居中、420 × 640 右侧同排。
+
+[受控会话](../../e2e/browser/ansi-interactions.spec.ts)启用键盘发送，键入 READY，回车定位第二处后收起浮层。保留命中选区，下一次接收后清除，零写入。收发调试里的 ANSI 仍内嵌展开，关闭清除搜索选区。
+
 [#1727](https://github.com/YanChao001/serial-workbench/pull/1727) [屏幕搜索](../../e2e/browser/ansi-interactions.spec.ts)用正则定位第二处 `X43`，输入拼音候选再取消仍显示 `2/2`，下一次 Enter 回到首项。浅色原有选区叠在白底上无色差，现与深色一起按截图比较选区及旁边空白。提交新词才移除旧命中，Esc 回到搜索入口，全程零发送。[延迟查询](../../src/features/workbench/ansi-search-controls.test.tsx)另验候选不撤销在途请求。
 
 [#1618](https://github.com/YanChao001/serial-workbench/pull/1618) [ANSI 屏幕搜索](../../e2e/browser/ansi-interactions.spec.ts)中，原生长度限制曾丢弃正则末尾的左括号，错误显示命中两处。现在按 1024 个 UTF-16 码元校验完整输入，超出时清掉原匹配、说明限制并停用搜索和翻页。另验[撤销等待、旧结果迟到与刚好达到上限](../../src/features/workbench/ansi-search-controls.test.tsx)。
