@@ -130,6 +130,10 @@ Linux 同一用例通过 [PTY 夹具](../../scripts/fixtures/ansi-size-peer.py)�
 
 ## Shell 环境（TERM-12）
 
+[#1836](https://github.com/YanChao001/serial-workbench/pull/1836) [独立终端工具栏](../../e2e/browser/framing-tool.spec.ts)。1400 × 924 中文和 900 × 680 英文开启键盘发送后仍为一行。输入设置和 Shell 各自浮出，Esc 回到原按钮。鼠标报告、窗口尺寸和本地回显按需启用。启用的选项在按钮上有标记，悬停可核对名称。收到尺寸请求才显示单次回复，关闭键盘发送并重开不恢复先前授权或请求。
+
+[受控终端](../../e2e/browser/ansi-interactions.spec.ts)在 440 × 470 下关闭再打开 Shell，检查 TERM、行列与发送目标。三项输入选词期间按住插入再取消候选，原命令不变，零写入。独立插入只写一次预览字节，末尾无回车，焦点回到屏幕。嵌入式 ANSI 保留原先就地展开的设置。真实对端和系统输入法另验。
+
 仅在当前会话的空 POSIX shell 提示符处使用。开启键盘发送，选择真彩色，设置 `screen-256color`、37 行、112 列。预览应为 `export TERM=screen-256color COLORTERM=truecolor LINES=37 COLUMNS=112`。无效名称或越界尺寸禁用插入。在输入框按 Enter 不发送。点击或按住 Enter 插入，只发送预览内容。焦点回到终端后松开再按 Enter 才追加 CR。
 
 [浏览器用例](../../e2e/browser/ansi-interactions.spec.ts)核对发送字节、留空跟随屏幕及冻结后关闭入口。`ANSI shell validates` 覆盖中英和窄窗。粘贴 64 个 `x` 再接分号、跨行名称、`12a4`、`1e2`、单独的减号及跨行数字，均须标出无效字段、撤掉预览并禁用插入。修正后用鼠标和方向键各加一行，Esc 回到入口，重开保留本次编辑。核对预览完整、目标可读，会话换代关闭入口，全程零写入。[组件测试](../../src/features/workbench/ansi-shell-controls.test.tsx)另查组字、步进边界与入队失败后的重试。

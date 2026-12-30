@@ -1,5 +1,5 @@
 /// <reference lib="dom" />
-import { withComposition } from "./keyboard";
+import { confirmWhilePressed, withComposition } from "./keyboard";
 import { renderedPixel } from "./rendered-pixel";
 import { pasteLines } from "./automation-hex";
 import { expect, test, type Locator, type Page } from "@playwright/test";
@@ -1463,6 +1463,62 @@ for (const language of ["en", "zh"] as const) {
   );
 }
 
+test("terminal shell popup keeps the preview and inserts it once without Enter", async ({
+  page,
+}, info) => {
+  await openAnsi(page, "dark");
+  await page.goto("./#/terminal");
+  await page.setViewportSize({ width: 440, height: 470 });
+  await page
+    .getByRole("switch", { name: /^Send (keys|keyboard input)$/ })
+    .click();
+  const trigger = page.getByRole("button", { name: "POSIX shell settings" });
+  await trigger.click();
+  const shell = page.getByRole("dialog", { name: "POSIX shell settings" });
+  const term = shell.getByRole("textbox", { name: "TERM" });
+  await term.fill("screen-256color");
+  const insert = shell.getByRole("button", { name: "Insert shell settings" });
+  await insert.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: info.outputPath("terminal-shell-narrow.png") });
+  expect(
+    await shell.evaluate((el) => el.scrollWidth - el.clientWidth),
+  ).toBeLessThanOrEqual(1);
+  await insert.press("Escape");
+  await expect(trigger).toBeFocused();
+  await trigger.press("Enter");
+  await expect(term).toHaveValue("screen-256color");
+  const preview = await shell.locator("code").innerText();
+  expect(preview).toContain("TERM=screen-256color");
+  expect(preview).not.toMatch(/[\r\n]/);
+  const writes = () => page.evaluate(() => window.workbenchFixture.sentBytes);
+  for (const field of [
+    term,
+    shell.getByRole("spinbutton", { name: "Rows" }),
+    shell.getByRole("spinbutton", { name: "Columns" }),
+  ]) {
+    await field.focus();
+    await withComposition(page, async (compose) => {
+      await compose("3");
+      await expect(shell.locator("code")).toHaveText(preview);
+      await insert.hover();
+      await confirmWhilePressed(page, insert, async () => {
+        await expect(field).toBeFocused();
+        await compose("");
+      });
+    });
+    await expect(shell.locator("code")).toHaveText(preview);
+    expect(await writes()).toEqual([]);
+  }
+  await insert.dispatchEvent("keydown", { key: "Enter", repeat: true });
+  expect(await writes()).toEqual([]);
+  await insert.press("Enter");
+  await expect(shell).toBeHidden();
+  await expect(
+    page.locator(".workbench-ansi-screen .xterm-helper-textarea"),
+  ).toBeFocused();
+  await expect.poll(writes).toEqual([Buffer.from(preview).toString("base64")]);
+});
+
 test("ANSI inserts session shell settings and leaves execution to the terminal Enter key", async ({
   page,
 }) => {
@@ -2431,6 +2487,25 @@ test("terminal search keeps the located text in view without sending keys", asyn
   await expect(terminal.locator(".xterm-rows")).toContainText("next");
   await expect(hit).toHaveCount(0);
   await expect(keys).toBeChecked();
+  const settings = page.getByRole("button", {
+    name: "Terminal input settings",
+  });
+  await settings.click();
+  const mouse = page.getByRole("switch", { name: "Send mouse reports" });
+  await mouse.click();
+  await expect(settings).toHaveAccessibleName(/Send mouse reports/);
+  await expect(terminal.locator(".xterm-helper-textarea")).toBeFocused();
+  await ansi.feed("\x1b[18t");
+  const once = page.getByRole("button", { name: "Send size once" });
+  await expect(once).toBeEnabled();
+  await keys.click();
+  await expect(once).toBeHidden();
+  await expect(settings).toBeHidden();
+  await keys.click();
+  await expect(settings).toHaveAccessibleName("Terminal input settings");
+  await settings.press("Enter");
+  await expect(mouse).not.toBeChecked();
+  await expect(once).toBeHidden();
   expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
     [],
   );

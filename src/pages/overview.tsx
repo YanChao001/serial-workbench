@@ -865,6 +865,7 @@ export default function Overview({
       ansiKeyboard: t("workbench.ansiKeyboard"),
       ansiKeyboardShort: t("workbench.ansiKeyboardShort"),
       ansiKeyHelp: t("workbench.ansiKeyHelp"),
+      ansiInputSettings: t("workbench.ansiInputSettings"),
       ansiKeyboardExit: t("workbench.ansiKeyboardExit"),
       ansiLocalEcho: t("workbench.ansiLocalEcho"),
       ansiLocalEchoHint: t("workbench.ansiLocalEchoHint"),
