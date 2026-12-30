@@ -161,11 +161,12 @@ async function decodeOverlappedCsv(
     2_000_000,
   );
   const notificationRule = session === "rule" || session === "busyRule";
-  const { calls, pickAlignment } = await seedMeasuredUartWorkbench(page, {
-    ...capture,
-    name: "overlapped.csv",
-    notificationRule,
-  });
+  const { calls, pickAlignment, pickCapture, cancelPicker } =
+    await seedMeasuredUartWorkbench(page, {
+      ...capture,
+      name: "overlapped.csv",
+      notificationRule,
+    });
   if (session) {
     await page.getByRole("button", { name: "Open Virtual serial" }).click();
     await expect
@@ -237,8 +238,94 @@ async function decodeOverlappedCsv(
   await expect(
     dialog.getByRole("heading", { name: "Source tick timeline" }),
   ).toBeVisible();
-  return { dialog, capture, calls, pickAlignment };
+  return { dialog, capture, calls, pickAlignment, pickCapture, cancelPicker };
 }
+
+test("zoomed UART timeline keeps its cursor on cancel and retires details on capture change", async ({
+  page,
+}, info) => {
+  const { dialog, pickCapture, cancelPicker, calls } =
+    await decodeOverlappedCsv(page);
+  const field = (name: string) =>
+    dialog.getByRole("textbox", { name, exact: true });
+  const rx = dialog.getByRole("region", { name: "RX", exact: true });
+  await rx.getByText("1617–1786", { exact: true }).click();
+  const bit = rx.getByText("1 @ 1781", { exact: true });
+  await expect(bit).toBeVisible();
+  await dialog.getByText(en["workbench.uart.align"], { exact: true }).click();
+  await field("Clock ID").fill("scope");
+  await field("Tick A").fill("58");
+  await field("Serial ns A").fill("9007199254740993");
+  await field("Tick B").fill("1058");
+  await field("Serial ns B").fill("9007199255240993");
+  const lookup = field("Locate serial time (ns)");
+  await lookup.fill("9007199254961993");
+  await expect(dialog.locator('li[aria-current="true"]')).toHaveCount(2);
+  const zoom = dialog.getByRole("combobox", { name: "Timeline zoom" });
+  await expect(dialog.getByText("500 ns per tick")).toBeVisible();
+  const chart = dialog.getByRole("group", { name: en["workbench.uart.pan"] });
+  for (const scale of [2, 4, 8, 16]) {
+    await zoom.press("ArrowDown");
+    await page.getByRole("option", { name: scale + "×", exact: true }).click();
+    await expect(zoom).toHaveText(scale + "×");
+    expect(
+      await chart.evaluate((el) => el.scrollWidth / el.clientWidth),
+    ).toBeCloseTo(scale, 1);
+  }
+  await expect(chart).toHaveAttribute("tabindex", "0");
+  const offset = () => chart.evaluate((el) => el.scrollLeft);
+  const left = await offset();
+  expect(left).toBeGreaterThan(0);
+  await chart.press("ArrowRight");
+  await expect.poll(offset).toBeGreaterThan(left);
+  await lookup.fill("9007199255140993");
+  await expect(dialog.getByText(/Estimated tick 858/)).toBeVisible();
+  await expect.poll(offset).toBeGreaterThan(left * 1.5);
+  await expect(chart).toHaveAccessibleDescription(/^80[34] 91[12]$/);
+  await zoom.focus();
+  await zoom.scrollIntoViewIfNeeded();
+  await dialog.screenshot({ path: info.outputPath("uart-zoom.png") });
+  expect(
+    await dialog.evaluate((el) => el.scrollWidth - el.clientWidth),
+  ).toBeLessThanOrEqual(1);
+  const choose = dialog.getByRole("button", { name: "Choose capture" });
+  await cancelPicker();
+  await choose.click();
+  await expect(choose).toBeEnabled();
+  await expect(zoom).toHaveText("16×");
+  await expect(lookup).toHaveValue("9007199255140993");
+  await expect(bit).toBeVisible();
+  const [vcd] = measuredCaptureInputs(
+    measuredSamples("hello-world-8e1"),
+    [{ name: "TX", bit: 0 }],
+    1_000_000,
+  );
+  await pickCapture("next.vcd", vcd.captureBase64);
+  await choose.click();
+  await expect(field("Capture file")).toHaveValue("next.vcd");
+  await expect(zoom).toHaveCount(0);
+  await expect(bit).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Read channels" }).click();
+  await dialog.getByRole("combobox", { name: "Parity", exact: true }).click();
+  await page.getByRole("option", { name: "Even", exact: true }).click();
+  await dialog.getByRole("button", { name: "Decode", exact: true }).click();
+  await expect(zoom).toHaveText("1×");
+  await expect(chart).not.toHaveAttribute("tabindex", "0");
+  await expect(rx).toHaveCount(0);
+  await expect(lookup).toHaveCount(0);
+  await expect(dialog.locator('li[aria-current="true"]')).toHaveCount(0);
+  const tx = dialog.getByRole("region", { name: "TX", exact: true });
+  await expect(tx.locator("details[open]")).toHaveCount(0);
+  await tx.locator("summary").first().press("Enter");
+  await expect(
+    tx.locator("details[open]").getByText("Parity valid", { exact: true }),
+  ).toBeVisible();
+  await expect(tx.getByText("0 @ 1313", { exact: true })).toBeVisible();
+  await tx.locator("summary").first().scrollIntoViewIfNeeded();
+  await dialog.screenshot({ path: info.outputPath("uart-switched.png") });
+  expect(calls).toHaveLength(4);
+  expect(calls[0]?.target.id).not.toEqual(calls[2]?.target.id);
+});
 
 test("UART last match selects only the notified RX event among identical samples", async ({
   page,

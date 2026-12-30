@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import { nativeErrorText } from "@/lib/native-error";
 import { isTauri, saveTextExport } from "@/lib/tauri";
 import { useToolAction } from "./transfer-capture-actions";
@@ -63,7 +63,7 @@ const frameErrors: Record<string, MessageKey> = {
 };
 
 function position(tick: string, first: bigint, span: bigint) {
-  return Number(((BigInt(tick) - first) * 10_000n) / span) / 100;
+  return Number(((BigInt(tick) - first) * 1_000_000n) / span) / 10_000;
 }
 
 function isAnomaly(event: WaveformEvent) {
@@ -74,6 +74,165 @@ function eventColor(event: WaveformEvent) {
   if (event.kind === "break") return "bg-destructive";
   if (isAnomaly(event)) return "bg-muted-foreground";
   return "bg-primary";
+}
+
+const zoomOptions = ["1", "2", "4", "8", "16"].map((value) => ({
+  value,
+  label: value + "×",
+}));
+
+function tickDuration({ tickFs, tickDivisor }: WaveformClock) {
+  const tick = BigInt(tickFs);
+  const divisor = BigInt(tickDivisor);
+  for (const [unit, fs] of [
+    ["ms", 1_000_000_000_000n],
+    ["µs", 1_000_000_000n],
+    ["ns", 1_000_000n],
+    ["ps", 1_000n],
+    ["fs", 1n],
+  ] as const) {
+    const scale = divisor * fs;
+    if (tick % scale === 0n) return `${tick / scale} ${unit}`;
+  }
+  return `${tick} / ${divisor} fs`;
+}
+
+function Timeline({
+  label,
+  first,
+  span,
+  cursor,
+  lanes,
+  clock,
+}: {
+  label: string;
+  first: bigint;
+  span: bigint;
+  cursor?: bigint;
+  lanes: { direction: string; lane: WaveformPage["rx"] }[];
+  clock: WaveformClock;
+}) {
+  const { t } = useI18n();
+  const viewport = useRef<HTMLDivElement>(null);
+  const [scale, setScale] = useState("1");
+  const zoom = Number(scale);
+  const anchor = useRef(0);
+  const [bounds, setBounds] = useState([first, first + span]);
+  const marker =
+    cursor === undefined ? undefined : position(String(cursor), first, span);
+  useLayoutEffect(() => {
+    const view = viewport.current;
+    if (!view) return;
+    function sync() {
+      if (!view?.scrollWidth) return;
+      const left = Math.max(
+        0,
+        Math.min(
+          Math.round(view.scrollLeft),
+          view.scrollWidth - view.clientWidth,
+        ),
+      );
+      const tick = (x: number) =>
+        first + (span * BigInt(x)) / BigInt(view.scrollWidth);
+      const start = tick(left);
+      const end = tick(left + view.clientWidth);
+      setBounds((previous) =>
+        previous[0] === start && previous[1] === end ? previous : [start, end],
+      );
+      anchor.current = (left + view.clientWidth / 2) / view.scrollWidth;
+    }
+    function center() {
+      if (!view) return;
+      const middle = marker === undefined ? anchor.current : marker / 100;
+      view.scrollLeft = middle * view.scrollWidth - view.clientWidth / 2;
+      sync();
+    }
+    center();
+    if (zoom === 1) return;
+    const observer = new ResizeObserver(center);
+    observer.observe(view);
+    view.addEventListener("scroll", sync);
+    return () => {
+      observer.disconnect();
+      view.removeEventListener("scroll", sync);
+    };
+  }, [marker, zoom, first, span]);
+  const visible = lanes.filter(({ lane }) => lane);
+  return (
+    <div className="min-w-0 space-y-1">
+      <div className="flex flex-wrap items-center gap-2">
+        <h3 id={label} className="text-sm font-semibold">
+          {t("workbench.uart.timeline")}
+        </h3>
+        <div className="w-20">
+          <OptionsSelect
+            label={t("workbench.uart.zoom")}
+            value={scale}
+            options={zoomOptions}
+            onValueChange={setScale}
+          />
+        </div>
+        <p className="ml-auto break-all font-mono text-xs text-muted-foreground">
+          {t("workbench.uart.clock", { duration: tickDuration(clock) })}
+        </p>
+      </div>
+      <div className="grid grid-cols-[2rem_minmax(0,1fr)] rounded-md border p-2 font-mono text-xs">
+        <div
+          id={label + "-ticks"}
+          className="col-start-2 flex flex-wrap justify-between gap-x-2 break-all text-muted-foreground"
+        >
+          <span>{String(bounds[0])}</span>
+          <span>{String(bounds[1])}</span>
+        </div>
+        <div aria-hidden="true" className="space-y-1">
+          {visible.map(({ direction }) => (
+            <div key={direction} className="flex h-5 items-center">
+              {direction}
+            </div>
+          ))}
+        </div>
+        <div
+          ref={viewport}
+          role="group"
+          aria-label={t("workbench.uart.pan")}
+          aria-describedby={label + "-ticks"}
+          tabIndex={zoom > 1 ? 0 : undefined}
+          className="overflow-x-auto rounded-sm focus-visible:outline-2 focus-visible:outline-ring"
+        >
+          <div
+            className="space-y-1"
+            style={{ width: zoom * 100 + "%" }}
+            aria-hidden="true"
+          >
+            {visible.map(({ direction, lane }) => (
+              <div
+                key={direction}
+                className="relative h-5 overflow-hidden rounded-sm bg-muted"
+              >
+                {lane?.events.map((event) => {
+                  const left = position(event.startTick, first, span);
+                  const right = position(event.endTick, first, span);
+                  return (
+                    <div
+                      key={event.startTick}
+                      className={`absolute top-1 h-3 min-w-px rounded-sm ${eventColor(event)}`}
+                      style={{ left: left + "%", width: right - left + "%" }}
+                    />
+                  );
+                })}
+                {marker !== undefined && (
+                  <span
+                    className="absolute inset-y-0 w-0.5 bg-foreground ring-1 ring-background"
+                    style={{ left: `min(${marker}%, 100% - 2px)` }}
+                  />
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
 }
 
 function AlignmentImport({
@@ -499,55 +658,15 @@ export function UartWaveformResult({
 
   return (
     <section aria-labelledby={label} className="space-y-3 border-t pt-3">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        <h3 id={label} className="text-sm font-semibold">
-          {t("workbench.uart.timeline")}
-        </h3>
-        <p className="break-all font-mono text-xs text-muted-foreground">
-          {t("workbench.uart.clock", {
-            tick: clock.tickFs,
-            divisor: clock.tickDivisor,
-          })}
-        </p>
-      </div>
-      <div className="space-y-1 rounded-md border p-2" aria-hidden="true">
-        <div className="ml-8 flex flex-wrap justify-between gap-x-2 break-all font-mono text-xs text-muted-foreground">
-          <span>{String(first)}</span>
-          <span>{String(last)}</span>
-        </div>
-        {lanes.map(
-          ({ direction, lane }) =>
-            lane && (
-              <div
-                key={direction}
-                className="grid grid-cols-[2rem_1fr] items-center"
-              >
-                <span className="font-mono text-xs">{direction}</span>
-                <div className="relative h-5 overflow-hidden rounded-sm bg-muted">
-                  {lane.events.map((event) => {
-                    const left = position(event.startTick, first, span);
-                    const right = position(event.endTick, first, span);
-                    return (
-                      <div
-                        key={event.startTick}
-                        className={`absolute top-1 h-3 min-w-px rounded-sm ${eventColor(event)}`}
-                        style={{ left: `${left}%`, width: `${right - left}%` }}
-                      />
-                    );
-                  })}
-                  {onPage && (
-                    <span
-                      className="absolute inset-y-0 w-0.5 bg-foreground ring-1 ring-background"
-                      style={{
-                        left: `min(${position(String(located), first, span)}%, 100% - 2px)`,
-                      }}
-                    />
-                  )}
-                </div>
-              </div>
-            ),
-        )}
-      </div>
+      <Timeline
+        key={String(first)}
+        label={label}
+        lanes={lanes}
+        first={first}
+        span={span}
+        clock={clock}
+        cursor={onPage ? located : undefined}
+      />
       {alignment && (
         <div className="grid min-w-0 gap-1 text-sm">
           <label htmlFor={label + "lookup"}>
