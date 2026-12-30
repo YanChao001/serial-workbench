@@ -48,6 +48,8 @@ Windows x64 候选 `94785ceeabde28ce3b8aa0e0f82adcca29212d86` 通过桌面命名
 
 ## 追加与覆盖（LOG-05）
 
+[#1808](https://github.com/YanChao001/serial-workbench/pull/1808) [同名来源与长录制名](../../e2e/browser/m1b-observability.spec.ts)在 390 × 520 同时打开两个同名虚拟设备，录制来源为选中的第二个会话。高级页核对设备、代次、替换方式和文件名末尾的工位号。按 Enter 前往录制页，焦点落在未勾选的确认框，完整文件名可读。只有按空格确认后才允许开始，全程未提交录制。[组件测试](../../src/features/workbench/capture-tools.test.tsx)另验增加来源会清除旧勾选。
+
 **录制来源变化。** [#1769](https://github.com/YanChao001/serial-workbench/pull/1769) [中英工作台](../../e2e/browser/m1b-observability.spec.ts)选好已有录制并确认替换，将会话改为只读再恢复。原目录仍在，勾选已清除，开始按钮保持禁用。重新按空格确认后，在高级页核对设备、会话、代次、替换方式和文件名。核对 410 像素中文深色长文件名、880 像素英文浅色、无可写会话的提示及全程零提交。[组件测试](../../src/features/workbench/capture-tools.test.tsx)另验设备改变、同名会话代次变化和断开后恢复，等值刷新不应清除勾选。实际替换仍校验文件指纹。
 
 **切换写入方式。** [#1533](https://github.com/YanChao001/serial-workbench/pull/1533) 在[录制工具测试](../../src/features/workbench/capture-tools.test.tsx)及无头回归中从新建切到追加或覆盖，旧保存路径退出，原授权晚到也不能提交。追加与覆盖可共用已选目录，切回覆盖要重新确认。确认框关联录制名，高级页开始按钮旁核对方式和目标。取消重选、读取失败或更换连接后，旧确认无效。
