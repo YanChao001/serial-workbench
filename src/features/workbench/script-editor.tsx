@@ -37,8 +37,8 @@ import {
 import { tags } from "@lezer/highlight";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
-import { pasteSeparatedLines } from "./single-line-paste";
+import { SingleTokenInput } from "./single-token-input";
+import { keepComposition, useSingleLinePreedit } from "./use-draft-input";
 import { allSessionHooks, sessionHooksSource } from "./script-session-hooks";
 import {
   DropdownMenu,
@@ -102,6 +102,7 @@ function SessionHookControls({
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const [start, setStart] = useState("1");
+  const { input, composing, reset } = useSingleLinePreedit(start, setStart);
   const [selected, setSelected] = useState(allSessionHooks);
   const source = open
     ? sessionHooksSource(language, start, selected)
@@ -114,7 +115,10 @@ function SessionHookControls({
         variant="outline"
         aria-expanded={open}
         aria-controls={open ? id : undefined}
-        onClick={() => setOpen(!open)}
+        onClick={() => {
+          reset();
+          setOpen(!open);
+        }}
       >
         {t("scriptEditor.events")}
       </Button>
@@ -148,25 +152,24 @@ function SessionHookControls({
             ))}
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <label className="flex min-w-0 flex-wrap items-center gap-2">
+            <label className="flex min-w-0 max-w-full flex-[1_1_12rem] flex-wrap items-center gap-2 sm:flex-initial">
               {t("scriptEditor.eventStart")}
-              <Input
+              <SingleTokenInput
                 inputMode="numeric"
-                className="w-48 max-w-full"
-                value={start}
+                className="w-48 max-w-full flex-[1_1_7rem] sm:flex-initial"
+                {...input}
                 aria-invalid={!source}
                 aria-describedby={source ? undefined : id + "-event-error"}
-                onPaste={(event) => pasteSeparatedLines(event, setStart)}
-                onChange={(event) => setStart(event.target.value)}
               />
             </label>
             <Button
               type="button"
               size="sm"
               variant="outline"
-              disabled={disabled || !source}
+              disabled={disabled || !source || composing}
+              {...(composing && keepComposition)}
               onClick={() => {
-                if (source) {
+                if (!composing && source) {
                   setOpen(false);
                   onInsert(source);
                 }
@@ -203,6 +206,8 @@ export function ScriptEditor({
   readOnly = false,
   breakpoints = noBreakpoints,
   activeLine,
+  composing,
+  onComposing,
   onToggleBreakpoint,
   onChange,
 }: {
@@ -215,12 +220,26 @@ export function ScriptEditor({
   readOnly?: boolean;
   breakpoints?: readonly number[];
   activeLine?: number;
+  composing: boolean;
+  onComposing(active: boolean): void;
   onToggleBreakpoint?(line: number): void;
   onChange(source: string, breakpoints: number[]): void;
 }) {
   const { t } = useI18n();
   const container = useRef<HTMLDivElement>(null);
   const editor = useRef<EditorView | null>(null);
+  // CodeMirror 的文档包含临时拼写。只让编辑器跟随候选和行号，换会话时也不带走候选。
+  const preedit = useRef<{
+    source: string;
+    breakpoints: readonly number[];
+  } | null>(null);
+  function finishComposition() {
+    const next = preedit.current;
+    if (!next) return;
+    preedit.current = null;
+    if (next.source !== source) onChange(next.source, [...next.breakpoints]);
+    onComposing(false);
+  }
   const insertedFromMenu = useRef(false);
   // 断点、诊断和片段按钮会把焦点交回源码，不能把按钮的长按续键写进草稿。
   const editorKey = useRef<string | null>(null);
@@ -263,22 +282,23 @@ export function ScriptEditor({
         !update.transactions.some((transaction) =>
           transaction.annotation(externalSource),
         )
-      )
-        onChange(
-          update.state.doc.toString(),
-          [
-            ...new Set(
-              breakpoints
-                .filter((line) => line <= update.startState.doc.lines)
-                .map((line) => {
-                  const start = update.startState.doc.line(line).from;
-                  return update.state.doc.lineAt(
-                    update.changes.mapPos(start, 1),
-                  ).number;
-                }),
-            ),
-          ].sort((a, b) => a - b),
-        );
+      ) {
+        const text = update.state.doc.toString();
+        const lines = [
+          ...new Set(
+            (preedit.current?.breakpoints ?? breakpoints)
+              .filter((line) => line <= update.startState.doc.lines)
+              .map((line) => {
+                const start = update.startState.doc.line(line).from;
+                return update.state.doc.lineAt(update.changes.mapPos(start, 1))
+                  .number;
+              }),
+          ),
+        ].sort((a, b) => a - b);
+        if (preedit.current)
+          preedit.current = { source: text, breakpoints: lines };
+        else onChange(text, lines);
+      }
     }
     if (
       update.transactions.some((transaction) =>
@@ -295,7 +315,8 @@ export function ScriptEditor({
   });
 
   const toggle = useEffectEvent((line: number) => {
-    if (!onToggleBreakpoint || readOnly || !source.trim()) return false;
+    if (!onToggleBreakpoint || readOnly || preedit.current || !source.trim())
+      return false;
     onToggleBreakpoint(line);
     return true;
   });
@@ -401,7 +422,11 @@ export function ScriptEditor({
   }, [breakpoints, activeLine]);
 
   function disabled(snippet: (typeof scriptSnippets)[number]) {
-    return readOnly || ("wholeFile" in snippet && Boolean(source.trim()));
+    return (
+      composing ||
+      readOnly ||
+      ("wholeFile" in snippet && Boolean(source.trim()))
+    );
   }
 
   function insertSnippet(snippet: (typeof scriptSnippets)[number]) {
@@ -410,7 +435,7 @@ export function ScriptEditor({
 
   function insert(text: string, selectSample = false) {
     const view = editor.current;
-    if (!view || readOnly) return;
+    if (!view || readOnly || preedit.current) return;
     const change = view.state.replaceSelection(text);
     // 只在新模板里选中示例，已编辑的源码始终使用用户选区。
     const offset = selectSample ? text.indexOf(frameCodecSample) : -1;
@@ -436,7 +461,7 @@ export function ScriptEditor({
 
   return (
     <div className="grid min-w-0 gap-2 @container/script-source">
-      <div className="grid min-w-0 items-start gap-2 @min-[36rem]/script-source:grid-cols-[10rem_minmax(0,1fr)]">
+      <div className="grid min-w-0 gap-2 @min-[36rem]/script-source:grid-cols-[10rem_minmax(0,1fr)]">
         <div className="hidden min-w-0 flex-col gap-1 border-e pe-2 @min-[36rem]/script-source:flex">
           <span className="px-2 text-sm font-medium">
             {t("scriptEditor.snippets")}
@@ -448,13 +473,14 @@ export function ScriptEditor({
               variant="ghost"
               className="h-auto min-h-6 justify-start whitespace-normal text-start wrap-anywhere"
               disabled={disabled(snippet)}
+              {...(composing && keepComposition)}
               onClick={() => insertSnippet(snippet)}
             >
               {t(snippet.label)}
             </Button>
           ))}
         </div>
-        <div className="grid min-w-0 gap-1.5">
+        <div className="grid min-w-0 grid-rows-[auto_1fr] gap-1.5">
           <div className="flex flex-wrap items-center gap-2">
             <span id={labelId} className="me-auto text-sm font-medium">
               {t("trustedScript.source")}
@@ -462,7 +488,12 @@ export function ScriptEditor({
             <div className="@min-[36rem]/script-source:hidden">
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <Button size="sm" variant="outline">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={composing}
+                    {...(composing && keepComposition)}
+                  >
                     {t("scriptEditor.insert")}
                   </Button>
                 </DropdownMenuTrigger>
@@ -498,7 +529,8 @@ export function ScriptEditor({
                 <Button
                   size="sm"
                   variant="outline"
-                  disabled={readOnly || oversize}
+                  disabled={composing || readOnly || oversize}
+                  {...(composing && keepComposition)}
                   onClick={() =>
                     insert(
                       sessionFrameSource(
@@ -517,7 +549,8 @@ export function ScriptEditor({
               <Button
                 size="sm"
                 variant="outline"
-                disabled={readOnly || !source.trim()}
+                disabled={composing || readOnly || !source.trim()}
+                {...(composing && keepComposition)}
                 onClick={() => {
                   const view = editor.current;
                   if (!view) return;
@@ -534,15 +567,22 @@ export function ScriptEditor({
             <SessionHookControls
               id={id + "-events"}
               language={language}
-              disabled={readOnly || Boolean(source.trim())}
+              disabled={composing || readOnly || Boolean(source.trim())}
               onInsert={insert}
             />
           </div>
           <div
             ref={container}
             className="script-source-editor"
-            onBlurCapture={() => {
+            onCompositionStartCapture={() => {
+              preedit.current ??= { source, breakpoints };
+              onComposing(true);
+            }}
+            onCompositionEnd={finishComposition}
+            onBlurCapture={({ target }) => {
               editorKey.current = null;
+              if (target.ownerDocument.activeElement !== target)
+                finishComposition();
             }}
             onKeyDownCapture={(event) => {
               const key = event.nativeEvent;

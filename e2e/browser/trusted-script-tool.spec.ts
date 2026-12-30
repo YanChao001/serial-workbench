@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { pasteLines } from "./automation-hex";
-import { withComposition } from "./keyboard";
+import { confirmWhilePressed, withComposition } from "./keyboard";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { validateActionSpec } from "../../packages/contracts/src/generated/validators.mjs";
 import type { Operation } from "@serial-workbench/contracts";
@@ -88,6 +88,109 @@ const submitted = (page: Page) =>
     }),
     actionId,
   );
+
+for (const debug of [false, true]) {
+  test(`script source preedit stays outside ${debug ? "debug" : "run"} review`, async ({
+    page,
+  }, info) => {
+    const dialog = await openScript(page, "ready", debug);
+    const editor = dialog.getByRole("textbox", {
+      name: debug ? "源码" : "Source code",
+    });
+    const source = "export default () => 1; // ";
+    await editor.fill(source);
+    await editor.press("Control+End");
+    const review = dialog.getByRole("button", {
+      name: debug ? "确认并调试…" : "Review and run…",
+    });
+    const confirmation = page.getByRole("dialog", {
+      name: debug ? "确认调试脚本" : "Confirm script execution",
+    });
+    const area = dialog.locator(".cm-scroller");
+    await expect
+      .poll(async () => (await area.boundingBox())?.height)
+      .toBeGreaterThan(debug ? 200 : 400);
+    await withComposition(page, async (compose, commit) => {
+      await compose("zhong");
+      await expect(editor).toContainText("zhong");
+      await expect(
+        dialog.getByRole("button", {
+          name: debug ? "插入片段" : "Log",
+          exact: true,
+        }),
+      ).toBeDisabled();
+      await expect(
+        dialog.getByText(source.length + " B", { exact: true }),
+      ).toBeVisible();
+      await compose("");
+      await expect(review).toBeEnabled();
+      await expect(editor).toHaveText(source);
+      await compose("zhong");
+      await review.hover();
+      await page.screenshot({ path: info.outputPath("source-preedit.png") });
+      await confirmWhilePressed(page, review, async () => {
+        await expect(editor).toBeFocused();
+        await commit("中");
+      });
+    });
+    await expect(editor).toBeFocused();
+    await expect(editor).toHaveText(source + "中");
+    await expect(confirmation).toBeHidden();
+    expect(await submitted(page)).toEqual({ native: [], generic: [] });
+    await review.click();
+    await confirmation.locator("summary").press("Enter");
+    await expect(confirmation.locator("pre")).toHaveText(source + "中");
+    await confirmation
+      .getByRole("button", {
+        name: debug ? "开始调试" : "Run script",
+        exact: true,
+      })
+      .click();
+    await expect
+      .poll(() => submitted(page))
+      .toEqual({
+        generic: [],
+        native: [expect.objectContaining({ source: source + "中" })],
+      });
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+  });
+}
+
+test("script reconnect during preedit keeps only committed source and breakpoints", async ({
+  page,
+}) => {
+  const dialog = await openScript(page, "ready");
+  const editor = dialog.getByRole("textbox", { name: "Source code" });
+  const source = "export default () => 42; // note";
+  await editor.fill(source);
+  await dialog
+    .getByRole("button", { name: "Toggle breakpoint at cursor" })
+    .click();
+  await editor.press("Control+End");
+  const review = dialog.getByRole("button", { name: "Review and run…" });
+  await withComposition(page, async (compose) => {
+    await compose("zhong");
+    await expect(editor).toContainText("zhong");
+    await publishSessionChange(page, 2, {
+      deviceId: "virtual:echo",
+      sessionEpoch: "2",
+    });
+    await expect(editor).toHaveText(source);
+  });
+  await expect(
+    dialog.getByRole("button", { name: "Remove breakpoint on line 1" }),
+  ).toBeVisible();
+  await review.click();
+  const confirm = page.getByRole("dialog", {
+    name: "Confirm script execution",
+  });
+  await expect(confirm).toContainText("Epoch 2");
+  await confirm.locator("summary").press("Enter");
+  await expect(confirm.locator("pre")).toHaveText(source);
+  expect(await submitted(page)).toEqual({ native: [], generic: [] });
+});
 
 test("protocol ownership and revision changes require fresh script confirmation", async ({
   page,
@@ -507,7 +610,19 @@ for (const narrow of [false, true]) {
     await expect(insert).toBeDisabled();
     await start.fill("18446744073709551616");
     await expect(insert).toBeDisabled();
-    await start.fill("37");
+    await start.fill("3");
+    await start.press("End");
+    await withComposition(page, async (compose, commit) => {
+      await compose("8");
+      await expect(start).toHaveValue("38");
+      await insert.hover();
+      await confirmWhilePressed(page, insert, async () => {
+        await expect(start).toBeFocused();
+        await commit("7");
+      });
+    });
+    await expect(start).toHaveValue("37");
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
     await dialog
       .getByRole("checkbox", { name: narrow ? "发送" : "Send", exact: true })
       .uncheck();
