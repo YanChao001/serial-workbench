@@ -1,4 +1,5 @@
 import { pasteLines } from "./automation-hex";
+import { confirmWhilePressed, withComposition } from "./keyboard";
 import { auditAccessibility } from "./accessibility";
 import { en } from "../../src/i18n/en";
 import { zhCN } from "../../src/i18n/zh-CN";
@@ -211,6 +212,127 @@ async function openPush(page: Page, language: "zh" | "en", legacy = false) {
     name: language === "en" ? "HTTP push" : "HTTP 推送",
   });
 }
+
+test("HTTP push isolates a candidate endpoint from the batch preview", async ({
+  page,
+}) => {
+  const panel = await openPush(page, "en");
+  const endpoint = panel.getByLabel("HTTP endpoint");
+  const preview = panel.getByRole("button", { name: "Preview batch" });
+  await endpoint.fill("https://receiver.example/rx");
+  await endpoint.press("End");
+  await withComposition(page, async (compose, commit) => {
+    await compose("2");
+    await preview.hover();
+    await confirmWhilePressed(page, preview, async () => {
+      await expect(endpoint).toBeFocused();
+      await commit("3");
+    });
+    expect(await pushCalls(page)).toHaveLength(0);
+  });
+  await expect(endpoint).toHaveValue("https://receiver.example/rx3");
+  await expect(
+    panel.getByRole("group", { name: "Batch preview" }),
+  ).toBeHidden();
+  await preview.click();
+  await expect(
+    panel.getByRole("group", { name: "Batch preview" }),
+  ).toContainText("https://receiver.example/rx3");
+  expect(await pushCalls(page)).toMatchObject([
+    {
+      actionId: previewId,
+      params: { url: "https://receiver.example/rx3", startEventSeq: "1" },
+    },
+  ]);
+});
+
+test("HTTP push keeps the reviewed batch when preedit is cancelled", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 420, height: 740 });
+  const panel = await openPush(page, "en");
+  const endpoint = panel.getByLabel("HTTP endpoint");
+  const summary = panel.getByRole("group", { name: "Batch preview" });
+  const consent = panel.getByRole("checkbox");
+  await endpoint.fill("https://receiver.example/rx");
+  await panel.getByRole("button", { name: "Preview batch" }).click();
+  await consent.check();
+  const send = panel.getByRole("button", { name: "Send RX batch" });
+  await expect(send).toBeEnabled();
+  await page.screenshot({ path: info.outputPath("push-reviewed.png") });
+  const first = panel.getByLabel("First event", { exact: true });
+  const end = panel.getByLabel("Stop before event");
+  for (const field of [endpoint, first, end]) {
+    await field.press("End");
+    await withComposition(page, async (compose) => {
+      await compose("2");
+      await expect(summary).toContainText("https://receiver.example/rx");
+      await expect(summary).not.toContainText("/rx2");
+      await expect(consent).toBeDisabled();
+      await expect(
+        panel.getByRole("button", { name: "Discard preview" }),
+      ).toBeDisabled();
+      await send.hover();
+      await confirmWhilePressed(page, send, async () => {
+        await expect(field).toBeFocused();
+        await compose("");
+      });
+    });
+    await expect(summary).toBeVisible();
+    await expect(consent).toBeChecked();
+    expect(await pushCalls(page)).toHaveLength(1);
+  }
+  await expect(endpoint).toHaveValue("https://receiver.example/rx");
+  await expect(first).toHaveValue("1");
+  await expect(end).toHaveValue("");
+  const retries = panel.getByLabel("Retries");
+  await retries.selectText();
+  await withComposition(page, async (compose, commit) => {
+    await compose("2");
+    await expect(send).toBeDisabled();
+    await expect(summary).toContainText("Retries 0");
+    await commit("1");
+  });
+  await expect(summary).toContainText("Retries 1");
+  await expect(consent).not.toBeChecked();
+  await expect(send).toBeDisabled();
+  await page.evaluate(
+    (result) => window.workbenchFixture.setFramingResult(result),
+    receipt("delivered"),
+  );
+  await consent.check();
+  await send.click();
+  await expect(first).toHaveValue("3");
+  expect(await pushCalls(page)).toMatchObject([
+    { actionId: previewId },
+    {
+      actionId,
+      params: {
+        url: "https://receiver.example/rx",
+        startEventSeq: "1",
+        retries: 1,
+        batch,
+      },
+    },
+  ]);
+  await panel.getByText("Recent submissions (1)").click();
+  const key = panel.getByText("Idempotency key", { exact: true });
+  await expect(
+    panel.getByText("Idempotency-Key " + batch.sha256, { exact: true }),
+  ).toBeHidden();
+  await key.press("Enter");
+  await expect(
+    panel.getByText("Idempotency-Key " + batch.sha256, { exact: true }),
+  ).toBeVisible();
+  await endpoint.press("End");
+  await withComposition(page, async (compose) => {
+    await compose("9");
+    await compose("");
+  });
+  await expect(key).toBeVisible();
+  expect(await pushCalls(page)).toHaveLength(2);
+  await auditAccessibility(page, info, "push-receipt");
+});
 
 test("complete push inputs gate preview and edits revoke consent", async ({
   page,
@@ -502,7 +624,7 @@ test("an older preview action still works without range controls", async ({
     panel.getByRole("button", { name: /Preview original batch/ }),
   ).toHaveCount(0);
   await expect(
-    panel.getByRole("button", { name: "Open submission history (JSON)" }),
+    panel.getByRole("button", { name: en["httpPush.openHistory"] }),
   ).toHaveCount(0);
 });
 
@@ -685,6 +807,10 @@ test("holding Enter across batch controls never confirms a new HTTP action", asy
   await page.keyboard.down("Enter");
   try {
     await page.keyboard.press("Tab");
+    await expect(summary.getByText("Batch digest")).toBeFocused();
+    await page.keyboard.down("Enter");
+    await expect(summary.getByText("SHA-256 " + batch.sha256)).toBeHidden();
+    await page.keyboard.press("Tab");
     await expect(discard).toBeFocused();
     await page.keyboard.press("Tab");
     await expect(consent).toBeFocused();
@@ -728,6 +854,13 @@ test("keyboard preview and discard return focus without stealing it after a dela
   });
   await expect(send).toBeDisabled();
   await page.keyboard.press("Tab");
+  const digest = summary.getByText("Batch digest");
+  await expect(digest).toBeFocused();
+  await digest.press("Space");
+  await expect(summary.getByText("SHA-256 " + batch.sha256)).toBeVisible();
+  await digest.press("Enter");
+  await expect(summary.getByText("SHA-256 " + batch.sha256)).toBeHidden();
+  await page.keyboard.press("Tab");
   await expect(discard).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(consent).toBeFocused();
@@ -760,7 +893,7 @@ test("keyboard preview and discard return focus without stealing it after a dela
     )
     .toBe("running");
   const history = panel.getByRole("button", {
-    name: "Open submission history (JSON)",
+    name: en["httpPush.openHistory"],
   });
   await history.focus();
   await expect(history).toBeFocused();
@@ -1193,7 +1326,7 @@ test("imported successful deliveries warn on matching and overlapping previews w
   await endpoint.fill(url);
   await first.fill("10");
   await importReceipts(
-    panel.getByRole("button", { name: "Open submission history (JSON)" }),
+    panel.getByRole("button", { name: en["httpPush.openHistory"] }),
     content,
   );
   await expect(panel).toContainText("No unconfirmed batches to review");
@@ -1281,7 +1414,7 @@ test("an unknown submission can be rechecked only for its receiver after reopeni
   await expect(panel).toHaveCount(0);
   await page.getByRole("button", { name: /HTTP Push/i }).click();
   const open = panel.getByRole("button", {
-    name: "Open submission history (JSON)",
+    name: en["httpPush.openHistory"],
   });
   const loadHistory = (json = content) => importReceipts(open, json);
   const recheck = panel.getByRole("button", {

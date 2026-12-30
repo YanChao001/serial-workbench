@@ -16,6 +16,10 @@ import { guardActionEnter } from "@/commands/guard-action-enter";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { SingleTokenInput } from "../workbench/single-token-input";
+import {
+  keepComposition,
+  useSingleLinePreedit,
+} from "../workbench/use-draft-input";
 import { PluginSessionSelect } from "./plugin-session-select";
 import {
   usePluginSessions,
@@ -133,7 +137,19 @@ async function receiptOrigin(
   };
 }
 
-function ReceiverAccess({ target, url }: { target: Target; url: string }) {
+function pushControl(composing: boolean, disabled = false) {
+  return composing ? { ...keepComposition, disabled: true } : { disabled };
+}
+
+function ReceiverAccess({
+  target,
+  url,
+  composing,
+}: {
+  target: Target;
+  url: string;
+  composing: boolean;
+}) {
   const { t } = useI18n();
   const { connection } = useHost();
   const action = useToolAction(() => t("httpPush.accessFailed"));
@@ -154,8 +170,14 @@ function ReceiverAccess({ target, url }: { target: Target; url: string }) {
     });
   }
   return (
-    <details className="min-w-0">
-      <summary className="cursor-pointer">{t("httpPush.access")}</summary>
+    <details className="min-w-0 border-0 open:basis-full">
+      <summary
+        data-surface="transparent"
+        className="w-fit rounded-sm px-1 py-1 font-medium"
+        onKeyDown={guardActionEnter}
+      >
+        {t("httpPush.access")}
+      </summary>
       <p className="my-2 text-xs text-muted-foreground wrap-anywhere">
         {t("httpPush.accessHelp")}
       </p>
@@ -164,7 +186,7 @@ function ReceiverAccess({ target, url }: { target: Target; url: string }) {
           type="button"
           size="sm"
           variant="outline"
-          disabled={!connection}
+          {...pushControl(composing, !connection)}
           aria-disabled={action.busy || undefined}
           onClick={() => save("authorize")}
         >
@@ -174,7 +196,7 @@ function ReceiverAccess({ target, url }: { target: Target; url: string }) {
           type="button"
           size="sm"
           variant="outline"
-          disabled={!connection}
+          {...pushControl(composing, !connection)}
           aria-disabled={action.busy || undefined}
           onClick={() => save("revoke")}
         >
@@ -187,12 +209,14 @@ function ReceiverAccess({ target, url }: { target: Target; url: string }) {
 }
 
 function ReceiptExport({
+  composing,
   target,
   archiveSha256,
   receipts,
   total,
   url,
 }: {
+  composing: boolean;
   url: string;
   target: SessionTarget;
   archiveSha256: string;
@@ -235,7 +259,7 @@ function ReceiptExport({
         type="button"
         size="sm"
         variant="outline"
-        disabled={!connection}
+        {...pushControl(composing, !connection)}
         aria-disabled={action.busy || undefined}
         onClick={save}
       >
@@ -253,6 +277,30 @@ function ReceiptExport({
       </p>
       {action.error && <p role="alert">{action.error}</p>}
     </>
+  );
+}
+
+function BatchIdentifier({
+  digest,
+  receipt = false,
+}: {
+  digest: string;
+  receipt?: boolean;
+}) {
+  const { t } = useI18n();
+  return (
+    <details className="min-w-0 border-0 text-xs">
+      <summary
+        data-surface="transparent"
+        className="w-fit rounded-sm px-1 py-1 font-medium"
+        onKeyDown={guardActionEnter}
+      >
+        {t(receipt ? "httpPush.receiptKey" : "httpPush.batchDigest")}
+      </summary>
+      <code className="block break-all whitespace-normal">
+        {receipt ? "Idempotency-Key" : "SHA-256"} {digest}
+      </code>
+    </details>
   );
 }
 
@@ -372,6 +420,30 @@ function PushForm({
   }
   const receiptInput = useRef<HTMLInputElement>(null);
   const [imported, setImported] = useState<ReturnType<typeof savedBatches>>();
+  // 选词期间保留原地址的预览、回执和确认。只有实际编辑才使对应内容失效。
+  const endpointDraft = useSingleLinePreedit(url, (value) => {
+    reset();
+    setHistory({ receipts: [], total: 0, corrections: 0 });
+    setImported(undefined);
+    setUrl(value);
+  });
+  const startDraft = useSingleLinePreedit(cursor, (value) => {
+    reset();
+    setCursor(value);
+  });
+  const endDraft = useSingleLinePreedit(stopBefore, (value) => {
+    reset();
+    setStopBefore(value);
+  });
+  const retryDraft = useSingleLinePreedit(retries, (value) => {
+    confirm(false);
+    setRetries(value);
+  });
+  const composing =
+    endpointDraft.composing ||
+    startDraft.composing ||
+    endDraft.composing ||
+    retryDraft.composing;
   const saved = imported?.pending ?? [];
   const reported = imported?.delivered ?? [];
   const [importError, setImportError] = useState(false);
@@ -498,6 +570,7 @@ function PushForm({
   }
   async function inspectRange(boundary: "start" | "end") {
     if (
+      composing ||
       !host.connection ||
       pending.current ||
       (boundary === "start" && !validRange)
@@ -590,7 +663,8 @@ function PushForm({
   }
   async function previewBatch(request?: SavedBatch | "backlog") {
     const original = request === "backlog" ? undefined : request;
-    if (pending.current || (original ? !supportsRange : !ready)) return;
+    if (composing || pending.current || (original ? !supportsRange : !ready))
+      return;
     const first = original?.start ?? cursor;
     const limit = original?.batch.endEventSeq ?? stopBefore;
     reset();
@@ -778,7 +852,15 @@ function PushForm({
   }
   async function submit() {
     const [post] = checks;
-    if (!post || denied || !preview || !confirmed || waiting || pending.current)
+    if (
+      composing ||
+      !post ||
+      denied ||
+      !preview ||
+      !confirmed ||
+      waiting ||
+      pending.current
+    )
       return;
     const owner = new AbortController();
     pending.current = owner;
@@ -898,14 +980,8 @@ function PushForm({
         <PushField
           label={t("httpPush.url")}
           disabled={busy}
-          value={url}
+          {...endpointDraft.input}
           issue={url && !validUrl ? t("httpPush.invalid") : undefined}
-          onValueChange={(value) => {
-            reset();
-            setHistory({ receipts: [], total: 0, corrections: 0 });
-            setImported(undefined);
-            setUrl(value);
-          }}
         >
           {!busy && recoverable.length > 0 && (
             <Button
@@ -915,6 +991,7 @@ function PushForm({
               className="h-auto justify-self-start whitespace-normal"
               onKeyDown={guardActionEnter}
               onClick={showRecovered}
+              {...pushControl(composing)}
             >
               {t("httpPush.recover", { count: recoverable.length })}
             </Button>
@@ -933,11 +1010,7 @@ function PushForm({
           disabled={busy}
           ref={startInput}
           inputMode="numeric"
-          value={cursor}
-          onValueChange={(value) => {
-            reset();
-            setCursor(value);
-          }}
+          {...startDraft.input}
         />
         <PushField
           label={t("httpPush.retries")}
@@ -948,11 +1021,7 @@ function PushForm({
           }
           inputMode="numeric"
           disabled={busy}
-          value={retries}
-          onValueChange={(value) => {
-            confirm(false);
-            setRetries(value);
-          }}
+          {...retryDraft.input}
         />
       </div>
       {supportsRange && (
@@ -962,16 +1031,12 @@ function PushForm({
             issue={endError}
             inputMode="numeric"
             disabled={busy}
-            value={stopBefore}
-            onValueChange={(value) => {
-              reset();
-              setStopBefore(value);
-            }}
+            {...endDraft.input}
           >
             <Button
               type="button"
               variant="outline"
-              disabled={busy || !host.connection}
+              {...pushControl(composing, busy || !host.connection)}
               onClick={() => void inspectRange("end")}
             >
               {t("httpPush.freeze")}
@@ -984,7 +1049,7 @@ function PushForm({
           type="button"
           size="sm"
           variant="outline"
-          disabled={busy || !host.connection || !validRange}
+          {...pushControl(composing, busy || !host.connection || !validRange)}
           onClick={() => void inspectRange("start")}
         >
           {t("httpPush.checkStart")}
@@ -994,7 +1059,7 @@ function PushForm({
             type="button"
             size="sm"
             variant="outline"
-            disabled={busy || !ready || !end}
+            {...pushControl(composing, busy || !ready || !end)}
             onKeyDown={guardActionEnter}
             onClick={() => void previewBatch("backlog")}
           >
@@ -1004,6 +1069,7 @@ function PushForm({
         {expiredBefore && !rangeExpired && (
           <Button
             aria-describedby={expiryId}
+            {...pushControl(composing)}
             type="button"
             size="sm"
             variant="outline"
@@ -1041,33 +1107,42 @@ function PushForm({
         </p>
       ) : null}
       {atEnd && <p>{t("httpPush.atEnd")}</p>}
-      {validUrl && <ReceiverAccess target={target} url={url} />}
-      {supportsRange && validUrl && (
+      {validUrl && (
+        <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs">
+          <ReceiverAccess target={target} url={url} composing={composing} />
+          {supportsRange && (
+            <>
+              <input
+                type="file"
+                hidden
+                accept=".json,application/json"
+                ref={receiptInput}
+                onChange={(event) => {
+                  const file = event.currentTarget.files?.[0];
+                  event.currentTarget.value = "";
+                  if (file) void openReceipts(file);
+                }}
+              />
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-auto justify-self-start whitespace-normal"
+                {...pushControl(composing, !host.connection)}
+                aria-disabled={busy}
+                onKeyDown={guardActionEnter}
+                onClick={() => {
+                  if (!busy) receiptInput.current?.click();
+                }}
+              >
+                {t("httpPush.openHistory")}
+              </Button>
+            </>
+          )}
+        </div>
+      )}
+      {supportsRange && validUrl && (importError || saved.length > 0) && (
         <div className="grid min-w-0 gap-1 text-xs wrap-anywhere">
-          <input
-            type="file"
-            hidden
-            accept=".json,application/json"
-            ref={receiptInput}
-            onChange={(event) => {
-              const file = event.currentTarget.files?.[0];
-              event.currentTarget.value = "";
-              if (file) void openReceipts(file);
-            }}
-          />
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            className="h-auto justify-self-start whitespace-normal"
-            disabled={!host.connection}
-            aria-disabled={busy}
-            onClick={() => {
-              if (!busy) receiptInput.current?.click();
-            }}
-          >
-            {t("httpPush.openHistory")}
-          </Button>
           {importError && <p role="alert">{t("httpPush.invalidHistory")}</p>}
           {saved.length > 0 && <p>{t("httpPush.savedHelp")}</p>}
           {saved.map((entry) => (
@@ -1077,7 +1152,7 @@ function PushForm({
                 size="sm"
                 variant="outline"
                 className="h-auto justify-self-start whitespace-normal"
-                disabled={busy}
+                {...pushControl(composing, busy)}
                 onKeyDown={guardActionEnter}
                 onClick={() => void previewBatch(entry)}
               >
@@ -1086,7 +1161,7 @@ function PushForm({
                   end: entry.batch.endEventSeq,
                 })}
               </Button>
-              <code>Idempotency-Key {entry.batch.sha256}</code>
+              <BatchIdentifier receipt digest={entry.batch.sha256} />
             </div>
           ))}
         </div>
@@ -1111,12 +1186,12 @@ function PushForm({
           aria-describedby={summaryId}
         >
           <div id={summaryId}>
-            <p>
+            <p className="font-medium">
               {t("httpPush.destination", {
                 id: target.sessionId,
                 epoch: target.sessionEpoch,
               })}{" "}
-              <bdi dir="ltr" className="font-mono">
+              <bdi dir="ltr" className="block font-mono">
                 {url}
               </bdi>
             </p>
@@ -1124,12 +1199,20 @@ function PushForm({
               <p className="font-medium">{t("httpPush.hostBearer")}</p>
             )}
             <p>
-              {t("httpPush.range", {
-                start: cursor,
-                end: preview.batch.endEventSeq,
-                count: preview.rxCount,
-                bytes: preview.batch.byteCount,
-              })}
+              <span>
+                {t("httpPush.range", {
+                  start: cursor,
+                  end: preview.batch.endEventSeq,
+                  count: preview.rxCount,
+                  bytes: preview.batch.byteCount,
+                })}
+              </span>
+              {validRetries && (
+                <>
+                  {" "}
+                  · {t("httpPush.retries")} {retries}
+                </>
+              )}
             </p>
           </div>
           <p className="text-xs" aria-live="polite">
@@ -1153,20 +1236,22 @@ function PushForm({
               {warning}
             </p>
           )}
-          <code className="text-xs">SHA-256 {preview.batch.sha256}</code>
-          <Button
-            size="sm"
-            variant="outline"
-            className="justify-self-start"
-            disabled={busy}
-            onKeyDown={guardActionEnter}
-            onClick={() => {
-              nextFocus.current = "preview";
-              reset();
-            }}
-          >
-            {t("httpPush.discard")}
-          </Button>
+          <div className="flex flex-wrap items-center justify-between gap-1">
+            <BatchIdentifier digest={preview.batch.sha256} />
+            <Button
+              size="sm"
+              variant="outline"
+              className="justify-self-start"
+              {...pushControl(composing, busy)}
+              onKeyDown={guardActionEnter}
+              onClick={() => {
+                nextFocus.current = "preview";
+                reset();
+              }}
+            >
+              {t("httpPush.discard")}
+            </Button>
+          </div>
         </div>
       ) : (
         <Button
@@ -1174,17 +1259,22 @@ function PushForm({
           variant="outline"
           className="justify-self-start"
           ref={previewButton}
-          disabled={!ready || busy}
+          {...pushControl(composing, !ready || busy)}
           onKeyDown={guardActionEnter}
           onClick={() => void previewBatch()}
         >
           {t("httpPush.preview")}
         </Button>
       )}
-      <label className="flex items-start gap-2">
+      <label
+        className="flex items-start gap-2"
+        {...(composing && keepComposition)}
+      >
         <Checkbox
-          disabled={!ready || busy || !preview || waiting || denied}
-          aria-describedby={preview?.authMode ? summaryId : undefined}
+          disabled={
+            composing || !ready || busy || !preview || waiting || denied
+          }
+          aria-describedby={preview ? summaryId : undefined}
           checked={confirmed}
           onCheckedChange={(v) => confirm(v === true ? recovery.rows : false)}
         />
@@ -1193,7 +1283,10 @@ function PushForm({
       <Button
         size="sm"
         className="justify-self-start"
-        disabled={busy || !ready || !confirmed || !preview || waiting || denied}
+        {...pushControl(
+          composing,
+          busy || !ready || !confirmed || !preview || waiting || denied,
+        )}
         onKeyDown={guardActionEnter}
         onClick={() => void submit()}
       >
@@ -1228,7 +1321,10 @@ function PushForm({
       )}
       {receipts.length > 0 && (
         <details ref={historyPanel} className="min-w-0 text-xs wrap-anywhere">
-          <summary className="cursor-pointer font-medium">
+          <summary
+            className="cursor-pointer font-medium"
+            onKeyDown={guardActionEnter}
+          >
             {t("httpPush.receipts", { count: receipts.length })}
           </summary>
           <div className="grid min-w-0 justify-items-start gap-2 px-3 pb-2">
@@ -1236,6 +1332,7 @@ function PushForm({
               {t("httpPush.retention", { limit: receiptLimit })}
             </p>
             <ReceiptExport
+              composing={composing}
               key={corrections}
               url={url}
               target={target}
@@ -1257,7 +1354,11 @@ function PushForm({
                         bytes: batch.byteCount,
                       })}
                     </span>
-                    <code>Idempotency-Key {batch.sha256}</code>
+                    <BatchIdentifier
+                      key={batch.sha256}
+                      receipt
+                      digest={batch.sha256}
+                    />
                     <div className="flex flex-wrap gap-2">
                       {row.task && (
                         <Button
@@ -1265,7 +1366,7 @@ function PushForm({
                           size="sm"
                           variant="outline"
                           className="justify-self-start"
-                          disabled={busy}
+                          {...pushControl(composing, busy)}
                           aria-label={t("httpPush.checkRange", {
                             start,
                             end: batch.endEventSeq,
@@ -1282,7 +1383,7 @@ function PushForm({
                           size="sm"
                           variant="outline"
                           className="justify-self-start"
-                          disabled={busy}
+                          {...pushControl(composing, busy)}
                           aria-label={t("httpPush.recheckRange", {
                             start,
                             end: batch.endEventSeq,

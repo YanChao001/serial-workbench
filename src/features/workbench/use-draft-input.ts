@@ -12,7 +12,7 @@ import {
 // 按下到点击之间的失焦会结束组字并重新启用按钮。保留指针命中，阻止本次按下转移焦点。
 export const keepComposition = {
   style: { pointerEvents: "auto" },
-  onPointerDownCapture(event: PointerEvent<HTMLButtonElement>) {
+  onPointerDownCapture(event: PointerEvent<HTMLElement>) {
     if (event.button !== 0) return;
     event.preventDefault();
     event.stopPropagation();
