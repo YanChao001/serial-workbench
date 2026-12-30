@@ -1,6 +1,7 @@
 import {
   useContext,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -484,9 +485,10 @@ function LanAccessRow({
     ReadonlyMap<string, string>
   >(() => new Map());
   const [operation, setOperation] = useState<
-    "read" | "change" | "listener" | ClientProgress | null
+    "read" | "verify" | "retry" | "change" | "listener" | ClientProgress | null
   >(null);
-  const pending = operation !== null;
+  const pending = operation !== null && operation !== "retry";
+  const available = access && operation !== "verify" && operation !== "retry";
   const changingListener = operation === "listener";
   const [error, setError] = useState<unknown>(null);
   const [peerFeedback, setPeerFeedback] = useState<
@@ -506,13 +508,20 @@ function LanAccessRow({
     | "lanAccess.clientChanged"
     | "lanAccess.notSubmitted"
   >();
-  const busy = useRef<{ reviewing: boolean; sessionKey?: string } | null>(null);
+  const busy = useRef<{
+    reviewing: boolean;
+    sessionKey?: string;
+    verifyOnReturn: boolean;
+  } | null>(null);
   const mounted = useRef(false);
   const [presenceStale, setPresenceStale] = useState(false);
-  const readRequest = useRef<symbol | null>(null);
+  const listenerAction = useRef<HTMLButtonElement>(null);
+  const retryAction = useRef<HTMLButtonElement>(null);
   const listenerStatus = useRef<HTMLSpanElement>(null);
   const addressInput = useRef<HTMLInputElement>(null);
-  const nextFocus = useRef<"peer" | "change" | "listener" | null>(null);
+  const nextFocus = useRef<
+    "peer" | "change" | "listener" | "action" | "retry" | null
+  >(null);
   const peerInput = useRef<HTMLInputElement>(null);
   const peerMessage = useRef<HTMLParagraphElement>(null);
   const changePeer = useRef<HTMLButtonElement>(null);
@@ -542,23 +551,25 @@ function LanAccessRow({
       )?.focus();
     }
   });
+  const discardInitialRead = useEffectEvent(() => {
+    if (operation !== "read") return;
+    setOperation(null);
+    setOpen(false);
+    setError(null);
+  });
   useLayoutEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
+      discardInitialRead();
+      nextFocus.current = null;
+      if (busy.current) busy.current.verifyOnReturn = true;
       // 离页时结束尚未提交的权限核对。保留选择，原查询返回时不能代替用户授权。
       if (busy.current?.reviewing) {
         if (busy.current.sessionKey) setNotice("lanAccess.notSubmitted");
         else setPeerFeedback("lanAccess.notSubmitted");
         busy.current = null;
         setOperation(null);
-      }
-      // 初始读取尚无可编辑的配置。
-      if (readRequest.current) {
-        readRequest.current = null;
-        setOperation(null);
-        setOpen(false);
-        setError(null);
       }
     };
   }, []);
@@ -612,6 +623,8 @@ function LanAccessRow({
       change: changePeer,
       peer: peerInput,
       listener: listening ? listenerStatus : addressInput,
+      action: listenerAction,
+      retry: retryAction,
     }[nextFocus.current];
     if (target.current) {
       target.current.focus();
@@ -621,6 +634,7 @@ function LanAccessRow({
 
   const showPresence =
     open &&
+    available &&
     !pending &&
     !peerText &&
     !!listening &&
@@ -679,6 +693,7 @@ function LanAccessRow({
     const request = {
       reviewing: kind === "shares" || control,
       sessionKey: control ? kind.sessionKey : undefined,
+      verifyOnReturn: false,
     };
     busy.current = request;
     const saved = kind === "shares" || kind === "unpair";
@@ -708,6 +723,7 @@ function LanAccessRow({
       // 检查通过后才允许写入。已提交的操作按原 Host 代次接收回执。
       if (control) setOperation({ ...kind, checking: false });
       const next = await work(generation, current);
+      if (kind === "listener" && request.verifyOnReturn) return;
       setAccess(next);
       setPresenceStale(false);
       // 启停监听也会返回最新配对，不能让未提交的选择继承其他窗口的新授权。
@@ -723,6 +739,18 @@ function LanAccessRow({
       }
     } catch (reason) {
       if (busy.current !== request) return;
+      if (kind === "listener") {
+        if (
+          mounted.current &&
+          document.activeElement === listenerAction.current
+        ) {
+          title.current?.focus();
+          nextFocus.current = "action";
+        }
+        request.verifyOnReturn = true;
+        setError(reason);
+        return;
+      }
       if (control) setPresenceStale(true);
       if (nativeErrorCode(reason) === "LAN_PAIRING_CHANGED") {
         if (!mounted.current) {
@@ -745,7 +773,9 @@ function LanAccessRow({
     } finally {
       if (busy.current === request) {
         busy.current = null;
-        setOperation(null);
+        setOperation(
+          kind === "listener" && request.verifyOnReturn ? "verify" : null,
+        );
       }
     }
   }
@@ -830,35 +860,60 @@ function LanAccessRow({
   }
 
   // 只读查询可以随弹窗关闭。实际配置变更仍由 apply 持有到回执返回。
-  async function loadStatus(origin?: HTMLButtonElement) {
-    if (!generation || busy.current || pending) return;
-    const request = Symbol();
-    readRequest.current = request;
-    setOperation("read");
-    try {
-      const current = await hostLanAccess(generation, { kind: "status" });
-      if (!mounted.current || readRequest.current !== request) return;
-      if (origin && document.activeElement === origin)
-        nextFocus.current = "listener";
-      setAccess(current);
-      setPresenceStale(false);
+  // 启停回执跨页或丢失时，只读当前状态。保留旧快照用于比较配对版本。
+  const acceptStatus = useEffectEvent((current: LanAccessResult) => {
+    const active =
+      current.listener.kind === "listening"
+        ? current.listener.address
+        : undefined;
+    if (active !== listening) {
       setError(null);
-    } catch (reason) {
-      if (mounted.current && readRequest.current === request) setError(reason);
-    } finally {
-      if (readRequest.current === request) {
-        readRequest.current = null;
-        setOperation(null);
-      }
+      if (nextFocus.current === "action") nextFocus.current = "listener";
     }
+    if (access && changedSinceSelection(current)) pairingChanged();
+    setAccess(current);
+    setPresenceStale(false);
+    setOperation(null);
+  });
+  useEffect(() => {
+    if (
+      !open ||
+      !generation ||
+      (operation !== "read" && operation !== "verify")
+    )
+      return;
+    let disposed = false;
+    void hostLanAccess(generation, { kind: "status" }).then(
+      (current) => {
+        if (!disposed) acceptStatus(current);
+      },
+      (reason: unknown) => {
+        if (disposed) return;
+        if (nextFocus.current) nextFocus.current = "retry";
+        setError(reason);
+        setOperation("retry");
+      },
+    );
+    return () => {
+      disposed = true;
+    };
+  }, [open, generation, operation]);
+
+  function retryStatus(origin: HTMLButtonElement) {
+    if (pending) return;
+    if (document.activeElement === origin) {
+      title.current?.focus();
+      nextFocus.current = "listener";
+    }
+    setError(null);
+    setOperation(access ? "verify" : "read");
   }
 
   function changeOpen(next: boolean) {
     if (busy.current) return;
     setOpen(next);
-    if (next) void loadStatus();
+    if (next) setOperation("read");
     else {
-      readRequest.current = null;
       setOperation(null);
       setError(null);
       setAccess(undefined);
@@ -917,6 +972,7 @@ function LanAccessRow({
   const clientFocusTarget = receipt ? clientMessage : title;
   const listenerButton = (
     <Button
+      ref={listenerAction}
       variant={listening || changingListener ? "outline" : "default"}
       className="aria-busy:cursor-wait aria-busy:opacity-100"
       disabled={invalidListener || (pending && !changingListener)}
@@ -954,6 +1010,11 @@ function LanAccessRow({
           }
           className="max-h-[85dvh] grid-cols-[minmax(0,1fr)] overflow-y-auto"
           onFocusCapture={({ target }) => {
+            if (
+              target !== title.current &&
+              (operation === "verify" || operation === "read")
+            )
+              nextFocus.current = null;
             const toggle = target
               .closest("li")
               ?.querySelector<HTMLButtonElement>("[data-lan-clients]");
@@ -980,29 +1041,32 @@ function LanAccessRow({
             </DialogTitle>
             <DialogDescription>{t("lanAccess.description")}</DialogDescription>
           </DialogHeader>
-          {!access && error === null && pending && (
+          {!available && pending && (
             <p role="status">{t("lanAccess.loading")}</p>
           )}
-          {!access && error !== null && (
-            <>
-              <p
-                role="alert"
-                className="text-sm text-destructive wrap-anywhere"
-              >
-                {nativeErrorText(error, t)}
-              </p>
-              <Button
-                variant="outline"
-                aria-disabled={pending}
-                aria-busy={pending}
-                onKeyDown={guardActionEnter}
-                onClick={(event) => void loadStatus(event.currentTarget)}
-              >
-                {t(pending ? "lanAccess.loading" : "lanAccess.retry")}
-              </Button>
-            </>
-          )}
-          {access && (
+          {!available &&
+            !pending &&
+            (operation === "retry" || error !== null) && (
+              <>
+                <p
+                  role="alert"
+                  className="text-sm text-destructive wrap-anywhere"
+                >
+                  {nativeErrorCode(error)
+                    ? nativeErrorText(error, t)
+                    : t("lanAccess.readFailed")}
+                </p>
+                <Button
+                  ref={retryAction}
+                  variant="outline"
+                  onKeyDown={guardActionEnter}
+                  onClick={(event) => retryStatus(event.currentTarget)}
+                >
+                  {t("lanAccess.retry")}
+                </Button>
+              </>
+            )}
+          {available && (
             <>
               <div className="grid gap-2">
                 {listening ? (
@@ -1336,7 +1400,7 @@ function LanAccessRow({
             ) : null}
           </WorkbenchNotice>
           <WorkbenchNotice noticeKey="lan-access-error" level="error">
-            {access && error !== null ? (
+            {available && error !== null ? (
               <p role="alert">{nativeErrorText(error, t)}</p>
             ) : null}
           </WorkbenchNotice>

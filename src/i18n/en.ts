@@ -1717,6 +1717,8 @@ export const en = {
   "lanAccess.copy": "Copy this computer’s pairing information",
   "lanAccess.copied": "Pairing information copied",
   "lanAccess.loading": "Loading sharing settings…",
+  "lanAccess.readFailed":
+    "Could not load sharing settings. The listener status is unknown.",
   "lanAccess.retry": "Reload",
   "lanAccess.peer": "Paste the other computer’s pairing information",
   "lanAccess.invalidPeer":
