@@ -1,6 +1,6 @@
-import { useId, useRef, useState } from "react";
-import { useResultVisibility } from "@/hooks/use-query-input";
+import { useId, useState } from "react";
 import { Command, defaultFilter, useCommandState } from "cmdk";
+import { useQueryScroll } from "@/hooks/use-query-input";
 import { useWindowActionPending } from "@/hooks/use-window-action";
 import { PluginCommands } from "@/features/plugins/plugin-commands";
 import { SearchIcon } from "lucide-react";
@@ -141,8 +141,10 @@ export default function CommandActions({
 }) {
   const { t } = useI18n();
   const { commands, execute, setPaletteOpen } = context;
-  const results = useRef<HTMLDivElement>(null);
-  useResultVisibility(results, '[role="option"][aria-selected="true"]');
+  const { ref: results } = useQueryScroll<HTMLDivElement>(
+    undefined,
+    '[role="option"][aria-selected="true"]',
+  );
   const opening = useWindowActionPending("open-window");
   const recovering = useWindowActionPending("recover-main-window");
   // 等待提示仅影响面板。底层快捷键仍需拦截，不能落入终端或草稿。

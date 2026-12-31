@@ -47,7 +47,8 @@ export function SettingsSearch({
   const localInput = useRef<HTMLInputElement>(null);
   const input = inputRef ?? localInput;
   const anchor = useRef<HTMLDivElement>(null);
-  const resultList = useQueryScroll<HTMLUListElement>(query);
+  const { ref: resultsRef, list: resultList } =
+    useQueryScroll<HTMLUListElement>(query);
   const requested = params.get("focus");
   const section = params.get("section");
   useEffect(() => {
@@ -123,7 +124,7 @@ export function SettingsSearch({
         align="start"
         aria-label={t("settings.search")}
         layout="choices"
-        className="gap-1"
+        className="settings-search-results gap-1"
         onOpenAutoFocus={(event) => event.preventDefault()}
         onCloseAutoFocus={(event) => event.preventDefault()}
         onInteractOutside={(event) => {
@@ -154,9 +155,10 @@ export function SettingsSearch({
           )}
         </p>
         <ul
-          ref={resultList}
+          ref={resultsRef}
+          data-slot="search-viewport"
           onKeyDown={navigate}
-          className="max-h-60 overflow-y-auto"
+          className="max-h-60 overflow-y-auto overscroll-contain"
         >
           {results.map((entry) => (
             <li key={entry.id}>
