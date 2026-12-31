@@ -15,7 +15,7 @@ import {
   type ScriptDebugSnapshot,
   type ScriptDebugFrame,
 } from "@serial-workbench/contracts";
-import { Button } from "@/components/ui/button";
+import { GuardedActionButton } from "./guarded-action-button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { useQueryInput } from "@/hooks/use-query-input";
@@ -259,8 +259,9 @@ export function ScriptDebugActions({
       className="flex min-w-0 flex-wrap gap-2"
     >
       {executionCommands.map(([action, label]) => (
-        <Button
+        <GuardedActionButton
           key={action}
+          scope={`${pause.revision}:${disabled}`}
           size="sm"
           variant="outline"
           aria-disabled={disabled}
@@ -269,7 +270,7 @@ export function ScriptDebugActions({
           }}
         >
           {t(label)}
-        </Button>
+        </GuardedActionButton>
       ))}
     </div>
   );
@@ -324,14 +325,15 @@ export function ScriptDebugDetails({
         </p>
       )}
       {frame && locate && (
-        <Button
+        <GuardedActionButton
+          scope={pause.revision}
           size="sm"
           variant="outline"
           className="justify-self-start"
           onClick={() => locate(frame)}
         >
           {t("scriptDebug.locate", { line: frame.line, column: frame.column })}
-        </Button>
+        </GuardedActionButton>
       )}
       <div className="workbench-debug-columns grid min-w-0 gap-3 @min-[33rem]/script:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <section
@@ -344,7 +346,8 @@ export function ScriptDebugDetails({
           <ol className="max-h-32 min-w-0 space-y-1 overflow-y-auto px-1 pt-1 pb-2">
             {pause.frames.map(({ name, line, column }, index) => (
               <li key={index}>
-                <Button
+                <GuardedActionButton
+                  scope={`${pause.revision}:${disabled}`}
                   size="sm"
                   variant="ghost"
                   className="h-auto w-full justify-start whitespace-normal text-start wrap-anywhere font-mono aria-pressed:bg-accent"
@@ -365,7 +368,7 @@ export function ScriptDebugDetails({
                     line,
                     column,
                   })}
-                </Button>
+                </GuardedActionButton>
               </li>
             ))}
           </ol>
