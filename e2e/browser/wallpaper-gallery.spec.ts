@@ -21,6 +21,7 @@ test("gallery distinguishes duplicate names through cancel, rename and removal",
     page.evaluate(() =>
       window.workbenchFixture.settingsWrites.map((s) => s.background),
     );
+  await expect(add).toBeEnabled();
   await add.press("Enter");
   await expect(add).toBeEnabled();
   await expect(add).toBeFocused();

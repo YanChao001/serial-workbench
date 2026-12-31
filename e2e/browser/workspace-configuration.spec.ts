@@ -374,8 +374,11 @@ test("dashboard keyboard edits keep focus and never repeat page or widget change
   await button("Add widget").press("Enter");
   await expect(button("Cell 1 current Value")).toBeFocused();
   await page.keyboard.press("Enter");
-  await editor.getByRole("combobox", { name: "Widget type" }).press("Enter");
+  const widgetType = editor.getByRole("combobox", { name: "Widget type" });
+  await widgetType.press("Enter");
   await page.getByRole("option", { name: "Trend", exact: true }).press("Enter");
+  await expect(widgetType).toHaveText("Trend");
+  await expect(widgetType).toBeFocused();
   await holdEnter("Apply changes");
   await expect(button("Cell 1 current Trend")).toBeFocused();
   await expect(button("Cell 2")).toBeVisible();
