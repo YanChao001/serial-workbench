@@ -3588,6 +3588,9 @@
   display: grid;
   gap: var(--workbench-dialog-spacing);
 }
+.workbench-framing > form .workbench-form-grid {
+  row-gap: 0.375rem;
+}
 .workbench-framing > form .workbench-form-grid > div {
   grid-row: span 2;
   grid-template-rows: subgrid;
