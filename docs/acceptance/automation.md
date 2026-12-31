@@ -71,6 +71,8 @@ cargo test --locked -p serial-workbench-cli --test commands headless_offline_ --
 
 ## 命令序列（IO-10）
 
+[后台任务接替](./io.md#定时与循环发送io-09)时焦点回到当前序列状态。仅更新已完成步数时保留停止操作。
+
 [#1892](https://github.com/YanChao001/serial-workbench/pull/1892) 用[命令序列](../../e2e/browser/command-sequence.spec.ts)的 `transient status read failure` 在 375 × 420 窗口中断进度读取。重查与停止同排，都关联设备和会话代次。Tab 从状态提示到重查，按住 Enter 完成重查，焦点回到状态提示。继续按 Tab 到停止，重复 Enter 不提交，松开重按才停止。核对一次启动和一次停止，目标分别为原会话和原任务。
 
 [#1879](https://github.com/YanChao001/serial-workbench/pull/1879) 用 [short sequence review](../../e2e/browser/credential-send.spec.ts) 在 380 × 350 中英文窗口核对五个模拟引用。滚到末项仍可见端口、会话代次和操作，Esc 回到复核，零提交。确认一次后模拟丢回执，查询无记录时展开原序列至最后一步，重试说明和目标仍可见。Tab 从返回到重试，Shift+Tab 后回车回到查询，草稿保留。总计一次模拟请求和一次模拟写入。
@@ -278,6 +280,8 @@ cargo test --locked -p serial-workbench-cli --test commands headless_offline_ --
 [四目标专项](https://github.com/YanChao001/serial-workbench/actions/runs/49988217051)在 `9e092b2b` 上通过。Windows x64、Linux x64、macOS Intel 和 Apple Silicon 各通过 34 个 Node 测试、1 个隔离 Host 测试和 21 个浏览器测试。各目标撤权后关闭 Host 回读均只有一行。结合上述条件匹配、去重、防循环、发送、通知及授权命令验证，AUTO-07 软件验收通过。实机和发行包另验。
 
 ## 日历定时任务（AUTO-08）
+
+[后台任务接替](./io.md#定时与循环发送io-09)时撤销旧按压。原任务更新时隙进度，停止仍有效。
 
 [#1891](https://github.com/YanChao001/serial-workbench/pull/1891) 在[日历计划](../../e2e/browser/calendar-schedule.spec.ts)中分别模拟进度和报告读取失败。任务状态未知时，375 × 420 窗口同排展示重查和停止，两个按钮的辅助说明都指向原设备及代次。终态已知时没有停止入口，启用计划与重读报告均可用，重读不再次启用。
 

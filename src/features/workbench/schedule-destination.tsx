@@ -6,7 +6,8 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
-import { Button } from "@/components/ui/button";
+import type { Operation } from "@serial-workbench/contracts";
+import { operationControlKey } from "@/lib/operation-cancel";
 import { GuardedActionButton } from "./guarded-action-button";
 import { keepComposition } from "./use-draft-input";
 import { useI18n, type DictKey } from "@/providers/i18n";
@@ -73,6 +74,8 @@ export function ScheduleStartButton({
 }
 
 type TaskActions = {
+  operation: Operation | undefined;
+  statusId: string;
   destinationId: string;
   busy: boolean;
   recheck?: { label: string; onClick: () => void };
@@ -80,6 +83,8 @@ type TaskActions = {
 };
 
 export function ScheduleActions({
+  operation,
+  statusId,
   busy,
   recheck,
   stop,
@@ -88,6 +93,8 @@ export function ScheduleActions({
   return (
     <ScheduleActionRow
       destinationId={start.destinationId}
+      operation={operation}
+      statusId={statusId}
       busy={busy}
       recheck={recheck}
       stop={stop}
@@ -99,37 +106,43 @@ export function ScheduleActions({
 
 // 任务状态未明时，重查替代无法使用的启动按钮。终态已知时，可独立重读报告。
 export function ScheduleActionRow({
+  operation,
+  statusId,
   busy,
   recheck,
   stop,
   destinationId,
   children,
 }: TaskActions & { children: ReactNode }) {
+  // 进度更新沿用原按钮。任务接替时撤销旧按压，将焦点交还给任务状态。
+  const control = {
+    scope: operation ? operationControlKey(operation) : "preparing",
+    focusTargetId: statusId,
+    "aria-describedby": destinationId + " " + statusId,
+  };
   return (
     <div className="flex min-w-0 flex-wrap items-start justify-end gap-2 [&>button]:h-auto [&>button]:min-h-(--control-height) [&>button]:max-w-full [&>button]:py-1 [&>button]:whitespace-normal">
       {(!busy || !recheck) && children}
       {recheck && (
-        <Button
-          type="button"
+        <GuardedActionButton
+          {...control}
           size="sm"
           variant="outline"
-          aria-describedby={destinationId}
           onClick={recheck.onClick}
         >
           {recheck.label}
-        </Button>
+        </GuardedActionButton>
       )}
       {stop && (
-        <Button
-          type="button"
+        <GuardedActionButton
+          {...control}
           size="sm"
           variant="outline"
-          aria-describedby={destinationId}
           disabled={stop.disabled}
           onClick={stop.onClick}
         >
           {stop.label}
-        </Button>
+        </GuardedActionButton>
       )}
     </div>
   );

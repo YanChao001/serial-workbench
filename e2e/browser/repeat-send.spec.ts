@@ -526,7 +526,8 @@ test("scheduled send keeps the original task across same-name sessions and late 
   await page.setViewportSize({ width: 375, height: 420 });
   await expect(retry).toBeEnabled();
   await expect(retry).toBeFocused();
-  const destination = "Destination " + first + " · session generation 1";
+  const destination =
+    /Destination Virtual serial · device · session generation 1 .*Task fixture-repeat/;
   for (const button of [retry, stop])
     await expect(button).toHaveAccessibleDescription(destination);
   await expect(

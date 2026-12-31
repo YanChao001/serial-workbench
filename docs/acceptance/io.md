@@ -173,6 +173,8 @@ IO-12 和 TERM-10 共用 Host 的 `transfer.paste`。在可写会话的接收区
 
 ## 定时与循环发送（IO-09）
 
+[#1894](https://github.com/YanChao001/serial-workbench/pull/1894) 的[停止回归](../../e2e/browser/tool-stop.spec.ts)覆盖定时发送、日历任务和命令序列。按住停止时，同一会话的后台任务从 A 换成 B。原先前两项会误停 B，命令序列丢失焦点。鼠标和空格键各验一次，松开后取消请求为零，焦点落在 B 的状态上。重新按下停止，期间只刷新 B 的进度，松开后仅取消 B 一次。
+
 [#1891](https://github.com/YanChao001/serial-workbench/pull/1891) 在[同名会话](../../e2e/browser/repeat-send.spec.ts)中用第一个设备提交一次 `CA FE`，进度读取失败后切到第二个设备，不能查询或停止第一个任务。返回原会话，375 × 420 下焦点落在重查，重查与停止同排，辅助说明都含设备与会话代次。重查后请求停止，切到第二个设备输入 `BB`，迟到的停止错误不改草稿、焦点和状态。只有原会话能查到停止终态，主机只收到一次启动和一次停止。
 
 [#1863](https://github.com/YanChao001/serial-workbench/pull/1863) 用 `scheduled send keeps confirmed` 在 `01 02` 后输入候选 ` FF`，每轮预览保持 2 B，输入框不移动。选词时按住启动、载入草稿再确认，松手不请求授权也不覆盖编辑。接收条件取消选词不展开超时。重新启动才提交 `01 02 FE` 和 250 ms 周期。

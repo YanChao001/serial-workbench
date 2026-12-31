@@ -3,12 +3,14 @@ import { useI18n } from "@/providers/i18n";
 
 // 目标变更由 ScheduleDestination 播报，避免两个状态区同时宣读。
 export function ScheduleStatus({
+  id,
   statusRef,
   initialFocus,
   composing,
   changed,
   children,
 }: {
+  id?: string;
   statusRef: Ref<HTMLDivElement>;
   initialFocus?: boolean;
   composing?: boolean;
@@ -18,6 +20,7 @@ export function ScheduleStatus({
   const { t } = useI18n();
   return (
     <div
+      id={id}
       role={changed ? undefined : "status"}
       ref={statusRef}
       data-workbench-initial-focus={initialFocus ? "" : undefined}

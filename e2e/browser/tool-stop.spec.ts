@@ -1,30 +1,60 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { Operation } from "@serial-workbench/contracts";
 import { validateActionSpec } from "../../packages/contracts/src/generated/validators.mjs";
+import { builtinRepeatSendAction } from "../../packages/plugin-sdk/examples/reference-automation/repeat-send-settings";
+import { builtinCalendarTaskAction } from "../../packages/plugin-sdk/examples/reference-automation/calendar-settings";
+import { builtinCommandSequenceAction } from "../../packages/plugin-sdk/examples/reference-automation/command-sequence-model";
 import { builtinConnectionSequenceAction } from "../../packages/plugin-sdk/examples/reference-automation/connection-sequence-model";
 import { operation } from "../../src/features/workbench/test-fixtures";
 import { builtinAutomation } from "./json-fixtures";
 import { releaseAfterChange } from "./schedule-activation";
 import { fixtureDevice, seedWorkbenchFixture } from "./workbench.fixture";
 
-type Tool = "replayTransmit" | "connectionSequence";
+const tools = {
+  replayTransmit: {
+    actionId: "replay.transmit",
+    title: "Transmit recorded TX",
+    stopName: "Stop transmission",
+  },
+  connectionSequence: {
+    actionId: builtinConnectionSequenceAction,
+    title: "Connection sequence",
+    stopName: "Cancel",
+  },
+  repeatSend: {
+    actionId: builtinRepeatSendAction,
+    title: "Scheduled send",
+    stopName: "Stop scheduled send",
+  },
+  calendarSchedule: {
+    actionId: builtinCalendarTaskAction,
+    title: "Calendar schedule",
+    stopName: "Stop schedule",
+  },
+  commandSequence: {
+    actionId: builtinCommandSequenceAction,
+    title: "Command sequence",
+    stopName: "Stop sequence",
+  },
+} as const;
+type Tool = keyof typeof tools;
 function task(
   tool: Tool,
   name: "A" | "B",
   actorId = "workbench-gui-actor",
 ): Operation {
-  const replay = tool === "replayTransmit";
+  const sessionTask = tool !== "connectionSequence";
   const { hostId, deviceId } = fixtureDevice;
   return {
     ...operation("task-" + name),
     executionHostId: hostId,
     requestId: crypto.randomUUID(),
     actorId,
-    actionId: replay ? "replay.transmit" : builtinConnectionSequenceAction,
+    actionId: tools[tool].actionId,
     executionMode: "independent",
     state: name === "A" ? "queued" : "running",
     acceptedAt: name === "A" ? "2026-11-08T00:00:00Z" : "2026-11-08T00:01:00Z",
-    target: replay
+    target: sessionTask
       ? {
           kind: "session",
           hostId,
@@ -52,12 +82,17 @@ async function cancellations(page: Page) {
   );
 }
 
-async function setup(page: Page, language: "zh" | "en", delay = false) {
+async function setup(
+  page: Page,
+  language: "zh" | "en",
+  delay = false,
+  actionId: string = builtinConnectionSequenceAction,
+) {
   const action = builtinAutomation.contributes.actions.find(
-    (entry) => entry.actionId === builtinConnectionSequenceAction,
+    (entry) => entry.actionId === actionId,
   );
   if (!validateActionSpec(action))
-    throw new Error("Missing built-in connection sequence action");
+    throw new Error("Missing built-in automation action: " + actionId);
   await seedWorkbenchFixture(page, {
     language,
     watchOperations: true,
@@ -74,10 +109,14 @@ async function setup(page: Page, language: "zh" | "en", delay = false) {
   await expect(page.locator(".workbench")).toBeVisible();
 }
 async function open(page: Page, tool: Tool, delay = false) {
-  await setup(page, "en", delay);
-  const replay = tool === "replayTransmit";
-  const title = replay ? "Transmit recorded TX" : "Connection sequence";
-  if (replay) {
+  const { title, stopName, actionId } = tools[tool];
+  await setup(
+    page,
+    "en",
+    delay,
+    tool === "replayTransmit" ? builtinConnectionSequenceAction : actionId,
+  );
+  if (tool !== "connectionSequence") {
     await page
       .getByRole("button", { name: "Open Virtual serial", exact: true })
       .click();
@@ -100,12 +139,55 @@ async function open(page: Page, tool: Tool, delay = false) {
   const dialog = page.getByRole("dialog", { name: title });
   await expect(dialog).toBeVisible();
   const stop = dialog.getByRole("button", {
-    name: replay ? "Stop transmission" : "Cancel",
+    name: stopName,
     exact: true,
   });
   const status = dialog.getByRole("status");
   return { dialog, stop, status };
 }
+for (const tool of [
+  "repeatSend",
+  "calendarSchedule",
+  "commandSequence",
+] as const) {
+  for (const input of ["Space", "pointer"] as const) {
+    test(`${tool} keeps a held ${input} stop bound to the displayed schedule`, async ({
+      page,
+    }, info) => {
+      const { dialog, stop, status } = await open(page, tool);
+      const a = task(tool, "A");
+      const b = task(tool, "B");
+      await publish(page, a);
+      await expect(status).toContainText("Task task-A");
+      await releaseAfterChange(page, stop, input, async () => {
+        await publish(page, { ...a, revision: "2", state: "cancelled" }, b);
+        await expect(status).toContainText("Task task-B");
+      });
+      await dialog.screenshot({ path: info.outputPath("switched.png") });
+      expect(await cancellations(page)).toEqual([]);
+      await expect(status).toBeFocused();
+      await expect(stop).toHaveAccessibleDescription(
+        /Destination Virtual serial .*Task task-B/,
+      );
+      await releaseAfterChange(page, stop, input, async () => {
+        const unit =
+          tool === "repeatSend"
+            ? "rounds"
+            : tool === "calendarSchedule"
+              ? "slots"
+              : "steps";
+        await publish(page, {
+          ...b,
+          revision: "2",
+          progress: { completed: "1", total: "5", unit },
+        });
+        await expect(status).toContainText(/1 of 5|Completed steps 1/);
+      });
+      await expect.poll(() => cancellations(page)).toEqual(["task-B"]);
+    });
+  }
+}
+
 for (const tool of ["replayTransmit", "connectionSequence"] as const) {
   for (const input of ["Space", "pointer"] as const) {
     test(`${tool} keeps a held ${input} stop on its original task`, async ({

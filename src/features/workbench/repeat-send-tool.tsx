@@ -502,6 +502,7 @@ export function RepeatSendTool({
       </div>
       <div className="workbench-tool-footer">
         <ScheduleStatus
+          id={formId + "-status"}
           composing={composing}
           statusRef={statusField}
           changed={changed}
@@ -572,6 +573,8 @@ export function RepeatSendTool({
           )}
         </ScheduleStatus>
         <ScheduleActions
+          operation={current ?? tracked}
+          statusId={formId + "-status"}
           inputs={[draft]}
           composing={composing}
           access={access}
