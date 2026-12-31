@@ -3654,7 +3654,9 @@
   color: var(--muted-foreground);
   font-size: 0.8rem;
 }
-.workbench-dialog:has(.workbench-command-browser[data-empty]) {
+.workbench-dialog:has(
+  .workbench-command-browser:is([data-opening], [data-empty])
+) {
   --workbench-dialog-width: 25rem;
   --workbench-dialog-height: auto;
 }

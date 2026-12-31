@@ -724,7 +724,9 @@ describe("Signed terminal on the real desktop", () => {
     );
 
     const opened = await selectWindowsFile(
-      $("[role=dialog] button[data-library-focus='import']"),
+      $(
+        "[role=dialog] [data-empty=true][aria-busy=false] button[data-library-focus='import']",
+      ),
       "Open",
       input,
     );

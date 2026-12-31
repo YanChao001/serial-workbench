@@ -861,7 +861,7 @@ export default function CommandLibraryPanel({
       type="button"
       size="sm"
       variant={empty ? "default" : "outline"}
-      disabled={busy || !canBrowse}
+      disabled={busy}
       data-library-focus="new-group"
       onClick={() =>
         revision !== undefined &&
@@ -878,7 +878,7 @@ export default function CommandLibraryPanel({
   );
   const importProps = {
     "data-library-focus": "import",
-    disabled: busy || !canBrowse,
+    disabled: busy,
     onClick: () => transferArchive("import"),
   };
   const { endDrag, startDrag, dropTarget, canDrag } = useCommandDrag(
@@ -891,6 +891,7 @@ export default function CommandLibraryPanel({
       ref={panel}
       className={editor ? "grid gap-3" : "workbench-command-browser"}
       data-empty={empty || undefined}
+      data-opening={revision === undefined || undefined}
       aria-busy={busy}
       onKeyDownCapture={(event) => {
         // 选词和长按不能保存命令、替换草稿或确认删除。正文仍可连续换行。
@@ -922,7 +923,7 @@ export default function CommandLibraryPanel({
             </Button>
           </div>
         )}
-        {!editor && !moveSource && (
+        {canBrowse && !moveSource && (
           <div className="flex w-full min-w-0 flex-wrap items-center gap-1">
             {empty ? (
               <>
@@ -984,7 +985,7 @@ export default function CommandLibraryPanel({
                   data-library-focus="export"
                   className={empty ? "ms-auto" : undefined}
                   variant="outline"
-                  disabled={busy || !canBrowse}
+                  disabled={busy}
                   onClick={() => transferArchive("export")}
                 >
                   <Download aria-hidden="true" />
@@ -1044,7 +1045,7 @@ export default function CommandLibraryPanel({
           </Button>
         )}
       </div>
-      {!editor && !empty && (
+      {canBrowse && !empty && (
         <div className="workbench-command-lists">
           <section
             aria-labelledby={id + "-groups"}
@@ -1144,7 +1145,7 @@ export default function CommandLibraryPanel({
                   type="button"
                   size="sm"
                   variant="outline"
-                  disabled={busy || !canBrowse}
+                  disabled={busy}
                   data-library-focus="new-command"
                   onClick={() =>
                     revision !== undefined &&

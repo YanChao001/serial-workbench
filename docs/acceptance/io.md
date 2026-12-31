@@ -285,6 +285,8 @@ IO-12 和 TERM-10 共用 Host 的 `transfer.paste`。在可写会话的接收区
 
 ## 命令库归档（IO-07）
 
+[#1916](https://github.com/YanChao001/serial-workbench/pull/1916) 挂起首次读取时检查[命令库](../../e2e/browser/command-library.spec.ts)只显示加载状态，不提前挂载筛选、新建和导入。此时关闭并切换工作区，旧读取返回后不应覆盖新库。空库读回后显示新建分组和导入，已有分组时显示列表工具栏。Windows 文件对话框按此顺序核对导入、导出与焦点。
+
 [#1897](https://github.com/YanChao001/serial-workbench/pull/1897) 在[跨组拖放](../../e2e/browser/command-library.spec.ts)的 `during a command drag` 场景中，从 Modem 拖命令 2 到 Controller。缩窗或将筛选改到只剩命令 21 后，原先仍会提交移动命令 2。现在缩窗、切换筛选或窗口失焦均撤销落点，松手零写入。重新拖动时只改查询的大小写和首尾空格，仍只提交命令 2 一次。退出后保留发送草稿，全程零发送。
 
 [#1655](https://github.com/YanChao001/serial-workbench/pull/1655) [移动与回焦](../../e2e/browser/command-library.spec.ts)选中命令 0 再拖命令 2 到另一组，受控 Host 不应收到请求。取消后重新拖动只提交命令 2 一次。筛选后拖动应只标一个落点，Esc 撤销并保留筛选和发送草稿。保存回执后回到移动按钮，条目已离开当前页时回到命令标题。等待期间另行移焦则不抢回。
