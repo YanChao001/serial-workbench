@@ -158,6 +158,52 @@ for (const desktop of [false, true]) {
 }
 
 for (const language of ["zh", "en"] as const) {
+  test(`settings search keeps keyboard focus in view after resizing and reopening (${language})`, async ({
+    page,
+  }, info) => {
+    const t = language === "zh" ? zhCN : en;
+    await seedWorkbenchFixture(page, {
+      language,
+      theme: language === "zh" ? "dark" : "light",
+      sharedSettings: { fontSize: "lg" },
+    });
+    const wide = { width: 1050, height: 700 };
+    const short = { width: 360, height: 320 };
+    await page.setViewportSize(wide);
+    await page.goto("./#/settings?focus=search");
+    const name = t["settings.search"];
+    const input = page.getByRole("searchbox", { name });
+    const popup = page.getByRole("dialog", { name });
+    const results = popup.getByRole("button");
+    for (const pass of ["first", "reopened"]) {
+      await expect(input).toBeFocused();
+      await input.fill("a");
+      await expect(results.first()).toBeInViewport({ ratio: 1 });
+      await input.press("ArrowUp");
+      await expect(results.last()).toBeFocused();
+      await expect(results.last()).toBeInViewport({ ratio: 1 });
+      if (pass === "first")
+        await page.screenshot({
+          path: info.outputPath("settings-wide.png"),
+          animations: "disabled",
+        });
+      await page.setViewportSize(short);
+      await expect(results.last()).toBeInViewport({ ratio: 1 });
+      await expect(popup).toBeInViewport({ ratio: 1 });
+      await page.screenshot({
+        path: info.outputPath(`settings-resize-${pass}.png`),
+        animations: "disabled",
+      });
+      await expect(results.last()).toBeFocused();
+      await expect(input).toBeInViewport({ ratio: 1 });
+      await page.keyboard.press("Escape");
+      await expect(popup).toHaveCount(0);
+      await expect(input).toBeFocused();
+      await expect(input).toHaveValue("");
+      await page.setViewportSize(wide);
+    }
+  });
+
   test(`settings search moves between results and back to the query (${language})`, async ({
     page,
   }, info) => {
@@ -354,7 +400,7 @@ test("settings search opens over the page without moving settings or stealing in
   const field = (await search.boundingBox())!;
   const popup = (await suggestions.boundingBox())!;
   expect(Math.abs(popup.x - field.x)).toBeLessThanOrEqual(1);
-  expect(popup.width).toBeLessThan(field.width);
+  expect(Math.abs(popup.width - field.width)).toBeLessThanOrEqual(1);
   await expect(suggestions.getByRole("button").first()).toBeInViewport();
   await expect(search).toBeFocused();
   expect(await layout()).toEqual(before);

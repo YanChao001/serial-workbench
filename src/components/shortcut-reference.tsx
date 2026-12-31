@@ -1,11 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { navigateSearchResults } from "@/commands/navigate-search-results";
 import { Input } from "@/components/ui/input";
-import {
-  useQueryInput,
-  useQueryScroll,
-  useResultVisibility,
-} from "@/hooks/use-query-input";
+import { useQueryInput, useQueryScroll } from "@/hooks/use-query-input";
 import { Button } from "@/components/ui/button";
 import { shortcutAvailable, type AppCommand } from "@/commands/types";
 import {
@@ -41,8 +37,7 @@ export default function ShortcutReference({
   const { t } = useI18n();
   const [query, setQuery] = useState("");
   const { inputProps, composing } = useQueryInput(query, setQuery);
-  const results = useQueryScroll<HTMLDivElement>(query);
-  useResultVisibility(results, "button:focus");
+  const { ref: results } = useQueryScroll<HTMLDivElement>(query);
   const [editing, setEditing] = useState<string>();
   const trigger = useRef<HTMLButtonElement | null>(null);
   const available = commands.filter(shortcutAvailable);

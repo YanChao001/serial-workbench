@@ -1,41 +1,44 @@
 import {
+  useCallback,
   useLayoutEffect,
   useRef,
   useState,
   type ChangeEvent,
   type CompositionEvent,
-  type RefObject,
 } from "react";
 
-// 缩窗和字号变化会让已选项移出滚动区。只在结果区尺寸变化时定位，不干预用户滚动。
-export function useResultVisibility(
-  results: RefObject<HTMLElement | null>,
-  selector: string,
+// 弹层可能比搜索框晚挂载，重开后也要跟随新列表。尺寸变化才定位，不干预手动滚动。
+export function useQueryScroll<T extends HTMLElement>(
+  query?: string,
+  selector = "button:focus",
 ) {
-  useLayoutEffect(() => {
-    const list = results.current;
-    if (!list || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(() => {
-      const current = list.querySelector<HTMLElement>(selector);
-      if (!current) return;
-      const row = current.closest("li");
-      const target =
-        row && row.offsetHeight <= list.clientHeight ? row : current;
-      target.scrollIntoView({ block: "nearest", inline: "nearest" });
-    });
-    observer.observe(list);
-    return () => observer.disconnect();
-  }, [results, selector]);
-}
-
-// 确认换词后从首项展示，预编辑、取消或只改大小写时保留阅读位置。
-export function useQueryScroll<T extends HTMLElement>(query: string) {
   const list = useRef<T>(null);
-  const term = query.trim().toLowerCase();
+  const observer = useRef<ResizeObserver | null>(null);
+  const ref = useCallback(
+    (node: T | null) => {
+      observer.current?.disconnect();
+      observer.current = null;
+      list.current = node;
+      if (!node || typeof ResizeObserver === "undefined") return;
+      observer.current = new ResizeObserver(() => {
+        const current = node.querySelector<HTMLElement>(selector);
+        if (!current) return;
+        const row = current.closest("li");
+        const target =
+          row && row.offsetHeight <= node.clientHeight ? row : current;
+        target.scrollIntoView({ block: "nearest", inline: "nearest" });
+      });
+      observer.current.observe(node);
+    },
+    [selector],
+  );
+
+  // 确认换词后从首项展示，预编辑、取消或只改大小写时保留阅读位置。
+  const term = query?.trim().toLowerCase();
   useLayoutEffect(() => {
-    if (list.current) list.current.scrollTop = 0;
+    if (term !== undefined && list.current) list.current.scrollTop = 0;
   }, [term]);
-  return list;
+  return { ref, list };
 }
 
 // 输入法候选只更新输入框。取消、失焦或收起时保留原查询和当前命中。
