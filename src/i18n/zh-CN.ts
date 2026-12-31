@@ -4453,6 +4453,7 @@ export const zhCN = {
   "workbench.registers.range": "PDU 起始地址 {address} · {count} 个寄存器字",
   "workbench.registers.invalid": "请检查单元号、地址范围、变量数和响应时限。",
   "workbench.registers.invalidInterval": "监视间隔须为 250 至 60000 ms。",
+  "workbench.registers.readOnce": "读取一次",
   "workbench.registers.read": "读取一次 · FC{code}",
   "workbench.registers.watch": "开始监视",
   "workbench.registers.reading": "正在读取寄存器…",

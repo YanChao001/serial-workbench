@@ -118,7 +118,7 @@ export function useDraftFields<Key extends string>(
     field,
     composing,
     protect: composing && keepComposition,
-    reset: () => setCandidate(undefined),
+    reset: useCallback(() => setCandidate(undefined), []),
   };
 }
 
