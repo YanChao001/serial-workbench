@@ -80,6 +80,8 @@
 
 ## 端口枚举与友好名（CONN-01）
 
+[#1871](https://github.com/YanChao001/serial-workbench/pull/1871) 用 `right-docked device picker` 在 440 × 425 中英文窗口展开右侧导航。仅有模拟 COM42 和 TCP 时，列表由 272 像素收至与触发框同宽的 128 像素。焦点移到 TCP 后刷新并新增长名称端口，列表宽度与焦点不变。按 Esc 保持 COM42，重新选择 TCP 后名称保留词间距，关闭参数框回到打开按钮，零连接、零发送。`compact port picker` 在双倍像素密度核对同名长端口。两项尾号均完整可见，菜单不盖住右侧栏，取消保留 A，明确选择 B 并打开才请求 B。
+
 [#1870](https://github.com/YanChao001/serial-workbench/pull/1870) `compact spacing and distinct device selection` 在 880、1120、1399 像素宽度核对中英文双会话。原先超过 12 个字符就占满 208 像素，现按实际内容占宽，`Virtual serial` 不超过 128 像素。长名称保留末尾编号，`compact port picker` 另验同名长端口的键盘定位与选择。
 
 [#1639](https://github.com/YanChao001/serial-workbench/pull/1639) [连接栏](../../e2e/browser/connection-notice.spec.ts)用受控目录依次推送过期空清单、过期旧设备和有效空清单。只有最后一种显示「未发现串口」。过期时保留旧目标和禁连原因，刷新被拒时保留失败说明，原会话仍可用。中英深浅主题下按 Enter 重试，Esc 返回设备框，确认草稿不变、没有自动连接或发送。[录制视图](../../src/features/workbench/workspace-layout.test.tsx)的草稿详情不再把过期清单当作无设备。
@@ -119,6 +121,8 @@ Windows 原生枚举测试、39 项 Chromium 用例和 78 项组件用例通过�
 本机证据位于 `.cache/conn-02-directory-refresh-20261209-0340/`。`baseline.log` 的 SHA-256 为 `1821bd346b5b295f9e865f7817e1088e4dbbc6e2e6d09172d7c814ac43256a9e`，`host.log` 为 `96b8d251ed34f27f1a38e0a06c6eb7443ee09b9c4cbc1122effd1eb34ca0d41d`，`unit-final.log` 为 `0a6fa7448a4cae9bd808d646b2f8ff1ae1eca466b912f821fcc2b49fd991e24e`，`browser-final.log` 为 `dcda5737c83ac43226f579910b2be8ecc5f05fdf31ba9f121b3a24c446bdadc5`，`actual-paired/receipt.json` 为 `3a5f945bd3e7b54bc3732b5540fd451b210b93f15cc42de071f3a8637e1cc1aa`。
 
 ## 设备身份与重绑定（CONN-03／CONN-18）
+
+[#1871](https://github.com/YanChao001/serial-workbench/pull/1871) 用 `saved device comparison` 在 420 和 1240 像素窗口打开重绑定列表，聚焦 COM4 后替换其设备身份。提示出现后，原选项位置和尺寸不变，回车不会选中已替换的设备。
 
 [#1721](https://github.com/YanChao001/serial-workbench/pull/1721) [设备选择器回归](../../e2e/browser/workspace-workflow.spec.ts)让已保存的 COM99 缺席，视图改用不含端口号的长名称。在 320、420、520 和 820 像素中英文窗口用 F4 聚焦，检查原端口、未匹配状态的真实文字边界和当前标签名称宽度。悬停标题和辅助说明保留全名。目录过期后显示过期，恢复后再判定未匹配。菜单中的旧项不可选，另选普通 COM5 后焦点回到选择器，旧状态清除，零连接、零发送、零工作区写入。
 
