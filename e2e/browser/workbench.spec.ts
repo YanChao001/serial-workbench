@@ -961,9 +961,7 @@ test("Chinese workbench exposes the approved device and sender labels", async ({
   await page.setViewportSize({ width: 880, height: 600 });
   await seedWorkbenchFixture(page, { theme: "dark", language: "zh" });
   await page.goto("./#/");
-  await expect(page.locator("main h1")).toHaveText(
-    "\u4e32\u53e3\u5de5\u4f5c\u53f0",
-  );
+  await expect(page.locator("main h1")).toHaveText("收发调试");
   await expect(
     page.getByRole("button", { name: /^\u8fde\u63a5\u53c2\u6570/ }),
   ).toBeEnabled();

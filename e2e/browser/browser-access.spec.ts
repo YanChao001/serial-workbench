@@ -599,7 +599,10 @@ for (const [failure, recovery] of [
     await page.getByRole("option", { name: "查看与操作" }).click();
     const pair = dialog.getByRole("button", { name: "生成配对码" });
     const stop = dialog.getByRole("button", { name: "停用浏览器访问" });
-    await pair.focus();
+    // 选择完成后先等浮层归还焦点，防止回车再次打开权限菜单。
+    await expect(mode).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(pair).toBeFocused();
     await page.keyboard.down("Enter");
     if (failure === "revoke") {
       await page.keyboard.up("Enter");

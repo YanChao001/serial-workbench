@@ -787,7 +787,7 @@ function CaptureToolsForm({
       onKeyDownCapture={guardControlActivation}
       aria-label={labels.captureTools}
       aria-busy={action.busy && !selection.waiting}
-      className="workbench-tool-form"
+      className="workbench-tool-form workbench-capture-form"
     >
       <Tabs
         value={page}

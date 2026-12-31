@@ -148,9 +148,7 @@ function renderStatus() {
       ? "暂停显示"
       : "Pause display";
   if (frozen && (state === "waiting" || state === "receiving")) {
-    status.textContent = zh
-      ? "已暂停显示，仍在读取"
-      : "Display paused, still reading";
+    status.textContent = zh ? "已暂停显示，仍在读取" : "Paused, still reading";
     return;
   }
   status.textContent = zh

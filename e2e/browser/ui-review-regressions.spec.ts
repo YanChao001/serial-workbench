@@ -23,9 +23,15 @@ test("sidebar icons remain aligned through collapse and expansion without remoun
     const sidebar = document.querySelector("#app-sidebar");
     const links = sidebar?.querySelectorAll("a.app-sidebar-link");
     const primaryLinks = sidebar?.querySelectorAll("nav a.app-sidebar-link");
-    if (!sidebar || !links || links.length < 3 || primaryLinks?.length !== 2)
+    if (
+      !sidebar ||
+      !links ||
+      links.length < 3 ||
+      !primaryLinks ||
+      primaryLinks.length < 2
+    )
       throw new Error("Sidebar navigation unavailable");
-    const targets = [links[0]!, links[links.length - 1]!];
+    const targets = Array.from(links);
     const icons = targets.map((link) => link.querySelector("svg"));
     if (icons.some((icon) => !icon))
       throw new Error("Sidebar icons unavailable");
@@ -87,7 +93,7 @@ test("sidebar icons remain aligned through collapse and expansion without remoun
   expect(measurement.every(({ rowGap }) => rowGap >= 0 && rowGap <= 4)).toBe(
     true,
   );
-  for (const index of [0, 1]) {
+  for (const index of measurement[0]!.x.keys()) {
     const values = measurement.map((frame) => frame.x[index]!);
     expect(Math.max(...values) - Math.min(...values)).toBeLessThan(0.6);
   }

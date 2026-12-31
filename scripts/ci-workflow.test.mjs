@@ -690,29 +690,32 @@ test("Linux terminal preflight shares real full-screen peers with the full brows
   assert.match(smoke, /strategy:\s+fail-fast: false\s+matrix:/);
   assert.ok(
     smoke.includes(
-      "shard: ${{ fromJSON(inputs.native_preflight && '[1]' || '[1,2,3,4]') }}",
+      "shard: ${{ fromJSON(inputs.native_preflight && inputs.native_preflight_target == 'linux-terminal' && '[1]' || '[1,2,3,4]') }}",
     ),
   );
   assert.ok(smoke.includes("name: browser-smoke-${{ matrix.shard }}"));
   assert.match(
     smoke,
-    /if: \$\{\{ \(!inputs\.native_preflight \|\| inputs\.native_preflight_target == 'linux-terminal'\) && !inputs\.runtime_preflight && !inputs\.paired_workbench \}\}/,
+    /if: \$\{\{ \(!inputs\.native_preflight \|\| inputs\.native_preflight_target == 'linux-terminal' \|\| inputs\.native_preflight_target == 'linux-browser'\) && !inputs\.runtime_preflight && !inputs\.paired_workbench \}\}/,
   );
   assert.match(smoke, /install .* vim htop kconfig-frontends-nox\n/);
   assert.match(smoke, /command -v kconfig-mconf\n +command -v script/);
   assert.match(smoke, /SWB_TEST_VIM: "1"\n +SWB_TEST_CURSES: "1"/);
-  assert.match(smoke, /TERMINAL_ONLY: \$\{\{ inputs\.native_preflight \}\}/);
+  assert.match(
+    smoke,
+    /TERMINAL_ONLY: \$\{\{ inputs\.native_preflight && inputs.native_preflight_target == 'linux-terminal' \}\}/,
+  );
   assert.match(
     smoke,
     /if \[\[ "\$TERMINAL_ONLY" == "true" \]\]; then\n +pnpm exec playwright test e2e\/browser\/ansi-interactions\.spec\.ts -g 'Vim\|htop\|menuconfig\|ANSI replay follows\|fixed ANSI viewport'\n +else\n +pnpm exec playwright test --shard=\$\{\{ matrix\.shard \}\}\/4\n +fi/,
   );
   assert.match(
     job("native-preflight"),
-    /inputs\.native_preflight_target != 'linux-terminal'/,
+    /inputs\.native_preflight_target != 'linux-terminal' && inputs\.native_preflight_target != 'linux-browser'/,
   );
   assert.match(
     job("quality-gate"),
-    /target == 'linux-terminal' && needs\.browser-smoke\.result/,
+    /\(inputs.native_preflight_target == 'linux-terminal' \|\| inputs.native_preflight_target == 'linux-browser'\) && needs\.browser-smoke\.result/,
   );
 });
 
@@ -1336,6 +1339,7 @@ test("preflight shares the full native runner and retains successful source rece
       "macos-input",
       "wayland-global-send",
       "linux-terminal",
+      "linux-browser",
       "windows-virtual",
       "linux-virtual",
       "macos-virtual",

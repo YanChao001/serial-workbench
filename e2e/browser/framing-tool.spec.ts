@@ -5321,6 +5321,11 @@ for (const [width, height, language, theme, t] of [
     });
     const { dialog, form, preview, load } = await openFrameTemplate(page, t);
     await expect(load).toHaveCount(0);
+    await preview.focus();
+    await form.evaluate((node) =>
+      node.closest("details")!.dispatchEvent(new Event("toggle")),
+    );
+    await expect(preview).toBeFocused();
     await repeatEnterAfterTab(page, preview, load);
     await expect(load).toBeEnabled();
     await expect(load).toHaveAccessibleDescription(

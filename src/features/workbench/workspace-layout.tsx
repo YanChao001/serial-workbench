@@ -58,7 +58,12 @@ import {
   PopoverTitle,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import { HistoryIcon, InfoIcon, LockKeyholeIcon } from "lucide-react";
+import {
+  HistoryIcon,
+  InfoIcon,
+  KeyRoundIcon,
+  LockKeyholeIcon,
+} from "lucide-react";
 import type { WorkbenchLabels } from "./labels";
 import { useRs485 } from "./rs485-settings";
 import type {
@@ -208,7 +213,6 @@ import {
   ManualRecordingControls,
   type ManualRecordingLabels,
 } from "./manual-recording-controls";
-import { CredentialSendControl } from "./credential-send-control";
 import type { ClientDraftStore } from "./client-drafts";
 import type { ModbusTool, OpenModbus } from "./modbus-navigation";
 import { FrameDraftContext, useFrameDraft } from "./frame-draft";
@@ -239,6 +243,9 @@ import {
 } from "./window-layout-template";
 import "./workbench.css";
 
+const CredentialSendControl = lazy(async () => ({
+  default: (await import("./credential-send-control")).CredentialSendControl,
+}));
 const ActivityPanel = lazy(async () => ({
   default: (await import("./activity-panel")).ActivityPanel,
 }));
@@ -3191,6 +3198,11 @@ export function WorkspaceLayout({
         : undefined;
   const bookmarkScope = JSON.stringify([captureOwnerScope, target]);
   const credential = host.credential;
+  const disabledCredential = (
+    <WorkbenchIconButton label={t("credential.title")} disabled>
+      <KeyRoundIcon aria-hidden="true" />
+    </WorkbenchIconButton>
+  );
   const credentialDestination =
     historyDestination &&
     session &&
@@ -4902,35 +4914,36 @@ export function WorkspaceLayout({
               <>
                 {turnaround.trigger}
                 {panelHandle("send")}
-                {credential && (
-                  <CredentialSendControl
-                    key={JSON.stringify([
-                      nativeOwnershipKey,
-                      target?.id,
-                      target?.sessionEpoch,
-                    ])}
-                    destination={
-                      turnaround.enabled ? undefined : credentialDestination
-                    }
-                    receiptTarget={
-                      target && session
-                        ? {
-                            target,
-                            port: sessionDeviceName || session.deviceId,
-                          }
-                        : undefined
-                    }
-                    recording={recording.snapshot?.phase === "recording"}
-                    credential={{
-                      ...credential,
-                      send: (intent, signal) =>
-                        recording.observeCredential(
-                          intent.params.writeWaitMs,
-                          () => credential.send(intent, signal),
-                        ),
-                    }}
-                  />
-                )}
+                {credential &&
+                  (target && session ? (
+                    <Suspense fallback={disabledCredential}>
+                      <CredentialSendControl
+                        key={JSON.stringify([
+                          nativeOwnershipKey,
+                          target?.id,
+                          target?.sessionEpoch,
+                        ])}
+                        destination={
+                          turnaround.enabled ? undefined : credentialDestination
+                        }
+                        receiptTarget={{
+                          target,
+                          port: sessionDeviceName || session.deviceId,
+                        }}
+                        recording={recording.snapshot?.phase === "recording"}
+                        credential={{
+                          ...credential,
+                          send: (intent, signal) =>
+                            recording.observeCredential(
+                              intent.params.writeWaitMs,
+                              () => credential.send(intent, signal),
+                            ),
+                        }}
+                      />
+                    </Suspense>
+                  ) : (
+                    disabledCredential
+                  ))}
                 {renderTool && toolLabels?.manualRecording && (
                   <ManualRecordingControls
                     labels={toolLabels.manualRecording}

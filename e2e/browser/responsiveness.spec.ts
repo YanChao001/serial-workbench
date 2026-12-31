@@ -58,15 +58,20 @@ test("shows connection, send and disconnect feedback while the Host is still wai
     const button = page.getByRole("button", { name: label, exact: true });
     await expect(button).toBeEnabled();
     const feedback = await button.evaluate(async (element) => {
+      // 连接状态改变会替换操作按钮，观察当前工具栏中的同一操作。
+      const bar = element.closest(".workbench-connection");
       const started = performance.now();
       (element as HTMLButtonElement).click();
       for (let frame = 1; frame <= 3; frame++) {
         const now = await new Promise<number>((resolve) =>
           requestAnimationFrame(() => resolve(performance.now())),
         );
+        const current = bar
+          ? bar.querySelector(".workbench-device-action")
+          : element;
         if (
-          element.getAttribute("aria-busy") === "true" &&
-          element.querySelector(".animate-spin")
+          current?.getAttribute("aria-busy") === "true" &&
+          current.querySelector(".animate-spin")
         ) {
           return { ms: now - started, frame };
         }

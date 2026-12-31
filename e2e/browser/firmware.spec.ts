@@ -970,11 +970,13 @@ for (const scenario of [
         await cancel.press("Enter");
         await expect(failure).toHaveCount(0);
         await expect(cancel).toBeDisabled();
-        expect(
-          await page.evaluate(
-            () => Reflect.get(window, "firmwareFixture").cancelAttempts,
-          ),
-        ).toBe(2);
+        await expect
+          .poll(() =>
+            page.evaluate(
+              () => Reflect.get(window, "firmwareFixture").cancelAttempts,
+            ),
+          )
+          .toBe(2);
         await expect(panel.getByText("正在等待烧录停止…")).toBeVisible();
       }
       await page.evaluate(() => {

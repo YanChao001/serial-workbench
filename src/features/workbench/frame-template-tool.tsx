@@ -380,7 +380,13 @@ export default function FrameTemplateTool() {
       className="space-y-3 border-t pt-3"
       onToggle={(event) => {
         const section = event.currentTarget;
-        if (event.target !== section || !section.open) return;
+        // toggle 可能晚于用户的 Tab 或点击，保留已经选中的表单控件。
+        if (
+          event.target !== section ||
+          !section.open ||
+          form.current?.contains(section.ownerDocument.activeElement)
+        )
+          return;
         form.current
           ?.querySelector<HTMLElement>(pending ? "details > summary" : "input")
           ?.focus({ preventScroll: true });
