@@ -536,10 +536,21 @@ export default function AnsiScreen({
     },
     [],
   );
+  const showEcho = enabled && localEcho !== null;
   useLayoutEffect(() => {
     const echo = localEchoText.current;
     if (echo) echo.scrollTop = echo.scrollHeight;
   }, [localEcho]);
+  useLayoutEffect(() => {
+    const echo = localEchoText.current;
+    if (!showEcho || !echo) return;
+    // 缩窄后旧行重新折行，即使没有新按键也要保留输入末尾。
+    const observer = new ResizeObserver(() => {
+      echo.scrollTop = echo.scrollHeight;
+    });
+    observer.observe(echo);
+    return () => observer.disconnect();
+  }, [showEcho]);
   useLayoutEffect(() => {
     if (!sizeReportEnabled) writer.current?.clearWindowSize();
   }, [sizeReportEnabled]);
@@ -808,6 +819,15 @@ export default function AnsiScreen({
       </label>
     </>
   );
+  const echo = showEcho && (
+    <section
+      aria-label={labels.ansiLocalEcho}
+      className="workbench-ansi-local-echo"
+    >
+      <p>{labels.ansiLocalEchoHint}</p>
+      <pre ref={localEchoText}>{localEcho}</pre>
+    </section>
+  );
   const screenBody =
     status === "ready" ? (
       <div
@@ -963,15 +983,7 @@ export default function AnsiScreen({
             {!pageTools && sizeNotice}
           </div>
         )}
-        {enabled && localEcho !== null && (
-          <section
-            aria-label={labels.ansiLocalEcho}
-            className="workbench-ansi-local-echo"
-          >
-            <p>{labels.ansiLocalEchoHint}</p>
-            <pre ref={localEchoText}>{localEcho}</pre>
-          </section>
-        )}
+        {!pageTools && echo}
         <div className="workbench-ansi-panels">
           <AnsiHistoryControls
             compact={!!pageTools}
@@ -1046,6 +1058,7 @@ export default function AnsiScreen({
             </details>
           )}
         </div>
+        {pageTools && echo}
         {paste.preview && paste.payload && keyboard?.paste && (
           <AnsiPasteConfirmation
             key={paste.preview.id}
