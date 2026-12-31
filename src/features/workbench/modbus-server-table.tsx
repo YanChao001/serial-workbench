@@ -20,6 +20,11 @@ import {
 import { NumericDraftInput } from "./numeric-draft-input";
 import { wordText } from "./modbus-register-model";
 import { ModbusValues } from "./modbus-values";
+import {
+  keepComposition,
+  useDraftFields,
+  useSingleLinePreedit,
+} from "./use-draft-input";
 
 type Model = ReturnType<typeof parseModbusServerModel>;
 const tables = [
@@ -53,16 +58,21 @@ function NewServerRange({
 }) {
   const { t } = useI18n();
   const [area, setArea] = useState<Area>(replace?.area ?? "holdingRegisters");
-  const [unit, setUnit] = useState(String(replace?.unit ?? 1));
-  const [start, setStart] = useState(String(replace?.start ?? 0));
-  const [count, setCount] = useState(String(replace?.count ?? 16));
+  const [draft, setDraft] = useState(() => ({
+    unit: String(replace?.unit ?? 1),
+    address: String(replace?.start ?? 0),
+    count: String(replace?.count ?? 16),
+  }));
+  const { unit, address: start, count } = draft;
+  const { field, composing, protect } = useDraftFields(draft, (key, value) =>
+    setDraft((old) => ({ ...old, [key]: value })),
+  );
   const fields = [
-    { key: "unit", value: unit, set: setUnit, min: 0, max: 255 },
-    { key: "address", value: start, set: setStart, min: 0, max: 65535 },
+    { key: "unit", min: 0, max: 255 },
+    { key: "address", min: 0, max: 65535 },
     {
       key: "count",
-      value: count,
-      set: setCount,
+
       min: 1,
       max:
         /^\d{1,5}$/.test(start) && Number(start) <= 65535
@@ -70,17 +80,22 @@ function NewServerRange({
           : modbusServerLimits.cells,
     },
   ] as const;
-  const valid = ({ value, min, max }: (typeof fields)[number]) =>
-    /^\d{1,5}$/.test(value) && Number(value) >= min && Number(value) <= max;
+  const valid = ({ key, min, max }: (typeof fields)[number]) => {
+    const value = draft[key];
+    return (
+      /^\d{1,5}$/.test(value) && Number(value) >= min && Number(value) <= max
+    );
+  };
   const ready = fields.every(valid);
   return (
-    <div className="modbus-grid">
+    <>
       <fieldset
         disabled={disabled}
         className="grid min-w-0 gap-2 [&>label]:grid [&>label]:gap-1"
       >
         <legend className="sr-only">{t("workbench.modbusServer.map")}</legend>
         <OptionsSelect<Area>
+          disabled={composing}
           value={area}
           label={t("workbench.registers.table")}
           onValueChange={setArea}
@@ -89,58 +104,121 @@ function NewServerRange({
             label: t(`workbench.modbusServer.area.${value}`),
           }))}
         />
-        {fields.map((field) => (
-          <label key={field.key}>
-            {t(`workbench.registers.${field.key}`)}
-            <NumericDraftInput
-              min={field.min}
-              max={field.max}
-              value={field.value}
-              step={1}
-              onValueChange={field.set}
-              aria-invalid={!valid(field) || undefined}
-            />
-          </label>
-        ))}
+        {fields.map((item) => {
+          const { onChange, ...input } = field(item.key);
+          return (
+            <label key={item.key}>
+              {t(`workbench.registers.${item.key}`)}
+              <NumericDraftInput
+                {...input}
+                min={item.min}
+                max={item.max}
+                step={1}
+                onValueChange={onChange}
+                aria-invalid={!valid(item) || undefined}
+              />
+            </label>
+          );
+        })}
         {!ready && (
           <p role="status" className="text-xs text-destructive">
             {t("workbench.modbusServer.invalidRange")}
           </p>
         )}
-        <DialogFooter>
-          <DialogCancel>{t("common.cancel")}</DialogCancel>
-          <Button
-            type="button"
-            size="sm"
-            variant={replace ? "destructive" : "default"}
-            disabled={!ready}
-            onKeyDown={guardControlActivation}
-            onClick={() => {
-              if (!ready || disabled) return;
-              const values = Array<number | boolean>(Number(count)).fill(
-                area === "coils" || area === "discreteInputs" ? false : 0,
-              );
-              onDefinition(
-                JSON.stringify(
-                  {
-                    unitId: Number(unit),
-                    tables: { [area]: [{ start: Number(start), values }] },
-                  },
-                  null,
-                  2,
-                ),
-              );
-            }}
-          >
-            {t(
-              replace
-                ? "workbench.modbusServer.replace"
-                : "workbench.modbusServer.create",
-            )}
-          </Button>
-        </DialogFooter>
       </fieldset>
-    </div>
+      <DialogFooter>
+        {composing && <CompositionHint />}
+        <DialogCancel>{t("common.cancel")}</DialogCancel>
+        <Button
+          type="button"
+          variant={replace ? "destructive" : "default"}
+          {...protect}
+          disabled={disabled || composing || !ready}
+          onKeyDown={guardControlActivation}
+          onClick={() => {
+            if (!ready || disabled || composing) return;
+            const values = Array<number | boolean>(Number(count)).fill(
+              area === "coils" || area === "discreteInputs" ? false : 0,
+            );
+            onDefinition(
+              JSON.stringify(
+                {
+                  unitId: Number(unit),
+                  tables: { [area]: [{ start: Number(start), values }] },
+                },
+                null,
+                2,
+              ),
+            );
+          }}
+        >
+          {t(
+            replace
+              ? "workbench.modbusServer.replace"
+              : "workbench.modbusServer.create",
+          )}
+        </Button>
+      </DialogFooter>
+    </>
+  );
+}
+
+function CompositionHint() {
+  const { t } = useI18n();
+  return (
+    <span
+      role="status"
+      className="self-center text-xs text-muted-foreground sm:me-auto"
+    >
+      {t("workbench.finishComposition")}
+    </span>
+  );
+}
+
+function EditServerValue({
+  initial,
+  bit,
+  disabled,
+  onApply,
+}: {
+  initial: string;
+  bit: boolean;
+  disabled: boolean;
+  onApply: (value: number) => void;
+}) {
+  const { t } = useI18n();
+  const [value, setValue] = useState(initial);
+  const { input, composing } = useSingleLinePreedit(value, setValue);
+  const max = bit ? 1 : 65535;
+  const valid = /^\d{1,5}$/.test(value) && Number(value) <= max;
+  const ready = valid && !disabled && !composing;
+  return (
+    <>
+      <label className="grid gap-1">
+        {t("workbench.fields.value")} (0 – {max})
+        <NumericDraftInput
+          {...input}
+          min={0}
+          max={max}
+          step={1}
+          aria-invalid={!valid}
+        />
+      </label>
+      <DialogFooter>
+        {composing && <CompositionHint />}
+        <DialogCancel>{t("common.cancel")}</DialogCancel>
+        <Button
+          type="button"
+          {...(composing && keepComposition)}
+          disabled={!ready}
+          onClick={() => {
+            if (ready) onApply(Number(value));
+          }}
+        >
+          {t("workbench.modbusServer.apply")}
+        </Button>
+      </DialogFooter>
+    </>
   );
 }
 
@@ -239,10 +317,6 @@ export function ModbusServerTable({
   const pages = Math.ceil(cells.length / pageSize);
   const first = Math.min(page, pages - 1) * pageSize;
   const bit = table === "coils" || table === "discreteInputs";
-  const valid =
-    edit &&
-    /^\d{1,5}$/.test(edit.value) &&
-    Number(edit.value) <= (bit ? 1 : 65535);
   const title = t(
     current
       ? "workbench.modbusServer.runningValues"
@@ -372,51 +446,35 @@ export function ModbusServerTable({
                 · {t(`workbench.modbusServer.area.${table}`)}
               </DialogTitle>
             </DialogHeader>
-            <label className="grid gap-1">
-              {t("workbench.fields.value")} (0 – {bit ? 1 : 65535})
-              <NumericDraftInput
-                min={0}
-                max={bit ? 1 : 65535}
-                step={1}
-                value={edit.value}
-                aria-invalid={!valid}
-                onValueChange={(value) => setEdit({ ...edit, value })}
-              />
-            </label>
-            <DialogFooter>
-              <DialogCancel>{t("common.cancel")}</DialogCancel>
-              <Button
-                type="button"
-                disabled={!valid || disabled}
-                onClick={() => {
-                  if (!valid || disabled) return;
-                  const rows = parsed.tables[table].map((block) => ({
-                    ...block,
-                    values: block.values.map((value, i) =>
-                      block.start + i === edit.address
-                        ? bit
-                          ? Boolean(Number(edit.value))
-                          : Number(edit.value)
-                        : value,
-                    ),
-                  }));
-                  const next = {
-                    ...parsed,
-                    tables: { ...parsed.tables, [table]: rows },
-                  };
-                  const compact = JSON.stringify(next);
-                  const formatted = JSON.stringify(next, null, 2);
-                  onDefinition(
-                    formatted.length <= modbusServerLimits.definition
-                      ? formatted
-                      : compact,
-                  );
-                  setEdit(undefined);
-                }}
-              >
-                {t("workbench.modbusServer.apply")}
-              </Button>
-            </DialogFooter>
+            <EditServerValue
+              initial={edit.value}
+              disabled={disabled}
+              bit={bit}
+              onApply={(confirmed) => {
+                const rows = parsed.tables[table].map((block) => ({
+                  ...block,
+                  values: block.values.map((value, i) =>
+                    block.start + i === edit.address
+                      ? bit
+                        ? Boolean(confirmed)
+                        : confirmed
+                      : value,
+                  ),
+                }));
+                const next = {
+                  ...parsed,
+                  tables: { ...parsed.tables, [table]: rows },
+                };
+                const compact = JSON.stringify(next);
+                const formatted = JSON.stringify(next, null, 2);
+                onDefinition(
+                  formatted.length <= modbusServerLimits.definition
+                    ? formatted
+                    : compact,
+                );
+                setEdit(undefined);
+              }}
+            />
           </DialogContent>
         </Dialog>
       )}

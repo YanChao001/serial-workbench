@@ -6100,6 +6100,134 @@ test("Modbus compares offline samples and keeps both drafts across operations", 
   ).toBeVisible();
 });
 
+test("Modbus slave keeps confirmed cells and range while choosing a number", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 440, height: 550 });
+  await seedWorkbenchFixture(page, { language: "en", theme: "dark" });
+  await page.goto("./#/modbus/slave");
+  const create = page.getByRole("button", {
+    name: en["workbench.modbusServer.create"],
+    exact: true,
+  });
+  await create.click();
+  const dialog = page.getByRole("dialog");
+  const start = dialog.getByRole("spinbutton", {
+    name: en["workbench.registers.address"],
+    exact: true,
+  });
+  const count = dialog.getByRole("spinbutton", {
+    name: en["workbench.registers.count"],
+    exact: true,
+  });
+  const submit = dialog.getByRole("button", {
+    name: en["workbench.modbusServer.create"],
+  });
+  const tables = page.locator(".modbus-banks");
+  const unit = dialog.getByRole("spinbutton", {
+    name: en["workbench.registers.unit"],
+    exact: true,
+  });
+  await unit.press("End");
+  await withComposition(page, async (compose, commit) => {
+    await compose("2");
+    await expect(unit).toHaveValue("12");
+    await expect(dialog.getByRole("status")).toHaveText(
+      en["workbench.finishComposition"],
+    );
+    await confirmWhilePressed(page, submit, () => commit("5"));
+  });
+  await expect(unit).toHaveValue("15");
+  await start.fill("600");
+  await count.fill("2");
+  await start.press("End");
+  await withComposition(page, async (compose, commit) => {
+    await compose("1");
+    await expect(start).toHaveValue("6001");
+    await expect(dialog.getByRole("combobox")).toBeDisabled();
+    await confirmWhilePressed(page, submit, () => commit("2"));
+  });
+  await expect(start).toHaveValue("6002");
+  await expect(start).toBeFocused();
+  await submit.click();
+  const cells = tables.locator(".modbus-value");
+  await expect(cells).toHaveCount(2);
+  await expect(tables.getByRole("rowheader")).toHaveText(["6002", "6003"]);
+  await expect(page.locator(".modbus-range")).toContainText(
+    en["workbench.registers.unit"] + " 15",
+  );
+  await cells.first().press("Enter");
+  const input = dialog.getByRole("spinbutton");
+  const apply = dialog.getByRole("button", {
+    name: en["workbench.modbusServer.apply"],
+  });
+  await input.fill("42");
+  await input.press("End");
+  await withComposition(page, async (compose, commit) => {
+    await compose("8");
+    await expect(input).toHaveValue("428");
+    await expect(apply).toBeDisabled();
+    await dialog.screenshot({
+      path: info.outputPath("slave-cell-composing.png"),
+    });
+    await confirmWhilePressed(page, apply, () => commit("1"));
+  });
+  await expect(input).toBeFocused();
+  await expect(cells.first()).toHaveText("0");
+  await apply.click();
+  await expect(cells.first()).toHaveText("421");
+  await cells.first().press("Enter");
+  await input.fill("23");
+  await input.press("End");
+  await withComposition(page, async (compose) => {
+    await compose("9");
+    await expect(input).toHaveValue("239");
+    await dialog
+      .getByRole("button", { name: en["common.cancel"], exact: true })
+      .click();
+  });
+  await expect(cells.first()).toBeFocused();
+  await cells.first().press("Enter");
+  await expect(input).toHaveValue("421");
+  await expect(apply).toBeEnabled();
+  await page.keyboard.press("Escape");
+  const rebuild = page.getByRole("button", {
+    name: en["workbench.modbusServer.rebuild"],
+  });
+  await rebuild.click();
+  const replace = dialog.getByRole("button", {
+    name: en["workbench.modbusServer.replace"],
+    exact: true,
+  });
+  await count.press("End");
+  await withComposition(page, async (compose) => {
+    await compose("1");
+    await expect(count).toHaveValue("21");
+    await dialog.screenshot({
+      path: info.outputPath("slave-range-composing.png"),
+    });
+    await confirmWhilePressed(page, replace, () => compose(""));
+  });
+  await expect(count).toHaveValue("2");
+  await page.keyboard.press("Escape");
+  await expect(rebuild).toBeFocused();
+  await expect(cells).toHaveCount(2);
+  await expect(cells.first()).toHaveText("421");
+  await rebuild.click();
+  await count.fill("3");
+  await replace.click();
+  await expect(cells).toHaveText(["0", "0", "0"]);
+  await expect(tables.getByRole("rowheader")).toHaveText([
+    "6002",
+    "6003",
+    "6004",
+  ]);
+  expect(await modbusCalls(page, "slave.serve")).toHaveLength(0);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
 test("Modbus simulator retains a successful write across requests and resets to its initial model", async ({
   page,
 }) => {
