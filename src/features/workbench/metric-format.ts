@@ -1,4 +1,21 @@
-const sampleClock = new Intl.DateTimeFormat(undefined, {
+const dateOptions = {
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+} satisfies Intl.DateTimeFormatOptions;
+const localDate = new Intl.DateTimeFormat("sv-SE", dateOptions);
+
+/** 任务与收发记录共用 YYYY-MM-DD，按显示时区确定日期。 */
+export function formatCalendarDate(value: Date, timeZone?: string): string {
+  if (!Number.isFinite(value.getTime())) return "—";
+  return (
+    timeZone
+      ? new Intl.DateTimeFormat("sv-SE", { ...dateOptions, timeZone })
+      : localDate
+  ).format(value);
+}
+
+const sampleClock = new Intl.DateTimeFormat("en-GB", {
   hourCycle: "h23",
   hour: "2-digit",
   minute: "2-digit",

@@ -829,7 +829,7 @@ for (const zh of [false, true]) {
     const rows = tasks.getByRole("listitem");
     const search = tasks.getByRole("searchbox");
     const status = tasks.getByRole("combobox", {
-      name: zh ? "状态" : "Status",
+      name: zh ? "主机任务状态" : "Host task status",
       exact: true,
     });
     const choose = async (name: string) => {
@@ -857,6 +857,12 @@ for (const zh of [false, true]) {
       exact: true,
     });
     await expect(detail).toContainText("sample-2-bin");
+    await expect(detail).toContainText(
+      zh ? "主机任务状态" : "Host task status",
+    );
+    await expect(detail.locator("time").first()).toHaveText(
+      /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3}$/,
+    );
     await publishTasks(page, [verification(2, "succeeded", 2)]);
     await expect(detail).toBeHidden();
     await expect(search).toBeFocused();

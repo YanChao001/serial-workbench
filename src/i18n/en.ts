@@ -6443,7 +6443,7 @@ export const en = {
   "workbench.operation.noMatchingTasks": "No matching tasks",
   "workbench.operation.taskCount": "{total} total · {active} active",
   "workbench.operation.target": "Host {host} · Target {id}",
-  "workbench.operation.status": "Status",
+  "workbench.operation.status": "Host task status",
   "workbench.operation.liveWorkers": "Live workers",
   "workbench.operation.peakWorkers": "Peak workers",
   "workbench.operation.heapSample": "Last V8 heap sample",
