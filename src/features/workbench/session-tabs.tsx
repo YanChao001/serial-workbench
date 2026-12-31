@@ -2,7 +2,7 @@ import { CompactLabel } from "@/components/compact-label";
 import {
   guardActionEnter,
   guardDragKey,
-  listenForDragEscape,
+  listenForDragCancellation,
 } from "@/commands/guard-action-enter";
 import { isContextMenuShortcut, isImeKey } from "@/commands/shortcuts";
 import { DEFAULT_CUSTOM_ACCENT } from "@/lib/accent-colors";
@@ -163,8 +163,7 @@ function WindowTab({
           button.setPointerCapture(pointerId);
           // 标签失焦或窗口失焦都终止拖动，松手不能再把会话送到另一个窗口。
           const finish = () => {
-            stopEscape();
-            window.removeEventListener("blur", abandon);
+            stopListening();
             drag.current = null;
           };
           const abandon = () => {
@@ -173,8 +172,7 @@ function WindowTab({
             if (button.hasPointerCapture(pointerId))
               button.releasePointerCapture(pointerId);
           };
-          const stopEscape = listenForDragEscape(drag, abandon);
-          window.addEventListener("blur", abandon);
+          const stopListening = listenForDragCancellation(drag, abandon);
           drag.current = {
             finish,
             abandon,

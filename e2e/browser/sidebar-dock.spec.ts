@@ -618,6 +618,58 @@ test("sidebar heading previews, cancels and saves docking without starting I/O",
 
 for (const right of [false, true]) {
   const side = right ? "right" : "left";
+  test(`resizing the window cancels docking from the ${side} sidebar`, async ({
+    page,
+  }, info) => {
+    await page.setViewportSize({ width: 1120, height: 680 });
+    await seedWorkbenchFixture(page, {
+      language: "en",
+      theme: right ? "dark" : "light",
+      motion: "reduced",
+      workspace: {
+        ...defaults.workspace,
+        layout: { sidebarRight: right, sidebarWidth: 208, panelHeight: 192 },
+      },
+    });
+    await page.goto("./#/");
+    await expectDock(page, side);
+    const sidebar = page.locator("#app-sidebar");
+    const grip = sidebar.getByRole("button", {
+      name: right ? "Dock sidebar on the left" : "Dock sidebar on the right",
+    });
+    const preview = page.locator("[data-sidebar-drop]");
+    const draft = page.getByRole("textbox", {
+      name: "Send draft",
+      exact: true,
+    });
+    await draft.fill("AT+READ?");
+    await grip.hover();
+    await page.mouse.down();
+    await page.mouse.move(right ? 24 : 1096, 180, { steps: 4 });
+    await expect(preview).toHaveAttribute("data-sidebar-drop", "ready");
+    await page.setViewportSize({ width: 1200, height: 620 });
+    await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(1200);
+    await page.screenshot({ path: info.outputPath("resize-" + side + ".png") });
+    await expect.soft(preview).toHaveCount(0, { timeout: 1500 });
+    await page.mouse.move(right ? 16 : 1184, 180);
+    await page.mouse.up();
+    await expectDock(page, side);
+    await expect(grip).toBeFocused();
+    await expect(draft).toHaveValue("AT+READ?");
+    await grip.hover();
+    await page.mouse.down();
+    await page.mouse.move(right ? 16 : 1184, 180, { steps: 4 });
+    await expect(preview).toHaveAttribute("data-sidebar-drop", "ready");
+    await page.mouse.up();
+    await expectDock(page, right ? "left" : "right");
+    expect(
+      await page.evaluate(() => [
+        window.workbenchFixture.workspaceWrites,
+        window.workbenchFixture.sentBytes,
+      ]),
+    ).toEqual([[], []]);
+  });
+
   test(`resizing the window cancels a ${side} splitter drag even at the same width limit`, async ({
     page,
   }, info) => {

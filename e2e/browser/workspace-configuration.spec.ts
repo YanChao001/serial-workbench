@@ -430,6 +430,16 @@ test("dashboard drag stops on Tab and cannot move a widget across pages", async 
     await expect(drop).toHaveAttribute("data-drop", "true");
   }
   await start();
+  const viewport = page.viewportSize()!;
+  await page.setViewportSize({ ...viewport, width: viewport.width - 32 });
+  await expect
+    .soft(drop)
+    .toHaveAttribute("data-drop", "false", { timeout: 1500 });
+  await drop.hover({ force: true });
+  await page.mouse.up();
+  await expect(cell).toBeVisible({ timeout: 1500 });
+  await expect(button("Save")).toBeDisabled();
+  await start();
   await page.keyboard.press("Tab");
   await expect(button("Cell 8")).toBeFocused();
   await expect(drop).toHaveAttribute("data-drop", "false");

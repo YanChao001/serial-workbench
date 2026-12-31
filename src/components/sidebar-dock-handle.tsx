@@ -11,7 +11,7 @@ import { GripVertical } from "lucide-react";
 import {
   guardControlActivation,
   guardDragKey,
-  listenForDragEscape,
+  listenForDragCancellation,
 } from "@/commands/guard-action-enter";
 import {
   Tooltip,
@@ -74,12 +74,10 @@ export function SidebarDockHandle({
   }
   useEffect(() => {
     cancel();
-    const stopEscape = listenForDragEscape(start, cancel);
-    window.addEventListener("blur", cancel);
+    const stopListening = listenForDragCancellation(start, cancel);
     return () => {
       cancel();
-      stopEscape();
-      window.removeEventListener("blur", cancel);
+      stopListening();
     };
   }, [move]);
   function destination(event: PointerEvent) {
