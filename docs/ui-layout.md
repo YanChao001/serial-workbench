@@ -494,7 +494,7 @@
 | P1     | 侧栏 → 跨页拖动与停靠                              | [#1780](https://github.com/YanChao001/serial-workbench/pull/1780) 跨页曾丢失停靠边和手柄。已验[插件页双向停靠与设置页键盘换边](./acceptance/clients.md#工作区打开与恢复sess-02)，返回后保留工作区宽度和草稿。[#1793](https://github.com/YanChao001/serial-workbench/pull/1793) 双向预览与侧栏等高，标题栏松手不换边。                                     |
 | P1     | 调试导航 → 收发、终端和 Modbus 主从站              | [#1781](https://github.com/YanChao001/serial-workbench/pull/1781) 终端藏在显示选项中，主从站与其他协议工具挤在分帧弹窗。新增[独立调试页](./acceptance/clients.md#调试页切换)，核对会话复用、输入保留、键盘授权、未连接及窄窗。                                                                                                                            |
 | P0     | 协议分帧、目录与模板 → Modbus 独立页               | [#1782](https://github.com/YanChao001/serial-workbench/pull/1782) 原主站页地址 42 在分帧中另开为 0。改为[定位同一工具](./acceptance/clients.md#调试页切换)，核对保留草稿、停止原读取、离开确认和无隐式收发。                                                                                                                                              |
-| P1     | 主从站寄存器表与终端工具栏                         | [#1783](https://github.com/YanChao001/serial-workbench/pull/1783) 选址、建表与键盘授权。[#1835](https://github.com/YanChao001/serial-workbench/pull/1835) 历史与搜索。[#1866](https://github.com/YanChao001/serial-workbench/pull/1866) 右侧停靠对齐。[回显与工具栏](./acceptance/display.md#本地回显与彩色导出term-09term-13)。                          |
+| P1     | 主从站寄存器表与终端工具栏                         | 已验选址、建表、键盘授权、历史与搜索。[#1866](https://github.com/YanChao001/serial-workbench/pull/1866) 右侧停靠。[大字号跨页对齐](./acceptance/protocols.md#modbus-寄存器与监视proto-10proto-20)。[回显与工具栏](./acceptance/display.md#本地回显与彩色导出term-09term-13)。                                                                             |
 | P1     | Modbus 数值格与地址分组                            | [#1785](https://github.com/YanChao001/serial-workbench/pull/1785) 主从站共用单行工具栏和按钮浮层，写入前单独核对，从站支持可视化重新建表。见[同屏读数与重建](./acceptance/protocols.md#modbus-寄存器与监视proto-10proto-20)。[#1867](https://github.com/YanChao001/serial-workbench/pull/1867) 修复长读数跨行与末行编辑越界，已验缩窗选址和复核。         |
 
 ### 跨界面复验
@@ -663,7 +663,8 @@
 | 工作台／发送任务与自动化 | P0 | 工作区菜单 → 定时发送 → 启动、重新查询和停止 | 按住停止时，后台同一会话出现替代任务，区分任务接替与原任务进度更新 | 已验 |
 | 工作台／发送任务与自动化 | P0 | 工作区菜单 → 日历定时任务 → 启用、停止、重新查询 | 按住停止时切换后台计划或仅更新时隙进度，核对实际取消对象 | 已验 |
 | 工作台／发送任务与自动化 | P0 | 工作区菜单 → 命令序列 → 运行、重新查询和停止 | 按住停止时后台序列接替，核对焦点及更新步数后的停止请求 | 已验 |
-| 工作台／Modbus | P1 | 主从站寄存器表与终端工具栏 | 英文大字号下切换主站、从站与终端，核对窄窗工具栏对齐、浮层边界和表格有效面积 | 待审 |
+| 工作台／Modbus | P1 | 主从站寄存器表与终端工具栏 | 英文大字号下切换主站、从站与终端，核对窄窗工具栏对齐、浮层边界和表格有效面积 | 已验 |
+| 应用外壳／窗口与命令 | P1 | 侧栏 → 跨页拖动与停靠 | 拖动侧栏标题期间改变窗口宽度，核对两侧预览、实际落点和松手后的停靠边 | 待审 |
 | 工作台／分帧与协议定义 | P1 | 协议字段 → 总线负载 | 窄窗选择帧率后明细首屏看不到帧率列，核对指标列位置、说明占用和横向滚动 | 已验 |
 | 插件／插件列表与详情 | P0 | 本地插件选取、安装与恢复 | 原生选择器取消安装与恢复 | 待环境 |
 | 工作台／测试套件与夹具 | P0 | 工作区菜单 → 离线录制夹具 → 创建、运行和导出 | 原生选择器取消夹具导出 | 待环境 |

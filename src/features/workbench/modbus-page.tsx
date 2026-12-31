@@ -46,7 +46,7 @@ export default function ModbusPage({
   const deviceKey = JSON.stringify([key, context.session?.deviceId]);
   return (
     <div
-      className="app-scroll-region h-full min-w-0 overflow-auto p-1"
+      className="app-scroll-region h-full min-w-0 overflow-auto px-(--workbench-inset) pb-(--workbench-block-inset)"
       data-tool-page={page}
     >
       <h2 className="sr-only">
