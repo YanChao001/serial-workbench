@@ -2019,6 +2019,157 @@ for (const language of ["en", "zh"] as const) {
 }
 
 for (const language of ["zh", "en"] as const) {
+  test(`register toolbar ignores pending station and address for read and watch (${language})`, async ({
+    page,
+  }, info) => {
+    const t = language === "zh" ? zhCN : en;
+    const { view, panel } = await openModbusTool(
+      page,
+      fixtureResult("target-ime", { functionCode: 3, values: [1] }),
+      false,
+      language,
+    );
+    await page.setViewportSize({ width: 750, height: 610 });
+    await panel
+      .getByRole("button", {
+        name: t["workbench.registers.settings"],
+        exact: true,
+      })
+      .click();
+    const summary = panel.locator(".modbus-target");
+    const unit = view.getByRole("spinbutton", {
+      name: t["workbench.registers.unit"],
+    });
+    const start = view.getByRole("spinbutton", {
+      name: t["workbench.registers.address"],
+      exact: true,
+    });
+    const read = panel.locator("[data-modbus-read]").first();
+    const watch = panel.locator("[data-modbus-read]").last();
+    const original = await summary.getAttribute("title");
+    await unit.press("End");
+    await withComposition(page, async (compose, commit) => {
+      await compose("2");
+      await expect(unit).toHaveValue("12");
+      await page.screenshot({
+        path: info.outputPath("station-candidate-" + language + ".png"),
+      });
+      await expect(summary).toHaveAttribute("title", original!, {
+        timeout: 1000,
+      });
+      await expect(watch).toBeDisabled();
+      await confirmWhilePressed(page, read, () => commit("3"));
+    });
+    await expect(unit).toBeFocused();
+    await expect(unit).toHaveValue("13");
+    await expect(summary).toHaveAttribute("title", /13/);
+    await start.fill("42");
+    await start.press("End");
+    await withComposition(page, async (compose) => {
+      await compose("1");
+      await expect(start).toHaveValue("421");
+      await expect(summary).toHaveAttribute("title", /42 × 1/);
+      await expect(read).toBeDisabled();
+      await confirmWhilePressed(page, watch, () => compose(""));
+    });
+    await expect(start).toHaveValue("42");
+    await expect(start).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(watch).toHaveAttribute("aria-pressed", "false");
+    expect(await modbusCalls(page, "transaction")).toHaveLength(0);
+  });
+  test(`register toolbar identifies the narrow read and watch target (${language})`, async ({
+    page,
+  }, info) => {
+    const t = language === "zh" ? zhCN : en;
+    const { view, panel } = await openModbusTool(
+      page,
+      fixtureResult("target-preview", { functionCode: 3, values: [0] }),
+      false,
+      language,
+    );
+    await page.setViewportSize({ width: 420, height: 535 });
+    const settings = panel.getByRole("button", {
+      name: t["workbench.registers.settings"],
+      exact: true,
+    });
+    const target = panel.locator(".modbus-target");
+    const tooltip = page.getByRole("tooltip");
+    const photo = (name: string) =>
+      page.screenshot({
+        path: info.outputPath(name + "-" + language + ".png"),
+        animations: "disabled",
+      });
+    await settings.click();
+    await view
+      .getByRole("spinbutton", { name: t["workbench.registers.unit"] })
+      .fill("247");
+    for (const [field, option] of [
+      [t["workbench.registers.base"], t["workbench.registers.one"]],
+      [t["workbench.registers.format"], t["workbench.registers.format.f32"]],
+    ] as const) {
+      await view.getByRole("combobox", { name: field }).click();
+      await page.getByRole("option", { name: option, exact: true }).click();
+    }
+    await view
+      .getByRole("spinbutton", {
+        name: t["workbench.registers.address"],
+        exact: true,
+      })
+      .fill("65473");
+    const count = view.getByRole("spinbutton", {
+      name: t["workbench.registers.count"],
+    });
+    await count.fill("32");
+    await count.press("Escape");
+    await expect(settings).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(panel.locator("[data-modbus-read]").first()).toBeFocused();
+    await expect(tooltip).toContainText("FC03");
+    await photo("read-preview");
+    const details = t["workbench.registers.range"]
+      .replace("{address}", "65472")
+      .replace("{count}", "64");
+    await expect(tooltip).toContainText(details);
+    await expect(tooltip).toContainText("65473 × 32");
+    await expect(tooltip).toContainText("247");
+    await expect(tooltip).toContainText(t["workbench.registers.one"]);
+    await expect(target.locator(".modbus-target-compact")).toBeVisible();
+    expect(
+      await target.evaluate((el) => el.scrollWidth - el.clientWidth),
+    ).toBeLessThanOrEqual(1);
+    const toolbar = panel.locator(".modbus-panel .workbench-toolbar");
+    expect(
+      await toolbar.evaluate((el) => el.scrollWidth - el.clientWidth),
+    ).toBeLessThanOrEqual(1);
+    await settings.click();
+    await view
+      .getByRole("combobox", { name: t["workbench.registers.table"] })
+      .click();
+    await page
+      .getByRole("option", {
+        name: t["workbench.registers.input"],
+        exact: true,
+      })
+      .click();
+    await view
+      .getByRole("spinbutton", { name: t["workbench.registers.unit"] })
+      .fill("17");
+    await count.press("Escape");
+    await panel
+      .getByRole("button", { name: t["workbench.registers.watch"] })
+      .hover();
+    await expect(tooltip).toContainText("FC04");
+    await expect(tooltip).toContainText(details);
+    await expect(tooltip).not.toContainText("247");
+    await expect(target.locator(".modbus-target-compact")).toContainText("17");
+    await photo("watch-preview");
+    await page.setViewportSize({ width: 1120, height: 740 });
+    await expect(target.locator(".modbus-target-compact")).toBeHidden();
+    await expect(target).toContainText("65473 × 32");
+    expect(await modbusCalls(page, "transaction")).toHaveLength(0);
+  });
+
   test(`register banks keep high addresses, Float32 and focused edits together (${language})`, async ({
     page,
   }, info) => {
@@ -2167,6 +2318,28 @@ for (const language of ["zh", "en"] as const) {
     expect((await cells.first().boundingBox())!.y).toBeGreaterThanOrEqual(
       header.y + header.height - 1,
     );
+    const settings = panel.getByRole("button", {
+      name: t["workbench.registers.settings"],
+      exact: true,
+    });
+    await settings.click();
+    const unit = view.getByRole("spinbutton", {
+      name: t["workbench.registers.unit"],
+    });
+    await unit.press("End");
+    await withComposition(page, async (compose) => {
+      await compose("7");
+      await expect(unit).toHaveValue("17");
+      await expect(end).toContainText("-3.4028234663852886e+38");
+      await compose("");
+    });
+    await expect(unit).toHaveValue("1");
+    await unit.press("Escape");
+    await panel
+      .getByRole("button", { name: t["workbench.registers.edit"], exact: true })
+      .click();
+    await expect(target).toHaveValue("65535");
+    await expect(value).toHaveValue("-0.1");
     expect(await modbusCalls(page, "transaction")).toHaveLength(1);
   });
 }

@@ -441,6 +441,7 @@
   padding: 0;
 }
 .modbus-target {
+  container: modbus-target / inline-size;
   flex: 1 1 0;
   min-width: 0;
   white-space: nowrap;
@@ -448,6 +449,23 @@
   overflow: hidden;
   font-size: var(--text-sm);
   font-variant-numeric: tabular-nums;
+}
+.modbus-target-compact {
+  display: none;
+}
+@container modbus-target (width < 22rem) {
+  .modbus-target-full {
+    display: none;
+  }
+  .modbus-target-compact {
+    display: inline;
+    font-size: var(--text-xs);
+  }
+}
+@container modbus-target (width < 10rem) {
+  .modbus-target-compact > span {
+    display: none;
+  }
 }
 .modbus-popup {
   inline-size: 28rem;

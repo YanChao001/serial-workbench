@@ -447,6 +447,8 @@ Modbus 主站和从站分别从 0.1.0 升到 0.1.1。通过 `pnpm plugin-sdk:fix
 
 ## Modbus 寄存器与监视（PROTO-10、PROTO-20）
 
+[#1869](https://github.com/YanChao001/serial-workbench/pull/1869) 用 `register toolbar` 在 420 × 535 中英文窗口核对站号 247、FC03。Tab 到读取按钮显示一基地址 65473、32 个 Float32，对应 PDU 起始 65472、64 个寄存器字。改到 17 号站、FC04 后悬停监视按钮，摘要与提示同步，未执行请求。站号与地址选词期间按住读取或监视，确认或撤销候选后松手，保持输入焦点且零请求。`register banks keep` 另验撤销站号候选后保留读数与末行待写值。
+
 [#1867](https://github.com/YanChao001/serial-workbench/pull/1867) 在 `register banks keep` 中读取 32 个 Float32，按 End 定位末项，将中英文窗口从 1160 × 750 缩到 480 × 550。长负数与科学计数法不跨行，工具栏和表头可见。按 Enter 复核一基地址 65535、PDU 65534 和 `BDCC CCCD`。取消保留待写值，Esc 返回原格，全程仅一次读取。再缩到 420 × 480，核对 `FF7F FFFF` 两个字完整，Home 返回首行且不被表头遮挡。`dedicated workspace pages` 另验从站保存 4660 后焦点回到地址 3，HEX 显示 `1234`。
 
 [#1828](https://github.com/YanChao001/serial-workbench/pull/1828) [寄存器与仪表写入](../../e2e/browser/framing-tool.spec.ts)。中英文窗口曾在候选 8 未确认时弹出 FC06 复核，显示 0008。现在选词期间不展示编码字，按住复核、确认 42 再松手仍不打开对话框。地址 101 暂选 100 再确认 101，保留 42。独立复核后确认一次，解码受控请求核对单元 1、PDU 101、002A。换同名设备或会话代次后，原输入框和候选一并失效。

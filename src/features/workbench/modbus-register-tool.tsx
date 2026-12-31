@@ -24,7 +24,11 @@ import {
 } from "./register-instrument";
 import { NumericDraftInput } from "./numeric-draft-input";
 import { SingleTokenInput } from "./single-token-input";
-import { keepComposition, useSingleLinePreedit } from "./use-draft-input";
+import {
+  keepComposition,
+  useDraftFields,
+  useSingleLinePreedit,
+} from "./use-draft-input";
 import { bytesToBase64 } from "@/lib/base64";
 import { useI18n } from "@/providers/i18n";
 import { useUnsavedWork } from "@/providers/unsaved-work";
@@ -162,8 +166,21 @@ export default function ModbusRegisterTool({
     composing: editingValue,
     reset: resetValue,
   } = useSingleLinePreedit(writeValue, setWriteValue);
-  const composing = editingAddress || editingValue;
-  // 两个浮层共用写入草稿，候选只能留在原设备的当前输入框。
+  const fields = registerFields(draft);
+  const {
+    field,
+    composing: editingSettings,
+    reset: resetSettings,
+    protect,
+  } = useDraftFields<keyof typeof fields>(
+    (key) => draft[key],
+    (key, value) => change({ [key]: value }),
+  );
+  const composing = editingAddress || editingValue || editingSettings;
+  // 读写候选只能留在原设备的当前浮层，已确认的读写设置各自保留。
+  useLayoutEffect(() => {
+    resetSettings();
+  }, [action.identity, popup, available, resetSettings]);
   useLayoutEffect(() => {
     resetAddress();
     resetValue();
@@ -262,6 +279,7 @@ export default function ModbusRegisterTool({
 
   function run(watch: boolean, write?: RegisterWrite) {
     if (
+      composing ||
       !range ||
       watchingPeer ||
       action.busy ||
@@ -392,8 +410,8 @@ export default function ModbusRegisterTool({
     ? "06"
     : "16";
   const wireWords = write?.words.map(wordText).join(" ");
-  const fields = registerFields(draft);
   function numberField(key: keyof typeof fields) {
+    const { onChange, ...input } = field(key);
     const { min, max, value } = fields[key];
     return (
       <label className="grid gap-1">
@@ -410,8 +428,8 @@ export default function ModbusRegisterTool({
                 : id + "-read-error"
               : undefined
           }
-          value={draft[key]}
-          onValueChange={(value) => change({ [key]: value })}
+          {...input}
+          onValueChange={onChange}
         />
       </label>
     );
@@ -632,15 +650,47 @@ export default function ModbusRegisterTool({
       ) : null}
     </>
   );
+  const code = draft.table === "holding" ? "03" : "04";
   const readTarget = range
     ? t("workbench.registers.target", {
         transport: draft.transport.toUpperCase(),
         unit: range.unitId,
-        code: draft.table === "holding" ? "03" : "04",
+        code,
         address: range.address + range.base,
         count: range.count,
       })
     : draft.transport.toUpperCase();
+  const readLabel = t("workbench.registers.read", { code });
+  const watchLabel = t(
+    mode === "stopping"
+      ? "workbench.registers.stopPending"
+      : monitoring
+        ? "workbench.registers.stop"
+        : "workbench.registers.watch",
+  );
+  const protocolRange =
+    range &&
+    t("workbench.registers.range", {
+      address: range.address,
+      count: range.quantity,
+    });
+  function preview(label: string) {
+    if (!range) return label;
+    return (
+      <span className="grid gap-0.5">
+        <strong>
+          {label} ·{" "}
+          {t(
+            range.base === 1
+              ? "workbench.registers.one"
+              : "workbench.registers.zero",
+          )}
+        </strong>
+        <span>{readTarget}</span>
+        <span>{protocolRange}</span>
+      </span>
+    );
+  }
   return (
     <ModbusPanel
       tool="registers"
@@ -660,6 +710,8 @@ export default function ModbusRegisterTool({
               label={t("workbench.registers.settings")}
               icon={<SlidersHorizontal aria-hidden="true" />}
               open={settings}
+              composing={editingSettings}
+              keepTarget={editingSettings}
               onOpenChange={toggle("settings")}
               align="start"
             >
@@ -759,11 +811,11 @@ export default function ModbusRegisterTool({
                 {numberField("interval")}
               </fieldset>
               {range && (range.base !== 0 || range.width > 1) && (
-                <p className="text-muted-foreground">
-                  {t("workbench.registers.range", {
-                    address: range.address,
-                    count: range.quantity,
-                  })}
+                <p className="text-muted-foreground">{protocolRange}</p>
+              )}
+              {editingSettings && (
+                <p role="status" className="text-xs text-muted-foreground">
+                  {t("workbench.finishComposition")}
                 </p>
               )}
               {invalidSettings}
@@ -772,7 +824,20 @@ export default function ModbusRegisterTool({
               )}
             </ModbusPopup>
             <span className="modbus-target" title={readTarget}>
-              {readTarget}
+              {range ? (
+                <>
+                  <span className="modbus-target-full">{readTarget}</span>
+                  <span className="modbus-target-compact">
+                    #{range.unitId} · FC{code}
+                    <span>
+                      {" "}
+                      · {range.address + range.base} × {range.count}
+                    </span>
+                  </span>
+                </>
+              ) : (
+                readTarget
+              )}
             </span>
           </>
         )
@@ -782,11 +847,15 @@ export default function ModbusRegisterTool({
           <>
             <WorkbenchIconButton
               data-modbus-read=""
-              label={t("workbench.registers.read", {
-                code: draft.table === "holding" ? "03" : "04",
-              })}
+              label={readLabel}
+              tooltip={preview(t("workbench.registers.readOnce"))}
+              {...protect}
               disabled={
-                !access.available || !range || action.busy || watchingPeer
+                editingSettings ||
+                !access.available ||
+                !range ||
+                action.busy ||
+                watchingPeer
               }
               onKeyDown={guardActionEnter}
               onClick={() => run(false)}
@@ -795,17 +864,14 @@ export default function ModbusRegisterTool({
             </WorkbenchIconButton>
             <WorkbenchIconButton
               data-modbus-read=""
-              label={t(
-                mode === "stopping"
-                  ? "workbench.registers.stopPending"
-                  : monitoring
-                    ? "workbench.registers.stop"
-                    : "workbench.registers.watch",
-              )}
+              label={watchLabel}
+              tooltip={monitoring ? watchLabel : preview(watchLabel)}
               aria-pressed={monitoring}
+              {...protect}
               disabled={
                 !monitoring &&
-                (!range ||
+                (editingSettings ||
+                  !range ||
                   !access.available ||
                   range.interval === undefined ||
                   action.busy ||

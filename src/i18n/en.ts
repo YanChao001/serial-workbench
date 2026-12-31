@@ -4917,6 +4917,7 @@ export const en = {
     "Check the unit, address range, variable count and response timeout.",
   "workbench.registers.invalidInterval":
     "Set a watch interval from 250 to 60000 ms.",
+  "workbench.registers.readOnce": "Read once",
   "workbench.registers.read": "Read once · FC{code}",
   "workbench.registers.watch": "Start watching",
   "workbench.registers.watching": "Watching registers",
