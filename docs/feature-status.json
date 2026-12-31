@@ -1053,7 +1053,8 @@
         "status": "passed",
         "evidence": [
           "https://github.com/YanChao001/serial-workbench/pull/658",
-          "https://github.com/YanChao001/serial-workbench/pull/1836"
+          "https://github.com/YanChao001/serial-workbench/pull/1836",
+          "https://github.com/YanChao001/serial-workbench/pull/1890"
         ]
       },
       "hardware": {
