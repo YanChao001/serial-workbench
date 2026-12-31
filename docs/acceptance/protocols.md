@@ -55,6 +55,8 @@ cargo test --locked -p serial-workbench-host --test client_parity native_node_dy
 
 ## 会话对比（PROTO-11）
 
+[#1858](https://github.com/YanChao001/serial-workbench/pull/1858) 用 `comparison distinguishes recordings` 在 420 px 窗口对比同名、同代次但实例不同的录制。基准和对照的摘要与逐帧详情应分别标明实例 1 和 9，字节起点为 100 和 200。悬停或聚焦「来源详情」可查完整身份。聚焦基准详情时撤销该侧读取权限，核对提示、基准来源及两侧对比字节消失，对照来源保留，焦点回到状态说明，全程零发送。
+
 运行 `pnpm exec vitest run src/features/workbench/session-comparison-model.test.ts`。使用相同帧长读取两段只读录制，以原始事件和字节界限核对数据。位置模式保留已知缺失帧的序号，前缀和多字段模式分别用插入帧、重复键、无法解码的键及乱序设备地址核对配对。字节差检查零基半开区间，字段差检查同字段的原值和解码值。右侧相对耗时减左侧相对耗时，跨时钟、采集缺口或非单调时间返回未知。夹具校对高位纳秒、跨接收块来源及两侧边界。首帧或后续帧内部的时钟回退会使该帧及后续相对时差未知，仍保留字节区间和字段差异。
 
 打开两份只读回放，各读取需要对照的页，在字段图表输入已知帧起点和帧长。把第一份用作基准、第二份用作对照，再从回放工具栏打开「会话对比」。切换对齐键后重新计算，展开结果行核对原始 HEX、事件和录制序号，以及右侧相对时间减左侧相对时间。运行 `pnpm test:ui e2e/browser/replay-layout.spec.ts --grep "two recordings compare" --workers=1`，模拟 Host 对照两份样本并验证访问撤销后收回原始内容。定义宽度不符时，两侧显示解码失败位置和原字节。用求和校验比较 `03 07 0A` 和 `03 08 0A`，核对前者通过、后者期望 `0B`。
