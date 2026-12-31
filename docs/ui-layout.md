@@ -298,7 +298,7 @@
 | P1     | 连接栏 → MQTT                                      | [#1588](https://github.com/YanChao001/serial-workbench/pull/1588) 修复连接失败时焦点按钮移出视口，按主题归组。已验[认证和 TLS、主题、QoS、遗嘱换行、长按与明确重试](./acceptance/lan.md#mqtt-发布订阅net-04)。                                                                                                                                            |
 | P1     | 连接栏 → BLE UART                                  | [#1589](https://github.com/YanChao001/serial-workbench/pull/1589) 修复短窗操作滚出、同名外设难区分和 JSON 显示其他入口错误。已验[服务选择、特征、刷新失效与重试](./acceptance/connections.md#ble-uart-模拟net-12conn-13)。                                                                                                                                |
 | P1     | 连接栏 → 本机管道                                  | [#1590](https://github.com/YanChao001/serial-workbench/pull/1590) 修正设备忙误报路径无效、改回原值重现旧错误和大面积留白。已验[平台变化、路径预览、组字与失败恢复](./acceptance/connections.md#连接类型与能力conn-15)。                                                                                                                                   |
-| P0     | 发送工具栏 → 发送凭据                              | [#1591](https://github.com/YanChao001/serial-workbench/pull/1591) 修复名称、时限、HEX 被截短仍可提交和重开沿用未提交确认。已验[序列重绑、换目标、晚回执、取消与原请求重查](./acceptance/automation.md#系统密钥槽的录制和重绑)。                                                                                                                           |
+| P0     | 发送工具栏 → 发送凭据                              | [#1591](https://github.com/YanChao001/serial-workbench/pull/1591) 修复名称、时限、HEX 被截短仍可提交和重开沿用未提交确认。已验[序列重绑、换目标、晚回执、取消与原请求重查](./acceptance/automation.md#系统密钥槽的录制和重绑)。[#1865](https://github.com/YanChao001/serial-workbench/pull/1865) 名称、超时或掩码输入选词时，松手不存储或复核。           |
 | P0     | 发送工具栏 → RS-485 手动换向                       | [#1592](https://github.com/YanChao001/serial-workbench/pull/1592) [换向](./acceptance/connections.md#rs-485-方向控制line-09)提示不再被截。[#1622](https://github.com/YanChao001/serial-workbench/pull/1622) 重开聚焦无效值，保持禁发。[#1630](https://github.com/YanChao001/serial-workbench/pull/1630) 关闭不抢焦点。                                    |
 | P1     | 设备库 → 串口拓扑                                  | [#1593](https://github.com/YanChao001/serial-workbench/pull/1593) 修复拓扑重名无来源、嵌套横线和移除端口后焦点丢失。已验[深层路径、筛选、重排与键盘选择](./acceptance/connections.md#设备信息来源diag-03)。                                                                                                                                               |
 | P1     | 规则触发 → 阈值监控和通知                          | [#1594](https://github.com/YanChao001/serial-workbench/pull/1594) 修复更换方向或字段后沿用帧首确认、恢复读取或静音后失焦。已验[参数、通知和事件定位](./acceptance/automation.md#独立连续监测viz-14)。                                                                                                                                                     |
@@ -625,7 +625,8 @@
 | 工作台／发送任务与自动化 | P0 | 定时发送 → 开始定时发送 | HEX 与周期选词时核对预览、加载草稿、启动按压与授权请求 | 已验 |
 | 工作台／发送任务与自动化 | P0 | 日历定时任务 → 启用计划与停止 | 字节、时区和日期选词时核对计划预览、时隙和启用请求 | 已验 |
 | 工作台／发送任务与自动化 | P0 | 命令序列 → 本次运行参数 → 选择文件、编辑 HEX | 掩码参数选词时核对原绑定、读取文件、确认运行与取消后草稿 | 已验 |
-| 工作台／发送区 | P0 | 发送工具栏 → 发送凭据 | 用模拟对端核对名称、超时与掩码输入选词时的创建、保存和复核，检查命令序列引用同一控件 | 待审 |
+| 工作台／发送区 | P0 | 发送工具栏 → 发送凭据 | 用模拟对端核对名称、超时与掩码输入选词时的创建、保存和复核，检查命令序列引用同一控件 | 已验 |
+| 工作台／终端 | P1 | 主从站寄存器表与终端工具栏 | 已连接时将导航停靠右侧，从收发调试切到终端再返回，核对工具栏对齐、统计区、焦点和零误写 | 待审 |
 | 工作台／分帧与协议定义 | P1 | 协议字段 → 总线负载 | 窄窗选择帧率后明细首屏看不到帧率列，核对指标列位置、说明占用和横向滚动 | 已验 |
 | 插件／插件列表与详情 | P0 | 本地插件选取、安装与恢复 | 原生选择器取消安装与恢复 | 待环境 |
 | 工作台／测试套件与夹具 | P0 | 工作区菜单 → 离线录制夹具 → 创建、运行和导出 | 原生选择器取消夹具导出 | 待环境 |

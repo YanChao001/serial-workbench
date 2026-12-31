@@ -1,5 +1,5 @@
-import { useId, type Ref } from "react";
-import { Input } from "@/components/ui/input";
+import { useId, type ComponentProps, type Ref } from "react";
+import { SingleTokenInput } from "./single-token-input";
 import { useI18n } from "@/providers/i18n";
 import { credentialName } from "./credential-name";
 
@@ -9,31 +9,36 @@ export function CredentialNameField({
   disabled,
   onChange,
   inputRef,
+  confirmed,
+  ...events
 }: {
+  confirmed: string;
   label: string;
   value: string;
   disabled: boolean;
   onChange: (name: string) => void;
   inputRef?: Ref<HTMLInputElement>;
-}) {
+} & Pick<
+  ComponentProps<"input">,
+  "onCompositionStart" | "onCompositionEnd" | "onBlur"
+>) {
   const id = useId();
   const { t } = useI18n();
-  const invalid = value !== "" && !credentialName.test(value);
+  const invalid = confirmed !== "" && !credentialName.test(confirmed);
   return (
     <div className="grid min-w-0 gap-1 text-sm">
       <label htmlFor={id} className="wrap-anywhere">
         {label}
       </label>
-      <Input
+      <SingleTokenInput
+        {...events}
         id={id}
         ref={inputRef}
         value={value}
-        autoComplete="off"
-        spellCheck={false}
         disabled={disabled}
         aria-invalid={invalid || undefined}
         aria-describedby={invalid ? id + "-error" : undefined}
-        onChange={(event) => onChange(event.currentTarget.value)}
+        onValueChange={onChange}
       />
       {invalid && (
         <p id={id + "-error"} className="text-xs text-destructive" role="alert">

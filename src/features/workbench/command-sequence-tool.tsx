@@ -353,6 +353,7 @@ export function CommandSequenceTool({
 
   function resetInputBindings() {
     inputDraft.reset();
+    referenceDraft.reset();
     inputSelection.current = undefined;
     sequenceSelection.current = undefined;
     setSequenceFileError(undefined);
@@ -451,7 +452,13 @@ export function CommandSequenceTool({
     (name) => values?.get(name)?.hex ?? "",
     (name, hex) => setInputValue(name, { hex }),
   );
-  const composing = editingDefinition || inputDraft.composing;
+  const referenceDraft = useDraftFields<string>(
+    (slot) => credentialNames.get(slot) ?? "",
+    (slot, name) =>
+      setCredentialNames((previous) => new Map(previous).set(slot, name)),
+  );
+  const composing =
+    editingDefinition || inputDraft.composing || referenceDraft.composing;
   const protect = composing && keepComposition;
   const requiredFiles = useMemo(() => {
     const files = new Map<string, bigint>();
@@ -1475,13 +1482,9 @@ export function CommandSequenceTool({
               <CredentialNameField
                 key={slot}
                 label={t("commandSequence.bindCredential", { slot })}
-                value={credentialNames.get(slot) ?? ""}
+                {...referenceDraft.field(slot)}
+                confirmed={credentialNames.get(slot) ?? ""}
                 disabled={busy}
-                onChange={(value) =>
-                  setCredentialNames((previous) =>
-                    new Map(previous).set(slot, value),
-                  )
-                }
               />
             ))}
           </div>
