@@ -60,6 +60,8 @@
 
 ## ANSI 基础序列（TERM-01）
 
+[#1866](https://github.com/YanChao001/serial-workbench/pull/1866) 用 `terminal page aligns` 在 1120 × 740 中英文窗口对比收发调试和独立终端的工具栏四边。左侧未连接、右侧连接和开启键盘输入后分别核对 7、8、10 个可见按钮的中心线，屏幕与统计区连续。Esc 关闭搜索归还焦点。返回收发调试保留侧栏位置、原会话和草稿，再进终端键盘发送已关闭，受控对端未收到数据。
+
 运行 `pnpm test:ui e2e/browser/framing-tool.spec.ts -g "terminal page aligns|direct tool routes|dedicated workspace pages"`。在同一窗口从收发调试切到终端，核对工具栏高度、左右边界和控件中心。深浅主题下屏幕与统计之间无异色条，仅切页时发送字节为零。
 
 [#1810](https://github.com/YanChao001/serial-workbench/pull/1810) [独立终端工具栏](../../e2e/browser/framing-tool.spec.ts)在 1120 × 740 下七个控件垂直居中。在 420 × 640 下保留展开的侧栏，未连接时用「发送按键」或 Send keys。英文工具栏从三行缩到两行，默认终端从 17 行增至 18 行。中英文下历史与搜索同排靠右，Enter 打开，Esc 关闭并归还焦点。
