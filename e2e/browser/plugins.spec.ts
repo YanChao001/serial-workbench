@@ -2297,6 +2297,13 @@ for (const language of ["en", "zh"] as const) {
     };
     expect(await intents()).toEqual([approval]);
     await expect(form).not.toContainText(digest);
+    await expect(form.getByLabel(zh ? "来源名称" : "Source name")).toHaveValue(
+      "",
+    );
+    await page.keyboard.press("Escape");
+    await expect(form).toBeHidden({ timeout: 2000 });
+    await expect(page.getByRole("button", { name: manage })).toBeFocused();
+    await page.getByRole("button", { name: manage }).click();
     await revoke.click();
     const prompt = await review(remove);
     expect(await intents()).toEqual([approval]);

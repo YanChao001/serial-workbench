@@ -724,7 +724,9 @@ describe("Signed terminal on the real desktop", () => {
     );
 
     const opened = await selectWindowsFile(
-      dialogButton("Import commands…"),
+      $(
+        "[role=dialog] [data-empty=true][aria-busy=false] button[data-library-focus='import']",
+      ),
       "Open",
       input,
     );
@@ -737,7 +739,7 @@ describe("Signed terminal on the real desktop", () => {
     await dialogButton(command.summary.name).waitForDisplayed();
 
     const saved = await selectWindowsFile(
-      dialogButton("Export commands…"),
+      $("[role=dialog] button[data-library-focus='export']"),
       "Save",
       output,
       "command-library.swb-commands.jsonl",

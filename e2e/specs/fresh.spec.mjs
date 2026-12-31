@@ -674,8 +674,13 @@ describe("Real Tauri desktop", () => {
       await browser.switchToWindow(secondary);
       await ready("secondary");
       // 普通切换只复用对方窗口，不触发会话导航或重建当前页面。
+      // WebKit 跨窗口读取 timeOrigin 可能相差 1 ms。标记只随当前文档存活。
       const pageIdentity = () =>
-        browser.execute(() => [location.hash, performance.timeOrigin]);
+        browser.execute(() => {
+          const marker = Symbol.for("swb.e2e.secondary-document");
+          document[marker] ??= crypto.randomUUID();
+          return [location.hash, document[marker]];
+        });
       const secondaryPage = await pageIdentity();
       assert.equal((await invoke("open_other_window")).ok, true);
       assert.deepEqual(

@@ -532,6 +532,8 @@ AUTO-01 软件验收通过。[`e5fb052e` 四目标预检](https://github.com/Yan
 
 ## 脚本编辑器（AUTO-02）
 
+[#1916](https://github.com/YanChao001/serial-workbench/pull/1916) [原生检查](https://github.com/YanChao001/serial-workbench/actions/runs/52946392856)中 Windows 和 Linux 截图有行号和字节数却看不到源码，WebKit 的选区检查超时。[受控回归](../../e2e/browser/framing-tool.spec.ts)给启动样式加上桌面同类的 nonce 限制，复现行号挤出正文。编辑器沿用文档的样式 nonce，保持原策略。在 420 × 460 窗口插入编解码片段，选中示例必须可见，再替换成会话帧。展开源码核对摘要，运行后从主机详情核对会话与代次，结果应为通道 1、读数 2，无额外发送。[原生脚本场景](../../e2e/specs/script-codec.spec.mjs)在 [Linux](https://github.com/YanChao001/serial-workbench/actions/runs/52951654584/job/163946746980)、[Intel Mac](https://github.com/YanChao001/serial-workbench/actions/runs/52955338314/job/163961850747) 和 [Apple Silicon](https://github.com/YanChao001/serial-workbench/actions/runs/52968130210/job/163997201792) 分别通过。Windows 与 Linux 同批检查通过编解码后停在命令库导入，修复后[文件选择专项](https://github.com/YanChao001/serial-workbench/actions/runs/52954876541/job/163953243801)通过。
+
 [#1850](https://github.com/YanChao001/serial-workbench/pull/1850) [受控选词与模板插入](../../e2e/browser/trusted-script-tool.spec.ts)。空稿选词时点「插入事件处理」曾让源码失焦，提示变为需要空稿。现按住事件或编解码片段入口后取消选词，面板和源码位置不变，松手不插入。再次用键盘插入，单次撤销还原空稿。另在日志片段入口按住并确认「中」，选区替换后撤销，输入「文」只替换原选区。宽窗按钮和窄窗菜单均无脚本执行或串口写入。系统输入法另验。
 
 [#1833](https://github.com/YanChao001/serial-workbench/pull/1833) [源码、运行与调试](../../e2e/browser/trusted-script-tool.spec.ts)。受控浏览器中，1240 × 760 英文浅色和 420 × 530 中文深色的源码滚动区分别超过 400 和 200 像素。选词时只在编辑器显示临时拼写，字节数按确认稿统计。取消后可继续编辑，按住运行或调试、确认“中”再松手仍保持源码焦点，未打开复核。独立复核后仅提交一次对应源码，零串口写入。重连至代次 2 只带回已确认的源码和断点。另验长日志重读、选区和位置。系统输入法另验。

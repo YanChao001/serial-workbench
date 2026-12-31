@@ -2762,10 +2762,22 @@ test("a late command file read cannot edit a reopened command", async ({
 
 test("a late opening result cannot populate the command library in another workspace", async ({
   page,
-}) => {
+}, info) => {
   const { entry, dialog } = await mockLibrary(page, { holdFirstOpen: true });
   await entry.click();
-  await expect(dialog).toBeVisible();
+  await expect(dialog.locator(".workbench-command-browser")).toHaveAttribute(
+    "aria-busy",
+    "true",
+  );
+  await expect(
+    dialog.getByRole("status").filter({ hasText: "Loading" }),
+  ).toBeVisible();
+  await dialog.screenshot({ path: info.outputPath("library-opening.png") });
+  await expect(dialog.getByRole("searchbox")).toHaveCount(0);
+  await expect(
+    dialog.getByRole("button", { name: /New group|Import commands/ }),
+  ).toHaveCount(0);
+  expect((await dialog.boundingBox())!.height).toBeLessThan(215);
   await dialog.press("Escape");
   await expect(dialog).toBeHidden();
   await page.getByRole("button", { name: "Workspace", exact: true }).click();

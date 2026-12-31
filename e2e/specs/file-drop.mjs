@@ -4,6 +4,7 @@ import { join, resolve } from "node:path";
 import { browser, $ } from "@wdio/globals";
 import { globalSendRawReader, rawRxBytes } from "../global-send.mjs";
 import { fileDropDriver } from "../file-drop-driver.mjs";
+import { click, dialogButton } from "./reference-plugin.mjs";
 
 const transferSource = "[role=dialog] input[placeholder='Drop one file here']";
 const transferRange = "[role=dialog] output[aria-label='Bytes to send']";
@@ -15,17 +16,6 @@ const field = (caption, tag = "input") =>
   $(
     `//${tag}[@id=//label[normalize-space()='${caption}']/@for] | //label[normalize-space()='${caption}']//${tag}`,
   );
-
-async function dialogButton(label) {
-  return (await dialog()).$(`button=${label}`);
-}
-
-async function clickDialogButton(label) {
-  const button = await dialogButton(label);
-  await button.waitForDisplayed();
-  await button.waitForEnabled();
-  await button.click();
-}
 
 async function fillEditorName(name) {
   const input = await field("Name");
@@ -181,18 +171,24 @@ export function fileDropChecks(openTool) {
     await launcher.click();
     const groupName = "System file drop";
     const commandName = "IO-18 file command";
-    await clickDialogButton("New group");
+    // 首次读取完成后从空库开始，不复用之前的分组。
+    await click(
+      $(
+        "[role=dialog] [data-empty=true][aria-busy=false] button[data-library-focus='new-group']",
+      ),
+    );
     await fillEditorName(groupName);
-    await clickDialogButton("Save");
-    await clickDialogButton(groupName);
-    await clickDialogButton("New command");
+    await click(dialogButton("Save"));
+    await click(dialogButton(groupName));
+    await click($("[role=dialog] button[data-library-focus='new-command']"));
     await fillEditorName(commandName);
     const body = await $(commandBody);
     await body.waitForDisplayed();
     await body.setValue("original");
     const commandPoint = await dropFiles(commandBody, [commandPath]);
     assert.equal(commandPoint.fileDataOffered, true);
-    const replace = await (await dialog()).$("button=Replace command body");
+    const replace = dialogButton("Replace command body");
+    await replace.waitForDisplayed();
     await replace.waitForEnabled();
     assert.equal(await body.getValue(), "original");
     assert.match(await (await dialog()).getText(), /09 FF 00 41/);
@@ -200,14 +196,14 @@ export function fileDropChecks(openTool) {
     await browser.saveScreenshot(join(directory, artifact("command.png")));
     await replace.click();
     assert.equal(await body.getValue(), "09 FF 00 41");
-    await clickDialogButton("Save");
+    await click(dialogButton("Save"));
     // 保存后等 Host 回读到列表项，再打开核对。
-    await (await dialogButton(commandName)).waitForDisplayed();
+    await dialogButton(commandName).waitForDisplayed();
     await closeDialog();
     await launcher.waitForEnabled();
     await launcher.click();
-    await clickDialogButton(groupName);
-    await clickDialogButton(commandName);
+    await click(dialogButton(groupName));
+    await click(dialogButton(commandName));
     const reopenedBody = await $(commandBody);
     await reopenedBody.waitForDisplayed();
     assert.equal(await reopenedBody.getValue(), "09 FF 00 41");
