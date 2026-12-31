@@ -55,6 +55,7 @@ import {
   selectRetainedRx,
   type ChartSourceReveal,
 } from "./stream-chart-selection";
+import { GuardedActionButton } from "./guarded-action-button";
 import { MonitorStatus, ThresholdPanel } from "./threshold-panel";
 import type { ThresholdAccess } from "./threshold-task";
 import {
@@ -351,6 +352,11 @@ export function RuleTriggerTool({
     editor.current?.focus();
   }
   const observedId = watched?.operationId;
+  // 选择任务后原地复用按钮会把未松开的按压交给新任务。进度变化不改变操作对象。
+  const taskScope = JSON.stringify([
+    access?.scope,
+    starting ? null : observedId,
+  ]);
   const alertStatus =
     access && receipt
       ? observations?.backgroundAlert(access, receipt)
@@ -935,10 +941,11 @@ export function RuleTriggerTool({
               (shown &&
                 isOperationActive(shown.state) &&
                 !finished?.terminal))) ? (
-            <Button
-              type="button"
+            <GuardedActionButton
+              scope={taskScope}
               size="sm"
               variant="outline"
+              onInterrupt={() => setNotice(t("ruleTrigger.stopInterrupted"))}
               onClick={stop}
               aria-describedby={watched && !starting ? id + "-task" : undefined}
               disabled={
@@ -949,11 +956,11 @@ export function RuleTriggerTool({
               }
             >
               {t("ruleTrigger.stop")}
-            </Button>
+            </GuardedActionButton>
           ) : null}
           {alertStatus === "armed" && observations && access && watched && (
-            <Button
-              type="button"
+            <GuardedActionButton
+              scope={taskScope}
               size="sm"
               variant="outline"
               onClick={() => {
@@ -962,11 +969,11 @@ export function RuleTriggerTool({
               }}
             >
               {t("ruleTrigger.muteAlert")}
-            </Button>
+            </GuardedActionButton>
           )}
           {finished && "error" in finished && !finished.terminal && watched ? (
-            <Button
-              type="button"
+            <GuardedActionButton
+              scope={taskScope}
               size="sm"
               variant="outline"
               onClick={() => {
@@ -976,21 +983,21 @@ export function RuleTriggerTool({
               }}
             >
               {t("commandSequence.retryObservation")}
-            </Button>
+            </GuardedActionButton>
           ) : null}
           {alertStatus === "permissionRequired" && (
             <NotificationTestButton key={observedId} />
           )}
           {matchSource && access && onRevealSource ? (
-            <Button
-              type="button"
+            <GuardedActionButton
+              scope={taskScope}
               size="sm"
               variant="outline"
               disabled={Boolean(starting)}
               onClick={revealMatch}
             >
               {t("ruleTrigger.revealSource")}
-            </Button>
+            </GuardedActionButton>
           ) : null}
         </div>
       </div>

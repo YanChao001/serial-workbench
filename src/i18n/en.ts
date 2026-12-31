@@ -3881,6 +3881,8 @@ export const en = {
   "ruleTrigger.task": "Rule task",
   "ruleTrigger.arm": "Arm rule",
   "ruleTrigger.stop": "Stop rule",
+  "ruleTrigger.stopInterrupted":
+    "No stop request sent. Check the selected task.",
   "ruleTrigger.submitted": "Submitted rule",
   "ruleTrigger.notRecorded":
     "This window has no record of the selected rule’s settings.",

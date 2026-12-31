@@ -623,8 +623,43 @@ test("switching active rules persists across panel closes and stops only the sel
   await expect(dialog).toBeHidden();
   await openRuleMenu(page);
   await expect(status.getByText(peer, { exact: true })).toBeVisible();
-  await selectTask(original);
-  await dialog.getByRole("button", { name: "Stop rule", exact: true }).click();
+  const stop = dialog.getByRole("button", { name: "Stop rule", exact: true });
+  await stop.hover();
+  await page.mouse.down();
+  try {
+    await expect(stop).toBeFocused();
+    for (let step = 0; step < 12; step++) {
+      await page.keyboard.press("Shift+Tab");
+      if (await task.evaluate((node) => node === document.activeElement)) break;
+    }
+    await expect(task).toBeFocused();
+    await page.keyboard.press("Enter");
+    const option = page.getByRole("option", { name: original, exact: true });
+    await expect(option).toBeVisible();
+    await page.keyboard.press("End");
+    await expect(option).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(task).toHaveText(original);
+    await expect(stop).toHaveAccessibleDescription(original);
+    await stop.hover();
+  } finally {
+    await page.mouse.up();
+  }
+  await expect(status).toContainText(en["ruleTrigger.stopInterrupted"]);
+  await page.screenshot({
+    path: info.outputPath("rule-stop-switched.png"),
+    animations: "disabled",
+  });
+  expect(
+    await page.evaluate(() =>
+      window.workbenchFixture.invocations
+        .filter((call) => call.actionId === "operation.cancel")
+        .map((call) => call.target.id),
+    ),
+  ).toEqual([]);
+  await expect(task).toBeFocused();
+  await stop.click();
+  await expect(status).not.toContainText(en["ruleTrigger.stopInterrupted"]);
   await waitForAutomationCancellation(page, "fixture-rule");
   await page.evaluate(() =>
     window.workbenchFixture.finishAutomationCancellation(),

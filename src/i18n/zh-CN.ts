@@ -3529,6 +3529,7 @@ export const zhCN = {
   "ruleTrigger.task": "规则任务",
   "ruleTrigger.arm": "武装规则",
   "ruleTrigger.stop": "停止规则",
+  "ruleTrigger.stopInterrupted": "未发送停止请求。请核对所选任务。",
   "ruleTrigger.submitted": "已提交的规则",
   "ruleTrigger.notRecorded":
     "当前窗口没有这条任务的提交记录，无法显示规则内容。",
