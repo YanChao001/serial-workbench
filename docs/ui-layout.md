@@ -198,7 +198,7 @@
 | P1     | Modbus 主站时序 → 读取重试与结果                   | [#1490](https://github.com/YanChao001/serial-workbench/pull/1490) 已验超限、重发停止、迟到与发送未确认。[#1830](https://github.com/YanChao001/serial-workbench/pull/1830) 窄窗显示实际目标、结论与耗时，时钟证据按需展开。                                                                                                                                |
 | P0     | Modbus 从站模拟 → 离线、实时与会话模板             | [#1491](https://github.com/YanChao001/serial-workbench/pull/1491) 已验启动确认、串行广播、TCP 路由、停机与旧结果隔离。[#1827](https://github.com/YanChao001/serial-workbench/pull/1827) 选词不改变启动站号，取消保留模拟值。[复验](./acceptance/protocols.md#modbus-从站模拟proto-17proto-20)。                                                           |
 | P1     | 图表与监控 → 实时字段曲线                          | [#1492](https://github.com/YanChao001/serial-workbench/pull/1492) 报警挤出曲线，窗口外报警染红历史。下移明细，区分事件与游标，标出缺帧。已验中英窄窗、长按启停、百万点、报警定位、撤权与字节交接。[#1628](https://github.com/YanChao001/serial-workbench/pull/1628) 已验单次选帧，跟踪 Orca 偶发重读。                                                    |
-| P1     | 图表与监控 → 字段图表与回放区间                    | [#1493](https://github.com/YanChao001/serial-workbench/pull/1493) 超长粘贴会截断成可提交值，扫描范围变更后旧图不明确。已验原文校验、单位与范围、单帧窄窗、百万帧缺口跳转、撤权、CSV 与 MDF4 选区。[#1629](https://github.com/YanChao001/serial-workbench/pull/1629) 组字和长按回车不再提交帧长、扫描区间或字节定位。                                      |
+| P1     | 图表与监控 → 字段图表与回放区间                    | [#1493](https://github.com/YanChao001/serial-workbench/pull/1493) 已验[百万帧缺口、撤权与导出](./acceptance/charts.md#长录制字段图表viz-02)。[#1629](https://github.com/YanChao001/serial-workbench/pull/1629) 组字或长按回车不提交。[#1856](https://github.com/YanChao001/serial-workbench/pull/1856) 选词保留曲线、目标字节与异常报告。                 |
 | P1     | 图表与监控 → 同帧和跨来源 XY                       | [#1494](https://github.com/YanChao001/serial-workbench/pull/1494) 重合点误跳、精度丢失和超长输入截断。两图共用量程，保留选中样本，标清暂存来源并核对报告。已验中英、窄窗、键盘、替换与回放撤权，见[跨源 XY](./acceptance/analysis.md#专业跨源-xy-与李萨如viz-06)。                                                                                        |
 | P2     | 图表与监控 → 工作区图表与仪表板配置                | [#1495](https://github.com/YanChao001/serial-workbench/pull/1495) 配置通栏显示，分开编辑与应用，删除核对目标。已验中英、组字、拖拽、旧目标拒改及保存恢复。[#1804](https://github.com/YanChao001/serial-workbench/pull/1804) [分页仪表](./acceptance/clients.md#分页仪表viz-11)窄窗按格号紧排，显示完整单位、指数与暂停状态。                              |
 | P2     | 图表与监控 → 独立插件视图                          | [#1496](https://github.com/YanChao001/serial-workbench/pull/1496) 候选与离线 SDK 切通道会跳样本，暂停时缺口提示与冻结数据不一致。现按序号定位、标明范围，随包 0.1.3 单独提示精度。已验中英、窄窗、缺口移出与重开，见[独立图表](./acceptance/charts.md)。                                                                                                  |
@@ -614,7 +614,8 @@
 | 工作台／脚本编辑与调试 | P0 | 工作台 → 运行脚本 → 断点与变量 | 编辑源码选词时定位断点或切换语言，检查未确认文本、选区与断点位置 | 已验 |
 | 工作台／分帧与协议定义 | P1 | 协议分帧与回放 → 帧异常 | 编辑序号字段和时限时核对检查目标、旧报告保留及结果定位 | 已验 |
 | 工作台／分帧与协议定义 | P2 | 协议字段 → 总线负载 | 按住回车展开总线负载和帧异常，核对单次开合、焦点和原有指标 | 已验 |
-| 工作台／图表与监控 | P1 | 图表与监控 → 字段图表与回放区间 | 修改回放帧长与起点，核对取消选词后图表、异常规则和已选字节是否保留 | 待审 |
+| 工作台／图表与监控 | P1 | 图表与监控 → 字段图表与回放区间 | 修改回放帧长与起点，核对取消选词后图表、异常规则和已选字节是否保留 | 已验 |
+| 工作台／图表与监控 | P1 | 图表与监控 → 字段图表与回放区间 | 核对回放单来源、多来源同名区分、紧凑扫描区与切换后的分析目标 | 待审 |
 | 工作台／分帧与协议定义 | P1 | 协议字段 → 总线负载 | 窄窗选择帧率后明细首屏看不到帧率列，核对指标列位置、说明占用和横向滚动 | 已验 |
 | 插件／插件列表与详情 | P0 | 本地插件选取、安装与恢复 | 原生选择器取消安装与恢复 | 待环境 |
 | 工作台／测试套件与夹具 | P0 | 工作区菜单 → 离线录制夹具 → 创建、运行和导出 | 原生选择器取消夹具导出 | 待环境 |

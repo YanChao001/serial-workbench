@@ -62,6 +62,8 @@ Windows 无头 Chromium 另验跨页淘汰、选区、微伏和中英切换。�
 
 ## 长录制字段图表（VIZ-02）
 
+[#1856](https://github.com/YanChao001/serial-workbench/pull/1856) 修改回放起点和帧长时，候选文字只出现在输入框中。用 `replay chart traces` 在第 33 帧选词后取消，核对 16.5 V、源字节 165、录制记录 40、序号字段及跳过的断档。选词期间按下扫描、切换来源、清空样本或加入对比，确认后松手不补操作。用 `learns variable-length` 和 `two recordings compare` 核对跨来源样本和中英对比。
+
 [#1629](https://github.com/YanChao001/serial-workbench/pull/1629) [帧长分析和记录区间](../../e2e/browser/replay-range-chart.spec.ts)、[源字节定位](../../e2e/browser/replay-layout.spec.ts)与连接表单共用键盘处理。用回车确认候选词后继续按住，焦点留在输入框，不进入字段编辑、不读档扫描、不移动游标。松开后单独按回车或点击操作按钮才执行。仍按下方专项检查百万帧、缺口和原始字节。
 
 [#1615](https://github.com/YanChao001/serial-workbench/pull/1615) 在[百万帧录制](../../e2e/browser/replay-range-chart.spec.ts)和[实时图表](../../e2e/browser/live-field-chart.spec.ts)中向偏移、帧数、跳转和窗口起点粘贴分行数字。无效输入不更新当前范围，窗口起点回车或失焦后恢复。另查[插件采样](../../e2e/browser/chart-view.spec.ts)的起点与数量，以及[字段列宽](../../e2e/browser/workspace-configuration.spec.ts)出错后不能保存。
