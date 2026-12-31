@@ -186,6 +186,7 @@ export function TransferReadback(
       props={props}
       task={task}
       label={action}
+      parameters={[sendId, readbackId, algorithm, overwriteName]}
       onStart={start}
       showStatus={!task.readback || !!receipt}
       disabled={

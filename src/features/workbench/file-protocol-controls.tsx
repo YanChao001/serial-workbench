@@ -1,6 +1,6 @@
 import { guardControlActivation } from "@/commands/guard-action-enter";
-import { Button } from "@/components/ui/button";
-import { useId, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
+import { GuardedActionButton } from "./guarded-action-button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { Translate } from "@/i18n/translate";
 import {
@@ -90,6 +90,7 @@ export function FileProtocolForm({
   task,
   label,
   onStart,
+  parameters,
   disabled,
   summary,
   alternate,
@@ -102,10 +103,39 @@ export function FileProtocolForm({
   onStart: () => void;
   disabled: boolean;
   summary?: ReactNode;
-  alternate?: ReactNode;
+  parameters: readonly (string | boolean | undefined)[];
+  alternate?:
+    false | { label: string; descriptionId: string; onStart: () => void };
   showStatus?: boolean;
   children: ReactNode;
 }) {
+  const [interrupted, setInterrupted] = useState(false);
+  const interruptedId = useId();
+  const showInterruption =
+    interrupted && !disabled && !task.notice && !task.active;
+  const description = showInterruption ? interruptedId : task.noticeId;
+  const { target, revision } = props;
+  const guard = {
+    disabled,
+    scope: disabled
+      ? "disabled"
+      : JSON.stringify([
+          target?.hostId,
+          target?.sessionId,
+          target?.sessionEpoch,
+          revision,
+          task.selectionVersion,
+          parameters,
+        ]),
+    onInterrupt: () => {
+      if (!task.active && (!task.work.busy || task.picker))
+        setInterrupted(true);
+    },
+  };
+  function start(action: () => void) {
+    setInterrupted(false);
+    action();
+  }
   const action = task.operation?.actionId;
   const actionLabel =
     action === zmodemArmReceive && task.operation?.progress
@@ -150,6 +180,11 @@ export function FileProtocolForm({
           </p>
         )
       )}
+      {showInterruption && (
+        <p id={interruptedId} role="status" className="text-sm wrap-anywhere">
+          {props.t("workbench.fileProtocol.pressInterrupted")}
+        </p>
+      )}
       <div className="workbench-tool-footer">
         {props.destination && (
           <p
@@ -166,15 +201,25 @@ export function FileProtocolForm({
           />
         ) : (
           <div className="ml-auto flex flex-wrap justify-end gap-2">
-            {alternate}
-            <Button
-              type="button"
-              onClick={onStart}
-              disabled={disabled}
-              aria-describedby={task.noticeId}
+            {alternate && (
+              <GuardedActionButton
+                {...guard}
+                variant="outline"
+                aria-describedby={[description, alternate.descriptionId]
+                  .filter(Boolean)
+                  .join(" ")}
+                onClick={() => start(alternate.onStart)}
+              >
+                {alternate.label}
+              </GuardedActionButton>
+            )}
+            <GuardedActionButton
+              {...guard}
+              onClick={() => start(onStart)}
+              aria-describedby={description}
             >
               {label}
-            </Button>
+            </GuardedActionButton>
           </div>
         )}
       </div>

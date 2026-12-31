@@ -2462,6 +2462,8 @@ export const zhCN = {
     "已停止等待，选择未更改。若文件窗口仍打开，请先关闭再重选。",
   "workbench.fileProtocol.preparing": "正在读取传输起点…",
   "workbench.fileProtocol.interrupted": "传输未启动。请核对会话后重新开始。",
+  "workbench.fileProtocol.pressInterrupted":
+    "未启动。请核对目标和参数后重新确认。",
   "workbench.fileProtocol.occupied": "其他文件协议正在使用此会话。",
   "workbench.xmodem.raw": "直接发送",
   "workbench.readback.tab": "校验",

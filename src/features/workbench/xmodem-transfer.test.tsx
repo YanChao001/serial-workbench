@@ -102,7 +102,7 @@ it.each(["restricted", "revision", "competing", "leave"] as const)(
   async (change) => {
     const { user, host, file, admitted, refresh, leave } = fixture(xmodemSend);
     const choose = screen.getByRole("button", { name: "Select source file" });
-    const send = screen.getByRole("button", { name: "Send with XMODEM" });
+    const send = () => screen.getByRole("button", { name: "Send with XMODEM" });
     const source = screen.getByRole("textbox", { name: "Source file" });
     await user.click(choose);
     let release!: (file: SelectedFileResource) => void;
@@ -137,15 +137,15 @@ it.each(["restricted", "revision", "competing", "leave"] as const)(
     refresh([]);
     expect(signal?.aborted).toBe(true);
     expect(source).toHaveValue(file.name);
-    expect(send).toBeEnabled();
+    expect(send()).toBeEnabled();
     await user.click(choose);
     await act(async () => release({ ...file, name: "late.bin" }));
     expect(source).toHaveValue(file.name);
-    expect(send).toBeDisabled();
+    expect(send()).toBeDisabled();
     expect(choose).toHaveAttribute("aria-disabled", "true");
     await act(async () => retry({ ...file, name: "current.bin" }));
     expect(source).toHaveValue("current.bin");
-    expect(send).toBeEnabled();
+    expect(send()).toBeEnabled();
     expect(host.invoke).not.toHaveBeenCalled();
   },
 );
@@ -160,11 +160,11 @@ it.each(["restricted", "revision", "competing"] as const)(
         release = resolve;
       }),
     );
-    const send = screen.getByRole("button", { name: "Send with XMODEM" });
+    const send = () => screen.getByRole("button", { name: "Send with XMODEM" });
     await user.click(
       screen.getByRole("button", { name: "Select source file" }),
     );
-    await user.click(send);
+    await user.click(send());
     const signal = readCursor.mock.calls[0]?.[0];
     expect(signal?.aborted).toBe(false);
     refresh(
@@ -180,8 +180,8 @@ it.each(["restricted", "revision", "competing"] as const)(
       change === "revision" ? "22" : "21",
     );
     refresh([]);
-    expect(send).toBeEnabled();
-    expect(send).toHaveAccessibleDescription(/Transfer not started/);
+    expect(send()).toBeEnabled();
+    expect(send()).toHaveAccessibleDescription(/Transfer not started/);
     expect(signal?.aborted).toBe(true);
     let finish!: (position: string) => void;
     readCursor.mockReturnValueOnce(
@@ -189,11 +189,11 @@ it.each(["restricted", "revision", "competing"] as const)(
         finish = resolve;
       }),
     );
-    await user.click(send);
+    await user.click(send());
     await act(async () => release("415"));
     expect(host.invoke).not.toHaveBeenCalled();
-    expect(send).toBeDisabled();
-    expect(send).toHaveAccessibleDescription(/Reading the stream position/);
+    expect(send()).toBeDisabled();
+    expect(send()).toHaveAccessibleDescription(/Reading the stream position/);
     await act(async () => finish("741"));
     expect(host.invoke).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({
@@ -206,8 +206,8 @@ it.each(["restricted", "revision", "competing"] as const)(
 
 it("only starts a selected source after explicit confirmation and reads a fresh cursor", async () => {
   const { user, file, host, readCursor } = fixture(xmodemSend);
-  const start = screen.getByRole("button", { name: "Send with XMODEM" });
-  expect(start).toBeDisabled();
+  const start = () => screen.getByRole("button", { name: "Send with XMODEM" });
+  expect(start()).toBeDisabled();
   await user.click(screen.getByRole("button", { name: "Select source file" }));
   expect(host.pickFile).toHaveBeenCalledWith("source", expect.any(AbortSignal));
   expect(screen.getByRole("textbox", { name: "Source file" })).toHaveValue(
@@ -215,7 +215,7 @@ it("only starts a selected source after explicit confirmation and reads a fresh 
   );
   expect(readCursor).not.toHaveBeenCalled();
   expect(host.invoke).not.toHaveBeenCalled();
-  await user.click(start);
+  await user.click(start());
   expect(host.invoke).toHaveBeenCalledExactlyOnceWith(
     {
       actionId: xmodemSend,
@@ -269,7 +269,8 @@ it("chooses a receive destination and sends only a valid explicit length", async
   const numeric = screen.getByRole("textbox", {
     name: "Expected bytes (optional)",
   });
-  const start = screen.getByRole("button", { name: "Receive with XMODEM" });
+  const start = () =>
+    screen.getByRole("button", { name: "Receive with XMODEM" });
   await user.click(
     screen.getByRole("button", { name: "Choose save location" }),
   );
@@ -278,12 +279,12 @@ it("chooses a receive destination and sends only a valid explicit length", async
     expect.any(AbortSignal),
   );
   await user.type(numeric, "70000000");
-  expect(start).toBeDisabled();
+  expect(start()).toBeDisabled();
   expect(numeric).toHaveAttribute("aria-invalid", "true");
   await user.clear(numeric);
   await user.type(numeric, "44");
   expect(host.invoke).not.toHaveBeenCalled();
-  await user.click(start);
+  await user.click(start());
   expect(host.invoke).toHaveBeenCalledExactlyOnceWith(
     {
       actionId: xmodemReceive,

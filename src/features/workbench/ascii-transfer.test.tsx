@@ -77,10 +77,10 @@ it("shows an ASCII transfer as stopped only after the Host settles cancellation"
   );
 
   const user = userEvent.setup();
-  const send = screen.getByRole("button", { name: "Send with ASCII" });
+  const send = () => screen.getByRole("button", { name: "Send with ASCII" });
   await user.click(screen.getByRole("button", { name: "Select source file" }));
   expect(await screen.findByText(/Could not check the source/)).toBeVisible();
-  await user.click(send);
+  await user.click(send());
   await user.click(await screen.findByRole("button", { name: "Cancel" }));
   expect(cancel).toHaveBeenCalledWith(admitted, expect.any(AbortSignal));
   expect(
@@ -175,15 +175,15 @@ it("checks one block per selection and never applies a delayed invalid sample to
   );
   const user = userEvent.setup();
   const pick = screen.getByRole("button", { name: "Select source file" });
-  const start = screen.getByRole("button", { name: "Send with ASCII" });
+  const start = () => screen.getByRole("button", { name: "Send with ASCII" });
   await user.click(pick);
-  expect(start).toBeDisabled();
+  expect(start()).toBeDisabled();
   await user.click(pick);
-  expect(start).toBeDisabled();
+  expect(start()).toBeDisabled();
   expect(screen.getByText("Source file · 65536 B")).toBeVisible();
   await act(async () => complete());
   expect(await screen.findByText(/Only the first 4096/)).toBeVisible();
-  expect(start).toBeEnabled();
+  expect(start()).toBeEnabled();
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   await user.type(
     screen.getByRole("textbox", { name: "Between lines (ms)" }),

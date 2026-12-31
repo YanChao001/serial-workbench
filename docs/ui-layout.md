@@ -346,7 +346,7 @@
 | P1     | 设备库 → 在线、最近、收藏与刷新                    | [#1641](https://github.com/YanChao001/serial-workbench/pull/1641) 过期清单曾被当作无端口或离线。已验[跨页签提示、原位重试、筛选保留、重绑禁用与焦点](./acceptance/connections.md#串口热插拔conn-02)，实际插拔随实机验收。[#1800](https://github.com/YanChao001/serial-workbench/pull/1800) 筛选后刷新重排，键盘焦点、选中和详情跟随同一设备。             |
 | P0     | 设备库 → 已保存 → 新设备                           | [#1642](https://github.com/YanChao001/serial-workbench/pull/1642) 同编号换板曾沿用旧选项的焦点。已验[列表内失效、来源区分、重选和显式保存](./acceptance/connections.md#设备身份与重绑定conn-03conn-18)。                                                                                                                                                  |
 | P1     | 文件传输 → 裸传 → 发送受限                         | [#1645](https://github.com/YanChao001/serial-workbench/pull/1645) 发送禁用时曾只显示预计耗时。已验[六种限制、参数保留、恢复与零误发](./acceptance/transfer.md#文件发送与原始流传输)。                                                                                                                                                                     |
-| P0     | 文件传输 → 协议收发准备                            | [#1646](https://github.com/YanChao001/serial-workbench/pull/1646) 读取传输起点时写权变化，旧调用仍可能发出。已验[撤销准备、交错响应、重试、换设备和等待对端](./acceptance/transfer.md#文件协议独占会话xfer-10)。                                                                                                                                          |
+| P0     | 文件传输 → 协议收发准备                            | [#1646](https://github.com/YanChao001/serial-workbench/pull/1646) 读取传输起点时写权变化，旧调用仍可能发出。已验[撤销准备和重试](./acceptance/transfer.md#文件协议独占会话xfer-10)。[#1905](https://github.com/YanChao001/serial-workbench/pull/1905) 收发参数、重传目标或写权变化后旧按压失效。                                                          |
 | P0     | 自动化 → 同名设备与短窗停止                        | [#1648](https://github.com/YanChao001/serial-workbench/pull/1648) 同名设备仅凭代次无法区分，规则命中后状态和停止按钮曾滚出。已验[命令序列的实际目标](./acceptance/automation.md#命令序列io-10)和[规则缩窗、只读与键盘停止](./acceptance/automation.md#规则触发auto-07)。                                                                                  |
 | P0     | 默认标签 → 历史重发与终端粘贴                      | [#1649](https://github.com/YanChao001/serial-workbench/pull/1649) 同名设备曾难以区分，换设备后旧确认仍显示，旧记录还可能误标为新设备。已验[标签与草稿](./acceptance/clients.md#会话标签sess-04)、[历史归属](./acceptance/io.md#发送历史io-06)和[粘贴与键盘撤销](./acceptance/io.md#大块粘贴与粘贴保护)。                                                  |
 | P0     | 连接参数 → 控制线与队列清理                        | [#1650](https://github.com/YanChao001/serial-workbench/pull/1650) 换设备可能沿用原设备的编辑，清空确认也难以分辨同名端口。已验[分设备编辑、关闭与还原](./acceptance/connections.md#在线配置恢复conn-16)和[清空目标、撤销与焦点](./acceptance/connections.md#队列观察与清理line-16)。                                                                      |
@@ -675,7 +675,8 @@
 | 工作台／协议候选与草案 | P1 | 协议分帧或回放字段图 → 协议学习模式 | 重复添加同一回放区间或更改帧长，核对勾选、结果、草案与满额时的可用操作 | 已验 |
 | 工作台／脚本编辑与调试 | P0 | 工作台 → 运行脚本 → 确认、单步与继续 | 按住单步或继续时更换暂停快照，检查松开后是否误操作新暂停点及重新按下的目标 | 已验 |
 | 工作台／文件传输 | P0 | 文件传输 → 原始文件选取与拖放 | 按住发送时替换同名文件或编辑字节范围，核对松开后零误发和再次确认的文件与范围 | 已验 |
-| 工作台／文件传输 | P0 | 文件传输 → ASCII | 按住发送时调整行尾、速率或行间隔，核对旧按压失效、重新提交参数及其他文件协议共用按钮 | 待审 |
+| 工作台／文件传输 | P0 | 文件传输 → ASCII | 按住发送时调整行尾、速率或行间隔，核对旧按压失效、重新提交参数及其他文件协议共用按钮 | 已验 |
+| 工作台／文件传输 | P1 | 文件传输 → 协议收发准备 | 在已有传输时重开面板，核对任务来源、方向、进度和取消目标，避免仅显示内部编号 | 待审 |
 | 工作台／分帧与协议定义 | P1 | 协议字段 → 总线负载 | 窄窗选择帧率后明细首屏看不到帧率列，核对指标列位置、说明占用和横向滚动 | 已验 |
 | 插件／插件列表与详情 | P0 | 本地插件选取、安装与恢复 | 原生选择器取消安装与恢复 | 待环境 |
 | 工作台／测试套件与夹具 | P0 | 工作区菜单 → 离线录制夹具 → 创建、运行和导出 | 原生选择器取消夹具导出 | 待环境 |

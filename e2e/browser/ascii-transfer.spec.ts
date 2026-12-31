@@ -3,7 +3,12 @@ import { pasteLines } from "./automation-hex";
 import { createHash } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import { transferFileLocators } from "../transfer-file-locators";
-import { openProtocolTransfer, transferFile } from "./file-transfer.fixture";
+import { en } from "../../src/i18n/en";
+import {
+  changeDuringPress,
+  openProtocolTransfer,
+  transferFile,
+} from "./file-transfer.fixture";
 
 function content(bytes: Buffer) {
   return {
@@ -18,6 +23,67 @@ const source = transferFile(
   String(sample.length),
   "text/plain",
 );
+
+for (const field of ["ending", "rate", "delay"]) {
+  test(`ASCII ignores a held press after changing ${field}`, async ({
+    page,
+  }, info) => {
+    await page.setViewportSize({ width: 420, height: 540 });
+    const dialog = await openProtocolTransfer(page, {
+      transferSource: source,
+      transferSourceContent: content(sample),
+    });
+    await dialog.getByRole("tab", { name: "ASCII" }).click();
+    const panel = dialog.getByRole("tabpanel", { name: "ASCII" });
+    await panel.getByRole("button", { name: "Select source file" }).click();
+    const start = panel.getByRole("button", { name: "Send with ASCII" });
+    await expect(start).toBeEnabled();
+    const sends = () =>
+      page.evaluate(() =>
+        window.workbenchFixture.invocations
+          .filter(({ actionId }) => actionId.endsWith(".ascii-send"))
+          .map(({ params }) => params),
+      );
+    await changeDuringPress(start, async () => {
+      if (field === "ending") {
+        const ending = panel.getByRole("combobox", { name: "Line ending" });
+        await ending.press("ArrowDown");
+        await expect(
+          page.getByRole("option", { name: "Preserve" }),
+        ).toBeFocused();
+        await page.keyboard.press("End");
+        await expect(
+          page.getByRole("option", { name: "CRLF", exact: true }),
+        ).toBeFocused();
+        await page.keyboard.press("Enter");
+        await expect(ending).toHaveText("CRLF");
+      } else {
+        const input = panel.getByRole("textbox", {
+          name: field === "rate" ? "Bytes per second" : "Between lines (ms)",
+        });
+        await input.fill(field === "rate" ? "240" : "80");
+        await expect(input).toBeFocused();
+      }
+    });
+    expect(await sends()).toEqual([]);
+    const hint = en["workbench.fileProtocol.pressInterrupted"];
+    await expect(start).toHaveAccessibleDescription(hint);
+    await expect(panel.getByText(hint)).toBeInViewport({ ratio: 1 });
+    await dialog.screenshot({
+      path: info.outputPath("ascii-" + field + ".png"),
+    });
+    await start.press("Enter");
+    await expect.poll(sends).toEqual([
+      {
+        sourceRef: source.reference,
+        lineEnding: field === "ending" ? "crlf" : "preserve",
+        bytesPerSecond: field === "rate" ? "240" : "960",
+        interLineMs: field === "delay" ? "80" : "0",
+      },
+    ]);
+    await expect(panel.getByText(hint)).toHaveCount(0);
+  });
+}
 
 test("ASCII separates raw transfer, validates pace and uses an explicit send", async ({
   page,

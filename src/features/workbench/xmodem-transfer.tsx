@@ -333,6 +333,7 @@ export function XmodemTransfer(props: FileProtocolProps) {
       props={props}
       task={task}
       label={startLabel}
+      parameters={[direction, blockBytes, expected]}
       onStart={start}
       disabled={busy || !file || !!invalidLength || !!tooLarge}
     >

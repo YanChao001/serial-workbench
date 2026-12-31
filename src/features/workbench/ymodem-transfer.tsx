@@ -99,6 +99,7 @@ export function YmodemTransfer(props: FileProtocolProps) {
       props={props}
       task={task}
       label={label}
+      parameters={[direction, blockBytes, ...sources.map(({ name }) => name)]}
       onStart={start}
       disabled={!canStart}
       summary={

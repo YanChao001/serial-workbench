@@ -158,15 +158,15 @@ it("submits two eligible operation IDs and displays each digest under its own so
     />,
   );
   const user = userEvent.setup();
-  const start = screen.getByRole("button", { name: "Verify readback" });
-  expect(start).toBeDisabled();
+  const start = () => screen.getByRole("button", { name: "Verify readback" });
+  expect(start()).toBeDisabled();
   await user.click(screen.getByRole("combobox", { name: "Kermit send" }));
   await user.click(screen.getByRole("option", { name: "send-001" }));
   await user.click(screen.getByRole("combobox", { name: "Device readback" }));
   expect(screen.getAllByRole("option")).toHaveLength(1);
   await user.click(screen.getByRole("option", { name: "recv-002" }));
   expect(invoke).not.toHaveBeenCalled();
-  await user.click(start);
+  await user.click(start());
   expect(invoke).toHaveBeenCalledWith(
     {
       actionId: verifyReadback,
@@ -197,15 +197,16 @@ it("submits two eligible operation IDs and displays each digest under its own so
   });
   expect(enable).not.toBeChecked();
   await user.click(enable);
-  const retry = screen.getByRole("button", {
-    name: "Verify and allow one retry",
-  });
-  expect(retry).toBeDisabled();
+  const retry = () =>
+    screen.getByRole("button", {
+      name: "Verify and allow one retry",
+    });
+  expect(retry()).toBeDisabled();
   await user.type(
     screen.getByRole("textbox", { name: "Exact peer file name" }),
     "SOURCE.BIN",
   );
-  await user.click(retry);
+  await user.click(retry());
   expect(invoke).toHaveBeenLastCalledWith(
     {
       actionId: verifyReadbackRetry,
