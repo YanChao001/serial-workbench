@@ -1,6 +1,10 @@
 import { pasteLines } from "./automation-hex";
 import { auditAccessibility } from "./accessibility";
-import { repeatEnterAfterTab } from "./keyboard";
+import {
+  confirmWhilePressed,
+  repeatEnterAfterTab,
+  withComposition,
+} from "./keyboard";
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { validateActionSpec } from "../../packages/contracts/src/generated/validators.mjs";
 import { session } from "../../src/features/workbench/test-fixtures";
@@ -10,6 +14,78 @@ import {
   seedWorkbenchFixture,
 } from "./workbench.fixture";
 import { releaseAfterGateChange } from "./schedule-activation";
+
+test("credential fields preserve separators and require fresh review and save presses", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 412, height: 530 });
+  await seedWorkbenchFixture(page, { language: "en" });
+  await page.goto("./#/");
+  await page
+    .getByRole("button", { name: "Open Virtual serial", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Send credential", exact: true })
+    .click();
+  const dialog = page.getByRole("dialog");
+  const name = dialog.getByLabel("Local credential name");
+  const review = dialog.getByRole("button", { name: "Review send…" });
+  const timeout = dialog.getByLabel("Write timeout (ms)");
+  const create = dialog.getByRole("button", {
+    name: "Create local credential",
+  });
+  await name.focus();
+  await pasteLines(name, "test\nslot");
+  await expect(name).toHaveValue("test slot");
+  await expect(name).toHaveAccessibleDescription(/1–64/);
+  await expect(review).toBeDisabled();
+  await name.fill("slot");
+  await name.press("End");
+  await withComposition(page, async (compose, commit) => {
+    await compose("-a");
+    await expect(create).toBeDisabled();
+    await confirmWhilePressed(page, review, () => commit("-b"));
+  });
+  await expect(name).toHaveValue("slot-b");
+  await expect(name).toBeFocused();
+  await timeout.fill("");
+  await page.keyboard.insertText("5\n0");
+  await expect(timeout).toHaveValue("5 0");
+  await expect(review).toBeDisabled();
+  await timeout.fill("50");
+  await timeout.press("End");
+  await withComposition(page, async (compose) => {
+    await compose("0");
+    await expect(review).toBeDisabled();
+    await confirmWhilePressed(page, create, () => compose(""));
+  });
+  await expect(timeout).toHaveValue("50");
+  await create.click();
+  const hex = dialog.getByLabel("Credential bytes (HEX)");
+  const save = dialog.getByRole("button", { name: "Save credential" });
+  await hex.fill("11");
+  await hex.press("End");
+  await withComposition(page, async (compose, commit) => {
+    await compose("22");
+    await expect(save).toBeDisabled();
+    await dialog.screenshot({
+      path: info.outputPath("mock-save-composing.png"),
+    });
+    await confirmWhilePressed(page, save, () => commit("33"));
+  });
+  await expect(hex).toHaveValue("1133");
+  await expect(hex).toBeFocused();
+  await dialog.getByRole("button", { name: "Back", exact: true }).click();
+  await review.click();
+  await expect(dialog.getByText("slot-b", { exact: true })).toBeVisible();
+  expect(
+    await page.evaluate(() => [
+      window.workbenchFixture.credentialSaves,
+      window.workbenchFixture.credentialSends,
+      window.workbenchFixture.credentialWrites,
+    ]),
+  ).toEqual([[], [], []]);
+});
 
 test("credential review keeps the whole pasted value and cancels an unsent confirmation", async ({
   page,
@@ -733,6 +809,18 @@ async function recoverSequence(
   await expect(binding).toHaveAccessibleDescription(/1–64/);
   await expect(review).toBeDisabled();
   await binding.fill("missing-login");
+  await binding.press("End");
+  await withComposition(page, async (compose) => {
+    await compose("-candidate");
+    await confirmWhilePressed(page, review, () => compose(""));
+  });
+  await expect(binding).toBeFocused();
+  await expect(binding).toHaveValue("missing-login");
+  await expect(confirm).toHaveCount(0);
+  await expect(sequence.getByText("Bound to replacement.bin")).toBeVisible();
+  expect(
+    await page.evaluate(() => window.workbenchFixture.credentialSequences),
+  ).toHaveLength(0);
   const back = confirm.getByRole("button", { name: "Back", exact: true });
   await review.press("Enter");
   await expect(back).toBeFocused();

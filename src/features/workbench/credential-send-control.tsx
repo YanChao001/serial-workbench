@@ -15,6 +15,11 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { SingleTokenInput } from "./single-token-input";
+import {
+  draftCompositionEvents,
+  keepComposition,
+  useDraftFields,
+} from "./use-draft-input";
 import type { LocalCredentialIntent } from "@/lib/tauri";
 import type { HostContextValue } from "@/providers/host-context";
 import { useI18n } from "@/providers/i18n";
@@ -95,6 +100,21 @@ export function CredentialSendControl({
   const [failure, setFailure] = useState("");
   const [hexState, setHexState] =
     useState<ReturnType<typeof checkHex>>("empty");
+  const fields = useDraftFields({ name, writeWait }, (key, text) => {
+    if (key === "name") setName(text);
+    else setWriteWait(text);
+    setNotice("");
+    setFailure("");
+  });
+  const { onChange: changeWait, ...waitInput } = fields.field("writeWait");
+  // 掩码值只留在原生输入框。结束选词时仅刷新合法性。
+  const [editingHex, setEditingHex] = useState(false);
+  const composing = fields.composing || editingHex;
+  const protect = composing && keepComposition;
+  function validateHex(text: string) {
+    setHexState(checkHex(text));
+    setFailure("");
+  }
   const secretInput = useRef<HTMLInputElement>(null);
   const nameInput = useRef<HTMLInputElement>(null);
   const back = useRef<HTMLButtonElement>(null);
@@ -144,6 +164,7 @@ export function CredentialSendControl({
   async function save() {
     const field = secretInput.current;
     if (
+      composing ||
       !destination ||
       !nameValid ||
       !field ||
@@ -171,7 +192,14 @@ export function CredentialSendControl({
   }
 
   function review() {
-    if (!destination || !nameValid || !waitValid || pending.current) return;
+    if (
+      composing ||
+      !destination ||
+      !nameValid ||
+      !waitValid ||
+      pending.current
+    )
+      return;
     setNotice("");
     setFailure("");
     setMissing(false);
@@ -272,6 +300,8 @@ export function CredentialSendControl({
 
   function openChange(next: boolean) {
     if (!next) {
+      fields.reset();
+      setEditingHex(false);
       if (secretInput.current) secretInput.current.value = "";
       setHexState("empty");
       setMissing(false);
@@ -384,13 +414,9 @@ export function CredentialSendControl({
             <CredentialNameField
               label={t("credential.name")}
               inputRef={nameInput}
-              value={name}
+              {...fields.field("name")}
+              confirmed={name}
               disabled={!!phase}
-              onChange={(value) => {
-                setName(value);
-                setNotice("");
-                setFailure("");
-              }}
             />
             {create ? (
               <div className="grid min-w-0 gap-1">
@@ -403,9 +429,12 @@ export function CredentialSendControl({
                   disabled={!!phase}
                   aria-describedby={fieldId + "-hex-hint"}
                   aria-invalid={hexState === "invalid" || undefined}
+                  {...draftCompositionEvents(editingHex, (active, text) => {
+                    setEditingHex(active);
+                    if (!active) validateHex(text);
+                  })}
                   onChange={(event) => {
-                    setHexState(checkHex(event.currentTarget.value));
-                    setFailure("");
+                    if (!editingHex) validateHex(event.currentTarget.value);
                   }}
                 />
                 <p
@@ -428,17 +457,13 @@ export function CredentialSendControl({
                   <SingleTokenInput
                     id={`${fieldId}-timeout`}
                     inputMode="numeric"
-                    value={writeWait}
+                    {...waitInput}
                     disabled={!!phase}
                     aria-invalid={!waitValid || undefined}
                     aria-describedby={
                       !waitValid ? fieldId + "-wait-hint" : undefined
                     }
-                    onValueChange={(value) => {
-                      setWriteWait(value);
-                      setNotice("");
-                      setFailure("");
-                    }}
+                    onValueChange={changeWait}
                   />
                   {!waitValid && (
                     <p
@@ -455,7 +480,8 @@ export function CredentialSendControl({
                 <Button
                   type="button"
                   variant="outline"
-                  disabled={!destination || !!phase}
+                  {...protect}
+                  disabled={composing || !destination || !!phase}
                   onClick={() => {
                     setNotice("");
                     setFailure("");
@@ -479,6 +505,14 @@ export function CredentialSendControl({
           </p>
         )}
         <DialogFooter className="flex-row flex-wrap justify-end">
+          {composing && (
+            <span
+              role="status"
+              className="me-auto self-center text-sm text-muted-foreground"
+            >
+              {t("workbench.finishComposition")}
+            </span>
+          )}
           {confirmation ? (
             <>
               <Button
@@ -534,7 +568,8 @@ export function CredentialSendControl({
               <Button
                 type="button"
                 variant="outline"
-                disabled={!!phase}
+                {...protect}
+                disabled={!!phase || composing}
                 onClick={() => {
                   setCreate(false);
                   setHexState("empty");
@@ -545,8 +580,13 @@ export function CredentialSendControl({
               </Button>
               <Button
                 type="button"
+                {...protect}
                 disabled={
-                  !destination || !nameValid || hexState !== "valid" || !!phase
+                  composing ||
+                  !destination ||
+                  !nameValid ||
+                  hexState !== "valid" ||
+                  !!phase
                 }
                 onClick={() => void save()}
               >
@@ -556,7 +596,10 @@ export function CredentialSendControl({
           ) : (
             <Button
               type="button"
-              disabled={!destination || !nameValid || !waitValid || !!phase}
+              {...protect}
+              disabled={
+                composing || !destination || !nameValid || !waitValid || !!phase
+              }
               onClick={review}
             >
               {t("credential.review")}
