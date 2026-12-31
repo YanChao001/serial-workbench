@@ -54,6 +54,14 @@
 .workbench-receive-toolbar .workbench-encoding-select[data-automatic] {
   width: min(9.5rem, 100%);
 }
+/* 首包补上样本预览时，空列表和预览列表都占满同一菜单高度，末项不会跳动。 */
+.workbench-encoding-list,
+.workbench-encoding-menu {
+  --menu-item-height: var(--control-height);
+}
+.workbench-encoding-list [data-slot="select-item"] {
+  padding-inline: 0.25rem 1.5rem;
+}
 .workbench-encoding-menu {
   inline-size: min(21rem, var(--listbox-max-width));
 }
@@ -128,7 +136,11 @@
   --device-width: 10rem;
 }
 .workbench-device-select[data-long-name] {
+  /* 标签保留末尾编号。按文字占宽，只有长名称才用到上限。 */
   --device-width: 13rem;
+  flex-basis: auto;
+  width: fit-content;
+  min-width: min(8rem, 100%);
 }
 .workbench-device-select[data-show-source] {
   --device-width: 14rem;
@@ -3270,7 +3282,7 @@
     column-gap: calc(var(--workbench-gap) / 2);
   }
   .workbench-receive-toolbar .workbench-encoding-select {
-    min-width: 4.5rem;
+    min-width: 6.5rem;
     padding-inline: var(--app-space-1);
     gap: var(--app-space-1);
   }

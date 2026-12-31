@@ -275,7 +275,7 @@
 | P1     | 接收区 → 显示选项 → 文本高亮规则                   | [#1566](https://github.com/YanChao001/serial-workbench/pull/1566) 已验规则预览、长按和超限。[#1623](https://github.com/YanChao001/serial-workbench/pull/1623) 超时恢复。[#1634](https://github.com/YanChao001/serial-workbench/pull/1634) 首行着色。[#1841](https://github.com/YanChao001/serial-workbench/pull/1841) 选词不改匹配和顺序。                |
 | P1     | 接收区 → 显示选项 → 时间显示                       | [#1567](https://github.com/YanChao001/serial-workbench/pull/1567) 毫秒显示曾补零，超长模板被截断后可能生效。已验[时间格式与精度](./acceptance/display.md#时间格式与精度disp-04perf-11)、中英窄窗、按行查看时钟、回焦和撤权。                                                                                                                              |
 | P1     | 接收区 → 显示选项 → 静默分帧                       | [#1568](https://github.com/YanChao001/serial-workbench/pull/1568) 旧包阈值原先仅悬停可查。已验[按包查看静默间隔](./acceptance/display.md#静默分帧disp-09)、键盘取消、边界值、合并行时刻和消息隔离。                                                                                                                                                       |
-| P1     | 接收区 → 接收编码                                  | [#1569](https://github.com/YanChao001/serial-workbench/pull/1569) 识别完成时选项重排曾丢焦，首包到达时末项曾移出菜单。已验[逐行预览与原字节重解](./acceptance/display.md#编码识别与重解term-07)、键盘选取与取消、延迟、失败及中英文窄窗。系统输入法另验。                                                                                                 |
+| P1     | 接收区 → 接收编码                                  | [#1569](https://github.com/YanChao001/serial-workbench/pull/1569) 已验[逐行预览与重解](./acceptance/display.md#编码识别与重解term-07)、键盘确认和取消、延迟与失败。[#1870](https://github.com/YanChao001/serial-workbench/pull/1870) 中英文空列表与字段等宽，首包补入预览时末项保持可见。系统输入法另验。                                                 |
 | P1     | 接收区 → 收发方向与发送显示                        | [#1570](https://github.com/YanChao001/serial-workbench/pull/1570) 搜索命中隐藏的 TX 曾高亮空行。已验[收发同文、回执和旧选区](./acceptance/display.md#收发方向和回放来源disp-05)、恢复显示后回焦、窄窗连续定位、ANSI 回显和只读回放。                                                                                                                      |
 | P0     | 接收区 → 显示选项 → 接收缓存                       | [#1571](https://github.com/YanChao001/serial-workbench/pull/1571) 缩容原先只提示当前会话，可能静默裁剪后台数据。已验[双会话动态预估与实际裁剪](./acceptance/display.md#原始事件缓存perf-07)、键盘取消与回焦、冻结和恢复。                                                                                                                                 |
 | P1     | 接收区 → 显示选项 → 文本 + HEX                     | [#1572](https://github.com/YanChao001/serial-workbench/pull/1572) 文本和 HEX 曾连成一串，切回映射后并排仍显示选中。已验[宽窗分栏与窄窗分行](./acceptance/display.md#文本与-hex-并排disp-01)、长记录分页、ANSI 与映射切换、按键和原始偏移。                                                                                                                |
@@ -631,7 +631,8 @@
 | 工作台／Modbus | P0 | Modbus 数值格与地址分组 | 从站数值、起始地址与数量选词期间按住应用或重新建表，核对原模型、取消与确认后的生效范围 | 已验 |
 | 工作台／Modbus | P1 | Modbus 数值格与地址分组 | 窄窗读数和轮询前能否核对站号、功能码与地址范围，工具栏保持单行，切换设置后摘要跟随目标 | 已验 |
 | 工作台／Modbus | P0 | Modbus 寄存器 → 监视与只读跟随 | 站号与地址选词时按住读取或监视，核对摘要、撤销后的读数和写入草稿及零误发 | 已验 |
-| 工作台／终端 | P1 | 工作台 → ANSI 工具栏和 Shell 设置 | 开启键盘发送后在窄窗展开编码下拉框，核对宽度、选项、键盘取消和确认后的焦点及零误发 | 待审 |
+| 工作台／终端 | P1 | 工作台 → ANSI 工具栏和 Shell 设置 | 开启键盘发送后在窄窗展开编码下拉框，核对宽度、选项、键盘取消和确认后的焦点及零误发 | 已验 |
+| 工作台／设备库 | P1 | 连接栏、设备库、配置、会话控制与标签菜单 | 导航靠右且窗口窄时，核对长名称端口和连接类型列表的边界、键盘移动、取消与选中目标 | 待审 |
 | 工作台／分帧与协议定义 | P1 | 协议字段 → 总线负载 | 窄窗选择帧率后明细首屏看不到帧率列，核对指标列位置、说明占用和横向滚动 | 已验 |
 | 插件／插件列表与详情 | P0 | 本地插件选取、安装与恢复 | 原生选择器取消安装与恢复 | 待环境 |
 | 工作台／测试套件与夹具 | P0 | 工作区菜单 → 离线录制夹具 → 创建、运行和导出 | 原生选择器取消夹具导出 | 待环境 |

@@ -1,4 +1,4 @@
-import { useId, useMemo } from "react";
+import { useId, useLayoutEffect, useMemo, useRef } from "react";
 import { formatHex } from "@serial-workbench/host-client";
 import type { TextEncoding } from "@serial-workbench/contracts";
 import {
@@ -87,6 +87,16 @@ export function TextEncodingSelect({
   };
   disabled?: boolean;
 }) {
+  const showEvidence =
+    evidence && (evidence.sample.length > 0 || evidence.failed);
+  const menu = useRef<HTMLDivElement>(null);
+  // 首包到达时，样本说明插入到已聚焦的选项之前。保留当前选项，不重新选中。
+  useLayoutEffect(() => {
+    const list = menu.current;
+    const active = list?.ownerDocument.activeElement;
+    if (active && list?.contains(active) && active.matches('[role="option"]'))
+      active.scrollIntoView({ block: "nearest" });
+  }, [showEvidence]);
   const detection = evidence?.detection;
   const preferred = detection?.candidates[0];
   const sampleId = useId();
@@ -121,11 +131,18 @@ export function TextEncodingSelect({
         </SelectValue>
       </SelectTrigger>
       <SelectContent
-        aria-describedby={evidence ? sampleId : undefined}
-        className={evidence ? "workbench-encoding-menu" : undefined}
+        ref={menu}
+        aria-describedby={showEvidence ? sampleId : undefined}
+        className={
+          showEvidence
+            ? "workbench-encoding-menu"
+            : evidence
+              ? "workbench-encoding-list"
+              : undefined
+        }
       >
         {automatic && <SelectItem value="auto">{automatic}</SelectItem>}
-        {evidence && (
+        {showEvidence && (
           <>
             <SelectSeparator />
             <div id={sampleId} className="grid gap-0.5 px-1.5 py-1 text-xs">

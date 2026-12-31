@@ -80,6 +80,8 @@
 
 ## 端口枚举与友好名（CONN-01）
 
+[#1870](https://github.com/YanChao001/serial-workbench/pull/1870) `compact spacing and distinct device selection` 在 880、1120、1399 像素宽度核对中英文双会话。原先超过 12 个字符就占满 208 像素，现按实际内容占宽，`Virtual serial` 不超过 128 像素。长名称保留末尾编号，`compact port picker` 另验同名长端口的键盘定位与选择。
+
 [#1639](https://github.com/YanChao001/serial-workbench/pull/1639) [连接栏](../../e2e/browser/connection-notice.spec.ts)用受控目录依次推送过期空清单、过期旧设备和有效空清单。只有最后一种显示「未发现串口」。过期时保留旧目标和禁连原因，刷新被拒时保留失败说明，原会话仍可用。中英深浅主题下按 Enter 重试，Esc 返回设备框，确认草稿不变、没有自动连接或发送。[录制视图](../../src/features/workbench/workspace-layout.test.tsx)的草稿详情不再把过期清单当作无设备。
 
 [#1638](https://github.com/YanChao001/serial-workbench/pull/1638) 在[启动与断线用例](../../e2e/browser/host-unavailable.spec.ts)中延迟服务连接和草稿读取。[过期任务与真实失联](./host.md#host-数据库提交中断恢复sess-06)单独核对。[同一份空设备清单](../../src/pages/overview.test.tsx)在等待、已连接、失联时依次显示「服务连接中…」「未发现串口」「服务离线」。通知消退后仍可重试。恢复后显示设备，未选择连接前不打开端口。已连接后失联时，标签、设备说明与草稿保留，不能发送。另验[局域网重试](../../e2e/browser/lan-access.spec.ts)保留共享来源，检查中英、窄窗及键盘焦点。

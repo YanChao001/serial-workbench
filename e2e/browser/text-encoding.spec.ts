@@ -403,11 +403,13 @@ test("a Chinese receive menu keeps its last option reachable when the first byte
   const menu = page.getByRole("listbox");
   const last = menu.getByRole("option", { name: "UTF-16 BE" });
   await field.press("Enter");
-  await expect(menu).toContainText(zhCN["workbench.encodingEvidencePending"]);
+  await expect(menu).toBeVisible();
+  await expect(menu).not.toContainText(zhCN["workbench.encodingSampleBytes"]);
   await page.keyboard.press("End");
   await expect(last).toBeFocused();
   // Chromium 对滚动位置取整，24 px 选项底边可能相差不足半个像素。
   await expect(last).toBeInViewport({ ratio: 0.98 });
+  await page.screenshot({ path: info.outputPath("codec-before-bom.png") });
   const initialY = (await last.boundingBox())!.y;
   const bytes = Buffer.from("\ufeff串口测试\n", "utf16le");
   await page.evaluate(
@@ -484,9 +486,14 @@ test("auto receive detection handles split GBK data and UTF-16 sends include an 
     name: en["workbench.receiveEncoding"],
   });
   await receiveEncoding.click();
+  const empty = page.getByRole("listbox");
   await expect(
-    page.getByRole("listbox").getByText("Sample bytes 0"),
-  ).toBeVisible();
+    empty.getByRole("option", {
+      name: en["workbench.encodingAuto"],
+      exact: true,
+    }),
+  ).toBeFocused();
+  await expect(empty).not.toContainText(en["workbench.encodingSampleBytes"]);
   await page.keyboard.press("Escape");
   await expect
     .poll(() =>
