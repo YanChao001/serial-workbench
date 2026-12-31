@@ -10,6 +10,7 @@ import { language, navigate, ready } from "../helpers.mjs";
 import {
   codecDigest,
   codecLocators,
+  codecSource,
   frameHex,
 } from "../script-codec-scenario.ts";
 import { byText, click, dialogButton } from "./reference-plugin.mjs";
@@ -69,14 +70,15 @@ describe("native session frame decoding", () => {
     } else {
       await click(dialogButton("Frame codec"));
     }
-    await browser.waitUntil(() =>
-      browser.execute(
-        () => window.getSelection()?.toString() === "encode(2, -300)",
-      ),
-    );
+    // WebKit 不一定把 CodeMirror 绘制的选区暴露给 window.getSelection()。
+    // 先核对可见选区，再逐字检查替换后的脚本，任何选错范围都不能运行。
+    await $(".script-source-editor .cm-selectionBackground").waitForDisplayed();
     await click(dialogButton("Insert session frame"));
     await click($(codecLocators.review));
     await click($(codecLocators.sourceToggle));
+    const reviewed = $(codecLocators.confirm + "//details//pre/code");
+    await reviewed.waitForDisplayed();
+    assert.equal(await reviewed.getProperty("textContent"), codecSource);
     const digest = $(codecLocators.digest);
     await digest.waitForDisplayed();
     assert.equal(await digest.getText(), codecDigest);

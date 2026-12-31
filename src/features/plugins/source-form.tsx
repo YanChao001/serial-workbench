@@ -42,6 +42,8 @@ export function SourceForm({
   useUnsavedWork({
     id,
     label: t("plugins.approveSource"),
+    // 通过离开确认或成功添加后表单会卸载，旧草稿不再属于新表单。
+    retainAfterUnmount: false,
     dirty: fields.some(({ name }) => draft[name] !== ""),
     discard,
   });

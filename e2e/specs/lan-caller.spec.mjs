@@ -120,7 +120,9 @@ async function sendFileWithNativePicker(session) {
   await browser.saveScreenshot(evidence("shared-file-range.png"));
   await click(panel.$("button=Send file"));
   const rangeBytes = await expectSent(selected, beforeRange);
-  await panel.$("output=Completed").waitForDisplayed();
+  await panel
+    .$(".//summary/span[@role='status' and normalize-space()='Completed']")
+    .waitForDisplayed();
   await click(dialog.$("button[data-slot='dialog-close']"));
   await byText(
     "*",

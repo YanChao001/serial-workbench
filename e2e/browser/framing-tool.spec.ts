@@ -134,6 +134,7 @@ test("the selected frame reaches the managed worker and returns its decoded resu
   ).toBeAttached();
   await page.screenshot({ path: info.outputPath("script-nonce.png") });
   await expect(editor.locator(".cm-scroller")).toHaveCSS("display", "flex");
+  await expect(editor.locator(".cm-selectionBackground").first()).toBeVisible();
   await expect(
     editor.locator(".cm-line").filter({ hasText: "encode(2, -300)" }),
   ).toBeInViewport();
@@ -141,6 +142,9 @@ test("the selected frame reaches the managed worker and returns its decoded resu
   await page.locator(codecLocators.review).click();
   const confirmation = page.locator(codecLocators.confirm);
   await page.locator(codecLocators.sourceToggle).click();
+  expect(await confirmation.locator("details pre code").textContent()).toBe(
+    codecSource,
+  );
   await expect(page.locator(codecLocators.digest)).toBeVisible();
   await expect(page.locator(codecLocators.digest)).toHaveText(codecDigest);
   await confirmation

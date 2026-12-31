@@ -171,7 +171,12 @@ export function fileDropChecks(openTool) {
     await launcher.click();
     const groupName = "System file drop";
     const commandName = "IO-18 file command";
-    await click($("[role=dialog] button[data-library-focus='new-group']"));
+    // 初次读取时列表占位和空态会先后渲染同名按钮，只操作已读回的空态。
+    await click(
+      $(
+        "[role=dialog] [data-empty=true][aria-busy=false] button[data-library-focus='new-group']",
+      ),
+    );
     await fillEditorName(groupName);
     await click(dialogButton("Save"));
     await click(dialogButton(groupName));
