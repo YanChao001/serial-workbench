@@ -37,6 +37,7 @@ export const toolLabels = {
   writeWaitMs: "Write wait milliseconds",
   preview: "Range preview",
   sendFile: "Send file",
+  sendPressInterrupted: "Not sent. Check the target and data, then confirm.",
   invalidRange: "Enter a valid range within the selected file",
   pacing: (chunks: string, delayMs: string) =>
     `Chunks: ${chunks} · Pacing: ${delayMs} ms`,

@@ -60,6 +60,80 @@ function dropAtSource(dialog: Locator) {
   });
 }
 
+for (const change of ["source", "length", "rate"] as const) {
+  test(`raw file send cannot inherit a held press after changing ${change}`, async ({
+    page,
+  }, info) => {
+    await page.setViewportSize({ width: 880, height: 700 });
+    await openSerial(page);
+    const dialog = await openFileTransfer(page);
+    const send = dialog.getByRole("button", { name: "Send file", exact: true });
+    const calls = () =>
+      page.evaluate(() =>
+        window.workbenchFixture.invocations.filter(
+          (call) => call.actionId === "transfer.file",
+        ),
+      );
+    await dialog.getByRole("button", { name: "Select source file" }).click();
+    const replacement =
+      change === "source"
+        ? await holdNextFile(
+            page,
+            transferFile("second-source", "payload.bin", "10"),
+          )
+        : undefined;
+    if (!replacement)
+      await dialog.getByRole("tab", { name: "Advanced", exact: true }).click();
+    await expect(send).toBeEnabled();
+    await send.hover();
+    await page.mouse.down();
+    try {
+      if (replacement) {
+        await dropAtSource(dialog);
+        await replacement.started();
+        await expect(send).toBeDisabled();
+        await replacement.release();
+      } else {
+        const field = dialog.getByLabel(
+          change === "length" ? "Length (bytes)" : "Bytes per second",
+          { exact: true },
+        );
+        await field.fill(change === "length" ? "6" : "8");
+        await expect(field).toBeFocused();
+      }
+      await expect(send).toBeEnabled();
+      await send.hover();
+    } finally {
+      await page.mouse.up();
+    }
+    expect(await calls()).toEqual([]);
+    const interrupted = dialog.getByText(en["workbench.sendPressInterrupted"]);
+    await expect(interrupted).toBeInViewport({ ratio: 1 });
+    await expect(send).toHaveAccessibleDescription(
+      en["workbench.sendPressInterrupted"],
+    );
+    await dialog.screenshot({
+      path: info.outputPath("raw-" + change + ".png"),
+    });
+    expect(await calls()).toEqual([]);
+    await send.press("Enter");
+    await expect.poll(calls).toMatchObject([
+      {
+        target: { id: "session", sessionEpoch: "1" },
+        params: {
+          sourceRef: {
+            id: replacement ? "second-source" : "fixed-source",
+            revision: "1",
+          },
+          length: change === "length" ? "6" : "10",
+          ...(change === "rate" ? { bytesPerSecond: "8" } : {}),
+        },
+      },
+    ]);
+    await expect(interrupted).toHaveCount(0);
+  });
+}
+
 test("a same-name drop updates the raw range, sample and pacing before confirmation", async ({
   page,
 }, info) => {
