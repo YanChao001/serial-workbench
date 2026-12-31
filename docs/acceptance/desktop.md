@@ -8,6 +8,8 @@
 
 ## 可访问性矩阵（UX-14）
 
+[#1849](https://github.com/YanChao001/serial-workbench/pull/1849) [TCP 角色列表](../../e2e/browser/plugin-transport.spec.ts)开启完整动效，从 1120 × 740 缩至 390 × 530。原弹窗宽高仍在过渡，字段宽度从 466 逐帧降至 328 像素，旧检查跨帧比较连续 6 次失败。移除尺寸过渡后，同一帧核对字段和列表，宽窗、窄窗和恢复宽窗后各采 11 帧，左右偏差均不超过 1 像素，宽度差小于 0.5 像素。按 Esc 或改变窗口尺寸收起列表后焦点回到角色框，下方向键可重新打开。修改后连续 6 次通过。
+
 [#1750](https://github.com/YanChao001/serial-workbench/pull/1750) [工作区菜单与快速操作](../../e2e/browser/workbench-command-search.spec.ts)。双视图各留一份草稿。按住「关闭其他视图」滚动到「关闭所有视图」，或按住后者增高窗口让前者移到指针下。[核实实际落点](../../e2e/browser/press-choice.ts)后松手，两份草稿与视图均保留。重新点击、从按钮拖选仍可关闭指定视图。快速操作按压期间连接晚到并切换目标，松手和回车都不关闭视图。[接收区](../../e2e/browser/receive-context.spec.ts)从 HEX 滑到其他复制格式松手，剪贴板不变，明确点选 HEX 才复制原选区。
 
 [#1749](https://github.com/YanChao001/serial-workbench/pull/1749) [工作区菜单](../../e2e/browser/workbench-tools-layout.spec.ts)。高 960 像素时下方有 896 像素，原先内容区只显示 286 像素。调整后英文 460 像素宽、中文 1024 像素宽均完整显示。高 340 像素时用 Home、End 定位可用项，滚轮可读到底部禁用项，菜单无横滚。Esc 回原入口，草稿保留且零发送。[会话页签](../../e2e/browser/session-window.spec.ts)换设备再切回后按 Shift+F10，重复 Esc 不关闭，独立按键回到原标签。没有发出跨窗请求，再次打开并确认才提交。
