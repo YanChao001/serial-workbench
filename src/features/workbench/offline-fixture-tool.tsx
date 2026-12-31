@@ -119,7 +119,8 @@ export default function OfflineFixtureTool() {
     active.current = job;
     restore.current = trigger ?? null;
     setIssue(undefined);
-    setOutcome(undefined);
+    // 导出副本不影响上次运行的定位。上一次导出的成功提示不能沿用。
+    if (mode !== "export" || outcome?.kind !== "run") setOutcome(undefined);
     setBusy(mode);
     setError(undefined);
     setCancelled(false);
@@ -317,7 +318,7 @@ export default function OfflineFixtureTool() {
       )}
 
       {outcome && (tab === "create") === (outcome.kind === "created") ? (
-        <FixtureReceipt outcome={outcome} />
+        <FixtureReceipt key={outcome.kind} outcome={outcome} />
       ) : null}
     </section>
   );
