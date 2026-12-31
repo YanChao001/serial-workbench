@@ -40,7 +40,7 @@ import {
   replaceRawReader,
   seedWorkbenchFixture,
 } from "./workbench.fixture";
-import { workbenchStreamItems } from "./workbench-stream.fixture";
+import { rxSource, workbenchStreamItems } from "./workbench-stream.fixture";
 
 import {
   codecDigest,
@@ -121,7 +121,14 @@ test("the selected frame reaches the managed worker and returns its decoded resu
     .click();
   await expect(tool.getByRole("status")).toHaveText("Completed");
   const output = page.locator(codecLocators.output);
-  await expect(output).toContainText("Session session · Epoch 1");
+  const name = en["workbench.hostDetails"];
+  const details = output.getByRole("button", { name });
+  await details.press("Enter");
+  await expect(page.getByRole("dialog", { name })).toContainText(
+    "Host workbench-gui-host · Session session · Epoch 1",
+  );
+  await page.keyboard.press("Escape");
+  await expect(details).toBeFocused();
   await expect(output.getByRole("listitem")).toHaveText("a5 01 02 00 a6");
   await expect(output.locator("pre")).toHaveText(
     '{\n  "channel": 1,\n  "reading": 2\n}',
@@ -466,14 +473,17 @@ async function revokeReceiveAccess(page: Page) {
   ).toBe(1);
 }
 
-test("framing preserves the typed range without RX and validates active boundaries", async ({
-  page,
-}, info) => {
+async function openFramingRange(
+  page: Page,
+  language: "zh" | "en",
+  receive: boolean,
+) {
   const action = framingAction();
   const body = Buffer.from(JSON.stringify({ frames: [], incompleteBytes: 0 }));
   await seedWorkbenchFixture(page, {
-    language: "zh",
-    theme: "dark",
+    language,
+    theme: language === "zh" ? "dark" : "light",
+    observations,
     framing: {
       action,
       page: {
@@ -493,16 +503,154 @@ test("framing preserves the typed range without RX and validates active boundari
     },
   });
   await page.goto("./#/");
-  await page.getByRole("button", { name: "打开 Virtual serial" }).click();
+  const t = language === "zh" ? zhCN : en;
   await page
-    .getByRole("button", { name: zhCN["workbench.tools.more"] })
+    .getByRole("button", {
+      name: language === "zh" ? "打开 Virtual serial" : "Open Virtual serial",
+    })
     .click();
+  if (receive) {
+    await expect
+      .poll(() =>
+        page.evaluate(() => window.workbenchFixture.rawSubscriptions.length),
+      )
+      .toBe(1);
+    await page.evaluate(
+      (event) => window.workbenchFixture.emitRaw([{ kind: "source", event }]),
+      rxSource(),
+    );
+    await expect(page.getByRole("log")).toContainText("OK");
+  }
+  await page.getByRole("button", { name: t["workbench.tools.more"] }).click();
   await page
-    .getByRole("menuitem", { name: zhCN["workbench.tools.framing"] })
+    .getByRole("menuitem", { name: t["workbench.tools.framing"] })
     .click();
   const dialog = page.getByRole("dialog", {
-    name: zhCN["workbench.tools.framing"],
+    name: t["workbench.tools.framing"],
   });
+
+  return { action, dialog, t };
+}
+
+for (const language of ["zh", "en"] as const) {
+  test(`framing range keeps the committed target during preedit (${language})`, async ({
+    page,
+  }, info) => {
+    const { action, dialog, t } = await openFramingRange(page, language, true);
+    await page.setViewportSize({
+      width: language === "zh" ? 420 : 890,
+      height: 560,
+    });
+    const start = dialog.getByLabel(t["workbench.framing.start"], {
+      exact: true,
+    });
+    const end = dialog.getByLabel(t["workbench.framing.end"], { exact: true });
+    const recent = dialog.getByRole("button", {
+      name: t["workbench.framing.useReceived"],
+    });
+    const scan = dialog.getByRole("button", {
+      name: t["workbench.framing.scan"],
+      exact: true,
+    });
+    const calls = () =>
+      page.evaluate(
+        (id) =>
+          window.workbenchFixture.invocations
+            .filter((call) => call.actionId === id)
+            .map((call) => call.params),
+        action.actionId,
+      );
+    await expect(start).toHaveValue("3");
+    await expect(end).toHaveValue("4");
+    await start.fill("1");
+    await end.fill("50");
+    await start.press("End");
+    await withComposition(page, async (compose, commit) => {
+      await compose("8");
+      await expect(start).toHaveValue("18");
+      await recent.hover();
+      await page.screenshot({
+        path: info.outputPath("range-preedit.png"),
+        animations: "disabled",
+      });
+      await page.mouse.down();
+      try {
+        await commit("7");
+      } finally {
+        await page.mouse.up();
+      }
+    });
+    await expect(start).toHaveValue("17");
+    await expect(end).toHaveValue("50");
+    await expect(start).toBeFocused();
+    await end.press("End");
+    await withComposition(page, async (compose) => {
+      await compose("0");
+      await expect(end).toHaveValue("500");
+      await scan.hover();
+      await confirmWhilePressed(page, scan, () => compose(""));
+    });
+    await expect(end).toHaveValue("50");
+    await expect(end).toBeFocused();
+    expect(await calls()).toEqual([]);
+    await scan.press("Enter");
+    const summary = dialog
+      .getByRole("region", { name: t["workbench.framing.results"] })
+      .getByRole("status");
+    await expect(summary).toBeFocused();
+    expect(await calls()).toEqual([
+      {
+        startEventSeq: "17",
+        endEventSeq: "50",
+        maxFrameLength: 4096,
+        fixedLength: 8,
+      },
+    ]);
+    const header = dialog.getByLabel(t["workbench.framing.header"], {
+      exact: true,
+    });
+    await header.focus();
+    await withComposition(page, async (compose) => {
+      await compose("x");
+      await expect(header).toHaveValue("x");
+      await expect(header).toHaveAttribute("aria-invalid", "false");
+      await expect(summary).not.toContainText(t["workbench.framing.previous"]);
+      await expect(scan).toBeDisabled();
+      await compose("");
+    });
+    await expect(header).toHaveValue("");
+    await expect(scan).toBeEnabled();
+    await expect(summary).not.toContainText(t["workbench.framing.previous"]);
+    await recent.click();
+    await expect(start).toHaveValue("3");
+    await expect(end).toHaveValue("4");
+    await expect(summary).toContainText(t["workbench.framing.previous"]);
+    await page.setViewportSize({ width: 420, height: 560 });
+    await start.fill("18446744073709551614");
+    await end.fill("18446744073709551615");
+    await end.press("End");
+    await expect(scan).toBeEnabled();
+    await page.screenshot({
+      path: info.outputPath("range-long.png"),
+      animations: "disabled",
+    });
+    for (const field of [start, end]) {
+      expect(
+        await field.evaluate((el) => el.scrollWidth - el.clientWidth),
+      ).toBeLessThanOrEqual(1);
+      await expect(field).toHaveJSProperty("scrollLeft", 0);
+    }
+    expect(await calls()).toHaveLength(1);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+  });
+}
+
+test("framing preserves the typed range without RX and validates active boundaries", async ({
+  page,
+}, info) => {
+  const { action, dialog } = await openFramingRange(page, "zh", false);
   await page.setViewportSize({ width: 420, height: 560 });
   const scan = dialog.getByRole("button", { name: "扫描帧", exact: true });
   const start = dialog.getByLabel(zhCN["workbench.framing.start"], {

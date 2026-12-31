@@ -21,6 +21,7 @@ import {
   guardControlActivation,
   guardActionEnter,
 } from "@/commands/guard-action-enter";
+import { useDraftFields } from "./use-draft-input";
 import { pasteSeparatedLines } from "./single-line-paste";
 import { framingRequestText, type FramingSummary } from "./parser-summary";
 import { OptionsSelect } from "@/components/options-select";
@@ -136,6 +137,12 @@ export function FramingTool({
     initialFramingDraft(selectedFramingRange(items, target, sourceSelection)),
   );
   const [applied, setApplied] = useState(draft);
+  const {
+    field: edit,
+    composing,
+    protect,
+    reset,
+  } = useDraftFields<FramingInput>(draft, update);
   const [selection, setSelection] = useState<{
     frame: FramingFrame;
     codec: FrameCodecSpec;
@@ -220,7 +227,10 @@ export function FramingTool({
     label: t("workbench.tools.framing"),
     dirty,
     retainAfterUnmount: false,
-    discard: () => setDraft(applied),
+    discard: () => {
+      reset();
+      setDraft(applied);
+    },
   });
 
   function update<K extends keyof FramingDraft>(
@@ -336,12 +346,12 @@ export function FramingTool({
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (params) void readPage(params, draft, true);
+    if (params && !composing) void readPage(params, draft, true);
   }
 
   function showNext() {
     const next = result?.page.nextCursor;
-    if (!result || !next || dirty) return;
+    if (!result || !next || dirty || composing) return;
     void readPage(
       {
         ...result.params,
@@ -358,6 +368,7 @@ export function FramingTool({
     label: MessageKey,
     options: { hex?: boolean; signed?: boolean; optional?: boolean } = {},
   ) {
+    const input = edit(key);
     const invalid = issue?.field === key;
     const name = id + "-" + key;
     return (
@@ -374,7 +385,7 @@ export function FramingTool({
                 : undefined
             }
             className="min-w-0 font-mono"
-            value={draft[key]}
+            {...input}
             autoComplete="off"
             spellCheck={false}
             inputMode={options.hex || options.signed ? "text" : "numeric"}
@@ -383,11 +394,9 @@ export function FramingTool({
             }
             aria-invalid={invalid}
             aria-describedby={invalid ? name + "-error" : undefined}
-            onPaste={(event) =>
-              pasteSeparatedLines(event, (value) => update(key, value))
-            }
+            onPaste={(event) => pasteSeparatedLines(event, input.onChange)}
             onKeyDown={guardActionEnter}
-            onChange={(event) => update(key, event.currentTarget.value)}
+            onChange={(event) => input.onChange(event.currentTarget.value)}
           />
           {invalid && (
             <p
@@ -425,12 +434,13 @@ export function FramingTool({
           {available &&
             scanner &&
             (scanner.ids.length > 1 || actionId !== framingAction) && (
-              <div className="grid min-w-0 gap-1.5">
+              <div className="grid min-w-0 gap-1.5" {...protect}>
                 <label htmlFor={id + "-scanner"}>
                   {t("workbench.framing.scanner")}
                 </label>
                 <OptionsSelect
                   id={id + "-scanner"}
+                  disabled={composing}
                   value={actionId}
                   onValueChange={scanner.select}
                   placeholder={t("workbench.framing.chooseScanner")}
@@ -452,6 +462,8 @@ export function FramingTool({
               size="sm"
               variant="outline"
               className="ms-auto"
+              disabled={composing}
+              {...protect}
               onClick={() => {
                 const recent = receivedFramingRange(items, target);
                 setMissingRange(!recent.endEventSeq);
@@ -474,12 +486,13 @@ export function FramingTool({
         <fieldset disabled={!available || action.busy}>
           <legend>{t("workbench.framing.boundaries")}</legend>
           <div className="workbench-form-grid items-start">
-            <div className="grid min-w-0 gap-1.5">
+            <div className="grid min-w-0 gap-1.5" {...protect}>
               <label htmlFor={id + "-mode"}>
                 {t("workbench.framing.mode")}
               </label>
               <OptionsSelect
                 id={id + "-mode"}
+                disabled={composing}
                 value={draft.mode}
                 onValueChange={(mode) => update("mode", mode)}
                 options={modes.map(([value, label]) => ({
@@ -509,12 +522,13 @@ export function FramingTool({
           {draft.mode === "length" ? (
             <div className="workbench-form-grid items-start">
               {field("offset", "workbench.framing.offset")}
-              <div className="grid min-w-0 gap-1.5">
+              <div className="grid min-w-0 gap-1.5" {...protect}>
                 <label htmlFor={id + "-width"}>
                   {t("workbench.framing.width")}
                 </label>
                 <OptionsSelect
                   id={id + "-width"}
+                  disabled={composing}
                   value={draft.width}
                   onValueChange={(value) => update("width", value)}
                   options={(["1", "2", "4"] as const).map((label) => ({
@@ -523,12 +537,13 @@ export function FramingTool({
                   }))}
                 />
               </div>
-              <div className="grid min-w-0 gap-1.5">
+              <div className="grid min-w-0 gap-1.5" {...protect}>
                 <label htmlFor={id + "-endian"}>
                   {t("workbench.framing.order")}
                 </label>
                 <OptionsSelect<FramingDraft["order"]>
                   id={id + "-endian"}
+                  disabled={composing}
                   value={draft.order}
                   onValueChange={(value) => update("order", value)}
                   options={[
@@ -560,7 +575,8 @@ export function FramingTool({
             <div className="workbench-framing-submit">
               <Button
                 type="submit"
-                disabled={!actionId || !params || action.busy}
+                disabled={!actionId || !params || action.busy || composing}
+                {...protect}
               >
                 {t(
                   action.busy
@@ -620,7 +636,8 @@ export function FramingTool({
               type="button"
               size="sm"
               variant="outline"
-              disabled={action.busy}
+              disabled={action.busy || composing}
+              {...protect}
               onClick={() => {
                 const first = form.current?.querySelector<HTMLElement>(
                   "input:not(:disabled)",
@@ -662,7 +679,8 @@ export function FramingTool({
                         variant="link"
                         className="workbench-frame-range"
                         aria-label={`${t("workbench.fieldChart.showReceiveBytes")} · ${range}`}
-                        disabled={action.busy}
+                        disabled={action.busy || composing}
+                        {...protect}
                         onClick={() => revealFrame(frame)}
                       >
                         <span>{range}</span>
@@ -677,7 +695,8 @@ export function FramingTool({
                           type="button"
                           size="sm"
                           variant="outline"
-                          disabled={action.busy || dirty}
+                          disabled={action.busy || composing || dirty}
+                          {...protect}
                           key={codec.packageId}
                           aria-expanded={selected === codec}
                           onClick={() =>
@@ -693,7 +712,13 @@ export function FramingTool({
                       <Button
                         size="sm"
                         variant="outline"
-                        disabled={action.busy || dirty || scriptFrame === frame}
+                        disabled={
+                          action.busy ||
+                          composing ||
+                          dirty ||
+                          scriptFrame === frame
+                        }
+                        {...protect}
                         onClick={() =>
                           onReport({ ...result.report, scriptFrame: frame })
                         }
@@ -733,7 +758,8 @@ export function FramingTool({
             <Button
               className="mt-2"
               variant="outline"
-              disabled={dirty || action.busy}
+              disabled={dirty || action.busy || composing}
+              {...protect}
               onClick={showNext}
             >
               {t("workbench.framing.next")}
