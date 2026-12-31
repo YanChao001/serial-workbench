@@ -118,7 +118,7 @@ cargo test --locked -p serial-workbench --lib measure_native_serial_connection -
 
 ### 完整候选
 
-Rust 作业按平台设置时限。Linux 和 macOS arm64 为 60 分钟，Windows 为 90 分钟，macOS Intel 为 135 分钟。启用设备 TLS、市场、发送预处理或设备文件专项时，Windows 和 Intel 各增加 15 分钟。[Intel 缓存命中后](https://github.com/YanChao001/serial-workbench/actions/runs/49729931577/job/153201523370)仍到第 89 分钟才开始原生 runtime 检查，120 分钟时取消。[通过样本](https://github.com/YanChao001/serial-workbench/actions/runs/49662939135/job/152970220219)的这一步和余下检查合计约 35 分钟。保留串行检查以复用同一份构建。若再次超时，优先评估拆分作业及重复编译成本。
+Rust 作业按平台设置时限。Linux 为 60 分钟，Windows 为 90 分钟，macOS arm64 为 95 分钟，macOS Intel 为 135 分钟。启用设备 TLS、市场、发送预处理或设备文件专项时，Windows 和两种 Mac 各增加 15 分钟。[Apple Silicon](https://github.com/YanChao001/serial-workbench/actions/runs/52970600391/job/164008724499) 在第 60 分钟仍在编译原生测试，预留后续运行时及配对验收时间。[Intel 缓存命中后](https://github.com/YanChao001/serial-workbench/actions/runs/49729931577/job/153201523370)仍到第 89 分钟才开始原生 runtime 检查，120 分钟时取消。[通过样本](https://github.com/YanChao001/serial-workbench/actions/runs/49662939135/job/152970220219)的这一步和余下检查合计约 35 分钟。保留串行检查以复用同一份构建。若再次超时，优先评估拆分作业及重复编译成本。
 
 完整浏览器回归按测试文件分为 4 片，每片使用两个 worker，各自保留 `browser-smoke-序号` 截图和失败 trace。失败时可用 `pnpm test:browser --shard=2/4` 复现第 2 片。四片全部通过才计为浏览器通过。`linux-terminal` 专项只执行一次。
 
