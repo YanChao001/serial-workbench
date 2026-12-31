@@ -310,7 +310,7 @@
 | P2     | 协议分帧 → DMX512 和 S.Bus                         | [#1599](https://github.com/YanChao001/serial-workbench/pull/1599) 修复超长样本不定位、窄窗末列被裁。已验[末槽、数字通道、异常标志与换样本保护](./acceptance/protocols.md#dmx512-与-sbusproto-04)。                                                                                                                                                        |
 | P2     | 协议分帧 → NMEA 0183                               | [#1600](https://github.com/YanChao001/serial-workbench/pull/1600) 修复超长截断后仍显示校验成功、原文字段被裁。已验[超限、混合报文和逐错定位](./acceptance/protocols.md#nmea-0183-报文模板proto-04)。                                                                                                                                                      |
 | P2     | 协议分帧或会话模板 → AT 响应                       | [#1600](https://github.com/YanChao001/serial-workbench/pull/1600) 修复命令和记录截断后仍分类、切换取消后失焦。已验[在途与上报、短信正文、双入口保稿](./acceptance/protocols.md#at-响应与主动上报模板proto-04)。                                                                                                                                           |
-| P2     | 协议字段 → 总线负载                                | [#1601](https://github.com/YanChao001/serial-workbench/pull/1601) 已验[切窗、表格、双缺口和来源失效](./acceptance/protocols.md#总线负载viz-10)。[#1854](https://github.com/YanChao001/serial-workbench/pull/1854) 回放与实时的折叠标题只响应一次回车，保留焦点、指标与选中行。                                                                            |
+| P2     | 协议字段 → 总线负载                                | [#1601](https://github.com/YanChao001/serial-workbench/pull/1601) 已验[切窗、表格、双缺口和来源失效](./acceptance/protocols.md#总线负载viz-10)。[#1854](https://github.com/YanChao001/serial-workbench/pull/1854) 折叠只响应一次回车。[#1855](https://github.com/YanChao001/serial-workbench/pull/1855) 缩窗保留指标列与选中行，统计口径按需查看。        |
 | P1     | 协议分帧与回放 → 帧异常                            | [#1602](https://github.com/YanChao001/serial-workbench/pull/1602) 保留完整序号，已验[实时定位与回放断档](./acceptance/protocols.md#帧异常检查proto-08)。[#1853](https://github.com/YanChao001/serial-workbench/pull/1853) 选词不清报告，按行对齐定位按钮和来源。                                                                                          |
 | P2     | 录制尾部和回放 → 录制来源                          | [#1603](https://github.com/YanChao001/serial-workbench/pull/1603) 事件回执曾漏掉接纳范围和未知结果。按编号和类型选记录，区分读取与采集缺口。已验[跨块、切换、时钟精度和两类回执](./acceptance/logging.md#日志来源和时间基准log-13)。                                                                                                                      |
 | P2     | 诊断 → SCPI 仪器识别                               | [#1604](https://github.com/YanChao001/serial-workbench/pull/1604) 修复超长查询序号截断，核对[历史身份、同名端口归属和撤权](./acceptance/connections.md#设备信息来源diag-03)。                                                                                                                                                                             |
@@ -615,7 +615,7 @@
 | 工作台／分帧与协议定义 | P1 | 协议分帧与回放 → 帧异常 | 编辑序号字段和时限时核对检查目标、旧报告保留及结果定位 | 已验 |
 | 工作台／分帧与协议定义 | P2 | 协议字段 → 总线负载 | 按住回车展开总线负载和帧异常，核对单次开合、焦点和原有指标 | 已验 |
 | 工作台／图表与监控 | P1 | 图表与监控 → 字段图表与回放区间 | 修改回放帧长与起点，核对取消选词后图表、异常规则和已选字节是否保留 | 待审 |
-| 工作台／分帧与协议定义 | P1 | 协议字段 → 总线负载 | 窄窗选择帧率后明细首屏看不到帧率列，核对指标列位置、说明占用和横向滚动 | 待审 |
+| 工作台／分帧与协议定义 | P1 | 协议字段 → 总线负载 | 窄窗选择帧率后明细首屏看不到帧率列，核对指标列位置、说明占用和横向滚动 | 已验 |
 | 插件／插件列表与详情 | P0 | 本地插件选取、安装与恢复 | 原生选择器取消安装与恢复 | 待环境 |
 | 工作台／测试套件与夹具 | P0 | 工作区菜单 → 离线录制夹具 → 创建、运行和导出 | 原生选择器取消夹具导出 | 待环境 |
 | 工作台／诊断与自检 | P0 | 虚拟环回与实体端口接线确认 | 专用设备接线后核对环回目标 | 待环境 |

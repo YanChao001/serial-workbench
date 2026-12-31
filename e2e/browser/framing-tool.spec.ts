@@ -8244,14 +8244,62 @@ test("bus load marks earlier windows as uncovered after moving to the next frame
     ).toBeLessThanOrEqual(1);
   }
   await bus.screenshot({ path: info.outputPath("bus-trend.png") });
+  const pane = bus.getByRole("group", { name: "Bus load", exact: true });
+  const expectMetricColumn = async (name: string) => {
+    const header = pane.getByRole("columnheader", { name, exact: true });
+    await expect(header).toHaveAttribute("aria-current", "true");
+    await expect
+      .poll(() =>
+        header.evaluate((el) => {
+          const bounds = el.getBoundingClientRect();
+          const offset =
+            el.parentElement!.firstElementChild!.getBoundingClientRect();
+          const table = el.closest('[role="group"]')!.getBoundingClientRect();
+          return (
+            bounds.left >= offset.right - 1 && bounds.right <= table.right + 1
+          );
+        }),
+      )
+      .toBe(true);
+  };
   await page.setViewportSize({ width: 420, height: 580 });
   await bars.nth(2).scrollIntoViewIfNeeded();
+  await expectMetricColumn("Frames/s");
+  await expect(row("200–300")).toBeInViewport();
   await dialog.screenshot({ path: info.outputPath("bus-narrow.png") });
   const interval = bus.getByRole("combobox", { name: "Window width" });
   const metric = bus.getByRole("combobox", { name: "Trend metric" });
+  const help = bus.getByRole("button", { name: en["workbench.busLoad.help"] });
+  await expect(
+    bus.getByText(en["workbench.busLoad.noDefinition"]),
+  ).toBeHidden();
+  await metric.press("Tab");
+  await expect(help).toBeFocused();
+  await expect(page.getByRole("tooltip")).toContainText(
+    en["workbench.busLoad.scope"],
+  );
+  await help.press("Escape");
+  await expect(page.getByRole("tooltip")).toBeHidden();
+  await expect(help).toBeFocused();
+  for (const name of [
+    "RX (B/s)",
+    "Protocol errors",
+    "Confirmed TX (B/s)",
+    "Frames/s",
+  ]) {
+    await metric.click();
+    await page.getByRole("option", { name, exact: true }).click();
+    await expectMetricColumn(name);
+    await expect(metric).toBeFocused();
+    await expect(
+      bus.getByText(en["workbench.busLoad.noDefinition"]),
+    ).toBeVisible({ visible: name === "Protocol errors" });
+    await expect(row("200–300")).toHaveAttribute("aria-current", "true");
+  }
   await interval.click();
   await page.getByRole("option", { name: "10 ms", exact: true }).click();
   await expect(metric).toHaveText("Frames/s");
+  await expectMetricColumn("Frames/s");
   await expect(bars.nth(20)).toHaveAttribute("aria-pressed", "true");
   await expect(row("200–210")).toHaveAttribute("aria-current", "true");
   await expect(row("200–210")).toBeInViewport();
@@ -8264,16 +8312,14 @@ test("bus load marks earlier windows as uncovered after moving to the next frame
   await expect(metric).toHaveText("Frames/s");
   await expect(bars.nth(20)).toHaveAttribute("aria-pressed", "true");
   await expect(row("200–210")).toHaveAttribute("aria-current", "true");
-  await bus
-    .getByRole("group", { name: "Bus load", exact: true })
-    .scrollIntoViewIfNeeded();
+  await expectMetricColumn("Frames/s");
+  await pane.scrollIntoViewIfNeeded();
   await expect(row("200–210")).toBeInViewport();
   await bars.first().press("End");
   await expect(bars.last()).toBeFocused();
   await expect(bars.last()).toHaveAccessibleName(/Rate unavailable/);
   await expect(row("510–520")).toHaveAttribute("aria-current", "true");
   await expect(bars.last()).toHaveAccessibleName(/Partial/);
-  const pane = bus.getByRole("group", { name: "Bus load", exact: true });
   await pane.scrollIntoViewIfNeeded();
   await expect(row("510–520")).toBeInViewport();
   await dialog.screenshot({ path: info.outputPath("bus-last.png") });
@@ -8297,6 +8343,7 @@ test("bus load marks earlier windows as uncovered after moving to the next frame
   });
   await bars.last().press("Home");
   await expect(bars.first()).toBeFocused();
+  expect(await pane.evaluate((node) => node.scrollLeft)).toBe(0);
   await interval.click();
   await page.getByRole("option", { name: "1000 ms", exact: true }).click();
   await expect(bars).toHaveCount(1);

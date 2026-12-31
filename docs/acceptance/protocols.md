@@ -217,6 +217,8 @@ Windows 本机的隔离 HTTPS 用例安装了签发工具输出的原始 ZIP，�
 
 [#1601](https://github.com/YanChao001/serial-workbench/pull/1601) [实时分帧](../../e2e/browser/framing-tool.spec.ts)续页后选中 200–300 ms 的 10 帧/秒，改用 10 ms 窗，仍看帧率，选中 200–210 ms。窄窗按 End 后明细跟到末窗，横向滚动仍能对照偏移和覆盖情况。改到 1000 ms 时尚无完整窗口，速率不可用。更换读取来源后旧图表消失。[回放双缺口](../../e2e/browser/replay-layout.spec.ts)只显示已观测到的 94 B。用 `pnpm test:browser --grep "bus load marks|replay chart traces"` 复验。
 
+[#1855](https://github.com/YanChao001/serial-workbench/pull/1855) 在 420 px 窗口用 `bus load marks` 切换 RX、确认 TX、帧率和协议错误率。当前列表头与选中行同时标明位置，固定时间列不能遮住指标。手动横滚后按 Home 只切换时间点。Tab 聚焦帮助查看统计口径，Esc 关闭说明。缺少定义时，选择协议错误率才在图前提示。共享横向滚动另用 `resized tab strip` 和 `local port and duplicate view` 核对缩窗与输入焦点。
+
 用回放测试 `replay chart traces` 核对事件 51 至 56。读取缺口覆盖 `[53, 54)`，事件 55 报告采集缺口。同一窗口应同时显示两者，保留已观测的 94 B，速率留空。仅用同一 Host、实例、会话和代次的事件区间解释跳号。区间并集未覆盖的部分标为原因未知，不能按跳号推算丢失字节或帧数。
 
 实时用 `bus load marks` 在分帧续页核对事件 6 到 8 之间的读取缺口。300–400 和 400–500 ms 各显示已观测的 1 B 及读取缺口，帧率留空。200–300 ms 显示 10 帧/秒，500–600 ms 保持部分覆盖。快照只保留与请求范围相交的同会话读取报告。单侧缺少相邻事件时，不能把缺口指定到没有时间证据的窗口。

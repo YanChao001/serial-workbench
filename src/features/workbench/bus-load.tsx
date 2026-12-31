@@ -1,5 +1,7 @@
 import { useId, useMemo, useState, useRef, useLayoutEffect } from "react";
 import { OptionsSelect } from "@/components/options-select";
+import { HelpTooltip } from "@/components/help-tooltip";
+import { revealHorizontalItem } from "./reveal-horizontal-item";
 import { useI18n } from "@/providers/i18n";
 import {
   compileProtocolFieldDocument,
@@ -88,14 +90,29 @@ export function BusLoad({
     const pane = tablePane.current;
     const row = pane?.querySelector("tr[aria-current=true]");
     if (!pane || !row) return;
-    const bounds = pane.getBoundingClientRect();
-    const top =
-      pane.querySelector("thead")?.getBoundingClientRect().bottom ?? bounds.top;
-    const rect = row.getBoundingClientRect();
-    // 工具正文也可滚动。窗口离开视区时优先贴近表头，不移动外层对话框。
-    if (rect.top < top || rect.bottom > bounds.bottom)
-      pane.scrollTop += rect.top - top;
-  }, [active, interval, source]);
+    const reveal = () => {
+      const bounds = pane.getBoundingClientRect();
+      const top =
+        pane.querySelector("thead")?.getBoundingClientRect().bottom ??
+        bounds.top;
+      const rect = row.getBoundingClientRect();
+      // 工具正文也可滚动。窗口离开视区时优先贴近表头，不移动外层对话框。
+      if (rect.top < top || rect.bottom > bounds.top + pane.clientHeight)
+        pane.scrollTop += rect.top - top;
+    };
+    reveal();
+    const observer = new ResizeObserver(reveal);
+    observer.observe(pane);
+    return () => observer.disconnect();
+  }, [active, interval, source, language]);
+  // 纵向换时间点时保留用户手动横滚查看的其他列。
+  useLayoutEffect(() => {
+    const pane = tablePane.current;
+    const column = pane?.querySelector<HTMLElement>("th[aria-current=true]");
+    const pinned = pane?.querySelector<HTMLElement>("thead th:first-child");
+    if (pane && column && pinned)
+      return revealHorizontalItem(pane, column, pinned);
+  }, [metric, source, interval, language, model?.resolutionTooCoarse]);
   const observedBytes = (bytes: bigint) =>
     bytes
       ? t("workbench.busLoad.observedBytes", { bytes: number.format(bytes) })
@@ -153,17 +170,24 @@ export function BusLoad({
           </div>
           {model && rows ? (
             <>
-              <p className="wrap-anywhere text-muted-foreground">
-                {t("workbench.busLoad.clock", {
-                  clock: model.clock,
-                  resolution: model.resolution,
-                  origin: model.origin,
-                  observedThrough: model.observedThrough,
-                })}
-              </p>
-              <p className="text-muted-foreground">
-                {t("workbench.busLoad.scope")}
-              </p>
+              <div className="flex items-center justify-between gap-2 text-muted-foreground">
+                <p className="wrap-anywhere">
+                  {t("workbench.busLoad.clock", {
+                    clock: model.clock,
+                    resolution: model.resolution,
+                    origin: model.origin,
+                    observedThrough: model.observedThrough,
+                  })}
+                </p>
+                <HelpTooltip label={t("workbench.busLoad.help")}>
+                  {t("workbench.busLoad.scope")}
+                  {!model.hasCodec && (
+                    <span className="mt-1 block">
+                      {t("workbench.busLoad.noDefinition")}
+                    </span>
+                  )}
+                </HelpTooltip>
+              </div>
               {model.unresolved ? (
                 <p role="status">
                   {t("workbench.busLoad.unresolved", {
@@ -171,7 +195,9 @@ export function BusLoad({
                   })}
                 </p>
               ) : null}
-              {!model.hasCodec ? (
+              {!model.hasCodec &&
+              metric === "errors" &&
+              !model.resolutionTooCoarse ? (
                 <p className="text-muted-foreground">
                   {t("workbench.busLoad.noDefinition")}
                 </p>
@@ -217,7 +243,12 @@ export function BusLoad({
                         <th
                           key={key}
                           scope="col"
-                          className="px-1.5 py-1.5 text-start font-medium first:sticky first:left-0 first:bg-card @max-xl:last:w-[6.5rem] @max-xl:[&:nth-last-child(2)]:w-[4.5rem] @max-xl:[&:nth-last-child(3)]:w-[4.5rem]"
+                          aria-current={
+                            !model.resolutionTooCoarse && key === metric
+                              ? true
+                              : undefined
+                          }
+                          className="px-1.5 py-1.5 text-start font-medium first:sticky first:left-0 first:bg-card aria-current:bg-primary/10 aria-current:text-primary @max-xl:last:w-[6.5rem] @max-xl:[&:nth-last-child(2)]:w-[4.5rem] @max-xl:[&:nth-last-child(3)]:w-[4.5rem]"
                         >
                           {t(`workbench.busLoad.${key}`)}
                         </th>

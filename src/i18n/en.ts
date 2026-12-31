@@ -5415,6 +5415,7 @@ export const en = {
   "workbench.fields.role.plain": "Unclassified",
   "workbench.fields.byteRange": "Bytes [{start}, {end})",
   "workbench.busLoad.metric": "Trend metric",
+  "workbench.busLoad.help": "How bus load is measured",
   "workbench.busLoad.trend": "Bus load trend",
   "workbench.busLoad.noRate": "Rate unavailable",
   "workbench.busLoad.legend": "— unavailable · baseline = zero",

@@ -4905,6 +4905,7 @@ export const zhCN = {
   "workbench.fields.role.plain": "未分类",
   "workbench.fields.byteRange": "字节 [{start}, {end})",
   "workbench.busLoad.metric": "趋势指标",
+  "workbench.busLoad.help": "总线负载统计口径",
   "workbench.busLoad.trend": "总线负载趋势",
   "workbench.busLoad.noRate": "无法计算速率",
   "workbench.busLoad.legend": "— 无数据 · 底线表示零值",
