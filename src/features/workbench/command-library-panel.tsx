@@ -115,6 +115,8 @@ type LibraryFocus =
   | "filter"
   | "editor"
   | "review"
+  | "import"
+  | "export"
   | "new-group"
   | "new-command"
   | "groups"
@@ -666,6 +668,7 @@ export default function CommandLibraryPanel({
   function transferArchive(direction: "import" | "export") {
     const files = access.files;
     if (revision === undefined || !files || editor) return;
+    restoreFocus(direction);
     void run(async (signal) => {
       const transfer =
         direction === "import" ? files.importArchive : files.exportArchive;
@@ -852,6 +855,32 @@ export default function CommandLibraryPanel({
             ?.name
       : undefined;
   const canBrowse = !editor && revision !== undefined;
+  const empty = canBrowse && groups?.items.length === 0 && !pageSteps(groups);
+  const newGroup = writable && (
+    <Button
+      type="button"
+      size="sm"
+      variant={empty ? "default" : "outline"}
+      disabled={busy || !canBrowse}
+      data-library-focus="new-group"
+      onClick={() =>
+        revision !== undefined &&
+        beginEdit({
+          kind: "group",
+          value: { id: crypto.randomUUID(), name: "" },
+          revision,
+          isNew: true,
+        })
+      }
+    >
+      {t("commandLibrary.addGroup")}
+    </Button>
+  );
+  const importProps = {
+    "data-library-focus": "import",
+    disabled: busy || !canBrowse,
+    onClick: () => transferArchive("import"),
+  };
   const { endDrag, startDrag, dropTarget, canDrag } = useCommandDrag(
     writable && !busy && !picked && !editor,
     move,
@@ -861,6 +890,7 @@ export default function CommandLibraryPanel({
     <div
       ref={panel}
       className={editor ? "grid gap-3" : "workbench-command-browser"}
+      data-empty={empty || undefined}
       aria-busy={busy}
       onKeyDownCapture={(event) => {
         // 选词和长按不能保存命令、替换草稿或确认删除。正文仍可连续换行。
@@ -893,40 +923,66 @@ export default function CommandLibraryPanel({
           </div>
         )}
         {!editor && !moveSource && (
-          <div className="flex w-full min-w-0 items-center gap-1">
-            <WorkbenchListFilter
-              className="min-w-0 flex-1"
-              label={t("commandLibrary.filterPage")}
-              query={query}
-              onQueryChange={(value) => {
-                // 来源行可能被筛掉，不能等待原生 dragend 清除这次移动。
-                if (value.trim().toLowerCase() !== filter) endDrag();
-                setQuery(value);
-                setCompleted(undefined);
-              }}
-              onPage={
-                group && commandPages
-                  ? (direction) => {
-                      const cursors = commandPages[direction]?.();
-                      if (cursors) browseCommands(group, cursors, "filter");
-                    }
-                  : undefined
-              }
-              disabled={busy || !commands?.items.length}
-              result={firstResult}
-            />
+          <div className="flex w-full min-w-0 flex-wrap items-center gap-1">
+            {empty ? (
+              <>
+                <p
+                  tabIndex={-1}
+                  data-library-focus="groups"
+                  className="w-full mb-2 text-sm text-muted-foreground"
+                >
+                  {t("commandLibrary.noGroups")}
+                </p>
+                {newGroup}
+              </>
+            ) : (
+              <WorkbenchListFilter
+                className="min-w-0 flex-1"
+                label={t("commandLibrary.filterPage")}
+                query={query}
+                onQueryChange={(value) => {
+                  // 来源行可能被筛掉，不能等待原生 dragend 清除这次移动。
+                  if (value.trim().toLowerCase() !== filter) endDrag();
+                  setQuery(value);
+                  setCompleted(undefined);
+                }}
+                onPage={
+                  group && commandPages
+                    ? (direction) => {
+                        const cursors = commandPages[direction]?.();
+                        if (cursors) browseCommands(group, cursors, "filter");
+                      }
+                    : undefined
+                }
+                disabled={busy || !commands?.items.length}
+                result={firstResult}
+              />
+            )}
             {access.files && (
               <>
-                <WorkbenchIconButton
-                  label={t("commandLibrary.importArchive")}
-                  variant="outline"
-                  disabled={busy || !canBrowse}
-                  onClick={() => transferArchive("import")}
-                >
-                  <Upload aria-hidden="true" />
-                </WorkbenchIconButton>
+                {empty ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    {...importProps}
+                  >
+                    <Upload aria-hidden="true" />
+                    {t("commandLibrary.importArchive")}
+                  </Button>
+                ) : (
+                  <WorkbenchIconButton
+                    label={t("commandLibrary.importArchive")}
+                    variant="outline"
+                    {...importProps}
+                  >
+                    <Upload aria-hidden="true" />
+                  </WorkbenchIconButton>
+                )}
                 <WorkbenchIconButton
                   label={t("commandLibrary.exportArchive")}
+                  data-library-focus="export"
+                  className={empty ? "ms-auto" : undefined}
                   variant="outline"
                   disabled={busy || !canBrowse}
                   onClick={() => transferArchive("export")}
@@ -988,7 +1044,7 @@ export default function CommandLibraryPanel({
           </Button>
         )}
       </div>
-      {!editor && (
+      {!editor && !empty && (
         <div className="workbench-command-lists">
           <section
             aria-labelledby={id + "-groups"}
@@ -1003,31 +1059,9 @@ export default function CommandLibraryPanel({
               >
                 {t("commandLibrary.groups")}
               </h3>
-              {writable && (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  disabled={busy || !canBrowse}
-                  data-library-focus="new-group"
-                  onClick={() =>
-                    revision !== undefined &&
-                    beginEdit({
-                      kind: "group",
-                      value: { id: crypto.randomUUID(), name: "" },
-                      revision,
-                      isNew: true,
-                    })
-                  }
-                >
-                  {t("commandLibrary.addGroup")}
-                </Button>
-              )}
+              {newGroup}
             </div>
             <fieldset disabled={busy}>
-              {groups?.items.length === 0 && (
-                <p>{t("commandLibrary.noGroups")}</p>
-              )}
               <ul>
                 {groups?.items.map((item) => (
                   <li

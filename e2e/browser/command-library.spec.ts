@@ -36,6 +36,7 @@ async function mockLibrary(
     template?: string;
     holdFirstOpen?: boolean;
     note?: string;
+    empty?: boolean;
     groupNames?: string[];
     secondGroupPage?: boolean;
     commandNames?: string[];
@@ -148,6 +149,10 @@ async function mockLibrary(
                   : undefined,
         }),
       );
+      if (options.empty) {
+        groups.set("default", []);
+        commands.length = 0;
+      }
       let revision = 0;
       window.addEventListener("change-command-elsewhere", () => {
         // 原生读取返回独立快照。模拟外部保存时不要改写已经交给编辑器的旧版本。
@@ -2976,6 +2981,94 @@ test("predefined commands expand variables before send and preserve the selected
   ).toHaveLength(2);
 });
 
+for (const language of ["zh", "en"] as const) {
+  test(`empty command library presents first actions and restores focus (${language})`, async ({
+    page,
+  }, info) => {
+    const zh = language === "zh";
+    await page.setViewportSize(
+      zh ? { width: 1120, height: 740 } : { width: 375, height: 360 },
+    );
+    const { entry, dialog } = await mockLibrary(page, {
+      language,
+      empty: true,
+    });
+    const button = (name: string) =>
+      dialog.getByRole("button", { name, exact: true });
+    const add = button(zh ? "新建分组" : "New group");
+    const open = button(zh ? "导入命令库…" : "Import commands…");
+    const input = dialog.getByRole("textbox", {
+      name: zh ? "名称" : "Name",
+      exact: true,
+    });
+    const draft = page.getByRole("textbox", {
+      name: zh ? "发送草稿" : "Send draft",
+      exact: true,
+    });
+    await draft.fill("AT+STATUS");
+    await entry.click();
+    await expect(
+      dialog.getByText(zh ? "暂无分组" : "No groups yet", { exact: true }),
+    ).toBeVisible();
+    await dialog.screenshot({
+      path: info.outputPath("empty-" + language + ".png"),
+    });
+    await expect(dialog.getByRole("searchbox")).toHaveCount(0);
+    expect((await dialog.boundingBox())!.height).toBeLessThan(215);
+    for (const action of [
+      add,
+      open,
+      button(zh ? "导出命令库…" : "Export commands…"),
+    ]) {
+      await expect(action).toBeInViewport({ ratio: 1 });
+    }
+    await add.press("Enter");
+    await expect(input).toBeFocused();
+    await button(zh ? "返回列表" : "Back to list").press("Enter");
+    await expect(add).toBeFocused();
+    await open.press("Enter");
+    await expect(open).toBeEnabled();
+    await expect(open).toBeFocused();
+    expect(
+      await page.evaluate(() => window.commandLibraryFixture.acceptedWrites),
+    ).toBe(0);
+    if (zh) {
+      await add.click();
+      await input.fill("温控器");
+      await button("保存").click();
+    } else {
+      await open.press("Enter");
+    }
+    const name = zh ? "温控器" : "Imported archive";
+    await expect(button(name)).toHaveCount(0);
+    await letSaveFinish(page, 1);
+    await expect(button(name)).toBeInViewport({ ratio: 1 });
+    if (zh) {
+      await expect(button("新建命令")).toBeEnabled();
+    } else {
+      await expect(
+        dialog.getByText("Command library imported", { exact: true }),
+      ).toBeVisible();
+    }
+    await dialog.screenshot({
+      path: info.outputPath("first-" + language + ".png"),
+    });
+    if (!zh) {
+      await button(name).press("Enter");
+      await expect(button("New command")).toBeInViewport({ ratio: 1 });
+    }
+    expect(
+      await page.evaluate(() => window.commandLibraryFixture.acceptedWrites),
+    ).toBe(1);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(draft).toHaveValue("AT+STATUS");
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+  });
+}
+
 test("command archive picker cancellation is inert and import refreshes only after the Host receipt", async ({
   page,
 }) => {
@@ -2996,6 +3089,8 @@ test("command archive picker cancellation is inert and import refreshes only aft
   await expect(
     dialog.getByRole("button", { name: "Imported archive" }),
   ).toHaveCount(0);
+  const close = dialog.getByRole("button", { name: "Close", exact: true });
+  await close.focus();
   await letSaveFinish(page, 1);
   await expect(
     dialog.getByText("Command library imported", { exact: true }),
@@ -3003,6 +3098,7 @@ test("command archive picker cancellation is inert and import refreshes only aft
   await expect(
     dialog.getByRole("button", { name: "Imported archive" }),
   ).toBeVisible();
+  await expect(close).toBeFocused();
   await dialog.getByRole("button", { name: "Modem", exact: true }).click();
   await expect(
     dialog.getByRole("button", { name: "New command", exact: true }),

@@ -3654,6 +3654,10 @@
   color: var(--muted-foreground);
   font-size: 0.8rem;
 }
+.workbench-dialog:has(.workbench-command-browser[data-empty]) {
+  --workbench-dialog-width: 25rem;
+  --workbench-dialog-height: auto;
+}
 .workbench-dialog:has(.workbench-command-editor[data-editor="group"]) {
   --workbench-dialog-width: 34rem;
   --workbench-dialog-height: auto;
@@ -3691,7 +3695,8 @@
   flex: 1;
   min-block-size: 0;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: auto minmax(10rem, 1fr);
+  /* 归档回执或长名称占用额外行时，先保留分组列表，让弹窗正文滚动。 */
+  grid-template-rows: minmax(max-content, auto) minmax(8rem, 1fr);
   gap: var(--workbench-dialog-spacing);
 }
 .workbench-command-lists > section:last-child fieldset:not(.workbench-choice) {
