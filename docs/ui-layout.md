@@ -452,7 +452,7 @@
 | P0     | 命令库 → 保存、取消与删除确认                      | [#1739](https://github.com/YanChao001/serial-workbench/pull/1739) 改稿使旧按压失效，离开删除确认后可按原顺序返回。[#1823](https://github.com/YanChao001/serial-workbench/pull/1823) 选词期间阻止误存和替换，取消选词保留重做记录。[编辑复验](./acceptance/io.md#命令库变量与行尾io-05io-07)。                                                             |
 | P1     | 命令库 → 新建和编辑分组、空分组                    | [#1740](https://github.com/YanChao001/serial-workbench/pull/1740) 单字段编辑曾占整张双栏窗口。按内容定高，显示原组名。空组区分正常浏览和移动落点。[长名称、窄窗与键盘返回](./acceptance/io.md#命令库变量与行尾io-05io-07)。                                                                                                                               |
 | P0     | 连接参数、工作区 → 波特率预设                      | [#1741](https://github.com/YanChao001/serial-workbench/pull/1741) 长按回车重新展开预设曾将自定义值替换为首项，长按 Esc 会关闭新列表。方向键可连续浏览，确认和收起要求重新按键。[离线、在线与工作区复验](./acceptance/connections.md#无硬件配置与设备回归)。                                                                                               |
-| P0     | 连接参数 → 数据位、发送 → 行尾                     | [#1743](https://github.com/YanChao001/serial-workbench/pull/1743) 长按回车移焦不再误改数据位或行尾。[参数、行尾、外观与编码复验](./acceptance/desktop.md#可访问性矩阵ux-14)。[#1793](https://github.com/YanChao001/serial-workbench/pull/1793) TCP 角色等列表与字段等宽，无缩放。已验宽窄窗、波特率和长名称。                                             |
+| P0     | 连接参数 → 数据位、发送 → 行尾                     | [#1743](https://github.com/YanChao001/serial-workbench/pull/1743) 长按回车移焦不再误改数据位或行尾。[参数、行尾、外观与编码复验](./acceptance/desktop.md#可访问性矩阵ux-14)。[#1793](https://github.com/YanChao001/serial-workbench/pull/1793) 角色列表与字段等宽。[#1849](https://github.com/YanChao001/serial-workbench/pull/1849) 缩窗时浮层直接重排。 |
 | P0     | 插件市场 → 管理已安装插件 → 卸载确认               | [#1744](https://github.com/YanChao001/serial-workbench/pull/1744) 长按 Esc 曾在取消卸载后继续关闭已安装详情。共享弹窗和下拉统一忽略重复与组字 Esc，逐层回焦。[三层返回和零插件操作](./acceptance/extensions.md#宿主市场目录与归档fut-07)。                                                                                                                |
 | P1     | 插件市场 → 切换版本与管理已安装插件                | [#1745](https://github.com/YanChao001/serial-workbench/pull/1745) 同一归档曾重复显示安装状态和禁用的安装按钮。版本旁只留当前操作，保留升级、降级和冲突依据。[#1813](https://github.com/YanChao001/serial-workbench/pull/1813) [所选版本](./acceptance/extensions.md#宿主市场目录与归档fut-07)在切页和续页后保留，已安装列表可按版本筛选。                 |
 | P0     | 插件市场 → 核对发布者、工作区 → 视图图标           | [#1746](https://github.com/YanChao001/serial-workbench/pull/1746) 长按 Esc 曾关闭重开的发布者浮层，输入法取消曾关闭图标编辑。共享浮层只接纳独立的 Esc。[发布者、图标、搜索和配色回归](./acceptance/desktop.md#可访问性矩阵ux-14)。                                                                                                                        |
@@ -608,6 +608,7 @@
 | 工作台／设备文件与烧录 | P0 | 设备文件 → 路径与提交范围 | 选词或取消时检查目录、读取和新建的路径、偏移、回执与提交次数 | 已验 |
 | 工作台／设备文件与烧录 | P1 | 活动记录 → 设备文件 | 核对窄窗下长操作编号、结果层级及定位后重新提交的边界 | 已验 |
 | 工作台／设备文件与烧录 | P1 | 设备文件 → 终态与回执 | 设备回执未知时核对主机状态含义、详情时间与跨界面日期格式 | 已验 |
+| 工作台／连接配置 | P1 | 连接参数 → 数据位、发送 → 行尾 | TCP 角色列表完整动效下缩窗再放大，逐帧核对宽度、左右边缘和回焦 | 已验 |
 | 工作台／脚本编辑与调试 | P1 | 工作台 → 运行脚本 → 编辑器与输出 | 编辑器选词期间插入会话或编解码模板，核对选区、撤销和焦点 | 待审 |
 | 插件／插件列表与详情 | P0 | 本地插件选取、安装与恢复 | 原生选择器取消安装与恢复 | 待环境 |
 | 工作台／测试套件与夹具 | P0 | 工作区菜单 → 离线录制夹具 → 创建、运行和导出 | 原生选择器取消夹具导出 | 待环境 |

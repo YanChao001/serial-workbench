@@ -1361,31 +1361,63 @@ test("TCP role list follows the field without horizontal animation", async ({
       el.getAnimations().map((animation) => animation.finished),
     );
   });
-  const field = (await role.boundingBox())!;
-  await role.press("ArrowDown");
+  const fieldId = await role.getAttribute("id");
+  if (!fieldId) throw new Error("Missing TCP role field");
   const list = page.getByRole("listbox");
-  await expect(list).toBeVisible();
-  const widths = await list.evaluate(async (element) => {
-    const samples = [element.getBoundingClientRect().width];
-    for (let i = 0; i < 10; i++) {
-      await new Promise(requestAnimationFrame);
-      samples.push(element.getBoundingClientRect().width);
+  const checkAlignment = async () => {
+    await expect(list).toBeVisible();
+    const frames = await list.evaluate(async (element, id) => {
+      const field = document.getElementById(id)!;
+      const samples = [];
+      for (let i = 0; i <= 10; i++) {
+        if (i) await new Promise(requestAnimationFrame);
+        const control = field.getBoundingClientRect();
+        const menu = element.getBoundingClientRect();
+        samples.push({
+          left: menu.left - control.left,
+          right: menu.right - control.right,
+          difference: menu.width - control.width,
+          width: menu.width,
+        });
+      }
+      return samples;
+    }, fieldId);
+    for (const frame of frames) {
+      expect(Math.abs(frame.left)).toBeLessThanOrEqual(1);
+      expect(Math.abs(frame.right)).toBeLessThanOrEqual(1);
+      expect(Math.abs(frame.difference)).toBeLessThan(0.5);
     }
-    return samples;
-  });
+    const widths = frames.map((frame) => frame.width);
+    expect(Math.max(...widths) - Math.min(...widths)).toBeLessThanOrEqual(0.5);
+  };
+  await role.press("ArrowDown");
+  await checkAlignment();
   await page.screenshot({ path: info.outputPath("tcp-role.png") });
-  const bounds = (await list.boundingBox())!;
-  expect(bounds.width).toBeCloseTo(field.width, 0);
-  expect(Math.abs(bounds.x - field.x)).toBeLessThanOrEqual(1);
-  expect(Math.max(...widths) - Math.min(...widths)).toBeLessThanOrEqual(0.5);
   await page.keyboard.press("Escape");
   await expect(role).toBeFocused();
   await page.setViewportSize({ width: 390, height: 530 });
-  const narrow = (await role.boundingBox())!;
+  const transitions = await dialog.evaluate(async (el) => {
+    await new Promise(requestAnimationFrame);
+    return el
+      .getAnimations()
+      .filter((a) => a instanceof CSSTransition)
+      .map((a) => a.transitionProperty);
+  });
+  expect(
+    transitions.filter((property) => /width|height/.test(property)),
+  ).toEqual([]);
   await role.click();
-  await expect(list).toBeVisible();
-  expect((await list.boundingBox())!.width).toBeCloseTo(narrow.width, 0);
+  await checkAlignment();
   await page.screenshot({ path: info.outputPath("tcp-role-narrow.png") });
+  await page.keyboard.press("Escape");
+  await expect(role).toBeFocused();
+  await role.press("ArrowDown");
+  await expect(list).toBeVisible();
+  await page.setViewportSize({ width: 1120, height: 740 });
+  await expect(list).toBeHidden();
+  await expect(role).toBeFocused();
+  await role.press("ArrowDown");
+  await checkAlignment();
   await page.keyboard.press("Escape");
   await expect(role).toBeFocused();
   await expect(dialog).toBeVisible();
