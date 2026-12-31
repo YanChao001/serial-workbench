@@ -241,6 +241,7 @@ export const en = {
   "plugins.windows.windowNumber": "Window {number}",
   "plugins.windows.positions": "Sample positions",
   "plugins.windows.bounds": "Clock range",
+  "plugins.windows.offsets": "From clock origin (ns)",
   "plugins.windows.valid": "Valid / planned",
   "plugins.windows.missing": "Missing / planned",
   "plugins.windows.rate": "Missing rate",

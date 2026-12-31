@@ -6083,6 +6083,66 @@ async function verifyWindowStatistics(
   await selected.screenshot({
     path: testInfo.outputPath("statistics-window-narrow.png"),
   });
+  await compareToggle.press("Enter");
+  await compareScroll.scrollIntoViewIfNeeded();
+  const lastWindow = comparison.getByRole("row").last();
+  const range = lastWindow.getByRole("cell").first();
+  await expect(range).toContainText("[39, 40)");
+  await expect(range).toHaveAttribute(
+    "title",
+    `[${origin + 39n}, ${origin + 40n}) ns`,
+  );
+  await expect(range).toBeInViewport({ ratio: 0.98 });
+  await compareScroll.screenshot({
+    path: testInfo.outputPath("windows-time.png"),
+  });
+  await compareScroll.evaluate((pane) => {
+    pane.scrollLeft = pane.scrollWidth;
+  });
+  await compareScroll.screenshot({
+    path: testInfo.outputPath("windows-p99.png"),
+  });
+  await expect(lastWindow.getByRole("rowheader")).toBeInViewport({
+    ratio: 0.98,
+  });
+  const selectRow = (number: number) =>
+    comparison.getByRole("radio", {
+      name: t("plugins.windows.windowNumber", { number }),
+      exact: true,
+    });
+  await expect(selectRow(14)).toBeChecked();
+  await expect(lastWindow).toHaveAttribute("aria-current", "true");
+  const scrollX = await compareScroll.evaluate((pane) => pane.scrollLeft);
+  expect(scrollX).toBeGreaterThan(0);
+  await selectRow(13).click();
+  await expect(chooser).toHaveText(
+    t("plugins.windows.windowNumber", { number: 13 }),
+  );
+  await expect(
+    selected.getByText(`[${origin + 36n}, ${origin + 40n}) ns`, {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await page.keyboard.press("ArrowUp");
+  await expect(selectRow(12)).toBeChecked();
+  await expect(selectRow(12)).toBeFocused();
+  await expect(chooser).toHaveText(
+    t("plugins.windows.windowNumber", { number: 12 }),
+  );
+  await expect(
+    selected.getByText(`[${origin + 33n}, ${origin + 37n}) ns`, {
+      exact: true,
+    }),
+  ).toBeVisible();
+  expect(await compareScroll.evaluate((pane) => pane.scrollLeft)).toBe(scrollX);
+  await selectWindow(1, 0n, 4n);
+  await expect(selectRow(1)).toBeChecked();
+  await compareScroll.scrollIntoViewIfNeeded();
+  await expect(comparison.getByRole("rowheader").first()).toBeInViewport({
+    ratio: 0.98,
+  });
+  expect(await compareScroll.evaluate((pane) => pane.scrollLeft)).toBe(scrollX);
+  await compareToggle.press("Enter");
 
   const corrupt = {
     ...timeReport,

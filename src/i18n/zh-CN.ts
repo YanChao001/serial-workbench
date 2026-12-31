@@ -215,6 +215,7 @@ export const zhCN = {
   "plugins.windows.windowNumber": "窗口 {number}",
   "plugins.windows.positions": "样本位置",
   "plugins.windows.bounds": "时钟范围",
+  "plugins.windows.offsets": "相对时钟原点（ns）",
   "plugins.windows.valid": "有效数 / 计划数",
   "plugins.windows.missing": "缺值数 / 计划数",
   "plugins.windows.rate": "缺值率",
