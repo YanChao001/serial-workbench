@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { pasteLines } from "./automation-hex";
+import { auditAccessibility } from "./accessibility";
 import { confirmWhilePressed, withComposition } from "./keyboard";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { validateActionSpec } from "../../packages/contracts/src/generated/validators.mjs";
@@ -24,6 +25,7 @@ async function openScript(
   state: "ready" | "held",
   narrow = false,
   delayRuleReply?: "cancelCheck",
+  systemName = "Virtual Echo",
 ) {
   await page.setViewportSize(
     narrow ? { width: 420, height: 530 } : { width: 1240, height: 760 },
@@ -36,7 +38,7 @@ async function openScript(
     device: {
       deviceId: "virtual:echo",
       hostId: "workbench-gui-host",
-      systemName: "Virtual Echo",
+      systemName,
       fingerprint: { transport: "virtual", evidence: "unreliable" },
       capabilities: session().capabilities,
     },
@@ -50,7 +52,7 @@ async function openScript(
   await page.goto("./#/");
   await page
     .getByRole("button", {
-      name: narrow ? "打开 Virtual Echo" : "Open Virtual Echo",
+      name: (narrow ? "打开 " : "Open ") + systemName,
       exact: true,
     })
     .click();
@@ -90,6 +92,80 @@ const submitted = (page: Page) =>
   );
 
 for (const debug of [false, true]) {
+  test(`short script review keeps the target and exit in view (${debug ? "debug" : "run"})`, async ({
+    page,
+  }, info) => {
+    const device =
+      "Virtual Echo / Bench A / Channel 17 / Adapter-" +
+      "0123456789".repeat(4) +
+      "-B";
+    const dialog = await openScript(page, "ready", debug, undefined, device);
+    const editor = dialog.getByRole("textbox", {
+      name: debug ? "源码" : "Source code",
+    });
+    const source = "// review only\n".repeat(35) + "export default () => 123;";
+    await editor.fill(source);
+    await page.setViewportSize({ width: 380, height: 350 });
+    const review = dialog.getByRole("button", {
+      name: debug ? "确认并调试…" : "Review and run…",
+    });
+    await review.click();
+    const confirmation = page.getByRole("dialog", {
+      name: debug ? "确认调试脚本" : "Confirm script execution",
+    });
+    const exit = confirmation.getByRole("button", {
+      name: debug ? "返回编辑" : "Back to editing",
+    });
+    const start = confirmation.getByRole("button", {
+      name: debug ? "开始调试" : "Run script",
+      exact: true,
+    });
+    const target = confirmation.getByText(device);
+    await expect(exit).toBeFocused();
+    await expect(target).toBeVisible();
+    await confirmation.screenshot({ path: info.outputPath("initial.png") });
+    await confirmation.locator("summary").press("Enter");
+    const preview = confirmation.locator("pre");
+    await expect(preview).toHaveText(source);
+    await preview.press("End");
+    await expect
+      .poll(() => preview.evaluate((el) => el.scrollTop))
+      .toBeGreaterThan(0);
+    await confirmation.screenshot({ path: info.outputPath("expanded.png") });
+    await expect(target).toBeInViewport({ ratio: 1 });
+    await expect(confirmation.getByText(/workbench-gui-host/)).toBeInViewport({
+      ratio: 1,
+    });
+    await expect(start).toBeInViewport({ ratio: 1 });
+    await expect(exit).toBeInViewport({ ratio: 1 });
+    await auditAccessibility(page, info, "script-review");
+    await page.keyboard.press("Tab");
+    await expect(exit).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(start).toBeFocused();
+    const before = await exit.boundingBox();
+    const after = await start.boundingBox();
+    expect(before?.y).toBe(after?.y);
+    expect(before!.x).toBeLessThan(after!.x);
+    expect(
+      await confirmation.evaluate((el) => el.scrollWidth - el.clientWidth),
+    ).toBeLessThanOrEqual(1);
+    if (debug) {
+      await page.keyboard.press("Shift+Tab");
+      await expect(exit).toBeFocused();
+      await page.keyboard.press("Enter");
+    } else await page.keyboard.press("Escape");
+    await expect(confirmation).toBeHidden();
+    await expect(editor).toBeFocused();
+    await expect(editor.locator(".cm-line").last()).toHaveText(
+      "export default () => 123;",
+    );
+    expect(await submitted(page)).toEqual({ native: [], generic: [] });
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+  });
+
   test(`script source preedit stays outside ${debug ? "debug" : "run"} review`, async ({
     page,
   }, info) => {
