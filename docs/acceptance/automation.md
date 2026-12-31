@@ -478,6 +478,8 @@ SEC-05 的候选 `90ade42b` 在 Windows x64、Linux x64、macOS arm64 和 macOS 
 
 ## 用户脚本运行（AUTO-01）
 
+[#1878](https://github.com/YanChao001/serial-workbench/pull/1878) 用 `short script review` 在 380 × 350 窗口打开长名称虚拟设备。英文运行与中文调试确认框展开 36 行源码并按 End 后，设备尾号、主机、会话代次和两个操作仍完整可见。默认聚焦返回，源码预览后的 Tab 顺序与按钮左右顺序一致。按 Esc 或 Shift+Tab 后回车返回编辑器，源码末行保留。无脚本提交或串口写入。
+
 [#1851](https://github.com/YanChao001/serial-workbench/pull/1851) [脚本输出与历史任务](../../e2e/browser/trusted-script-tool.spec.ts)。结束后在标题行显示提交时间，通过「主机任务详情」查看完整编号、主机、会话与代次。运行中或详情缺失时保留任务编号，停止按钮关联当前编号。375 像素宽窗内可用键盘展开详情并用 Esc 回焦。原记录被挤出或同一会话换任务时，旧浮层关闭，焦点回到输出标题。重新展开仅显示当前任务，无额外运行或取消。运行阶段的剩余高度用于源码，暂停和返回结果时保留调试与日志空间。
 
 [#1735](https://github.com/YanChao001/serial-workbench/pull/1735) [任务归属与停止](../../e2e/browser/trusted-script-tool.spec.ts)。按住 A 的停止按钮，让 A 结束并在同一会话启动 B。鼠标或空格松开后取消请求均为零，焦点在状态栏。再次确认只取消 B 一次。延迟停止授权并关闭重开工具，底栏保持「正在请求停止」，等待接纳后显示「已请求停止」，终态回执到达后才显示「已停止」。
@@ -533,6 +535,8 @@ AUTO-01 软件验收通过。[`e5fb052e` 四目标预检](https://github.com/Yan
 无头路径使用 `pnpm test:ui e2e/browser/trusted-script-tool.spec.ts e2e/browser/loopback-tool.spec.ts --workers=1`。正式与预览构建的许可证使用 `node --test scripts/vite-license.test.mjs scripts/portable.test.mjs` 校验。真实会话、签名 Host、授权与 worker 回收复用 [AUTO-01 专项](#用户脚本运行auto-01)。
 
 ## 用户脚本调试（AUTO-03）
+
+调试确认按[运行确认框](#用户脚本运行auto-01)同样复验。断点与源码在中间滚动，返回编辑和开始调试保留在底部。
 
 [#1852](https://github.com/YanChao001/serial-workbench/pull/1852) [选词与断点定位](../../e2e/browser/trusted-script-tool.spec.ts)。脚本第 2 行选词时点第 1 行断点曾跳行，点行号会失焦，点语言框会展开列表。现分别按住三个入口，确认「中」后松手，再输入「文」，仅第 2 行注释变成「中文」。重新按回车可定位第 1 行，切到 TypeScript 后断点仍在，未运行脚本。受控 Chromium 验中英文，系统输入法另验。
 
