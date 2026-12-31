@@ -5581,11 +5581,15 @@ export const en = {
   "workbench.fieldChart.rangeOrigin":
     "Record {records} · Bytes [{start}, {end})",
   "workbench.fieldChart.replayOffset": "First frame byte offset",
+  "workbench.fieldChart.rxSource": "RX source",
+  "workbench.fieldChart.sourceDetails": "Source details",
+  "workbench.fieldChart.sourceInstance": "instance {value}",
+  "workbench.fieldChart.sourceEpoch": "session epoch {value}",
+  "workbench.fieldChart.replaySingleFrame": "1 complete frame",
   "workbench.fieldChart.replayAbsent":
     "The first frame byte is missing from the loaded records.",
   "workbench.fieldChart.replayFrames": "{count} complete frames",
-  "workbench.fieldChart.replayGap":
-    "Some frames cannot be assembled from the loaded bytes",
+  "workbench.fieldChart.replayGap": "Some frames cannot be assembled",
   "workbench.fieldChart.replayLimit":
     "The chart reached the 128-frame or 64 KiB limit",
   "workbench.fieldChart.record": "Capture record {record}",
