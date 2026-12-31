@@ -8,6 +8,8 @@ import {
   useRef,
   useState,
 } from "react";
+import { TriangleAlertIcon } from "lucide-react";
+import { GuardedActionButton } from "../workbench/guarded-action-button";
 import { useObservedActions } from "../workbench/use-tool-action-availability";
 import { HostRequestError } from "@serial-workbench/host-client";
 import { isOperationTerminal } from "@/lib/operation-state";
@@ -850,18 +852,18 @@ function PushForm({
       }
     }
   }
+  // 会话变化会重建表单，批次、地址、重试或回执变化会撤销确认。
+  const canReview =
+    ready && !!preview && !busy && !waiting && !denied && !composing;
+  const canSend = canReview && confirmed;
+  const description = preview
+    ? warning
+      ? summaryId + " " + summaryId + "-warning"
+      : summaryId
+    : undefined;
   async function submit() {
     const [post] = checks;
-    if (
-      composing ||
-      !post ||
-      denied ||
-      !preview ||
-      !confirmed ||
-      waiting ||
-      pending.current
-    )
-      return;
+    if (!canSend || !post || !preview || pending.current) return;
     const owner = new AbortController();
     pending.current = owner;
     confirm(false);
@@ -1180,25 +1182,32 @@ function PushForm({
         <div
           className="grid gap-1 wrap-anywhere"
           ref={summary}
+          id={summaryId + "-preview"}
           tabIndex={-1}
           role="group"
           aria-label={t("httpPush.summary")}
           aria-describedby={summaryId}
         >
-          <div id={summaryId}>
-            <p className="font-medium">
+          <div
+            id={summaryId}
+            className="grid min-w-0 gap-1 rounded-md bg-muted/50 px-2 py-1.5"
+          >
+            <p className="text-xs text-muted-foreground">
               {t("httpPush.destination", {
                 id: target.sessionId,
                 epoch: target.sessionEpoch,
               })}{" "}
-              <bdi dir="ltr" className="block font-mono">
+              <bdi
+                dir="ltr"
+                className="block font-mono text-sm font-medium text-foreground"
+              >
                 {url}
               </bdi>
             </p>
             {preview.authMode && (
               <p className="font-medium">{t("httpPush.hostBearer")}</p>
             )}
-            <p>
+            <p className="tabular-nums">
               <span>
                 {t("httpPush.range", {
                   start: cursor,
@@ -1231,11 +1240,6 @@ function PushForm({
               {t("httpPush.backlog")}
             </p>
           )}
-          {warning && (
-            <p role="alert" className="font-medium">
-              {warning}
-            </p>
-          )}
           <div className="flex flex-wrap items-center justify-between gap-1">
             <BatchIdentifier digest={preview.batch.sha256} />
             <Button
@@ -1252,6 +1256,19 @@ function PushForm({
               {t("httpPush.discard")}
             </Button>
           </div>
+          {warning && (
+            <p
+              id={summaryId + "-warning"}
+              role="alert"
+              className="flex items-start gap-1.5 font-medium"
+            >
+              <TriangleAlertIcon
+                aria-hidden="true"
+                className="mt-0.5 size-4 shrink-0"
+              />
+              {warning}
+            </p>
+          )}
         </div>
       ) : (
         <Button
@@ -1271,27 +1288,25 @@ function PushForm({
         {...(composing && keepComposition)}
       >
         <Checkbox
-          disabled={
-            composing || !ready || busy || !preview || waiting || denied
-          }
-          aria-describedby={preview ? summaryId : undefined}
+          disabled={!canReview}
+          aria-describedby={description}
           checked={confirmed}
           onCheckedChange={(v) => confirm(v === true ? recovery.rows : false)}
         />
         {t("httpPush.confirm")}
       </label>
-      <Button
+      <GuardedActionButton
+        scope={canSend ? "confirmed" : "disabled"}
+        focusTargetId={summaryId + "-preview"}
         size="sm"
         className="justify-self-start"
-        {...pushControl(
-          composing,
-          busy || !ready || !confirmed || !preview || waiting || denied,
-        )}
+        aria-describedby={description}
+        {...pushControl(composing, !canSend)}
         onKeyDown={guardActionEnter}
         onClick={() => void submit()}
       >
         {t("httpPush.send")}
-      </Button>
+      </GuardedActionButton>
       {waiting && (
         <p role="timer" className="tabular-nums">
           {t("httpPush.deferred", { seconds: remaining })}
