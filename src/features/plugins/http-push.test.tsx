@@ -182,14 +182,19 @@ it.each([undefined, "host_bearer"] as const)(
     fireEvent.click(consent);
     const send = screen.getByText("httpPush.send");
     expect(send).toBeEnabled();
+    send.focus();
     act(() => publish(false));
     expect(screen.getByText("httpPush.checkDenied")).toBeVisible();
     expect(consent).not.toBeChecked();
     expect(consent).toBeDisabled();
-    expect(send).toBeDisabled();
+    expect(send).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("group", { name: "httpPush.summary" }),
+    ).toHaveFocus();
+    expect(screen.getByText("httpPush.send")).toBeDisabled();
     act(() => publish(true));
     expect(screen.getByText("httpPush.allowed")).toBeVisible();
-    expect(send).toBeDisabled();
+    expect(screen.getByText("httpPush.send")).toBeDisabled();
     fireEvent.change(endpoint, { target: { value: url + "/another" } });
     expect(stop).toHaveBeenCalledOnce();
     act(() => publish(true));

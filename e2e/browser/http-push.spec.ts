@@ -441,6 +441,85 @@ test("narrow Chinese push panel rejects an unapproved URL form before dispatch",
 });
 
 for (const language of ["zh", "en"] as const) {
+  test(`HTTP batch requires a fresh press after consent is withdrawn and restored (${language})`, async ({
+    page,
+  }, info) => {
+    const t = createTranslator(language === "zh" ? zhCN : en);
+    await page.setViewportSize({
+      width: language === "zh" ? 390 : 930,
+      height: 740,
+    });
+    const panel = await openPush(page, language);
+    const url = "https://receiver.example/rx";
+    await panel.getByLabel(t("httpPush.url")).fill(url);
+    await panel.getByLabel(t("httpPush.retries")).fill("1");
+    const first = panel.getByLabel(t("httpPush.first"), { exact: true });
+    const consent = panel.getByRole("checkbox");
+    const send = panel.getByRole("button", { name: t("httpPush.send") });
+    await panel.getByRole("button", { name: t("httpPush.preview") }).click();
+    await consent.check();
+    await page.evaluate(
+      (result) => window.workbenchFixture.setFramingResult(result),
+      receipt("failed"),
+    );
+    await send.click();
+    const history = panel.getByText(t("httpPush.receipts", { count: 1 }));
+    await expect(history).toBeVisible();
+    await consent.check();
+    await expect(consent).toHaveAccessibleDescription(
+      language === "zh"
+        ? /此批次尚未确认送达/
+        : /Delivery of this batch is unconfirmed/,
+    );
+    await expect(send).toHaveAccessibleDescription(/receiver\.example\/rx/);
+    const original = await pushCalls(page);
+    expect(original).toMatchObject([
+      { actionId: previewId },
+      {
+        actionId,
+        target: { sessionId: "session", sessionEpoch: "1" },
+        params: { url, startEventSeq: "1", retries: 1, batch },
+      },
+    ]);
+    await page.evaluate(
+      (result) => window.workbenchFixture.setFramingResult(result),
+      receipt("delivered"),
+    );
+    await send.hover();
+    await page.mouse.down();
+    try {
+      await page.keyboard.press("Shift+Tab");
+      await expect(consent).toBeFocused();
+      await page.keyboard.press("Space");
+      await expect(send).toBeDisabled();
+      await page.keyboard.press("Space");
+      await expect(consent).toBeChecked();
+      await expect(send).toBeEnabled();
+      await send.hover();
+    } finally {
+      await page.mouse.up();
+    }
+    await expect(panel.getByText(t("httpPush.unconfirmed"))).toBeInViewport({
+      ratio: 1,
+    });
+    await expect(send).toBeInViewport({ ratio: 1 });
+    await page.screenshot({
+      path: info.outputPath("reconfirmed-" + language + ".png"),
+    });
+    expect(await pushCalls(page)).toEqual(original);
+    await expect(history).toBeVisible();
+    await expect(first).toHaveValue("1");
+    await expect(consent).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(send).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(first).toHaveValue("3");
+    await expect(
+      panel.getByText(t("httpPush.receipts", { count: 2 })),
+    ).toBeVisible();
+    expect(await pushCalls(page)).toEqual([...original, original[1]]);
+  });
+
   test(`Host Bearer authentication follows only the confirmed HTTPS preview (${language})`, async ({
     page,
   }, info) => {
