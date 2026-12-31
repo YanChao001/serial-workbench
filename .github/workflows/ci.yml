@@ -198,9 +198,13 @@ jobs:
 
   browser-smoke:
     if: ${{ (!inputs.native_preflight || inputs.native_preflight_target == 'linux-terminal') && !inputs.runtime_preflight && !inputs.paired_workbench }}
-    name: ${{ inputs.native_preflight && 'Linux 终端全屏应用预检' || '浏览器生产构建冒烟与无障碍' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(inputs.native_preflight && '[1]' || '[1,2,3,4]') }}
+    name: ${{ inputs.native_preflight && 'Linux 终端全屏应用预检' || format('浏览器生产构建与无障碍（{0}/4）', matrix.shard) }}
     runs-on: ubuntu-22.04
-    # 双 worker 全量回归另留构建和上传时间，单例超时由 Playwright 控制。
+    # 仅完整回归分片。每片仍用两个 worker，保留单例超时和失败证据。
     timeout-minutes: 32
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -234,13 +238,13 @@ jobs:
           if [[ "$TERMINAL_ONLY" == "true" ]]; then
             pnpm exec playwright test e2e/browser/ansi-interactions.spec.ts -g 'Vim|htop|menuconfig|ANSI replay follows|fixed ANSI viewport'
           else
-            pnpm exec playwright test
+            pnpm exec playwright test --shard=${{ matrix.shard }}/4
           fi
       - name: 保留浏览器截图与失败 trace
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: browser-smoke
+          name: browser-smoke-${{ matrix.shard }}
           path: artifacts/browser
           if-no-files-found: ignore
 
