@@ -152,6 +152,7 @@ Linux 托管桌面首次运行保留运行器的 Ubuntu 镜像顺序，重跑时
 | `linux-virtual`                                                             | [读屏、托盘、通知和跨屏](./acceptance/desktop.md)及[拼音](./acceptance/io.md#一键与热键发送io-08)按 X11、Wayland 分组。查 `linux-virtual-desktop`。                |
 | `macos-virtual` 或 `macos-virtual-arm26`                                    | 两种 Mac 验[菜单栏、Dock](./acceptance/desktop.md#通知与托盘ux-07)、双语焦点与草稿。默认用 macOS 15，后者仅将 ARM 换成 26。查 `<目标>-desktop-<镜像>`。            |
 | `windows-virtual`                                                           | Windows x64 验空端口、Virtual Echo、双语焦点、跨窗、托盘、报警回看、200% 缩放、重启与居中。见 `windows-virtual-desktop`。不含签名、驱动和文件拖放。                |
+| `linux-browser`                                                             | 单独跑 Ubuntu 22.04 浏览器全部四片，保留与里程碑相同的依赖、用例和产物。结果仅计入浏览器回归。                                                                     |
 | `linux-terminal`                                                            | Ubuntu 22.04 上用无头 Chromium 验证 [Vim、htop、menuconfig、独立回放和跨屏行数](./acceptance/display.md#全屏与尺寸回放term-02)，不启动桌面矩阵。                   |
 | `linux-desktop`                                                             | Ubuntu 22.04 X11 与 Ubuntu 26.04 KDE Wayland v1/v2。                                                                                                               |
 | `file-drop`                                                                 | 四目标真实系统文件拖放和命令槽，X11 使用 2 倍缩放。 [文件拖放](./acceptance/transfer.md#文件拖放发送io-18)                                                         |

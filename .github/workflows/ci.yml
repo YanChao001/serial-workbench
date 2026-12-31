@@ -142,6 +142,7 @@ on:
           - macos-input
           - wayland-global-send
           - linux-terminal
+          - linux-browser
           - windows-virtual
           - linux-virtual
           - macos-virtual
@@ -197,12 +198,12 @@ jobs:
           retention-days: 7
 
   browser-smoke:
-    if: ${{ (!inputs.native_preflight || inputs.native_preflight_target == 'linux-terminal') && !inputs.runtime_preflight && !inputs.paired_workbench }}
+    if: ${{ (!inputs.native_preflight || inputs.native_preflight_target == 'linux-terminal' || inputs.native_preflight_target == 'linux-browser') && !inputs.runtime_preflight && !inputs.paired_workbench }}
     strategy:
       fail-fast: false
       matrix:
-        shard: ${{ fromJSON(inputs.native_preflight && '[1]' || '[1,2,3,4]') }}
-    name: ${{ inputs.native_preflight && 'Linux 终端全屏应用预检' || format('浏览器生产构建与无障碍（{0}/4）', matrix.shard) }}
+        shard: ${{ fromJSON(inputs.native_preflight && inputs.native_preflight_target == 'linux-terminal' && '[1]' || '[1,2,3,4]') }}
+    name: ${{ inputs.native_preflight && inputs.native_preflight_target == 'linux-terminal' && 'Linux 终端全屏应用预检' || format('浏览器生产构建与无障碍（{0}/4）', matrix.shard) }}
     runs-on: ubuntu-22.04
     # 仅完整回归分片。每片仍用两个 worker，保留单例超时和失败证据。
     timeout-minutes: 32
@@ -233,7 +234,7 @@ jobs:
         env:
           SWB_TEST_VIM: "1"
           SWB_TEST_CURSES: "1"
-          TERMINAL_ONLY: ${{ inputs.native_preflight }}
+          TERMINAL_ONLY: ${{ inputs.native_preflight && inputs.native_preflight_target == 'linux-terminal' }}
         run: |
           if [[ "$TERMINAL_ONLY" == "true" ]]; then
             pnpm exec playwright test e2e/browser/ansi-interactions.spec.ts -g 'Vim|htop|menuconfig|ANSI replay follows|fixed ANSI viewport'
@@ -1196,7 +1197,7 @@ jobs:
       conflicting_preflight: ${{ inputs.native_preflight }}
 
   native-preflight:
-    if: inputs.native_preflight && !inputs.runtime_preflight && !inputs.paired_workbench && inputs.native_preflight_target != 'macos-input' && inputs.native_preflight_target != 'wayland-global-send' && inputs.native_preflight_target != 'linux-terminal' && inputs.native_preflight_target != 'windows-virtual' && inputs.native_preflight_target != 'linux-virtual' && inputs.native_preflight_target != 'macos-virtual' && inputs.native_preflight_target != 'macos-virtual-arm26'
+    if: inputs.native_preflight && !inputs.runtime_preflight && !inputs.paired_workbench && inputs.native_preflight_target != 'macos-input' && inputs.native_preflight_target != 'wayland-global-send' && inputs.native_preflight_target != 'linux-terminal' && inputs.native_preflight_target != 'linux-browser' && inputs.native_preflight_target != 'windows-virtual' && inputs.native_preflight_target != 'linux-virtual' && inputs.native_preflight_target != 'macos-virtual' && inputs.native_preflight_target != 'macos-virtual-arm26'
     name: 原生桌面预检（${{ matrix.target }}）
     strategy:
       fail-fast: false
@@ -1771,7 +1772,7 @@ jobs:
             || (inputs.native_preflight_target == 'windows-virtual' || inputs.native_preflight_target == 'linux-virtual' || inputs.native_preflight_target == 'macos-virtual' || inputs.native_preflight_target == 'macos-virtual-arm26') && needs.virtual-desktop-preflight.result
             || inputs.native_preflight_target == 'macos-input' && needs.macos-input-preflight.result
             || inputs.native_preflight_target == 'wayland-global-send' && needs.wayland-global-send-preflight.result
-            || inputs.native_preflight_target == 'linux-terminal' && needs.browser-smoke.result
+            || (inputs.native_preflight_target == 'linux-terminal' || inputs.native_preflight_target == 'linux-browser') && needs.browser-smoke.result
             || needs.native-preflight.result }}
         run: node --input-type=module -e "if (process.env.NATIVE_PREFLIGHT_RESULT.split(',').some(result => result !== 'success')) process.exit(1)"
       - name: 记录预检范围
