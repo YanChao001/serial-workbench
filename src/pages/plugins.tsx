@@ -37,6 +37,7 @@ import { NativePage, SurfaceState } from "@/components/native-page";
 import { ToolbarActionSlot } from "@/components/toolbar-status";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { navigateSearchResults } from "@/commands/navigate-search-results";
 import { useQueryInput } from "@/hooks/use-query-input";
 import {
   Dialog,
@@ -202,6 +203,7 @@ const PluginManager = memo(function PluginManager({
   const showMarket = !connection.browser && !connection.lanRoute;
   const marketSelected = showMarket && tab === "market";
   const market = usePluginMarketSearch(connection.generation);
+  const installedList = useRef<HTMLUListElement>(null);
   const { inputProps: queryInput, composing } = useQueryInput(
     market.text,
     market.updateText,
@@ -823,6 +825,18 @@ const PluginManager = memo(function PluginManager({
                 )}
                 className="w-full ps-9"
                 {...queryInput}
+                aria-keyshortcuts="ArrowDown ArrowUp"
+                onKeyDown={(event) => {
+                  if (!composing)
+                    navigateSearchResults(
+                      event,
+                      search.current,
+                      marketSelected
+                        ? market.listRef.current
+                        : installedList.current,
+                      "none",
+                    );
+                }}
                 aria-invalid={market.tooLong || undefined}
                 aria-describedby={market.tooLong ? searchHintId : undefined}
                 autoComplete="off"
@@ -938,7 +952,7 @@ const PluginManager = memo(function PluginManager({
           </p>
           {installed && !market.tooLong ? (
             matchingInstalled.length ? (
-              <PluginGrid>
+              <PluginGrid ref={installedList} search={search}>
                 {matchingInstalled.map(({ item, label, disambiguator }) => {
                   const status = pluginEnablement(item);
                   return (

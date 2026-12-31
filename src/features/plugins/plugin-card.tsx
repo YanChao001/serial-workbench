@@ -1,5 +1,6 @@
 import type { NodePackageSummary } from "@serial-workbench/contracts";
-import { Fragment, type ReactNode, type Ref } from "react";
+import { navigateSearchResults } from "@/commands/navigate-search-results";
+import { Fragment, type ReactNode, type Ref, type RefObject } from "react";
 import {
   ChevronRightIcon,
   TimerIcon,
@@ -136,9 +137,29 @@ export function pluginDescription(
     : description;
 }
 
-export function PluginGrid({ children }: { children: ReactNode }) {
+export function PluginGrid({
+  ref,
+  search,
+  children,
+}: {
+  ref: Ref<HTMLUListElement>;
+  search: RefObject<HTMLInputElement | null>;
+  children: ReactNode;
+}) {
   return (
-    <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,13rem),1fr))] gap-2">
+    <ul
+      ref={ref}
+      className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,13rem),1fr))] gap-2"
+      onKeyDown={(event) =>
+        navigateSearchResults(
+          event,
+          search.current,
+          event.currentTarget,
+          "none",
+          "grid",
+        )
+      }
+    >
       {children}
     </ul>
   );
