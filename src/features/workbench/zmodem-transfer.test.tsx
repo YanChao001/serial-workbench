@@ -223,7 +223,8 @@ it("follows an existing automatic receive without attaching a new draft and chan
     />
   );
   const view = render(panel(armed));
-  expect(screen.getByText("armed")).toBeVisible();
+  expect(screen.queryByText("armed")).not.toBeInTheDocument();
+  expect(screen.getByText("Wait for peer")).toBeVisible();
   expect(
     screen.queryByRole("button", { name: "Select source file" }),
   ).not.toBeInTheDocument();
@@ -236,6 +237,7 @@ it("follows an existing automatic receive without attaching a new draft and chan
   view.rerender(panel(receiving));
   expect(screen.getByText("Receive with ZMODEM")).toBeVisible();
   expect(screen.getByRole("status")).toHaveTextContent("0 B");
+  expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
   expect(screen.queryByText(/Waiting for the peer/)).not.toBeInTheDocument();
   await userEvent.setup().click(screen.getByRole("button", { name: "Cancel" }));
   expect(cancel).toHaveBeenCalledExactlyOnceWith(

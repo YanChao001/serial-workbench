@@ -57,7 +57,27 @@ const actions = {
   kermit: [kermitSend, kermitReceive],
   readback: [verifyReadback, verifyReadbackRetry],
 };
+export type FileProtocolMode = keyof typeof actions;
+const protocolModes = Object.keys(actions) as FileProtocolMode[];
 const protocolActions = Object.values(actions).flat();
+
+// 只用于打开时定位。后续进度不得把用户正在编辑的其他页签切走。
+export function activeFileProtocol(
+  { operations, target }: Pick<FileProtocolProps, "operations" | "target">,
+  revealedOperationId?: string,
+) {
+  const active = operations.find(
+    (entry) =>
+      (!revealedOperationId || entry.operationId === revealedOperationId) &&
+      isOperationActive(entry.state) &&
+      matchesSessionOperation(entry, target) &&
+      protocolActions.includes(entry.actionId),
+  );
+  return (
+    active &&
+    protocolModes.find((mode) => actions[mode].includes(active.actionId))
+  );
+}
 
 export type FileProtocolProps = {
   t: Translate;
@@ -68,6 +88,7 @@ export type FileProtocolProps = {
   operations: readonly Operation[];
   target?: Target;
   destination?: string;
+  actorId?: string;
   disabled: boolean;
   writeNotice?: string;
   revision?: string;

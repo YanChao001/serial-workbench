@@ -19,6 +19,7 @@ import {
   type TransferOptionsLabels,
 } from "./transfer-options";
 import {
+  activeFileProtocol,
   asciiSend,
   kermitReceive,
   kermitSend,
@@ -180,6 +181,7 @@ export default function TransferPanel({
         operations: host.state.operations,
         target,
         destination,
+        actorId: connection.attachment.actorId,
         disabled: streamWriteDisabled,
         writeNotice: accessLost
           ? t("workbench.accessLost")
@@ -206,7 +208,9 @@ export default function TransferPanel({
           ? "deviceFiles"
           : firmwareTask.job
             ? "firmware"
-            : "raw"
+            : nativeProtocol
+              ? activeFileProtocol(nativeProtocol, context.revealedOperationId)
+              : "raw"
       }
       firmware={
         connection?.generation &&

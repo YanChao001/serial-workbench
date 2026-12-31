@@ -678,6 +678,7 @@ export async function seedWorkbenchFixture(
     existingSessionEpoch,
     watchSessionChanges = existingSessionEpoch !== undefined,
     watchOperations = false,
+    cancelPublished = false,
     plugin,
     pendingTakeover,
     activities,
@@ -752,6 +753,7 @@ export async function seedWorkbenchFixture(
     existingSessionEpoch?: string;
     watchSessionChanges?: boolean;
     watchOperations?: boolean;
+    cancelPublished?: boolean;
     pendingTakeover?: BrowserTakeoverRequest;
     activities?: ActivitySummary[];
     lanOwner?: { hostId: string; address: string; observedMonoNs?: string };
@@ -768,7 +770,6 @@ export async function seedWorkbenchFixture(
       state: "ready" | "held" | "denied";
       delayRuleReply?: "preflight" | "admission" | "cancelCheck";
       delayFirstCancellationReply?: boolean;
-      cancelPublished?: boolean;
       calendarInitiallyQueued?: boolean;
       firstScriptCompletes?: boolean;
       delayAutomationCheck?: number;
@@ -1144,6 +1145,7 @@ export async function seedWorkbenchFixture(
     existingSessionEpoch,
     watchSessionChanges,
     watchOperations,
+    cancelPublished,
     openedSession: {
       ...fixtureSession,
       sessionEpoch: existingSessionEpoch ?? fixtureSession.sessionEpoch,
@@ -1216,6 +1218,7 @@ export async function seedWorkbenchFixture(
       existingSessionEpoch,
       watchSessionChanges,
       watchOperations,
+      cancelPublished,
       openedSession,
       secondSession,
       observationProfile,
@@ -5201,7 +5204,7 @@ export async function seedWorkbenchFixture(
               if (
                 request.method === "action.invoke" &&
                 request.params.actionId === "operation.cancel" &&
-                ((automation?.cancelPublished &&
+                ((cancelPublished &&
                   publishedOperations.has(request.params.target.id)) ||
                   (automationOperation?.state === "running" &&
                     request.params.target.id ===
@@ -5209,7 +5212,7 @@ export async function seedWorkbenchFixture(
               ) {
                 const id = request.params.target.id;
                 const published =
-                  automation?.cancelPublished && publishedOperations.get(id);
+                  cancelPublished && publishedOperations.get(id);
                 if (published) {
                   const updated: Operation = {
                     ...published,

@@ -17,6 +17,7 @@ import type { SelectedFileResource } from "@/lib/tauri";
 import { parseU64 } from "@/lib/u64";
 import {
   type FileProtocolProps,
+  type FileProtocolMode,
   useFileProtocolTask,
   xmodemReceive,
   xmodemSend,
@@ -168,28 +169,25 @@ export function FileTransferModes({
   textFile?: ReactNode;
   deviceFiles?: ReactNode;
   firmware?: ReactNode;
-  initialMode?: "raw" | "deviceFiles" | "firmware";
+  initialMode?: "raw" | "deviceFiles" | "firmware" | FileProtocolMode;
   children: ReactNode;
 }) {
-  if (
-    !protocol &&
-    !batch &&
-    !resumable &&
-    !kermit &&
-    !readback &&
-    !textFile &&
-    !deviceFiles &&
-    !firmware
-  )
-    return children;
+  const modes = {
+    xmodem: protocol,
+    ymodem: batch,
+    zmodem: resumable,
+    kermit,
+    readback,
+    ascii: textFile,
+    deviceFiles,
+    firmware,
+  };
+  if (!Object.values(modes).some(Boolean)) return children;
   return (
     <Tabs
       className="h-full"
       defaultValue={
-        (initialMode === "deviceFiles" && deviceFiles) ||
-        (initialMode === "firmware" && firmware)
-          ? initialMode
-          : "raw"
+        initialMode !== "raw" && modes[initialMode] ? initialMode : "raw"
       }
     >
       <TransferModeTabs t={t}>
