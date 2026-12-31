@@ -7,14 +7,19 @@ export function navigateSearchResults(
   search: HTMLInputElement | null,
   list: HTMLUListElement | null,
   enter: "first" | "only" | "none",
+  layout: "list" | "grid" = "list",
 ) {
+  const horizontal =
+    layout === "grid" &&
+    event.target !== search &&
+    (event.key === "ArrowLeft" || event.key === "ArrowRight");
   if (
     event.defaultPrevented ||
     event.altKey ||
     event.ctrlKey ||
     event.metaKey ||
     event.shiftKey ||
-    !["ArrowDown", "ArrowUp", "Enter"].includes(event.key) ||
+    (!horizontal && !["ArrowDown", "ArrowUp", "Enter"].includes(event.key)) ||
     !isInitialShortcutPress(event.nativeEvent) ||
     !search ||
     !list ||
@@ -43,5 +48,23 @@ export function navigateSearchResults(
   if (!atSearch && index < 0) return;
   event.preventDefault();
   event.stopPropagation();
-  (buttons[index + step] ?? search).focus();
+  if (horizontal) {
+    buttons[index + (event.key === "ArrowRight" ? 1 : -1)]?.focus();
+    return;
+  }
+  if (atSearch || layout === "list") {
+    (buttons[index + step] ?? search).focus();
+    return;
+  }
+
+  // 侧栏、窗口和字号都可能改变实际列数。下一行较短时落到最后一项。
+  const top = buttons[0]!.getBoundingClientRect().top;
+  const nextRow = buttons.findIndex(
+    (button) => button.getBoundingClientRect().top > top,
+  );
+  const columns = nextRow < 0 ? buttons.length : nextRow;
+  const rowStart = index - (index % columns);
+  const nextStart = rowStart + step * columns;
+  if (nextStart < 0 || nextStart >= buttons.length) search.focus();
+  else buttons[Math.min(index + step * columns, buttons.length - 1)]?.focus();
 }

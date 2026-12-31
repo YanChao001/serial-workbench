@@ -115,7 +115,7 @@ export function PluginMarket({
         <SurfaceState>{t("plugins.noMatches")}</SurfaceState>
       )}
       {entries.length ? (
-        <PluginGrid>
+        <PluginGrid ref={market.listRef} search={inputRef}>
           {entries.map(({ item, label, disambiguator }, index) => (
             <PluginCard
               key={item.id}

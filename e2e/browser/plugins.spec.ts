@@ -909,6 +909,125 @@ test("market distinguishes an installed archive from a blocked downgrade", async
 });
 
 for (const language of ["zh", "en"] as const) {
+  test(`plugin search focuses only the active results and preserves a trimmed query (${language})`, async ({
+    page,
+  }, info) => {
+    const zh = language === "zh";
+    const plugin = terminalMarket();
+    if (!zh)
+      plugin.market.next.packages.push({
+        ...plugin.market.next.packages[0]!,
+        id: "terminal.third",
+        name: "Third Terminal",
+      });
+    await page.setViewportSize(
+      zh ? { width: 415, height: 640 } : { width: 740, height: 720 },
+    );
+    await seedWorkbenchFixture(page, {
+      language,
+      theme: zh ? "dark" : "light",
+      motion: "reduced",
+      plugin: {
+        ...plugin,
+        initiallyInstalled: true,
+        market: { ...plugin.market, holdNextPage: true },
+      },
+    });
+    await page.goto("./#/plugins");
+    const search = page.getByRole("searchbox");
+    const cards = page.locator(
+      '[data-slot="tabs-content"][data-state="active"] li > button[aria-haspopup="dialog"]',
+    );
+    const reads = () =>
+      page.evaluate(() => window.workbenchFixture.marketReads);
+    const first = cards.first();
+    async function visit(kind: string) {
+      await expect(first).toBeVisible();
+      await search.press("Shift+ArrowDown");
+      await expect(search).toBeFocused();
+      await search.dispatchEvent("keydown", {
+        key: "ArrowDown",
+        isComposing: true,
+      });
+      await expect(search).toBeFocused();
+      await search.press("ArrowDown");
+      await page.screenshot({
+        path: info.outputPath(kind + "-" + language + ".png"),
+      });
+      await expect(first).toBeFocused();
+      await first.press("Enter");
+      const detail = page.getByRole("dialog");
+      await expect(detail).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(detail).toBeHidden();
+      await expect(first).toBeFocused();
+      await expect(first).toBeInViewport();
+    }
+    await search.fill("no-match-in-fixture");
+    await expect(cards).toHaveCount(0);
+    await search.press("ArrowDown");
+    await expect(search).toBeFocused();
+    await search.fill("terminal");
+    await visit("installed");
+    expect(await reads()).toHaveLength(0);
+    await page
+      .getByRole("tab", { name: zh ? "插件市场" : "Plugin market" })
+      .click();
+    await search.press("ArrowDown");
+    await expect(search).toBeFocused();
+    expect(await reads()).toHaveLength(0);
+    await search.press("Enter");
+    await visit("market");
+    const more = page.getByRole("button", {
+      name: zh ? "加载更多" : "Load more",
+    });
+    await more.press("Enter");
+    await expect.poll(reads).toHaveLength(2);
+    await search.fill(" terminal ");
+    await expect(first).toBeVisible();
+    await page.evaluate(() => window.workbenchFixture.finishMarketPage!());
+    await expect(cards).toHaveCount(zh ? 2 : 3, { timeout: 2500 });
+    await expect(search).toBeFocused();
+    await search.press("ArrowDown");
+    await expect(first).toBeFocused();
+    if (!zh) {
+      await page.keyboard.press("ArrowRight");
+      await expect(cards.nth(1)).toBeFocused();
+      await page.keyboard.press("ArrowDown");
+      await expect(cards.last()).toBeFocused();
+      await page.keyboard.press("ArrowUp");
+      await expect(first).toBeFocused();
+      await page.screenshot({ path: info.outputPath("market-grid.png") });
+      await page.keyboard.press("ArrowRight");
+      await page.keyboard.press("ArrowLeft");
+      await expect(first).toBeFocused();
+      await page.setViewportSize({ width: 415, height: 640 });
+    }
+    await page.keyboard.press("ArrowDown");
+    await expect(cards.nth(1)).toBeFocused();
+    if (!zh) await page.keyboard.press("ArrowDown");
+    await expect(cards.last()).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await expect(search).toBeFocused();
+    await search.press("ArrowUp");
+    await expect(cards.last()).toBeFocused();
+    if (!zh) await page.keyboard.press("ArrowUp");
+    await page.keyboard.press("ArrowUp");
+    await expect(first).toBeFocused();
+    await page.keyboard.press("ArrowUp");
+    await expect(search).toBeFocused();
+    await page
+      .getByRole("tab", { name: zh ? "已安装" : "Installed", exact: true })
+      .click();
+    await search.press("ArrowDown");
+    await expect(first).toBeFocused();
+    await expect(cards).toHaveCount(1);
+    expect(await reads()).toHaveLength(2);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.pluginIntents),
+    ).toEqual([]);
+  });
+
   test(`plugin search keeps the installed list and market pages through composition (${language})`, async ({
     page,
   }, info) => {

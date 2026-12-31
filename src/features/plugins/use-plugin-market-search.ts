@@ -10,6 +10,7 @@ export const MARKET_QUERY_LIMIT = 256;
 
 export function usePluginMarketSearch(generation: string) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
   const [text, setText] = useState("");
   // 提交前去掉首尾空白。Host 按 Unicode 码点计数，浏览器的 maxlength 按 UTF-16 计数。
   const query = text.trim();
@@ -48,8 +49,10 @@ export function usePluginMarketSearch(generation: string) {
   useLayoutEffect(() => stopWaiting, [stopWaiting]);
 
   function updateText(value: string) {
-    stopWaiting();
     setText(value);
+    // Host 只接收去除首尾空白后的查询。等价输入保留已选版本和在途分页。
+    if (value.trim() === query) return;
+    stopWaiting();
     clearResults();
     setError(null);
   }
@@ -105,6 +108,7 @@ export function usePluginMarketSearch(generation: string) {
 
   return {
     inputRef,
+    listRef,
     text,
     query,
     tooLong,
