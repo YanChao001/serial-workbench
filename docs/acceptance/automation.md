@@ -71,6 +71,8 @@ cargo test --locked -p serial-workbench-cli --test commands headless_offline_ --
 
 ## 命令序列（IO-10）
 
+[#1879](https://github.com/YanChao001/serial-workbench/pull/1879) 用 [short sequence review](../../e2e/browser/credential-send.spec.ts) 在 380 × 350 中英文窗口核对五个模拟引用。滚到末项仍可见端口、会话代次和操作，Esc 回到复核，零提交。确认一次后模拟丢回执，查询无记录时展开原序列至最后一步，重试说明和目标仍可见。Tab 从返回到重试，Shift+Tab 后回车回到查询，草稿保留。总计一次模拟请求和一次模拟写入。
+
 [#1864](https://github.com/YanChao001/serial-workbench/pull/1864) 在 `masked sequence input` 中从文件载入 `AA`，追加候选 ` BB`，保留 1 B 绑定和掩码。选词时按住选择文件再取消，不打开选择器。按住运行再确认 ` CC`，松手不执行，重新按下只提交一次 `AA CC`。用 `a failed binary replacement` 复验换文件失败后取消选词仍保留错误、阻止运行旧值。
 
 [#1825](https://github.com/YanChao001/serial-workbench/pull/1825) [序列选词与参数绑定](../../e2e/browser/command-sequence.spec.ts)。在虚拟会话中选中 HEX 字节 `41`，输入候选 `fa`。旧版会提交含 `fa` 的执行请求或保存该定义。现预览保留 `41`，选词期间点击、按住后确认 `42` 再松手均零提交、零导出，焦点留在编辑器。独立运行只提交一份含 `42` 的定义，独立保存只导出同一原文。412 × 610 下取消选词，已绑定文件参数 `AA` 与手填参数 `BB` 均保留。仅验受控请求，原生选词与实体线路另验。

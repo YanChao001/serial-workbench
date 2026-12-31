@@ -49,6 +49,7 @@ import {
   type LocalCredentialSequenceIntent,
   type SelectedFileResource,
 } from "@/lib/tauri";
+import { trackOverflowTabStop } from "@/lib/overflow-tab-stop";
 import { parseU64 } from "@/lib/u64";
 import type {
   HostContextValue,
@@ -1719,7 +1720,7 @@ export function CommandSequenceTool({
       >
         {credentialReview && (
           <DialogContent
-            className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg"
+            className="grid-rows-[auto_minmax(0,1fr)_auto] gap-2 overflow-hidden sm:max-w-lg"
             initialFocusRef={credentialBack}
             returnFocusRef={busy ? statusField : startButton}
           >
@@ -1733,58 +1734,70 @@ export function CommandSequenceTool({
                       : "commandSequence.confirmCredentialRun",
                 )}
               </DialogTitle>
-              <DialogDescription>
+              <DialogDescription
+                ref={trackOverflowTabStop}
+                className="max-h-[22dvh] overflow-y-auto font-medium wrap-anywhere select-text"
+              >
                 {t("credential.confirmTarget", {
                   port: credentialReview.port,
                   epoch: credentialReview.intent.target.sessionEpoch ?? "",
                 })}
               </DialogDescription>
             </DialogHeader>
-            <dl className="grid gap-2 text-sm">
-              {credentialReview.intent.credentials.map(
-                ({ slot, referenceId }) => (
-                  <div
-                    key={slot}
-                    className="grid gap-1 wrap-anywhere sm:grid-cols-2"
-                  >
-                    <dt>{slot}</dt>
-                    <dd className="font-mono">{referenceId}</dd>
-                  </div>
-                ),
-              )}
-            </dl>
-            {credentialReview.packet && original && (
-              <details className="min-w-0 text-sm">
-                <summary className="cursor-pointer">
-                  {t("commandSequence.originalPreview")}
-                </summary>
-                <Plan steps={original} />
-              </details>
-            )}
-            {!reviewCurrent && !checking && !readOnlyReceipt && (
-              <p className="text-sm text-destructive" role="alert">
-                {t(restriction ?? "credential.scopeChanged")}
-              </p>
-            )}
-            {credentialReview.packet && !busy && (
-              <p className="text-sm text-destructive" role="alert">
-                {t(
-                  readOnlyReceipt
-                    ? "commandSequence.readOnlyReceipt"
-                    : credentialReview.receipt === "missing"
-                      ? "commandSequence.retryWarning"
-                      : credentialReview.receipt === "failed"
-                        ? "commandSequence.receiptFailed"
-                        : "commandSequence.pendingReceipt",
+            <div
+              className="app-scroll-dialog-body px-0.5 py-0.5"
+              ref={trackOverflowTabStop}
+            >
+              <div className="grid gap-2">
+                <dl className="grid gap-2">
+                  {credentialReview.intent.credentials.map(
+                    ({ slot, referenceId }) => (
+                      <div
+                        key={slot}
+                        className="grid grid-cols-[minmax(0,1fr)_minmax(0,3fr)] gap-2 wrap-anywhere"
+                      >
+                        <dt>{slot}</dt>
+                        <dd className="font-mono break-all select-text">
+                          {referenceId}
+                        </dd>
+                      </div>
+                    ),
+                  )}
+                </dl>
+                {credentialReview.packet && original && (
+                  <details className="min-w-0 text-sm">
+                    <summary className="cursor-pointer">
+                      {t("commandSequence.originalPreview")}
+                    </summary>
+                    <Plan steps={original} />
+                  </details>
                 )}
-              </p>
-            )}
-            {busy && (
-              <p role="status" className="text-sm">
-                {progressText}
-              </p>
-            )}
-            <DialogFooter>
+              </div>
+            </div>
+            <DialogFooter className="flex-row flex-wrap justify-end [&>p]:basis-full">
+              {!reviewCurrent && !checking && !readOnlyReceipt && (
+                <p className="text-sm text-destructive" role="alert">
+                  {t(restriction ?? "credential.scopeChanged")}
+                </p>
+              )}
+              {credentialReview.packet && !busy && (
+                <p className="text-sm text-destructive" role="alert">
+                  {t(
+                    readOnlyReceipt
+                      ? "commandSequence.readOnlyReceipt"
+                      : credentialReview.receipt === "missing"
+                        ? "commandSequence.retryWarning"
+                        : credentialReview.receipt === "failed"
+                          ? "commandSequence.receiptFailed"
+                          : "commandSequence.pendingReceipt",
+                  )}
+                </p>
+              )}
+              {busy && (
+                <p role="status" className="text-sm">
+                  {progressText}
+                </p>
+              )}
               <DialogCancel
                 id={id + "-credential-back"}
                 ref={credentialBack}
