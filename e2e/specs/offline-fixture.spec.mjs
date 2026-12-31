@@ -118,11 +118,16 @@ describe(nativeFilePickerPlatform + " native offline recording fixture", () => {
     await focused(run);
 
     fixture.definition.protocol.expectedFrames[0].bytesBase64 = "TksK";
-    writeFileSync(failurePath, JSON.stringify(fixture), { flag: "wx" });
+    const failureBytes = Buffer.from(JSON.stringify(fixture));
+    writeFileSync(failurePath, failureBytes, { flag: "wx" });
     pickers.runFailure = await selectNativeFile(run, "Open", failurePath);
-    await notice("Assertion failed").waitForDisplayed();
-    await byText("code", failedFrame, result).waitForDisplayed();
-    await byText("p", "Recording entry 3", result).waitForDisplayed();
+    const checkFailure = async () => {
+      await notice("Assertion failed").waitForDisplayed();
+      await byText("span", basename(failurePath), result).waitForDisplayed();
+      await byText("code", failedFrame, result).waitForDisplayed();
+      await byText("p", "Recording entry 3", result).waitForDisplayed();
+    };
+    await checkFailure();
     await focused(run);
 
     pickers.cancelExportSource = await selectNativeFile(
@@ -139,7 +144,11 @@ describe(nativeFilePickerPlatform + " native offline recording fixture", () => {
     );
     await cancelled().waitForDisplayed();
     await focused(exportCopy);
+    await checkFailure();
     assert.equal(existsSync(copy), false);
+    assert.deepEqual(readFileSync(original), fixtureBytes);
+    assert.deepEqual(readFileSync(failurePath), failureBytes);
+    await browser.saveScreenshot(join(directory, "cancel-export.png"));
 
     pickers.exportSource = await selectNativeFile(
       exportCopy,
@@ -156,6 +165,16 @@ describe(nativeFilePickerPlatform + " native offline recording fixture", () => {
     await notice("Copy exported").waitForDisplayed();
     await byText("span", copyName, result).waitForDisplayed();
     await focused(exportCopy);
+    assert.deepEqual(readFileSync(copy), fixtureBytes);
+
+    pickers.cancelAfterSuccess = await selectNativeFile(
+      exportCopy,
+      "Cancel",
+      "",
+    );
+    await cancelled().waitForDisplayed();
+    await focused(exportCopy);
+    assert.equal(await $(result).isExisting(), false);
     assert.deepEqual(readFileSync(copy), fixtureBytes);
 
     const sentinel = join(directory, "已有 文件.json");
@@ -215,7 +234,12 @@ describe(nativeFilePickerPlatform + " native offline recording fixture", () => {
       pickers,
       focusRestored: true,
       existingFilePreserved: true,
-      failure: { path: failedFrame, recordOrdinal: "3" },
+      failure: {
+        path: failedFrame,
+        recordOrdinal: "3",
+        retainedAfterCancel: true,
+      },
+      previousExportClearedOnCancel: true,
       cli: { identicalOutput: true, profileCreated: false, report },
     };
     writeFileSync(
