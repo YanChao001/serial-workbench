@@ -298,7 +298,7 @@
 | P1     | 连接栏 → MQTT                                      | [#1588](https://github.com/YanChao001/serial-workbench/pull/1588) 修复连接失败时焦点按钮移出视口，按主题归组。已验[认证和 TLS、主题、QoS、遗嘱换行、长按与明确重试](./acceptance/lan.md#mqtt-发布订阅net-04)。                                                                                                                                            |
 | P1     | 连接栏 → BLE UART                                  | [#1589](https://github.com/YanChao001/serial-workbench/pull/1589) 修复短窗操作滚出、同名外设难区分和 JSON 显示其他入口错误。已验[服务选择、特征、刷新失效与重试](./acceptance/connections.md#ble-uart-模拟net-12conn-13)。                                                                                                                                |
 | P1     | 连接栏 → 本机管道                                  | [#1590](https://github.com/YanChao001/serial-workbench/pull/1590) 修正设备忙误报路径无效、改回原值重现旧错误和大面积留白。已验[平台变化、路径预览、组字与失败恢复](./acceptance/connections.md#连接类型与能力conn-15)。                                                                                                                                   |
-| P0     | 发送工具栏 → 发送凭据                              | [#1591](https://github.com/YanChao001/serial-workbench/pull/1591) 修复名称、时限、HEX 被截短仍可提交和重开沿用未提交确认。已验[序列重绑、换目标、晚回执、取消与原请求重查](./acceptance/automation.md#系统密钥槽的录制和重绑)。[#1865](https://github.com/YanChao001/serial-workbench/pull/1865) 名称、超时或掩码输入选词时，松手不存储或复核。           |
+| P0     | 发送工具栏 → 发送凭据                              | [#1591](https://github.com/YanChao001/serial-workbench/pull/1591) [拒绝截短，重开清除未提交确认](./acceptance/automation.md#系统密钥槽的录制和重绑)。[#1865](https://github.com/YanChao001/serial-workbench/pull/1865) 选词不误存。[#1880](https://github.com/YanChao001/serial-workbench/pull/1880) 矮窗保留目标，限写不重试。                           |
 | P0     | 发送工具栏 → RS-485 手动换向                       | [#1592](https://github.com/YanChao001/serial-workbench/pull/1592) [换向](./acceptance/connections.md#rs-485-方向控制line-09)提示不再被截。[#1622](https://github.com/YanChao001/serial-workbench/pull/1622) 重开聚焦无效值，保持禁发。[#1630](https://github.com/YanChao001/serial-workbench/pull/1630) 关闭不抢焦点。                                    |
 | P1     | 设备库 → 串口拓扑                                  | [#1593](https://github.com/YanChao001/serial-workbench/pull/1593) 修复拓扑重名无来源、嵌套横线和移除端口后焦点丢失。已验[深层路径、筛选、重排与键盘选择](./acceptance/connections.md#设备信息来源diag-03)。                                                                                                                                               |
 | P1     | 规则触发 → 阈值监控和通知                          | [#1594](https://github.com/YanChao001/serial-workbench/pull/1594) 修复更换方向或字段后沿用帧首确认、恢复读取或静音后失焦。已验[参数、通知和事件定位](./acceptance/automation.md#独立连续监测viz-14)。                                                                                                                                                     |
@@ -641,7 +641,8 @@
 | 工作台／分帧与协议定义 | P1 | 协议分帧 → 协议模板目录 | 矮窗筛选协议并进入工具，核对重置按钮、目标可见范围与返回筛选位置 | 已验 |
 | 工作台／脚本编辑与调试 | P0 | 工作台 → 运行脚本 → 确认、单步与继续 | 矮窗展开脚本源码并核对长会话目标，检查取消、焦点与零误执行 | 已验 |
 | 工作台／发送任务与自动化 | P0 | 命令序列 → 运行与凭据确认 | 矮窗查看多项模拟凭据引用与原序列预览，核对目标、返回焦点与零误重试 | 已验 |
-| 工作台／发送区 | P0 | 发送工具栏 → 发送凭据 | 矮窗直发使用长模拟引用，在丢回执和限写时核对原目标、查询与重试边界 | 待审 |
+| 工作台／发送区 | P0 | 发送工具栏 → 发送凭据 | 矮窗直发使用长模拟引用，在丢回执和限写时核对原目标、查询与重试边界 | 已验 |
+| 插件／插件视图与专业分析 | P1 | 配对端 → 插件视图加载与重开 | 窄短窗加载长标题插件，核对正文、语言切换、重试与关闭回焦 | 待审 |
 | 工作台／分帧与协议定义 | P1 | 协议字段 → 总线负载 | 窄窗选择帧率后明细首屏看不到帧率列，核对指标列位置、说明占用和横向滚动 | 已验 |
 | 插件／插件列表与详情 | P0 | 本地插件选取、安装与恢复 | 原生选择器取消安装与恢复 | 待环境 |
 | 工作台／测试套件与夹具 | P0 | 工作区菜单 → 离线录制夹具 → 创建、运行和导出 | 原生选择器取消夹具导出 | 待环境 |
