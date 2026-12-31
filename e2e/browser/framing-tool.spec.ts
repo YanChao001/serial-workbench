@@ -6650,6 +6650,19 @@ test("SLIP and DLE escape binary samples offline and locate bad escapes", async 
     .getByRole("option", { name: "#2 · Bytes [3, 7)", exact: true })
     .click();
   await expect(output).toHaveValue("C0 02");
+  await input.focus();
+  await input.press("Control+End");
+  await withComposition(page, async (compose) => {
+    await compose("DB");
+    await expect(output).toHaveValue("C0 02");
+    await expect(
+      dialog.getByRole("combobox", { name: en["workbench.escape.protocol"] }),
+    ).toBeDisabled();
+    await decode.scrollIntoViewIfNeeded();
+    await confirmWhilePressed(page, decode, () => compose(""));
+  });
+  await expect(input).toBeFocused();
+  await expect(output).toHaveValue("C0 02");
   await holdEnter(
     page,
     dialog.getByRole("button", { name: en["workbench.escape.locate"] }),
@@ -6971,6 +6984,88 @@ async function checkSampleTable(table: Locator) {
   expect(metrics.overflow).toBeLessThanOrEqual(1);
   expect(metrics.top).toBeGreaterThanOrEqual(-1);
   expect(metrics.cells).toBe(0);
+}
+
+for (const [tool, frame, selected] of [
+  ["dmx", "00 01\n80 FF", "FF"],
+  ["sbus", "0F " + "FF ".repeat(22) + "0D 00", "0D"],
+  ["midi", "F8 E0 00 40", "E0 00 40"],
+] as const) {
+  test(`HEX sample composition keeps byte locations (${tool})`, async ({
+    page,
+  }, info) => {
+    const language = tool === "midi" ? "en" : "zh";
+    const t = language === "en" ? en : zhCN;
+    await page.setViewportSize({ width: 420, height: 548 });
+    const dialog = await openProtocolCatalog(page, language);
+    const section = dialog.locator(`[data-protocol-tool="${tool}"]`);
+    await section.locator("summary").click();
+    const kind = tool === "midi" ? "midi" : "channels";
+    const input = section.getByRole("textbox", {
+      name: t[`workbench.${kind}.input`],
+    });
+    const parse = section.getByRole("button", {
+      name: t[`workbench.${kind}.parse`],
+    });
+    const label = t[`workbench.${kind}.example`];
+    const example = section.getByRole("button", { name: label });
+    const table = section.getByRole("table");
+    const locate = table.locator("tbody tr").last().getByRole("button");
+    await input.fill(frame);
+    await parse.click();
+    await expect(locate).toBeVisible();
+    const left = (control: Locator) =>
+      control.evaluate((el) => el.getBoundingClientRect().left);
+    expect(
+      Math.abs((await left(input)) - (await left(parse))),
+    ).toBeLessThanOrEqual(1);
+    for (const target of [parse, locate]) {
+      await input.focus();
+      await input.press("Control+Home");
+      await withComposition(page, async (compose) => {
+        await compose("xuan");
+        await expect(input).toHaveValue("xuan" + frame);
+        await expect(table).toBeVisible();
+        await expect(example).toBeDisabled();
+        await target.scrollIntoViewIfNeeded();
+        await confirmWhilePressed(page, target, () => compose(""));
+      });
+      await expect(input).toBeFocused();
+      await expect(input).toHaveValue(frame);
+      await expect(table).toBeVisible();
+      expect(
+        await input.evaluate((el: HTMLTextAreaElement) => el.selectionEnd),
+      ).toBe(0);
+    }
+    await locate.click();
+    expect(
+      await input.evaluate((el: HTMLTextAreaElement) =>
+        el.value.slice(el.selectionStart, el.selectionEnd),
+      ),
+    ).toBe(selected);
+    await input.press("Control+End");
+    await withComposition(page, async (compose, commit) => {
+      await compose("FF");
+      await example.scrollIntoViewIfNeeded();
+      await dialog.screenshot({ path: info.outputPath(tool + "-preedit.png") });
+      await confirmWhilePressed(page, example, () => commit(" 7F"));
+    });
+    await expect(input).toBeFocused();
+    await expect(input).toHaveValue(frame + " 7F");
+    await expect(table).toHaveCount(0);
+    const review = page.getByRole("dialog", { name: label, exact: true });
+    await expect(review).toBeHidden();
+    await example.click();
+    await expect(
+      review.getByRole("button", { name: t["common.cancel"] }),
+    ).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(example).toBeFocused();
+    await expect(input).toHaveValue(frame + " 7F");
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+  });
 }
 
 async function openChannelFrame(page: Page, protocol: "DMX512" | "S.Bus") {

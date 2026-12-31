@@ -513,6 +513,8 @@ Float32 写入拒绝溢出和舍入成零的非零输入。核对 `1e-50` 禁用
 
 ## DMX512 与 S.Bus（PROTO-04）
 
+[#1875](https://github.com/YanChao001/serial-workbench/pull/1875) 在 420 × 548 中文深色窗口运行 `HEX sample composition`。帧首选词期间按住解析或定位并取消候选，结果表、原文与光标位置不变。再次定位，DMX512 末通道选中 `FF`，S.Bus 数字通道选中 `0D`。按住示例时确认新增字节，旧结果失效，松手不覆盖。再点示例按 Esc 保留改动。解析按钮与输入框左边缘对齐，发送字节为零。
+
 [#1599](https://github.com/YanChao001/serial-workbench/pull/1599) 在 420 像素窗口查看第 512 个数据槽，按住 Enter 定位到 `AB`。S.Bus 第 18 通道定位到标志字节 `0D`。取消示例替换保留原值和结果，超限时选中多余输入。
 
 在目录选择协议，使用内置示例、粘贴 HEX 或导入已分好的单帧。点击通道行的字节按钮可定位原文。百分比按编码满量程计算，未做设备校准。两个模板均只读，不驱动设备。
@@ -524,6 +526,8 @@ Float32 写入拒绝溢出和舍入成零的非零输入。核对 `1e-50` 禁用
 
 ## MIDI 1.0 字节流（PROTO-04）
 
+[#1875](https://github.com/YanChao001/serial-workbench/pull/1875) 英文浅色窗口复验[HEX 样本选词与定位](#dmx512-与-sbusproto-04)。取消候选后仍能定位到最后一条消息的完整字节区间，确认编辑才清除旧表。
+
 [#1599](https://github.com/YanChao001/serial-workbench/pull/1599) 在窄窗同时核对范围、状态、通道、消息和数值。在消息下方整行展开 16127 字节的只读系统专用载荷，折叠后滚至第 256 条消息，按住 Enter 应定位末尾 `F8` 并保留整个输入。
 
 在协议模板目录搜索 MIDI 1.0，打开工具后点「使用 MIDI 示例」或从当前分帧页导入样本。离线输入原始字节，不带 MIDI 文件时间增量或 USB 包头。单次最多 16384 字节、256 条消息。按[消息类型](https://midi.org/summary-of-midi-1-0-messages)查看通道、状态和数据，系统专用消息（SysEx）可展开查看载荷。
@@ -533,6 +537,8 @@ Float32 写入拒绝溢出和舍入成零的非零输入。核对 `1e-50` 禁用
 - 用 `pnpm exec vitest run midi.test.ts` 和 `pnpm test:ui e2e/browser/framing-tool.spec.ts -g "MIDI 1.0|long framing results"` 复验。仅离线解读，不自动发送，不包含硬件接口或后台动作。
 
 ## SLIP 与 DLE（PROTO-04）
+
+[#1875](https://github.com/YanChao001/serial-workbench/pull/1875) 在 `SLIP and DLE` 中选中第二帧后输入候选字节，协议选择及解码暂不可用。按住解码并取消候选，保留第二帧输出 `C0 02`，定位仍指向 `DBDC 02 C0`。
 
 [#1599](https://github.com/YanChao001/serial-workbench/pull/1599) [分帧回归](../../e2e/browser/framing-tool.spec.ts)覆盖导入、取消和来源暂时不可用。Esc 返回选择框，导入 `DE AD` 后聚焦编辑框。按住 Enter 定位 SLIP 第二帧 `DBDC 02 C0` 时保留原文和选区。另验 DLE 双写还原 4096 字节、坏转义、缺尾和第 65537 个字符定位。
 

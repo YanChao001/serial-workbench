@@ -308,7 +308,7 @@
 | P2     | 协议分帧 → Modbus 报文与跟踪                       | [#1598](https://github.com/YanChao001/serial-workbench/pull/1598) 修复截断后误判匹配、旧快照条件不清。已验[报文与定位](./acceptance/protocols.md#modbus-报文模板proto-04proto-20)、[只读分析与撤权](./acceptance/protocols.md#多在途请求时序proto-09)。                                                                                                   |
 | P0     | 协议分帧 → SLIP 与 DLE 帧                          | [#1599](https://github.com/YanChao001/serial-workbench/pull/1599) 修复按住 Enter 定位时覆盖选中字节、导入后失焦。已验[坏转义、边界载荷、取消与保稿](./acceptance/protocols.md#slip-与-dleproto-04)。                                                                                                                                                      |
 | P2     | 协议分帧 → MIDI 1.0 字节流                         | [#1599](https://github.com/YanChao001/serial-workbench/pull/1599) 修复窄窗数值列不可见。已验[穿插实时字节、大报文、截断及按范围定位](./acceptance/protocols.md#midi-10-字节流proto-04)。                                                                                                                                                                  |
-| P2     | 协议分帧 → DMX512 和 S.Bus                         | [#1599](https://github.com/YanChao001/serial-workbench/pull/1599) 修复超长样本不定位、窄窗末列被裁。已验[末槽、数字通道、异常标志与换样本保护](./acceptance/protocols.md#dmx512-与-sbusproto-04)。                                                                                                                                                        |
+| P2     | 协议分帧 → DMX512 和 S.Bus                         | [#1599](https://github.com/YanChao001/serial-workbench/pull/1599) 已验末槽与数字通道。[#1875](https://github.com/YanChao001/serial-workbench/pull/1875) [选词保留定位、异常标志与换样本保护](./acceptance/protocols.md#dmx512-与-sbusproto-04)。                                                                                                          |
 | P2     | 协议分帧 → NMEA 0183                               | [#1600](https://github.com/YanChao001/serial-workbench/pull/1600) 修复超长截断后仍显示校验成功、原文字段被裁。已验[超限、混合报文和逐错定位](./acceptance/protocols.md#nmea-0183-报文模板proto-04)。                                                                                                                                                      |
 | P2     | 协议分帧或会话模板 → AT 响应                       | [#1600](https://github.com/YanChao001/serial-workbench/pull/1600) 修复命令和记录截断后仍分类、切换取消后失焦。已验[在途与上报、短信正文、双入口保稿](./acceptance/protocols.md#at-响应与主动上报模板proto-04)。                                                                                                                                           |
 | P2     | 协议字段 → 总线负载                                | [#1601](https://github.com/YanChao001/serial-workbench/pull/1601) 已验[切窗、表格、双缺口和来源失效](./acceptance/protocols.md#总线负载viz-10)。[#1854](https://github.com/YanChao001/serial-workbench/pull/1854) 折叠只响应一次回车。[#1855](https://github.com/YanChao001/serial-workbench/pull/1855) 缩窗保留指标列与选中行，统计口径按需查看。        |
@@ -636,7 +636,8 @@
 | 插件／插件列表与详情 | P0 | 本地插件选取、安装与恢复 | 在安装框选定来源并等待文件时取消，重开后核对来源、迟到结果、焦点与零误安装 | 已验 |
 | 工作台／测试套件与夹具 | P0 | 工作区菜单 → 离线录制夹具 → 创建、运行和导出 | 断言失败后取消导出副本，核对失败定位、焦点和导出请求次数 | 已验 |
 | 工作台／分帧与协议定义 | P0 | 协议模板 → 示例、跨模式载入和恢复模拟模型 | 编辑 AT 与 NMEA 报文时选词并载入示例，核对替换确认、取消回焦与零发送 | 已验 |
-| 工作台／分帧与协议定义 | P0 | 协议模板 → 示例、跨模式载入和恢复模拟模型 | 编辑 DMX512、S.Bus 和 MIDI 的 HEX 样本时选词，核对解析、载入示例与取消后的定位 | 待审 |
+| 工作台／分帧与协议定义 | P0 | 协议模板 → 示例、跨模式载入和恢复模拟模型 | 编辑 DMX512、S.Bus 和 MIDI 的 HEX 样本时选词，核对解析、载入示例与取消后的定位 | 已验 |
+| 工作台／分帧与协议定义 | P0 | 协议模板 → 示例、跨模式载入和恢复模拟模型 | 离线 Modbus 报文切换 HEX、JSON 与比对模式，复验着色、选词和跨模式替换 | 待审 |
 | 工作台／分帧与协议定义 | P1 | 协议字段 → 总线负载 | 窄窗选择帧率后明细首屏看不到帧率列，核对指标列位置、说明占用和横向滚动 | 已验 |
 | 插件／插件列表与详情 | P0 | 本地插件选取、安装与恢复 | 原生选择器取消安装与恢复 | 待环境 |
 | 工作台／测试套件与夹具 | P0 | 工作区菜单 → 离线录制夹具 → 创建、运行和导出 | 原生选择器取消夹具导出 | 待环境 |
