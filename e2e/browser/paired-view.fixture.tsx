@@ -162,7 +162,7 @@ function Fixture() {
         {opener && (
           <BrowserPluginView
             connection={connection}
-            view={{ ...view, opener }}
+            view={{ ...view, opener: { current: opener } }}
             onClose={() => open(null)}
           />
         )}
