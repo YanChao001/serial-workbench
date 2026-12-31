@@ -68,6 +68,8 @@ HTTP 监听器和配对浏览器 WebSocket 文件发送用例共用 [Virtual Ech
 
 ### 视图图表绑定（VIZ-12）
 
+[#1913](https://github.com/YanChao001/serial-workbench/pull/1913) [配置包导出与导入预览](../../e2e/browser/workspace-configuration.spec.ts)默认只显示图表通道与格式。展开后按需渲染仪表清单与着色定义，核对原文一致、窄窗不横溢、焦点可达，收起后卸载原文。
+
 在工作区选择视图，核对「实时图表绑定」旁的视图名。添加或编辑 JSON、YAML 字段定义，应用后选择 1–4 个数值通道并保存。移除绑定时核对通道，确认并保存，再次导出应省略该项。
 
 [编辑与取消](https://github.com/YanChao001/serial-workbench/pull/1495)可用 `pnpm test:ui e2e/browser/workspace-configuration.spec.ts` 复验。删除末尾括号后补回，输入应保留。超出 16,384 个 UTF-16 码元、缺少数值字段或遗漏仪表所用通道时禁止应用。按 Esc 后继续编辑应保留原文，放弃后重新打开仍是原绑定。替换只在应用后更新草稿，并保留仍匹配的通道。

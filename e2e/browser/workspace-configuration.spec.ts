@@ -1257,9 +1257,13 @@ test("exports a selected command and previews a configuration package before app
       exact: true,
     });
     const source = view.locator("pre");
-    await expect(source).toBeHidden();
+    await expect(source).toHaveCount(0);
     await summary.click();
-    await expect(source).toBeVisible();
+    await expect(
+      source.locator('[data-token="property"]').first(),
+    ).toBeVisible();
+    await source.focus();
+    await expect(source).toBeInViewport();
     if (channels === "voltage") {
       await view.getByText("Dashboard · 1", { exact: true }).click();
       await expect(
@@ -1273,7 +1277,11 @@ test("exports a selected command and previews a configuration package before app
     expect(
       await source.evaluate((node) => node.scrollWidth <= node.clientWidth),
     ).toBe(true);
+    await source.screenshot({
+      path: info.outputPath(`configuration-${channels}.png`),
+    });
     await summary.click();
+    await expect(source).toHaveCount(0);
   };
   await checkChart("voltage");
   const digest = contents.getByText(archiveSha256, { exact: true });

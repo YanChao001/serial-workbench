@@ -79,7 +79,7 @@ Ubuntu 手动 CI 在联网安装/构建后运行 `scripts/test-host-offline.mjs`
 
 - `cargo test --locked -p serial-workbench-mcp --test stdio_roundtrip native_node_mcp_protocol_draft_roundtrip -- --ignored` 用官方 SDK 发现随包工具，提交两字节样本，核对已完成操作的 `operation.input` 返回对应定义、格式和样本。
 - Host 的 `native_node_bundled_protocol_registers_on_first_start_and_restart` 覆盖 JSON、YAML、无效定义报告、无权读取及原插件结果。工作台组件测试核对同一会话跨代、运行中转为成功、重复投影、晚结果、用户编辑和采纳前撤权。
-- `pnpm test:ui e2e/browser/protocol-draft.spec.ts --workers=1` 从受控活动列表定位，核对样本值 42、窄窗口换行、两次读取、编辑器焦点与零发送。该用例使用受控回执，真实 MCP 与 Node 由上两项验证。
+- [#1913](https://github.com/YanChao001/serial-workbench/pull/1913) [从活动定位外部草案](../../e2e/browser/protocol-draft.spec.ts)，先核对 `00 2A` 和 `rpm` 读数 42。420 像素中文深色、620 像素英文浅色下键盘展开定义，检查 JSON 键、数字、字符串的实际颜色及原文换行。收起后采纳，核对两次读取、编辑器原文与焦点、零发送。[组件测试](../../src/features/workbench/protocol-field-preview.test.tsx)另验 YAML 缩进、过期结果及撤权。浏览器使用受控回执，真实 MCP 与 Node 由上两项验证。
 
 ### 受控高吞吐短测（PERF-01）
 

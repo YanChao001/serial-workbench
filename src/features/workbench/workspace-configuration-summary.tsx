@@ -1,4 +1,5 @@
 import { FieldColumnsSummary } from "./field-columns-summary";
+import { FieldDefinitionDetails } from "./field-definition-details";
 import { useId } from "react";
 import type {
   DashboardPage,
@@ -150,17 +151,17 @@ export function WorkspaceConfigurationSummary({
                   {viewFormat(view.sendMode, view.sendEncoding)}
                 </p>
                 {view.chart && (
-                  <details className="text-xs">
-                    <summary className="cursor-pointer">
-                      {t("workbench.chartEditor.summary")} ·{" "}
-                      {view.chart.fields.join(", ")} ·{" "}
-                      {view.chart.format.toUpperCase()}
-                    </summary>
+                  <FieldDefinitionDetails
+                    format={view.chart.format}
+                    definition={view.chart.definition}
+                    summary={
+                      t("workbench.chartEditor.summary") +
+                      " · " +
+                      view.chart.fields.join(", ")
+                    }
+                  >
                     <DashboardSummary pages={view.chart.pages} />
-                    <pre className="select-text whitespace-pre-wrap wrap-anywhere">
-                      {view.chart.definition}
-                    </pre>
-                  </details>
+                  </FieldDefinitionDetails>
                 )}
               </li>
             ))}
