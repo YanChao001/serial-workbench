@@ -18,7 +18,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useI18n } from "@/providers/i18n";
 import { useUnsavedWork } from "@/providers/unsaved-work";
 import { changedDraft, ProtocolDraftButton } from "./protocol-draft-button";
-import { useDraftInput } from "./use-draft-input";
+import { useDraftFields, useDraftInput } from "./use-draft-input";
 import { ProtocolFieldError } from "../../../packages/plugin-sdk/examples/reference-framing/protocol-fields";
 import {
   atLimits,
@@ -46,6 +46,10 @@ export default function AtTool({
   const [draft, setDraft] = useState(initial);
   const [result, setResult] = useState<ReturnType<typeof parseAtResponse>>();
   const [issue, setIssue] = useState<"text" | "command">();
+  const fields = useDraftFields<"command" | "text">(draft, (key, value) =>
+    change({ [key]: value }),
+  );
+  const commandInput = fields.textarea("command");
   useUnsavedWork({
     id,
     label: t("workbench.at.title"),
@@ -53,7 +57,10 @@ export default function AtTool({
       draft.command !== "" ||
       draft.text !== "" ||
       draft.format !== initial.format,
-    discard: () => change(initial),
+    discard: () => {
+      fields.reset();
+      change(initial);
+    },
     retainAfterUnmount: false,
   });
 
@@ -100,7 +107,7 @@ export default function AtTool({
         className="@container space-y-2"
         onSubmit={(event) => {
           event.preventDefault();
-          parse();
+          if (!fields.composing) parse();
         }}
       >
         <div className="grid gap-2 @lg:grid-cols-[minmax(10rem,1fr)_auto]">
@@ -109,11 +116,12 @@ export default function AtTool({
             <Textarea
               id={id + "-command"}
               ref={command}
-              rows={draft.command.includes("\n") ? 2 : 1}
+              rows={commandInput.value.includes("\n") ? 2 : 1}
               className="min-h-(--control-height) py-1 font-mono text-xs"
-              value={draft.command}
+              {...commandInput}
               onKeyDown={(event) => {
                 if (
+                  !fields.composing &&
                   !event.defaultPrevented &&
                   preventEditorEnter(event) &&
                   isInitialShortcutPress(event.nativeEvent) &&
@@ -124,9 +132,6 @@ export default function AtTool({
               spellCheck={false}
               aria-invalid={issue === "command"}
               aria-describedby={id + (issue === "command" ? "-error" : "-help")}
-              onChange={(event) =>
-                change({ command: event.currentTarget.value })
-              }
             />
           </label>
           <label
@@ -150,12 +155,11 @@ export default function AtTool({
           <Textarea
             ref={transcript}
             id={id + "-text"}
-            value={draft.text}
+            {...fields.textarea("text")}
             className="min-h-24 font-mono text-xs"
             spellCheck={false}
             aria-invalid={issue === "text"}
             aria-describedby={id + (issue === "text" ? "-error" : "-help")}
-            onChange={(event) => change({ text: event.currentTarget.value })}
           />
         </label>
         <p id={id + "-help"} className="text-xs text-muted-foreground">
@@ -178,10 +182,15 @@ export default function AtTool({
           </p>
         ) : null}
         <div className="flex flex-wrap gap-2">
-          <Button type="submit" disabled={!draft.text.trim()}>
+          <Button
+            type="submit"
+            {...fields.protect}
+            disabled={fields.composing || !draft.text.trim()}
+          >
             {t("workbench.at.parse")}
           </Button>
           <ProtocolDraftButton
+            composing={fields.composing}
             label={t("workbench.at.example")}
             destination={transcript}
             affected={[

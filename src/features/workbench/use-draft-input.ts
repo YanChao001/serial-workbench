@@ -113,9 +113,19 @@ export function useDraftFields<Key extends string>(
       }),
     };
   }
+  function textarea(key: Key) {
+    const { onChange, ...props } = field(key);
+    return {
+      ...props,
+      onChange(event: ChangeEvent<HTMLTextAreaElement>) {
+        onChange(event.currentTarget.value);
+      },
+    };
+  }
   const composing = candidate !== undefined;
   return {
     field,
+    textarea,
     composing,
     protect: composing && keepComposition,
     reset: useCallback(() => setCandidate(undefined), []),
