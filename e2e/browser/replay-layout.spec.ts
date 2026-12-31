@@ -8,6 +8,7 @@ import { auditAccessibility } from "./accessibility";
 import { pasteLines } from "./automation-hex";
 import {
   holdCompositionEnter,
+  holdEnter,
   repeatEnterAfterTab,
   withComposition,
 } from "./keyboard";
@@ -345,14 +346,18 @@ test("replay chart traces a compacted and filtered field to both original captur
         ],
       }),
     );
-  await dialog.getByText("Field chart", { exact: true }).click();
+  const chartTitle = dialog.getByText("Field chart", { exact: true });
+  await holdEnter(page, chartTitle);
+  await expect(chartTitle).toBeFocused();
   const chart = dialog.getByRole("region", {
     name: "Field chart",
     exact: true,
   });
   await chart.getByRole("button", { name: "Plot fields" }).click();
   await expect(chart.getByRole("status")).toHaveText("Frame 32 · 16 V");
-  await dialog.getByText("Bus load", { exact: true }).click();
+  const loadTitle = dialog.getByText("Bus load", { exact: true });
+  await holdEnter(page, loadTitle);
+  await expect(loadTitle).toBeFocused();
   const bus = dialog.getByRole("region", { name: "Bus load" });
   await expect(bus.getByText(/Clock capture-clock/)).toBeVisible();
   await expect(bus.getByText("Source gap", { exact: true })).toBeVisible();
@@ -367,13 +372,16 @@ test("replay chart traces a compacted and filtered field to both original captur
     /Rate unavailable/,
   );
   await bus.screenshot({ path: info.outputPath("replay-bus-gaps.png") });
-  await dialog.getByText("Bus load", { exact: true }).click();
+  await holdEnter(page, loadTitle);
+  await expect(bus).toBeHidden();
   const rules = dialog.getByText(en["workbench.anomalies.title"], {
     exact: true,
   });
-  await rules.click();
+  await holdEnter(page, rules);
+  await expect(rules).toBeFocused();
   const anomalies = rules.locator("..");
   const sequenceRule = anomalies.getByLabel(en["workbench.anomalies.sequence"]);
+  await expect(sequenceRule).toBeVisible();
   await sequenceRule.fill("voltage");
   await anomalies
     .getByRole("button", { name: en["workbench.anomalies.inspect"] })
@@ -393,10 +401,19 @@ test("replay chart traces a compacted and filtered field to both original captur
   );
   await expect(anomalies.getByRole("listitem")).toHaveCount(0);
   await anomalies.screenshot({ path: info.outputPath("anomaly-gaps.png") });
-  await rules.click();
+  await holdEnter(page, rules);
+  await expect(sequenceRule).toBeHidden();
+  await rules.press("Space");
+  await expect(sequenceRule).toHaveValue("voltage");
+  await expect(anomalies.getByRole("status")).toContainText(
+    "Intervals skipped due to gaps in source data · 1",
+  );
+  await rules.press("Enter");
   const drawn = chart.getByRole("img");
   await expect(drawn.locator("polyline")).toHaveCount(2);
-  await chart.getByText("Statistics", { exact: true }).click();
+  const statistics = chart.getByText("Statistics", { exact: true });
+  await holdEnter(page, statistics);
+  await expect(statistics).toBeFocused();
   const stat = (name: string) =>
     chart.getByText(name, { exact: true }).locator("+ dd");
   const missing = stat("Missing points");

@@ -3,6 +3,7 @@ import type {
   CaptureRecord,
   SessionSnapshot,
 } from "@serial-workbench/contracts";
+import { guardSummaryEnter } from "@/commands/guard-action-enter";
 import { OptionsSelect } from "@/components/options-select";
 import { Button } from "@/components/ui/button";
 import { useFormKeys } from "./use-form-keys";
@@ -160,7 +161,7 @@ export default function ReplayFieldChart({
   }
 
   return (
-    <div className="@container space-y-4">
+    <div className="@container space-y-4" onKeyDownCapture={guardSummaryEnter}>
       <form {...formKeys} onSubmit={analyze} className="space-y-3">
         <div className="grid gap-1">
           <label htmlFor={id + "-source"}>

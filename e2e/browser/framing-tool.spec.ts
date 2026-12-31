@@ -7805,8 +7805,11 @@ test("the workbench scans only visible receive data through the Host action and 
     path: testInfo.outputPath("protocol-byte-map.png"),
   });
 
-  await dialog.getByText("Field chart", { exact: true }).click();
+  const chartTitle = dialog.getByText("Field chart", { exact: true });
+  await holdEnter(page, chartTitle);
+  await expect(chartTitle).toBeFocused();
   const chart = dialog.getByRole("region", { name: "Field chart" });
+  await expect(chart).toBeVisible();
   await chart.getByRole("button", { name: "Plot fields" }).click();
   await chart.getByRole("slider", { name: "Frame cursor" }).focus();
   await chart.getByRole("slider", { name: "Frame cursor" }).press("Enter");
@@ -7959,7 +7962,9 @@ test("the workbench scans only visible receive data through the Host action and 
     "Events [4, 6) · bytes [7, 9)",
   );
   await chart.getByRole("button", { name: "Plot fields" }).click();
-  await chart.getByText("Statistics", { exact: true }).click();
+  const statistics = chart.getByText("Statistics", { exact: true });
+  await holdEnter(page, statistics);
+  await expect(statistics).toBeFocused();
   await expect(chart.getByText("1 / 1 (100%)", { exact: true })).toBeVisible();
   await expect(
     chart
@@ -8166,8 +8171,11 @@ test("bus load marks earlier windows as uncovered after moving to the next frame
     name: en["workbench.framing.next"],
   });
   await expect(next).toBeVisible();
-  await dialog.getByText("Bus load", { exact: true }).click();
+  const loadTitle = dialog.getByText("Bus load", { exact: true });
+  await holdEnter(page, loadTitle);
+  await expect(loadTitle).toBeFocused();
   const bus = dialog.getByRole("region", { name: "Bus load" });
+  await expect(bus).toBeVisible();
   const row = (range: string) =>
     bus.getByRole("row").filter({
       has: page.getByRole("rowheader", { name: range, exact: true }),
@@ -8248,6 +8256,18 @@ test("bus load marks earlier windows as uncovered after moving to the next frame
   await expect(row("200–210")).toHaveAttribute("aria-current", "true");
   await expect(row("200–210")).toBeInViewport();
   await dialog.screenshot({ path: info.outputPath("bus-anchor.png") });
+  await holdEnter(page, loadTitle);
+  await expect(bus).toBeHidden();
+  await expect(loadTitle).toBeFocused();
+  await loadTitle.press("Space");
+  await expect(interval).toHaveText("10 ms");
+  await expect(metric).toHaveText("Frames/s");
+  await expect(bars.nth(20)).toHaveAttribute("aria-pressed", "true");
+  await expect(row("200–210")).toHaveAttribute("aria-current", "true");
+  await bus
+    .getByRole("group", { name: "Bus load", exact: true })
+    .scrollIntoViewIfNeeded();
+  await expect(row("200–210")).toBeInViewport();
   await bars.first().press("End");
   await expect(bars.last()).toBeFocused();
   await expect(bars.last()).toHaveAccessibleName(/Rate unavailable/);

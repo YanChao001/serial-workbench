@@ -38,6 +38,12 @@ export function guardActionEnter(event: KeyboardEvent<HTMLElement>) {
     event.preventDefault();
 }
 
+// 只处理折叠标题自身的回车，保留内容区输入和嵌套控件各自的按键行为。
+export function guardSummaryEnter(event: KeyboardEvent<HTMLElement>) {
+  if (event.target instanceof HTMLElement && event.target.matches("summary"))
+    guardActionEnter(event);
+}
+
 // 弹窗/菜单移焦后，长按的后续事件可能落在新按钮上。只拦截操作控件，保留输入和方向键。
 export function guardControlActivation(event: KeyboardEvent<HTMLElement>) {
   if (
