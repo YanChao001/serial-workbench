@@ -11,6 +11,7 @@ import {
 } from "./keyboard";
 import { expect, test, type Page } from "@playwright/test";
 import {
+  fixtureDevice,
   publishSessionChange,
   seedWorkbenchFixture,
   waitForAutomationCancellation,
@@ -467,6 +468,132 @@ test("scheduled send discards late approval across TX gates and protocol leases"
   await expect.poll(starts).toBe(1);
 });
 
+test("scheduled send keeps the original task across same-name sessions and late cancellation", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 960, height: 640 });
+  await seedWorkbenchFixture(page, {
+    automation: {
+      action: builtinAction,
+      state: "held",
+      delayFirstCancellationReply: true,
+    },
+    secondDevice: { ...fixtureDevice, deviceId: "peer-device" },
+  });
+  await page.goto("./#/");
+  const first = "Virtual serial · device";
+  const peer = "Virtual serial · peer-device";
+  const open = async (port: string) =>
+    page.getByRole("button", { name: "Open " + port, exact: true }).click();
+  await open(first);
+  const dialog = await openSchedule(page);
+  const input = dialog.getByRole("textbox", { name: "Bytes to send (HEX)" });
+  const retry = dialog.getByRole("button", { name: "Check task again" });
+  const stop = dialog.getByRole("button", { name: "Stop scheduled send" });
+  const status = dialog.getByRole("status");
+  await input.fill("CA FE");
+  await page.evaluate(() => {
+    window.workbenchFixture.denyAutomationObservation = true;
+  });
+  await dialog.getByRole("button", { name: "Start scheduled send" }).click();
+  await expect(retry).toBeEnabled();
+  await expect(dialog.getByText("Destination " + first)).toBeVisible();
+  const close = async () => {
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+  };
+  await close();
+  await page
+    .getByRole("combobox", { name: "Choose device", exact: true })
+    .click();
+  await page.getByRole("option", { name: peer, exact: true }).click();
+  await open(peer);
+  await openSchedule(page);
+  const checkPeer = async () => {
+    await expect(dialog.getByText("Destination " + peer)).toBeVisible();
+    await expect(input).toBeEnabled();
+    await expect(retry).toBeHidden();
+    await expect(stop).toBeHidden();
+    await expect(dialog).not.toContainText("fixture-repeat");
+  };
+  await checkPeer();
+  await close();
+  const switchTo = async (port: string) => {
+    await page.getByRole("tab", { name: port, exact: true }).click();
+    await openSchedule(page);
+  };
+  await switchTo(first);
+  await page.setViewportSize({ width: 375, height: 420 });
+  await expect(retry).toBeEnabled();
+  await expect(retry).toBeFocused();
+  const destination = "Destination " + first + " · session generation 1";
+  for (const button of [retry, stop])
+    await expect(button).toHaveAccessibleDescription(destination);
+  await expect(
+    dialog.getByRole("button", { name: "Start scheduled send" }),
+  ).toBeHidden();
+  await dialog.screenshot({ path: info.outputPath("same-name-recheck.png") });
+  expect((await retry.boundingBox())!.y).toBeCloseTo(
+    (await stop.boundingBox())!.y,
+    0,
+  );
+  await expect(dialog.getByText("Destination " + first)).toBeInViewport({
+    ratio: 1,
+  });
+  await expect(stop).toBeInViewport({ ratio: 1 });
+  await page.evaluate(() => {
+    window.workbenchFixture.denyAutomationObservation = false;
+  });
+  await retry.press("Enter");
+  await expect(status).toContainText("1 of 5 rounds confirmed");
+  await stop.press("Enter");
+  await waitForAutomationCancellation(page, "fixture-repeat");
+  const held = () =>
+    page.evaluate(() => window.workbenchFixture.automationCancelReplyHeld);
+  await expect.poll(held).toBe(true);
+  await expect(status).toContainText("Waiting for Host to stop");
+  await close();
+  await page.setViewportSize({ width: 960, height: 640 });
+  await switchTo(peer);
+  await checkPeer();
+  await input.fill("BB");
+  await expect(
+    dialog.getByRole("button", { name: "Start scheduled send" }),
+  ).toHaveAccessibleDescription(
+    "Destination " + peer + " · session generation 1",
+  );
+  await page.evaluate(() => {
+    window.workbenchFixture.finishAutomationCancellation();
+    window.workbenchFixture.releaseAutomationCancelReply();
+  });
+  await expect.poll(held).toBe(false);
+  await checkPeer();
+  await expect(dialog.getByRole("alert")).toHaveCount(0);
+  await expect(input).toHaveValue("BB");
+  await expect(input).toBeFocused();
+  await dialog.screenshot({ path: info.outputPath("same-name-peer.png") });
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Discard and continue" }).click();
+  await expect(dialog).toBeHidden();
+  await switchTo(first);
+  await retry.press("Enter");
+  await expect(status).toContainText("Host confirmed that the task stopped.");
+  await expect(input).toBeEnabled();
+  const calls = await page.evaluate(
+    (actionId) =>
+      window.workbenchFixture.invocations
+        .filter(
+          (c) => c.actionId === actionId || c.actionId === "operation.cancel",
+        )
+        .map((c) => [c.actionId, c.target.id]),
+    builtinRepeatSendAction,
+  );
+  expect(calls).toEqual([
+    [builtinRepeatSendAction, "session"],
+    ["operation.cancel", "fixture-repeat"],
+  ]);
+});
+
 test("scheduled send recovers the accepted task on reopening and waits for actual cancellation", async ({
   page,
 }) => {
@@ -560,7 +687,7 @@ test("a lost scheduled send observation blocks restarting across reopen and rech
   await expect(dialog.getByRole("status")).toContainText(
     /not authorized|permissions/i,
   );
-  await expect(start).toBeDisabled();
+  await expect(start).toBeHidden();
   await expect(retry).toBeEnabled();
   const status = dialog.getByRole("status");
   const target = dialog.getByText(/Destination Virtual serial/);

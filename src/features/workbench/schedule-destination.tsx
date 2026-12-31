@@ -2,9 +2,11 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type ComponentProps,
   type ReactNode,
   type RefObject,
 } from "react";
+import { Button } from "@/components/ui/button";
 import { GuardedActionButton } from "./guarded-action-button";
 import { keepComposition } from "./use-draft-input";
 import { useI18n, type DictKey } from "@/providers/i18n";
@@ -67,6 +69,49 @@ export function ScheduleStartButton({
     >
       {children}
     </GuardedActionButton>
+  );
+}
+
+// 任务状态未明时，重查替代无法使用的启动按钮。终态已知时，可独立重读报告。
+export function ScheduleActions({
+  busy,
+  recheck,
+  stop,
+  ...start
+}: ComponentProps<typeof ScheduleStartButton> & {
+  busy: boolean;
+  recheck?: { label: string; onClick: () => void };
+  stop?: { label: string; onClick: () => void; disabled: boolean };
+}) {
+  return (
+    <div className="flex min-w-0 flex-wrap items-start justify-end gap-2 [&>button]:h-auto [&>button]:min-h-(--control-height) [&>button]:max-w-full [&>button]:py-1 [&>button]:whitespace-normal">
+      {(!busy || !recheck) && (
+        <ScheduleStartButton {...start} disabled={busy || start.disabled} />
+      )}
+      {recheck && (
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          aria-describedby={start.destinationId}
+          onClick={recheck.onClick}
+        >
+          {recheck.label}
+        </Button>
+      )}
+      {stop && (
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          aria-describedby={start.destinationId}
+          disabled={stop.disabled}
+          onClick={stop.onClick}
+        >
+          {stop.label}
+        </Button>
+      )}
+    </div>
   );
 }
 

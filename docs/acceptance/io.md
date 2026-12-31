@@ -173,6 +173,8 @@ IO-12 和 TERM-10 共用 Host 的 `transfer.paste`。在可写会话的接收区
 
 ## 定时与循环发送（IO-09）
 
+[#1891](https://github.com/YanChao001/serial-workbench/pull/1891) 在[同名会话](../../e2e/browser/repeat-send.spec.ts)中用第一个设备提交一次 `CA FE`，进度读取失败后切到第二个设备，不能查询或停止第一个任务。返回原会话，375 × 420 下焦点落在重查，重查与停止同排，辅助说明都含设备与会话代次。重查后请求停止，切到第二个设备输入 `BB`，迟到的停止错误不改草稿、焦点和状态。只有原会话能查到停止终态，主机只收到一次启动和一次停止。
+
 [#1863](https://github.com/YanChao001/serial-workbench/pull/1863) 用 `scheduled send keeps confirmed` 在 `01 02` 后输入候选 ` FF`，每轮预览保持 2 B，输入框不移动。选词时按住启动、载入草稿再确认，松手不请求授权也不覆盖编辑。接收条件取消选词不展开超时。重新启动才提交 `01 02 FE` 和 250 ms 周期。
 
 [#1708](https://github.com/YanChao001/serial-workbench/pull/1708) [按住开始期间改稿](./automation.md#按住启动期间改稿)取消旧按压。[定时发送组件](../../src/features/workbench/repeat-send-tool.test.tsx)同时验证仅接收游标从 1 推进到 27 时原按钮保持可用，松手提交一次，沿用原发送内容并使用游标 27。

@@ -11,10 +11,7 @@ import {
   type Operation,
 } from "@serial-workbench/contracts";
 import { formatHex } from "@serial-workbench/host-client";
-import {
-  ScheduleDestination,
-  ScheduleStartButton,
-} from "./schedule-destination";
+import { ScheduleActions, ScheduleDestination } from "./schedule-destination";
 import { ScheduleStatus } from "./schedule-status";
 import {
   guardActionEnter,
@@ -649,46 +646,41 @@ export function CalendarScheduleTool({
             )
           )}
         </ScheduleStatus>
-        <div className="flex min-w-0 flex-wrap items-start justify-end gap-2 [&>button]:h-auto [&>button]:min-h-(--control-height) [&>button]:max-w-full [&>button]:py-1 [&>button]:whitespace-normal">
-          <ScheduleStartButton
-            inputs={[draft]}
-            composing={composing}
-            access={access}
-            actionId={actionId}
-            restriction={restriction}
-            destinationId={workId + "-destination"}
-            onInterrupt={() => setChanged(true)}
-            onClick={() => void start()}
-            disabled={!prepared.params || busy}
-          >
-            {t("calendar.arm")}
-          </ScheduleStartButton>
-          {canStop ? (
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={phase === "stopQueued" || (!phase && stopping)}
-              onClick={stop}
-            >
-              {t("calendar.stop")}
-            </Button>
-          ) : null}
-          {!phase && observationFailed ? (
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={() => {
-                statusRegion.current?.focus({ preventScroll: true });
-                setSettlement(undefined);
-                setRetry((value) => value + 1);
-              }}
-            >
-              {t("calendar.checkAgain")}
-            </Button>
-          ) : null}
-        </div>
+        <ScheduleActions
+          inputs={[draft]}
+          composing={composing}
+          access={access}
+          actionId={actionId}
+          restriction={restriction}
+          destinationId={workId + "-destination"}
+          onInterrupt={() => setChanged(true)}
+          onClick={() => void start()}
+          disabled={!prepared.params}
+          busy={busy}
+          recheck={
+            !phase && observationFailed
+              ? {
+                  label: t("calendar.checkAgain"),
+                  onClick: () => {
+                    statusRegion.current?.focus({ preventScroll: true });
+                    setSettlement(undefined);
+                    setRetry((value) => value + 1);
+                  },
+                }
+              : undefined
+          }
+          stop={
+            canStop
+              ? {
+                  label: t("calendar.stop"),
+                  onClick: stop,
+                  disabled: phase === "stopQueued" || (!phase && stopping),
+                }
+              : undefined
+          }
+        >
+          {t("calendar.arm")}
+        </ScheduleActions>
       </div>
     </section>
   );
