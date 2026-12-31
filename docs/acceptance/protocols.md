@@ -247,6 +247,8 @@ Windows 本机的隔离 HTTPS 用例安装了签发工具输出的原始 ZIP，�
 
 ## 协议学习模式（PROTO-12、FUT-05）
 
+[#1901](https://github.com/YanChao001/serial-workbench/pull/1901) [候选依据表](../../e2e/browser/protocol-learning.spec.ts)核对 420 px 中文实时分帧、1240 px 英文分帧和 360 px 英文回放。回放的 3、4、5 字节帧分别显示 `01`、`02`、`03`，同列对齐，定位按钮与数值同行。编辑 5 字节草案后定位首帧，Esc 保留草案并回到首行定位按钮，明确放弃后选中 `01`，零导出、零发送。
+
 [#1824](https://github.com/YanChao001/serial-workbench/pull/1824) [草案编辑与导出](../../e2e/browser/protocol-learning.spec.ts)。420 × 610 中文深色和 1240 × 760 英文浅色下，旧版在字段名选词时点保存会导出 `ceshi_header`。现用 Chromium 受控组字，按住保存后确认、按住丢弃后取消，均保留焦点与草案，零导出。独立保存才导出含 `serial_header` 的原文。组字期间显示原生文本，结束后恢复 JSON 语法色。撤销丢弃后核对反向选区、来源及着色层滚动。系统输入法和原生保存窗口另验。
 
 [#1819](https://github.com/YanChao001/serial-workbench/pull/1819) [候选与草案换样](../../e2e/browser/protocol-learning.spec.ts)先用帧 1、3、4 编辑草案，切换帧头与帧尾候选，再用内容相同的帧 2 替换帧 1。新证据与候选显示帧 2、3、4，编辑区和撤销恢复的草案仍标明帧 1、3、4 及原推断来源。保存只导出编辑正文，不发送数据。[权限回归](../../src/features/workbench/protocol-learning-tool.test.tsx)核对撤权隐藏来源、恢复权限保留手改文本，分帧条件变更后标明先前扫描。
