@@ -14,7 +14,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useI18n } from "@/providers/i18n";
 import { useUnsavedWork } from "@/providers/unsaved-work";
 import { changedDraft, ProtocolDraftButton } from "./protocol-draft-button";
-import { useDraftInput } from "./use-draft-input";
+import { useDraftFields, useDraftInput } from "./use-draft-input";
 import { ProtocolFieldError } from "../../../packages/plugin-sdk/examples/reference-framing/protocol-fields";
 import {
   nmeaLimits,
@@ -36,11 +36,15 @@ export default function NmeaTool() {
   );
   const errors = result?.lines.filter((entry) => entry.status === "invalid");
   const limitExceeded = text.length > nmeaLimits.text;
+  const fields = useDraftFields({ text }, (_, value) => changeText(value));
   useUnsavedWork({
     id,
     label: t("workbench.nmea.title"),
     dirty: text !== "",
-    discard: () => changeText(""),
+    discard: () => {
+      fields.reset();
+      changeText("");
+    },
     retainAfterUnmount: false,
   });
 
@@ -52,6 +56,7 @@ export default function NmeaTool() {
 
   function parse(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (fields.composing) return;
     try {
       const parsed = parseNmeaText(text);
       setIssue(false);
@@ -103,8 +108,7 @@ export default function NmeaTool() {
             className="min-h-24 font-mono text-xs"
             aria-describedby={id + (issue ? "-error" : "-help")}
             aria-invalid={issue}
-            value={text}
-            onChange={(event) => changeText(event.currentTarget.value)}
+            {...fields.textarea("text")}
             spellCheck={false}
           />
         </label>
@@ -123,10 +127,15 @@ export default function NmeaTool() {
           </p>
         ) : null}
         <div className="flex flex-wrap gap-2">
-          <Button type="submit" disabled={!text.trim()}>
+          <Button
+            type="submit"
+            {...fields.protect}
+            disabled={fields.composing || !text.trim()}
+          >
             {t("workbench.nmea.parse")}
           </Button>
           <ProtocolDraftButton
+            composing={fields.composing}
             label={t("workbench.nmea.example")}
             destination={textarea}
             affected={[

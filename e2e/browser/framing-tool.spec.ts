@@ -7257,6 +7257,89 @@ test("DMX512 and S.Bus keep separate samples when switching tools in a dark narr
   );
 });
 
+for (const protocol of ["at", "nmea"] as const) {
+  test(`offline sample composition preserves the last parse (${protocol})`, async ({
+    page,
+  }, info) => {
+    const at = protocol === "at";
+    const t = at ? zhCN : en;
+    await page.setViewportSize({ width: 420, height: 550 });
+    await seedWorkbenchFixture(page, {
+      language: at ? "zh" : "en",
+      theme: at ? "dark" : "light",
+    });
+    await page.goto("./#/");
+    await page.getByRole("button", { name: t["workbench.tools.more"] }).click();
+    await page
+      .getByRole("menuitem", { name: t["workbench.tools.framing"] })
+      .click();
+    const dialog = page.getByRole("dialog", {
+      name: t["workbench.tools.framing"],
+    });
+    await dialog
+      .getByText(t[`workbench.${protocol}.title`], { exact: true })
+      .click();
+    const label = t[`workbench.${protocol}.example`];
+    const sample = dialog.getByRole("button", { name: label, exact: true });
+    const parse = dialog.getByRole("button", {
+      name: t[`workbench.${protocol}.parse`],
+      exact: true,
+    });
+    const report = dialog.getByRole("region", {
+      name: t[`workbench.${protocol}.results`],
+    });
+    const textLabel = at ? t["workbench.at.text"] : t["workbench.nmea.input"];
+    const text = dialog.getByRole("textbox", { name: textLabel, exact: true });
+    await sample.click();
+    await parse.click();
+    await expect(report).toBeVisible();
+    const before = await report.innerText();
+    const original = await text.inputValue();
+    for (const field of at
+      ? [dialog.getByRole("textbox", { name: t["workbench.at.command"] }), text]
+      : [text]) {
+      const value = await field.inputValue();
+      await field.focus();
+      await field.press("Control+End");
+      await withComposition(page, async (compose) => {
+        await compose("xuan");
+        await expect(field).toHaveValue(value + "xuan");
+        await expect(report).toBeVisible();
+        await expect(sample).toBeDisabled();
+        await parse.scrollIntoViewIfNeeded();
+        await confirmWhilePressed(page, parse, () => compose(""));
+      });
+      await expect(field).toBeFocused();
+      await expect(field).toHaveValue(value);
+      expect(await report.innerText()).toBe(before);
+    }
+    await withComposition(page, async (compose, commit) => {
+      await compose("xuan");
+      await sample.scrollIntoViewIfNeeded();
+      await confirmWhilePressed(page, sample, () => commit("选"));
+    });
+    await expect(text).toBeFocused();
+    await expect(text).toHaveValue(original + "选");
+    await expect(report).toHaveCount(0);
+    const review = page.getByRole("dialog", { name: label, exact: true });
+    await expect(review).toBeHidden();
+    await sample.click();
+    await expect(
+      review.getByRole("button", { name: t["common.cancel"] }),
+    ).toBeFocused();
+    await expect(review).toContainText(textLabel);
+    await review.screenshot({
+      path: info.outputPath(protocol + "-confirm.png"),
+    });
+    await page.keyboard.press("Escape");
+    await expect(sample).toBeFocused();
+    await expect(text).toHaveValue(original + "选");
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+  });
+}
+
 test("NMEA verifies mixed samples and locates raw fields and checksum errors", async ({
   page,
 }, info) => {
