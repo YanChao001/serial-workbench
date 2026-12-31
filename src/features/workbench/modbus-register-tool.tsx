@@ -109,6 +109,7 @@ export default function ModbusRegisterTool({
   const [writeAddress, setWriteAddress] = useState<string>();
   const [writeValue, setWriteValue] = useState("");
   const writeValueInput = useRef<HTMLInputElement>(null);
+  const returnCell = useRef<HTMLButtonElement>(null);
   const reviewTrigger = useRef<HTMLButtonElement>(null);
   const writeGroup = useRef<HTMLFieldSetElement>(null);
   const reviewReturn = useRef<HTMLElement>(null);
@@ -206,6 +207,7 @@ export default function ModbusRegisterTool({
     !!last?.result.words && !last.write && (watchingPeer || !action.error);
   // 同一会话可能换到同名设备，不能把旧设备的写入值和仪表范围带过去。
   useLayoutEffect(() => {
+    returnCell.current = null;
     setWriteAddress(undefined);
     setWriteValue("");
     setLimits(undefined);
@@ -827,6 +829,7 @@ export default function ModbusRegisterTool({
                 composing={composing}
                 onOpenChange={toggle("write")}
                 keepTarget
+                returnCell={returnCell}
                 onOpen={() => writeValueInput.current?.focus()}
               >
                 {editor}
@@ -907,7 +910,8 @@ export default function ModbusRegisterTool({
                   )}
                   selected={editing ? targetAddress : undefined}
                   disabled={action.busy}
-                  onEdit={(address) => {
+                  onEdit={(address, cell) => {
+                    if (!panel) returnCell.current = cell;
                     selectAddress(address);
                     if (editing) writeValueInput.current?.focus();
                     else setPopup("write");
