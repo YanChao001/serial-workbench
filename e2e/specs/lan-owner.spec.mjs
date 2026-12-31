@@ -74,9 +74,18 @@ async function checkSharingRevision(caller, session) {
   try {
     await browser.switchToWindow(other);
     await ready("secondary");
+    await activateWindow(other, "secondary");
+    assert.deepEqual(await liveSession(), session);
     await openDeepLink("/settings?focus=lanAccess");
     await click(button("Manage sharing"));
+    await input().waitForDisplayed();
     await click(edit());
+    await byText(
+      "bdi",
+      caller.hostId,
+      "//*[@role='dialog']",
+    ).waitForDisplayed();
+    await browser.saveScreenshot(evidence("secondary-sharing.png"));
     await chooseAccess("View only");
     await click(dialogButton("Save sharing"));
     await dialogButton("Save sharing").waitForExist({ reverse: true });
@@ -102,6 +111,12 @@ async function checkSharingRevision(caller, session) {
     await activateWindow(other, "secondary");
     await browser.keys(Key.Escape);
     await $("[role=dialog]").waitForExist({ reverse: true });
+  } catch (error) {
+    // 先保留当前窗口。清理回到主窗口后，通用失败截图会丢失副窗口现场。
+    await browser
+      .saveScreenshot(evidence("sharing-failure.png"))
+      .catch(() => {});
+    throw error;
   } finally {
     await activateWindow(main, "main");
     await nativeValue("plugin:window|close", { label: "secondary" });
