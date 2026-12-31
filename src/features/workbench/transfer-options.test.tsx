@@ -621,12 +621,14 @@ it("surfaces the next running operation without binding it to an older source or
     state: "running" as const,
   };
   const completed = { ...accepted, revision: "2", state: "succeeded" as const };
-  const next = { ...accepted, operationId: "second" };
+  const next = { ...accepted, operationId: "second", actorId: "peer" };
   const cancel = vi.fn().mockResolvedValue(undefined);
   const props = {
     target,
     watchActions: allowControlActions,
     contextKey: "raw",
+    actorId: accepted.actorId,
+    destination: "Virtual serial",
     labels: toolLabels,
     writeWaitMs: "1000",
     pickSource: async () => selectedFile,
@@ -638,7 +640,8 @@ it("surfaces the next running operation without binding it to an older source or
   await user.click(screen.getByRole("button", { name: "Select source" }));
   await waitFor(() => expect(sendButton()).toBeEnabled());
   await user.click(sendButton());
-  await screen.findByText("first");
+  await screen.findByText(toolLabels.operationText.thisClient);
+  expect(screen.queryByText("first")).toBeNull();
   ui.rerender(<TransferOptions {...props} operations={[completed]} />);
   expect(
     screen.getByText(toolLabels.operationText.states.succeeded),
@@ -648,13 +651,16 @@ it("surfaces the next running operation without binding it to an older source or
     screen.getByText(toolLabels.operationText.states.succeeded),
   ).toBeVisible();
   ui.rerender(<TransferOptions {...props} operations={[completed, next]} />);
-  expect(screen.getByText("second")).toBeVisible();
+  expect(screen.getByText(toolLabels.operationText.otherClient)).toBeVisible();
+  expect(screen.queryByText("second")).toBeNull();
   expect(screen.queryByText(selectedFile.name)).not.toBeInTheDocument();
   expect(
     screen.queryByRole("button", { name: "Send file" }),
   ).not.toBeInTheDocument();
   const stop = screen.getByRole("button", { name: toolLabels.cancel });
   await waitFor(() => expect(stop).toBeEnabled());
+  expect(stop).toHaveAccessibleDescription(/Other client.*Virtual serial/);
+  expect(stop).not.toHaveAccessibleDescription(new RegExp(selectedFile.name));
   await user.click(stop);
   expect(cancel).toHaveBeenCalledExactlyOnceWith(next, expect.any(AbortSignal));
   ui.rerender(
@@ -663,7 +669,7 @@ it("surfaces the next running operation without binding it to an older source or
       operations={[completed, { ...next, state: "cancelled", revision: "2" }]}
     />,
   );
-  expect(screen.getByText("second")).toBeVisible();
+  expect(screen.getByText(toolLabels.operationText.otherClient)).toBeVisible();
   expect(
     screen.getByText(toolLabels.operationText.states.cancelled),
   ).toBeVisible();

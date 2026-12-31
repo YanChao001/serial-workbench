@@ -319,6 +319,7 @@ export default function TransferPanel({
         watchActions={watchActions}
         target={target}
         contextKey={key}
+        actorId={connection?.attachment.actorId}
         destination={destination}
         labels={labels}
         writeWaitMs={sendWaitMs(

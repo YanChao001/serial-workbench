@@ -5,7 +5,11 @@ import { operation } from "../../src/features/workbench/test-fixtures";
 import { auditAccessibility } from "./accessibility";
 import { repeatEnterAfterTab } from "./keyboard";
 import { holdWorkbenchChunk } from "./hold-workbench-chunk";
-import { openProtocolTransfer, transferFile } from "./file-transfer.fixture";
+import {
+  openProtocolTransfer,
+  showProtocolTransfer,
+  transferFile,
+} from "./file-transfer.fixture";
 import {
   holdNextFile,
   publishSessionChange,
@@ -75,6 +79,10 @@ for (const change of ["source", "length", "rate"] as const) {
         ),
       );
     await dialog.getByRole("button", { name: "Select source file" }).click();
+    // 先等首个文件完成选取，避免下一次拖放的延迟应答拦住初始选择器。
+    await expect(dialog.getByLabel("Source file", { exact: true })).toHaveValue(
+      "payload.bin",
+    );
     const replacement =
       change === "source"
         ? await holdNextFile(
@@ -1120,6 +1128,58 @@ for (const zh of [false, true]) {
   });
 }
 
+test("reopened raw transfer keeps uncertain bytes visible after a folded transfer stops", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 420, height: 540 });
+  const dialog = await openProtocolTransfer(page, {
+    language: "zh",
+    theme: "dark",
+    watchOperations: true,
+    transferSource: transferFile("fixed-source", "payload.bin", "10"),
+  });
+  await dialog.getByRole("button", { name: "选择源文件" }).click();
+  await dialog.getByRole("button", { name: "发送文件", exact: true }).click();
+  const bar = dialog.getByRole("progressbar", { name: "传输进度" });
+  await expect(bar).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "放弃并继续" }).click();
+  await expect(dialog).toBeHidden();
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        window.workbenchFixture.setTransferProgress("4", "1", "running", "6"),
+      ),
+    )
+    .toBeGreaterThan(0);
+  await showProtocolTransfer(page, true);
+  await expect(bar).toHaveAttribute("aria-valuetext", "4 B / 10 B");
+  const stop = dialog.getByRole("button", { name: "取消", exact: true });
+  await expect(stop).toHaveAccessibleDescription(/当前窗口.*Virtual serial/);
+  await expect(stop).not.toHaveAccessibleDescription(/payload.bin/);
+  const header = dialog.locator("summary").filter({ hasText: "当前窗口" });
+  await header.press("Enter");
+  await expect(bar).toBeHidden();
+  await expect(header).toContainText("结果未知字节 1 B");
+  await page.evaluate(() =>
+    window.workbenchFixture.setTransferProgress("4", "1", "cancelled", "6"),
+  );
+  await expect(header).toContainText("已停止");
+  await expect(bar).toBeVisible();
+  await expect(dialog.getByLabel("结果未知字节")).toHaveText("1 B");
+  await expect(stop).toHaveCount(0);
+  await dialog.screenshot({ path: info.outputPath("raw-uncertain.png") });
+  expect(
+    await page.evaluate(() =>
+      window.workbenchFixture.invocations
+        .filter((call) =>
+          ["transfer.file", "operation.cancel"].includes(call.actionId),
+        )
+        .map((call) => call.actionId),
+    ),
+  ).toEqual(["transfer.file"]);
+});
+
 test("file transfer follows Host byte evidence and explicitly cancels the same operation", async ({
   page,
 }) => {
@@ -1145,9 +1205,18 @@ test("file transfer follows Host byte evidence and explicitly cancels the same o
   await expect(dialog.getByLabel("Source bytes read")).toHaveText("6 B");
   const summary = dialog
     .locator("summary")
-    .filter({ hasText: "fixture-file-transfer" });
+    .filter({ has: page.getByRole("status") });
+  await expect(summary).not.toContainText("fixture-file-transfer");
+  await expect(summary).toContainText("This window");
   await summary.press("Enter");
   await expect(bar).toBeHidden();
+  await expect(summary).toContainText("4 B / 10 B");
+  await expect(summary).toContainText("Bytes with unknown outcome");
+  await expect(summary).toContainText("1 B");
+  await expect(
+    dialog.getByRole("button", { name: "Cancel", exact: true }),
+  ).toHaveAccessibleDescription(/This window.*payload.bin.*Virtual serial/);
+  await dialog.screenshot({ path: test.info().outputPath("raw-folded.png") });
   await checkSamplingPaused(page);
   await summary.press("Enter");
   await expect(dialog.getByLabel("Source bytes read")).toHaveText("6 B");
@@ -1184,18 +1253,22 @@ test("file transfer follows Host byte evidence and explicitly cancels the same o
   await expect(
     dialog.getByRole("status").filter({ hasText: "Stopped" }),
   ).toBeVisible();
+  await expect(bar).toBeHidden();
+  await expect(summary).toContainText("4 B / 10 B");
+  await expect(
+    dialog.getByText("No device acknowledgement provided"),
+  ).toBeVisible();
+  const chunk = dialog.getByLabel("Chunk size (bytes)");
+  await expect(chunk).toHaveValue("2");
+  await expect(chunk).toBeInViewport({ ratio: 1 });
+  await dialog.screenshot({ path: test.info().outputPath("raw-stopped.png") });
+  await summary.press("Enter");
   await expect(bar).toHaveAttribute("aria-valuetext", "4 B / 10 B");
   await expect(dialog.getByLabel("Source bytes read")).toHaveText("8 B");
-  await expect(dialog.getByLabel("Chunk size (bytes)")).toHaveValue("2");
   await expect(dialog.getByLabel("Bytes with unknown outcome")).toBeInViewport({
     ratio: 1,
   });
-  await dialog.screenshot({ path: test.info().outputPath("raw-stopped.png") });
-  await dialog.getByText("fixture-file-transfer", { exact: true }).click();
-  await expect(dialog.getByLabel("Chunk size (bytes)")).toBeInViewport({
-    ratio: 1,
-  });
-  await dialog.getByText("fixture-file-transfer", { exact: true }).click();
+  await expect(summary).toBeFocused();
   await expect(dialog.getByLabel("Bytes with unknown outcome")).toHaveText(
     "0 B",
   );
