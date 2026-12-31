@@ -76,6 +76,8 @@ HTTP 监听器和配对浏览器 WebSocket 文件发送用例共用 [Virtual Ech
 
 ### 分页仪表（VIZ-11）
 
+[#1896](https://github.com/YanChao001/serial-workbench/pull/1896) [工作区编辑](../../e2e/browser/workspace-configuration.spec.ts)从第 7 格拖到第 2 格后缩窗，原先仍会移动。现在清除落点，松手后控件留在第 7 格，保存仍禁用。重新拖放可移动到第 2 格。
+
 [#1804](https://github.com/YanChao001/serial-workbench/pull/1804) [双通道回归](../../e2e/browser/workspace-configuration.spec.ts)在 420 × 460 将第 1、12 格按格号并排显示，长单位与 `4.294967295E9` 完整可读。暂停跟随后仍接收第二帧，恢复按钮旁说明采样继续，读数与两图游标停在第一帧。放宽到 1280 × 800 后保留原四列和中间空行，恢复跟随后同步到第二帧。全程沿用同一订阅，零发送、零配置写入。
 
 [#1654](https://github.com/YanChao001/serial-workbench/pull/1654) [仪表编辑回归](../../e2e/browser/workspace-configuration.spec.ts)从第 7 格拖向第 2 格，按 Tab 后焦点在第 8 格，虚线落点消失。松手后电压仍在第 7 格，原编辑格保留下划线，保存仍禁用。拖动中切到另一页再返回，两页控件均未变。重新拖放可以移动，显式保存前无配置写入或发送。
@@ -109,6 +111,8 @@ HTTP 监听器和配对浏览器 WebSocket 文件发送用例共用 [Virtual Ech
 `e93fe1f6` 的 Windows 受控 Host 与 CLI 跨进程往返收据 `.cache/conn-06-native-export-name/real-host-roundtrip-verified.json` 已复核。进程重启后 Host 身份保持，代次从 1 增至 2。目标工作区修订从 1 增至 2，保留 57600、接收 HEX、发送 GB18030 和一条不透明凭据引用。[Linux Host 回归](https://github.com/YanChao001/serial-workbench/actions/runs/49072974269/job/150955667488)另核对双修订、重名命令、未来版本和预览不写入或授权。原生文件选择与系统凭据交互单独验收。
 
 ## 工作区打开与恢复（SESS-02）
+
+[#1896](https://github.com/YanChao001/serial-workbench/pull/1896) [侧栏停靠](../../e2e/browser/sidebar-dock.spec.ts)从左右两侧分别拖到对边，再把窗口从 1120 × 680 改为 1200 × 620。原先高亮残留，松手会换边。现在撤下预览，继续移动再松手仍保留原侧、手柄焦点和发送草稿。重新拖动才换边，未写工作区或发送字节。
 
 [#1701](https://github.com/YanChao001/serial-workbench/pull/1701) 运行 `pnpm test:ui e2e/browser/workspace-workflow.spec.ts --grep "startup connection ignores|reopens saved views"`。在虚拟端口上分别按住鼠标或空格，换成同名不同编号、同编号不同指纹的设备。松开后零连接、零写入，焦点留在原行，另一行可用。核对新序列号后重新按回车，只打开新设备一次。脚本参数输入期间换板，核对重选提示、输入焦点、参数内容与禁用状态。
 
@@ -219,6 +223,8 @@ Windows 另用[固定 Node 测试](../../crates/host/src/node_actions/activation
 - `panel-dock.spec.ts` 覆盖上述工作台操作及双窗独立预览。工作台可用宽度小于 780 px 时，左停靠临时置顶，右停靠临时置底，恢复宽度后按原方向显示。Rust 工作区与 Host 共享文档测试核对缺省字段、非法值及布局读回。
 
 ## 跨窗查看会话（SESS-01）
+
+[#1896](https://github.com/YanChao001/serial-workbench/pull/1896) [双窗口回归](../../e2e/browser/session-window.spec.ts)从两侧拖出标签再缩窗，松手曾打断另一窗口的设置操作。现在定位请求为零，原会话和草稿不变，另一窗口仍在设置页。再次拖出才定位一次。
 
 [#1653](https://github.com/YanChao001/serial-workbench/pull/1653) [无头双页回归](../../e2e/browser/session-window.spec.ts)将标签拖过左、右边缘，按 Ctrl+K，再松手。关闭快速操作后焦点回到源标签，另页保留设置，跨窗请求为零。另验在同一会话号和代次下更换设备再切回，原手势失效，草稿保留，不发送也不关闭。重新拖动或按 Shift+F10 选择跨窗打开，均只提交本次会话目标一次。原生跨屏拖动仍需独立桌面复验。
 
