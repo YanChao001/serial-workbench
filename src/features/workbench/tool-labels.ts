@@ -438,7 +438,6 @@ export function workbenchToolLabels(t: Translate) {
     missingVerification: t("workbench.tools.missingVerification"),
     unavailable: t("workbench.tools.unavailable"),
     draft: t("workbench.tools.captureDraft"),
-    saveUnavailable: t("workbench.tools.saveUnavailable"),
   };
   const diagnostics: DiagnosticLabels = {
     parser: {

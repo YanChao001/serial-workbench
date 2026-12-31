@@ -2838,9 +2838,7 @@ export const zhCN = {
   "workbench.tools.browserFile.checkReceipt": "查询发送回执",
   "workbench.tools.browserFile.noReceipt": "Host 未接纳该请求。",
   "workbench.tools.transferEvidence": "传输回执",
-  "workbench.tools.draft": "发送草稿",
   "workbench.tools.captureDraft": "录制设置",
-  "workbench.tools.saveUnavailable": "这些工具选项可放弃，暂不支持保存。",
   "workbench.tools.captureTools": "录制与回放工具",
   "workbench.tools.captureContentType": "内容类型",
   "workbench.tools.captureRedactedAppendHint":

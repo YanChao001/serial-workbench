@@ -129,8 +129,7 @@ export type CaptureToolsLabels = Record<
   | "notRecoverable"
   | "missingVerification"
   | "unavailable"
-  | "draft"
-  | "saveUnavailable",
+  | "draft",
   string
 > & {
   recording: string;
@@ -377,13 +376,7 @@ function CaptureToolsForm({
     setDraft(value);
     setConfirmedScope(undefined);
   }
-  useToolDraft(
-    draft,
-    labels.draft,
-    labels.saveUnavailable,
-    changeWriteMode,
-    onSaveDraft,
-  );
+  useToolDraft(draft, labels.draft, changeWriteMode, onSaveDraft);
   const verifying =
     !!currentVerification && isOperationActive(currentVerification.state);
   const report =

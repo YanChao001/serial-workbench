@@ -64,7 +64,6 @@ export const toolLabels = {
     "Accepted bytes are backend evidence; unknown bytes and peer acknowledgement are separate.",
   unavailable: "Unavailable",
   draft: "Tool options",
-  saveUnavailable: "Save options is unavailable",
   captureTools: "Capture tools",
   contentType: "Content type",
   redacted: "Redacted text",

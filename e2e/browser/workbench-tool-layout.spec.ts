@@ -2236,6 +2236,15 @@ for (const { width, height, language, theme, t } of [
     await expect(
       unsaved.getByText(t["workbench.tools.captureDraft"], { exact: true }),
     ).toBeVisible();
+    await expect(
+      unsaved.getByRole("button", { name: t["lifecycle.save"], exact: true }),
+    ).toHaveCount(0);
+    await expect(
+      unsaved.getByRole("button", { name: t["common.cancel"], exact: true }),
+    ).toBeFocused();
+    await unsaved.screenshot({
+      path: info.outputPath("recording-options-close.png"),
+    });
     await unsaved
       .getByRole("button", { name: t["lifecycle.discard"], exact: true })
       .click();

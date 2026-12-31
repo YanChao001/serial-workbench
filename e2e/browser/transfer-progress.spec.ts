@@ -16,6 +16,7 @@ import {
   seedWorkbenchFixture,
 } from "./workbench.fixture";
 import { en } from "../../src/i18n/en";
+import { zhCN } from "../../src/i18n/zh-CN";
 
 async function openSerial(page: Page, watchSessionChanges = false) {
   await seedWorkbenchFixture(page, {
@@ -1125,6 +1126,83 @@ for (const zh of [false, true]) {
           .map((c) => c.actionId),
       ),
     ).toEqual(["transfer.file"]);
+  });
+}
+
+for (const zh of [true, false]) {
+  test(`leaving temporary file options protects the draft without offering a broken save (${zh ? "zh" : "en"})`, async ({
+    page,
+  }, info) => {
+    const t = zh ? zhCN : en;
+    await page.setViewportSize(
+      zh ? { width: 420, height: 540 } : { width: 1000, height: 720 },
+    );
+    const dialog = await openProtocolTransfer(page, {
+      language: zh ? "zh" : "en",
+      theme: zh ? "dark" : "light",
+    });
+    await dialog
+      .getByRole("tab", { name: t["workbench.tools.advanced"], exact: true })
+      .click();
+    const rate = dialog.getByRole("textbox", {
+      name: t["workbench.tools.bytesPerSecond"],
+      exact: true,
+    });
+    const original = await rate.inputValue();
+    await rate.fill("240");
+    await page.keyboard.press("Escape");
+    const review = page.getByRole("dialog", { name: t["lifecycle.title"] });
+    await expect(review).toBeVisible();
+    await review.screenshot({
+      path: info.outputPath("file-options-close.png"),
+    });
+    await expect(
+      review.getByText(t["workbench.tools.transferOptions"], { exact: true }),
+    ).toBeVisible();
+    await expect(
+      review.getByRole("button", { name: t["lifecycle.save"], exact: true }),
+    ).toHaveCount(0);
+    const cancel = review.getByRole("button", {
+      name: t["common.cancel"],
+      exact: true,
+    });
+    await expect(cancel).toBeFocused();
+    await cancel.press("Enter");
+    await expect(review).toBeHidden();
+    await expect(rate).toHaveValue("240");
+    await expect(rate).toBeFocused();
+    const discard = review.getByRole("button", {
+      name: t["lifecycle.discard"],
+      exact: true,
+    });
+    await page.keyboard.down("Enter");
+    try {
+      await page.keyboard.press("Escape");
+      await discard.focus();
+      await page.keyboard.down("Enter");
+    } finally {
+      await page.keyboard.up("Enter");
+    }
+    await expect(discard).toBeFocused();
+    await discard.press("Enter");
+    await expect(dialog).toBeHidden();
+    await showProtocolTransfer(page, zh);
+    await dialog
+      .getByRole("tab", { name: t["workbench.tools.advanced"], exact: true })
+      .click();
+    await expect(rate).toHaveValue(original);
+    expect(
+      await page.evaluate(() =>
+        window.workbenchFixture.invocations.filter(({ actionId }) =>
+          [
+            "transfer.file",
+            "session.tx",
+            "workspace.save",
+            "operation.cancel",
+          ].includes(actionId),
+        ),
+      ),
+    ).toEqual([]);
   });
 }
 

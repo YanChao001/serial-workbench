@@ -190,7 +190,7 @@ export const zhShell = {
   "nativeError.clipboardWriteFailed": "复制失败，请重试。",
   "nativeError.busy": "操作繁忙，请稍后重试。",
   "lifecycle.resolveDescription":
-    "部分内容需要单独处理。选择“取消”返回，或放弃下列内容并继续。",
+    "部分更改无法在此保存。取消可返回，继续将放弃下列更改。",
   "lifecycle.scopeDescription": "请先保存或放弃修改，再继续。",
   "lifecycle.installTitle": "安装更新前确认",
   "lifecycle.installChanged": "本机活动已变化，请重新确认是否安装。",

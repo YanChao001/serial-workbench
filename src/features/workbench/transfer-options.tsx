@@ -87,8 +87,6 @@ export type TransferOptionsLabels = Record<
   | "invalidRange"
   | "transferEvidence"
   | "unavailable"
-  | "draft"
-  | "saveUnavailable"
   | "cancel"
   | "cancelRequested",
   string
@@ -250,13 +248,7 @@ function TransferOptionsForm({
     !!tracked?.fromDraft && current?.operationId === previous?.operationId;
   if (current && changed && (previous || active))
     setTracked({ operation: current, fromDraft });
-  useToolDraft(
-    draft,
-    labels.draft,
-    labels.saveUnavailable,
-    setDraft,
-    onSaveDraft,
-  );
+  useToolDraft(draft, labels.transferOptions, setDraft, onSaveDraft);
   const offset = parseU64(draft.offset),
     length = parseU64(draft.length);
   const chunk = parseU64(draft.chunkBytes ?? ""),

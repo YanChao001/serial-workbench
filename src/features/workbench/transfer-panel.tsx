@@ -103,8 +103,6 @@ function transferLabels(t: Translate): TransferOptionsLabels {
     },
     transferEvidence: t("workbench.tools.transferEvidence"),
     unavailable: t("workbench.tools.unavailable"),
-    draft: t("workbench.tools.draft"),
-    saveUnavailable: t("workbench.tools.saveUnavailable"),
   };
 }
 
