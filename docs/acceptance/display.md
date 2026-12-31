@@ -156,6 +156,8 @@ Linux 同一用例通过 [PTY 夹具](../../scripts/fixtures/ansi-size-peer.py)�
 
 ## 本地回显与彩色导出（TERM-09、TERM-13）
 
+[#1890](https://github.com/YanChao001/serial-workbench/pull/1890) 用[独立终端](../../e2e/browser/ansi-interactions.spec.ts)的 `terminal local echo` 在深色中文和浅色英文分别输入 137 字节。1120 × 740 下开启回显前后搜索按钮、统计区位置不变，长命令两行可读。缩至 420 × 460，末尾 `END` 无需补按键即可看见。关闭键盘后回显清空，恢复原屏幕尺寸。模拟端仅收到键入的字节，设备屏保留 `READY>`，统计区延续屏幕底色。
+
 [同会话验收](https://github.com/YanChao001/serial-workbench/pull/658)用 `pnpm test:ui e2e/browser/ansi-interactions.spec.ts --workers=1 -g "ANSI local echo|across theme changes"`，编辑和长度边界用 `pnpm exec vitest run ansi-local-echo ansi-keyboard`。
 
 - **本地回显。** 开启键盘后手动启用回显，在标明本机来源的区域核对键入、退格和换行。对端返回相同文字时，设备输出仍可见。彩色导出包含设备返回的内容，排除仅在本地输入的尾部。停用键盘、冻结、暂停发送或更换串口配置后，本地文本应清空。恢复发送后重新开启回显，初始内容应为空。

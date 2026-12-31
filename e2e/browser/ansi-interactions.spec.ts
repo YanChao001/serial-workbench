@@ -1039,6 +1039,83 @@ test("ANSI reports local window sizes only after explicit session consent", asyn
   await expect(keyboard).not.toBeChecked();
 });
 
+for (const language of ["zh", "en"] as const) {
+  test(`terminal local echo keeps tools aligned and typed bytes separate (${language})`, async ({
+    page,
+  }, info) => {
+    const zh = language === "zh";
+    await page.setViewportSize({ width: 1120, height: 740 });
+    await seedWorkbenchFixture(page, {
+      language,
+      theme: zh ? "dark" : "light",
+      motion: "reduced",
+    });
+    await page.goto("./#/");
+    const ansi = await showAnsi(page, zh);
+    await page.goto("./#/terminal");
+    const toolbar = page.locator(".workbench-ansi-tools");
+    const keys = toolbar.getByRole("switch");
+    await keys.click();
+    await expect(keys).toBeChecked();
+    const screen = page.locator(".workbench-ansi-screen");
+    await ansi.feed("READY>");
+    await expect(screen.locator(".xterm-rows")).toContainText("READY>");
+    const search = toolbar.locator(".workbench-ansi-search");
+    const position = await search.boundingBox();
+    const original = await screen.boundingBox();
+    expect(position).not.toBeNull();
+    const footer = page.locator(".workbench-stream-totals");
+    const totals = await footer.boundingBox();
+    const echoLabel = zh ? "本地键入回显" : "Local keyboard echo";
+    const transcript = page
+      .getByRole("region", { name: echoLabel })
+      .locator("pre");
+    await toolbar.locator(".ansi-input-settings").click();
+    await page.getByRole("switch", { name: echoLabel }).click();
+    await expect(screen.locator(".xterm-helper-textarea")).toBeFocused();
+    const command = "read " + "0123456789abcdef".repeat(8) + " END";
+    await page.keyboard.type(command);
+    await expect(transcript).toHaveText(command);
+    await expect(screen.locator(".xterm-rows")).not.toContainText("01234567");
+    await page.screenshot({
+      path: info.outputPath("local-echo.png"),
+      animations: "disabled",
+    });
+    expect(await search.boundingBox()).toEqual(position);
+    expect(await footer.boundingBox()).toEqual(totals);
+    await expect(transcript).toBeInViewport({ ratio: 1 });
+    const overflow = () =>
+      transcript.evaluate((node) => node.scrollHeight - node.clientHeight);
+    expect(await overflow()).toBeLessThanOrEqual(1);
+    await page.setViewportSize({ width: 420, height: 460 });
+    await expect(transcript).toBeInViewport({ ratio: 1 });
+    await expect(search).toBeInViewport({ ratio: 1 });
+    expect(await overflow()).toBeGreaterThan(1);
+    await expect
+      .poll(() =>
+        transcript.evaluate(
+          (node) => node.scrollHeight - node.clientHeight - node.scrollTop,
+        ),
+      )
+      .toBeLessThanOrEqual(1);
+    await page.screenshot({
+      path: info.outputPath("echo-compact.png"),
+      animations: "disabled",
+    });
+    await page.setViewportSize({ width: 1120, height: 740 });
+    await keys.click();
+    await expect(transcript).toHaveCount(0);
+    await expect.poll(() => screen.boundingBox()).toEqual(original);
+    expect(await footer.boundingBox()).toEqual(totals);
+    const chunks = await page.evaluate(() => window.workbenchFixture.sentBytes);
+    expect(
+      Buffer.concat(
+        chunks.map((chunk) => Buffer.from(chunk, "base64")),
+      ).toString(),
+    ).toBe(command);
+  });
+}
+
 test("ANSI local echo keeps typed input separate from the device and screen export", async ({
   page,
 }) => {
