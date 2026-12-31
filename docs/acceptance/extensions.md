@@ -6,6 +6,8 @@
 
 ## 扩展授权（SEC-07）
 
+[#1872](https://github.com/YanChao001/serial-workbench/pull/1872) 用 `local install starts fresh` 在 364 × 448 中文深色、英文浅色窗口选定 Workbench，等待文件时按 Esc，立即重开安装框，再返回上次的文件。来源回到「本地文件 · 来源未经验证」，焦点留在选择文件按钮，文件为空且安装不可用。再次选定 Workbench 后仅取消文件选择，来源保持不变。退出后焦点回到安装入口，两次均无安装请求。系统文件窗口另验。
+
 [#1671](https://github.com/YanChao001/serial-workbench/pull/1671) [中英插件回归](../../e2e/browser/plugins.spec.ts)中，筛选同名包只剩一项，360 × 280 中文撤销、740 × 280 英文授权及两种语言卸载时，标题、插件 ID 与取消按钮均完整可见。展开权限后仍可核对 ID 和操作。Esc 或按回车取消后回到原按钮，未提交请求。撤销执行信任和来源信任均使用危险操作样式。另验来源变化、同包撤权和刷新失败时关闭旧确认并定位提示。共用[滚动焦点](../../src/lib/overflow-tab-stop.ts)复查[蓝牙、TCP、本地管道、UDP 与 WebSocket 预览](../../e2e/browser/plugin-transport.spec.ts)。
 
 软件验收已通过。插件按本机用户权限运行，Host 的能力检查只约束通过 Host API 发出的请求。

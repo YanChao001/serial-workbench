@@ -3880,6 +3880,79 @@ for (const close of [true, false]) {
   });
 }
 
+for (const language of ["zh", "en"] as const) {
+  test(`local install starts fresh before the cancelled file returns (${language})`, async ({
+    page,
+  }, info) => {
+    const t = createTranslator(getLocale(language).messages);
+    const plugin = terminalPlugin();
+    await page.setViewportSize({ width: 364, height: 448 });
+    await seedWorkbenchFixture(page, {
+      plugin,
+      language,
+      theme: language === "zh" ? "dark" : "light",
+    });
+    await page.goto("./#/plugins");
+    const title = { name: t("plugins.install"), exact: true };
+    const open = page.getByRole("button", title);
+    const dialog = page.getByRole("dialog", title);
+    const source = dialog.getByRole("combobox", {
+      name: t("plugins.installSource"),
+    });
+    const browse = dialog.getByRole("button", {
+      name: t("plugins.chooseFile"),
+    });
+    const confirm = dialog.getByRole("button", title);
+    const pickTrusted = async () => {
+      await source.click();
+      await page
+        .getByRole("option", { name: "Workbench", exact: true })
+        .click();
+      await page.evaluate(() => {
+        window.workbenchFixture.holdPluginFile = true;
+      });
+      await browse.press("Enter");
+      await page.waitForFunction(
+        () => !!window.workbenchFixture.finishPluginFile,
+      );
+      await expect(source).toBeDisabled();
+      await expect(confirm).toBeDisabled();
+    };
+
+    await open.press("Enter");
+    await pickTrusted();
+    await page.keyboard.press("Escape");
+    await expect(open).toBeFocused();
+    await open.press("Enter");
+    await expect(browse).toBeFocused();
+    await page.evaluate(() => window.workbenchFixture.finishPluginFile?.(true));
+    await expect(source).toBeEnabled();
+    await expect(browse).toBeFocused();
+    await expect(
+      dialog.getByText(plugin.archive.name, { exact: true }),
+    ).toHaveCount(0);
+    await expect(confirm).toBeDisabled();
+    await expect(confirm).toBeInViewport({ ratio: 1 });
+    await dialog.screenshot({
+      path: info.outputPath("reopened-" + language + ".png"),
+    });
+    await expect(source).toHaveText(t("plugins.localFile"));
+
+    await pickTrusted();
+    await page.evaluate(() =>
+      window.workbenchFixture.finishPluginFile?.(false),
+    );
+    await expect(browse).toBeFocused();
+    await expect(source).toHaveText("Workbench");
+    await expect(confirm).toBeDisabled();
+    await page.keyboard.press("Escape");
+    await expect(open).toBeFocused();
+    expect(
+      await page.evaluate(() => window.workbenchFixture.pluginIntents),
+    ).toEqual([]);
+  });
+}
+
 test("local install rejects a replaced source and preserves the file on a cancelled repick", async ({
   page,
 }, info) => {
