@@ -529,6 +529,8 @@ Windows 双 Host 还用 65,553 字节文件核对「传输选项」。预览从 
 
 [#1544](https://github.com/YanChao001/serial-workbench/pull/1544) 用 `pnpm test:ui e2e/browser/activity-takeover.spec.ts` 验证 420 px 中文深色和 1240 px 英文浅色。选择客户端，按住回车再用 Tab 移到接管，模拟主机收到零次接管请求。暂停跟随也不修改写权。独立按下回车仅向选中客户端和当前串口代次发起一次请求。等主机结算后核对影响数量，再选另一客户端，原回执消失。
 
+[#1915](https://github.com/YanChao001/serial-workbench/pull/1915) 在「活动 → 详情」点「查看操作输入」才读取参数。用[受控对端](../../e2e/browser/operation-input.spec.ts)在 420 × 640 中文深色和英文浅色窗口检查 BREAK 时长与单位同排，回车展开「完整参数」，Tab 进入高亮原文，Esc 回到详情按钮。只查询一次，无发送。[组件测试](../../src/features/workbench/operation-input.test.tsx)核对串口配置、完整 TX 文本与 HEX、四种隐藏原因、拒绝重读清空旧值和切换目标丢弃晚结果。粘贴和协议样本超过 256 字节时标明预览范围，完整参数按需展开。
+
 FUT-03 由外部客户端把意图转换为已登记动作。工作台在「活动」选择 MCP 客户端，只有绑定窗口跟随。编辑草稿时暂缓跳转，并发活动按开始顺序定位，轮询不重复打开工具。暂停跟随后客户端仍可执行已授权动作。要收回写权，选择当前串口和对应客户端发起接管，等在途操作结算后再看终态。
 
 - [四目标配对验收](https://github.com/YanChao001/serial-workbench/actions/runs/49680623795)核对 `mcpFollow` 的窗口隔离、草稿、活动顺序和暂停期间的 Virtual Echo 回显。[Windows 原生审批](https://github.com/YanChao001/serial-workbench/actions/runs/49680623795/job/153036075813)只撤销选中 MCP 的写权，浏览器看见接管终态，随后撤销浏览器仍保留原会话。双 Host 跟随至 19200 波特的参数操作见[原生收据](https://github.com/YanChao001/serial-workbench/actions/runs/47229809655/artifacts/15787246801)。

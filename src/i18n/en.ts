@@ -1993,6 +1993,16 @@ export const en = {
   "workbench.atEnd": "End reached",
   "workbench.operationInput": "View operation input",
   "workbench.redactedInput": "Input redacted",
+  "workbench.inputReason.sensitive_path": "Contains a sensitive file path",
+  "workbench.inputReason.management":
+    "Management operations keep their inputs private",
+  "workbench.inputReason.invalid_stored_input":
+    "The saved input could not be read",
+  "workbench.inputReason.unsupported_action":
+    "This operation has no input preview",
+  "workbench.inputParameters": "Full parameters",
+  "workbench.inputProbe": "Query terminal size",
+  "workbench.inputPreview": "First {count} bytes",
   "workbench.tools.sessionControls": "Session controls",
   "workbench.tools.configuration": "Connection configuration",
   "workbench.tools.baudRate": "Baud rate",
