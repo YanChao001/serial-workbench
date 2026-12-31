@@ -2804,6 +2804,7 @@ export const en = {
   "workbench.firmware.offset": "Write offset",
   "workbench.firmware.receipt": "Flash receipt",
   "workbench.operationId": "Operation ID",
+  "workbench.hostDetails": "Host operation details",
   "workbench.firmware.tool": "Tool",
   "workbench.firmware.profile": "Package / recipe",
   "workbench.firmware.confirmedUsbTarget": "Confirmed USB target",
@@ -2883,7 +2884,6 @@ export const en = {
   "workbench.deviceFiles.checkActivity":
     "List the directory again to check the file on the device.",
   "workbench.deviceFiles.activity": "Host activity · {action} · {state}",
-  "workbench.deviceFiles.hostDetails": "Host operation details",
   "workbench.deviceFiles.refreshReceipt": "Refresh receipt",
   "workbench.deviceFiles.tab": "Device files",
   "workbench.deviceFiles.directory": "Directory",

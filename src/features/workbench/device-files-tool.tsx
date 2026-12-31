@@ -63,7 +63,7 @@ import { OperationActions } from "./operation-actions";
 import { useToolAction } from "./transfer-capture-actions";
 import { useToolActionAvailability } from "./use-tool-action-availability";
 import { WorkbenchIconButton } from "./workbench-icon-button";
-import { OperationDetails } from "./operation-details";
+import { HostOperationDetails } from "./operation-details";
 
 type CreateSourceAccess =
   | { kind: "browser" }
@@ -551,27 +551,6 @@ export function DeviceFilesTool(
     mode === "create" ||
     preparingDelete ||
     (mode === "directory" && deletionOperation);
-  function hostDetails(
-    record: Operation | OperationSummary,
-    describedBy: string,
-  ) {
-    return (
-      <OperationDetails
-        key={record.operationId}
-        operation={record}
-        text={operationText}
-        label={t("workbench.deviceFiles.hostDetails")}
-        describedBy={describedBy}
-      >
-        <dl className="workbench-capture-values">
-          <div>
-            <dt>{t("workbench.operationId")}</dt>
-            <dd className="select-text font-mono">{record.operationId}</dd>
-          </div>
-        </dl>
-      </OperationDetails>
-    );
-  }
   const feedback = (checking ||
     unread ||
     phase ||
@@ -634,7 +613,12 @@ export function DeviceFilesTool(
                 : operationText.failure(unread.issue?.code)}
             </span>
           </p>
-          {hostDetails(unread.operation, field + "-receipt")}
+          <HostOperationDetails
+            key={unread.operation.operationId}
+            operation={unread.operation}
+            text={operationText}
+            describedBy={field + "-receipt"}
+          />
         </div>
       )}
       {showOperation && (
@@ -756,7 +740,12 @@ export function DeviceFilesTool(
               </p>
             )}
           </div>
-          {hostDetails(props.activity, field + "-activity")}
+          <HostOperationDetails
+            key={props.activity.operationId}
+            operation={props.activity}
+            text={operationText}
+            describedBy={field + "-activity"}
+          />
         </div>
       )}
       <div className="workbench-form-row">

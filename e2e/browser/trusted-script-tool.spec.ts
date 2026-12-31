@@ -560,9 +560,12 @@ test("explicit native intent binds exact source and renders the verified result"
       }),
     ],
   });
-  await expect(
-    dialog.getByText("Host workbench-gui-host · Session session · Epoch 1"),
-  ).toBeVisible();
+  const output = dialog.getByRole("region", { name: "Script output" });
+  await expect(output).not.toContainText("workbench-gui-host");
+  await expect(output).not.toContainText("fixture-script-1");
+  await expect(output.locator("time")).toHaveText(
+    /Submitted · \d{2}:\d{2}:\d{2}\.\d{3}/,
+  );
   const result = dialog.getByLabel("Return value");
   await expect(result).toBeInViewport({ ratio: 0.95, timeout: 2000 });
   await expect(
@@ -580,6 +583,22 @@ test("explicit native intent binds exact source and renders the verified result"
   await dialog.screenshot({
     path: info.outputPath("script-output-narrow.png"),
   });
+  const name = "Host operation details";
+  const trigger = output.getByRole("button", { name });
+  await trigger.press("Enter");
+  const details = page.getByRole("dialog", { name });
+  await expect(details).toContainText(
+    "Host workbench-gui-host · Session session · Epoch 1",
+  );
+  await expect(details.getByText("fixture-script-1")).toHaveCSS(
+    "user-select",
+    "text",
+  );
+  await page.screenshot({ path: info.outputPath("script-task-details.png") });
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+  await expect(result).toBeVisible();
+  expect((await submitted(page)).native).toHaveLength(1);
 });
 
 for (const narrow of [false, true]) {
@@ -1606,8 +1625,14 @@ test("script history keeps its task identity when details disappear and return",
   await expect(locate).toBeEnabled();
   await locate.press("Enter");
   await expect(output).toContainText("00 FF");
-  await expect(output).toContainText("fixture-script-1");
+  await expect(output).not.toContainText("fixture-script-1");
   await script.screenshot({ path: info.outputPath("detail-restored.png") });
+  const task = page.getByRole("dialog", { name: "主机任务详情" });
+  await output.getByRole("button", { name: "主机任务详情" }).press("Enter");
+  await expect(task).toContainText("fixture-script-1");
+  await expect(task).toContainText(
+    "主机 workbench-gui-host · 会话 session · 代次 1",
+  );
   // 用同一会话的另一条活动任务和 127 条终态记录挤出原详情。
   const receipts = Array.from({ length: 128 }, (_, index) =>
     scriptReceipt("replacement-" + index, "workbench-gui-actor"),
@@ -1619,6 +1644,8 @@ test("script history keeps its task identity when details disappear and return",
   );
   await expect(output).toContainText("fixture-script-1");
   await expect(output).not.toContainText("00 FF");
+  await expect(task).toHaveCount(0);
+  await expect(output.getByRole("heading", { name: "脚本输出" })).toBeFocused();
   await expect(
     script.getByRole("button", { name: "停止", exact: true }),
   ).toHaveCount(0);
@@ -1632,6 +1659,32 @@ test("script history keeps its task identity when details disappear and return",
     editor.getByRole("button", { name: "停止", exact: true }),
   ).toBeEnabled();
   expect((await submitted(page)).native).toHaveLength(1);
+  expect(await scriptCancellations(page)).toEqual([]);
+});
+
+test("a replacement script closes the old task details and returns to the output heading", async ({
+  page,
+}) => {
+  const dialog = await startTestScript(page, "held");
+  const editor = dialog.locator(".cm-scroller");
+  await expect
+    .poll(async () => (await editor.boundingBox())?.height)
+    .toBeGreaterThan(350);
+  const name = "Host operation details";
+  const trigger = dialog.getByRole("button", { name });
+  const details = page.getByRole("dialog", { name });
+  await trigger.press("Enter");
+  await expect(details).toContainText("fixture-script-1");
+  await page.evaluate(() => window.workbenchFixture.publishScript("script-B"));
+  await expect(details).toHaveCount(0);
+  await expect(
+    dialog.getByRole("heading", { name: "Script output" }),
+  ).toBeFocused();
+  await trigger.press("Enter");
+  await expect(details).toContainText("script-B");
+  await expect(details).not.toContainText("fixture-script-1");
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
   expect(await scriptCancellations(page)).toEqual([]);
 });
 
@@ -1663,6 +1716,7 @@ for (const gesture of ["pointer", "Space"] as const) {
     expect(await scriptCancellations(page)).toEqual([]);
     await expect(status).toBeFocused();
     await expect(status).toHaveText("Running");
+    await expect(stop).toHaveAccessibleDescription("Task · script-B");
     await stop.press("Enter");
     await expect.poll(() => scriptCancellations(page)).toEqual(["script-B"]);
     expect((await submitted(page)).native).toHaveLength(1);

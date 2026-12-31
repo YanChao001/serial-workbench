@@ -45,6 +45,8 @@ export type OperationText = {
   thisClient: string;
   otherClient: string;
   details: string;
+  hostDetails: string;
+  operationId: string;
   detailFields: Record<
     | "status"
     | "liveWorkers"
@@ -197,6 +199,8 @@ export function operationText(
     thisClient: t("workbench.operation.thisClient"),
     otherClient: t("workbench.operation.otherClient"),
     details: t("common.details"),
+    hostDetails: t("workbench.hostDetails"),
+    operationId: t("workbench.operationId"),
     detailFields: {
       status: t("workbench.operation.status"),
       liveWorkers: t("workbench.operation.liveWorkers"),
