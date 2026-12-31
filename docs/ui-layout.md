@@ -321,7 +321,7 @@
 | P2     | 诊断 → AT 状态回放                                 | [#1604](https://github.com/YanChao001/serial-workbench/pull/1604) 最近 TX 为空时清除旧序号。时间线曾误用主按钮底色。已验[键盘逐行、明暗主题、终态和撤权](./acceptance/protocols.md#at-状态回放proto-15)。                                                                                                                                                 |
 | P0     | 文件回读 → 同名覆盖重试                            | [#1605](https://github.com/YanChao001/serial-workbench/pull/1605) 对端名原先会截短到 64 字符。已验[完整目标复核、分行拒绝和撤销重试授权](./acceptance/transfer.md#kermit-单次重传xfer-05)。[#1647](https://github.com/YanChao001/serial-workbench/pull/1647) 撤权后曾丢焦且原因不可见。已验只读仍可校验、恢复需重填和移除重传能力时的归焦。               |
 | P0     | 传输 → X/Y/ZMODEM 和 Kermit 输入                   | [#1605](https://github.com/YanChao001/serial-workbench/pull/1605) 消除八位长度及 64、255 字符名称截断，错误时禁用操作。已验[收发与恢复](./acceptance/transfer.md#xmodem-收发xfer-01)。                                                                                                                                                                    |
-| P0     | 插件 → HTTP 推送输入                               | [#1606](https://github.com/YanChao001/serial-workbench/pull/1606) 已验[完整输入、逐项报错和按回执补发](./acceptance/lan.md#单批-http-推送net-05)。[#1832](https://github.com/YanChao001/serial-workbench/pull/1832) 选词隔离预览和提交，取消保留复核，重试次数变化后重新确认。                                                                            |
+| P0     | 插件 → HTTP 推送输入                               | [#1606](https://github.com/YanChao001/serial-workbench/pull/1606) [校验和按回执补发](./acceptance/lan.md#单批-http-推送net-05)。[#1832](https://github.com/YanChao001/serial-workbench/pull/1832) 选词隔离。[#1911](https://github.com/YanChao001/serial-workbench/pull/1911) 权限参数导出核对完整地址，过期操作不保存。                                  |
 | P0     | 远程连接和设置 → 地址与配对信息                    | [#1607](https://github.com/YanChao001/serial-workbench/pull/1607) 错误邀请曾按前缀进入配对。已验[完整邀请、主机 ID、监听与连接的不同限制](./acceptance/lan.md#共享设置与邀请复制)。                                                                                                                                                                       |
 | P0     | Modbus → 从站配置、报文与时间线                    | [#1608](https://github.com/YanChao001/serial-workbench/pull/1608) 模型、模拟请求和时间线曾按截断内容处理。已验[聚焦超限段、纠错恢复、无效输入零任务](./acceptance/protocols.md#modbus-从站模拟proto-17proto-20)。                                                                                                                                         |
 | P1     | 工作台 → 草稿与工作区命名                          | [#1609](https://github.com/YanChao001/serial-workbench/pull/1609) 另存曾丢掉第 129 位及之后的内容。已验[同前缀名称与固定页脚](./acceptance/clients.md#工作区打开与恢复sess-02)、[超长草稿反缩进和撤销](./acceptance/io.md#发送与命令库的编辑撤销ux-12)。                                                                                                  |
@@ -681,7 +681,8 @@
 | 工作台／文件传输 | P0 | 启动恢复、未保存确认、通知、关闭与重启 | 修改文件传输或录制选项后离开，核对名称、保存可用性、取消保留和放弃范围 | 已验 |
 | 插件／插件视图与专业分析 | P0 | 插件详情 → 打开视图与图表导出 | 按住停止等待期间采样完成，核对松手是否重复打开视图或导出，重试时保持原会话和采样范围 | 已验 |
 | 共用行为／权限与来源管理 | P0 | 插件详情 → HTTP 推送 | 按住发送批次时撤销勾选再确认，检查松手是否推送，以及原回执与再次主动提交的目标 | 已验 |
-| 共用行为／权限与来源管理 | P0 | 插件 → HTTP 推送输入 | 导出授权或撤销参数前能否核对完整地址，按住导出时换地址或关闭详情，检查生成文件的目标 | 待审 |
+| 共用行为／权限与来源管理 | P0 | 插件 → HTTP 推送输入 | 导出授权或撤销参数前能否核对完整地址，按住导出时换地址或关闭详情，检查生成文件的目标 | 已验 |
+| 工作台／连接配置 | P0 | 连接栏 → UDP 连接 | 按住连接期间修改目标再松手，核对与 TCP、MQTT 等表单共用操作栏的真实请求、焦点和重试 | 待审 |
 | 工作台／分帧与协议定义 | P1 | 协议字段 → 总线负载 | 窄窗选择帧率后明细首屏看不到帧率列，核对指标列位置、说明占用和横向滚动 | 已验 |
 | 插件／插件列表与详情 | P0 | 本地插件选取、安装与恢复 | 原生选择器取消安装与恢复 | 待环境 |
 | 工作台／测试套件与夹具 | P0 | 工作区菜单 → 离线录制夹具 → 创建、运行和导出 | 原生选择器取消夹具导出 | 待环境 |

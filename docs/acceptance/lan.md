@@ -45,6 +45,8 @@
 
 ## 单批 HTTP 推送（NET-05）
 
+[#1911](https://github.com/YanChao001/serial-workbench/pull/1911) [接收端权限参数](../../e2e/browser/http-push.spec.ts)在 390、880 像素下展示完整地址。使用前 120 个字符相同、末尾不同的地址，按住导出授权或撤销参数期间切换地址，松手不生成文件。主动回车导出的参数只指向当前会话、代次和接收地址。授权与撤销都只生成文件，未修改权限或推送数据。[延迟生成参数](../../src/features/plugins/http-push.test.tsx)，换地址或关闭详情后旧结果不得启动保存。
+
 [#1910](https://github.com/YanChao001/serial-workbench/pull/1910) [失败后重新确认](../../e2e/browser/http-push.spec.ts)。中文 390 和英文 930 像素下模拟 HTTP 503，按住发送，Shift+Tab 回到确认框，按两次空格取消再勾选。此前松手曾多提交一次。修复后焦点留在确认框，警告与发送按钮同时可见，仍有一条回执，游标为 1。主动按 Tab、Enter 后才向同一地址、会话和批次提交一次，模拟 HTTP 204 后游标推进到 3。[撤权](../../src/features/plugins/http-push.test.tsx)时焦点回到预览，恢复权限仍需重新确认。
 
 [#1832](https://github.com/YanChao001/serial-workbench/pull/1832) [选词与批次确认](../../e2e/browser/http-push.spec.ts)。受控浏览器曾把未确认的地址送入预览，取消选词也会清掉原确认。现按住预览后确认新地址再松手，零调用。已复核的地址、起点或终点选词时按住发送并撤销候选，保留焦点、范围与勾选，零提交。重试次数从 0 确认改为 1 后清除勾选，再次确认只提交一次。窄窗直接核对目标、范围、数量、字节和重试次数，批次摘要与回执标识按需展开。系统输入法与真实接收端另验。
