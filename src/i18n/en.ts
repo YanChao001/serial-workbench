@@ -4288,7 +4288,7 @@ export const en = {
   "broadcastSend.bytes": "Final bytes (HEX)",
   "broadcastSend.confirm": "Confirm and send in parallel",
   "broadcastSend.resend": "Send again to all selected ports",
-  "broadcastSend.preview": "{bytes} bytes per port · {ports} selected",
+  "broadcastSend.preview": "{bytes} B per port · {ports} selected",
   "broadcastSend.results": "Per-port results",
   "broadcastSend.tx.accepted": "Write accepted",
   "broadcastSend.tx.partial": "Partial write",
