@@ -163,7 +163,7 @@ function SessionHookControls({
               {t("scriptEditor.eventStart")}
               <SingleTokenInput
                 inputMode="numeric"
-                className="w-48 max-w-full flex-[1_1_7rem] sm:flex-initial"
+                className="w-[calc(21ch+1.25rem)] max-w-full grow tabular-nums sm:grow-0"
                 {...input}
                 aria-invalid={!source}
                 aria-describedby={source ? undefined : id + "-event-error"}

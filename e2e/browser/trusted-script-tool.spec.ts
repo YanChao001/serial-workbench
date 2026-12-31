@@ -772,6 +772,55 @@ for (const narrow of [false, true]) {
     expect(await submitted(page)).toEqual({ native: [], generic: [] });
   });
 
+  test(`session hooks show the entire longest sequence before inserting (${narrow ? "zh" : "en"})`, async ({
+    page,
+  }, info) => {
+    const dialog = await openScript(page, "ready", narrow);
+    await page.setViewportSize({ width: 375, height: 480 });
+    const editor = dialog.getByRole("textbox", {
+      name: narrow ? "源码" : "Source code",
+    });
+    await editor.fill("// keep");
+    await editor.press("Control+End");
+    const toggle = dialog.getByRole("button", {
+      name: narrow ? "会话事件" : "Session events",
+      exact: true,
+    });
+    await toggle.click();
+    const start = dialog.getByRole("textbox", {
+      name: narrow ? "起始事件序号" : "Start event sequence",
+    });
+    const insert = dialog.getByRole("button", {
+      name: narrow ? "插入事件处理" : "Insert event handlers",
+    });
+    await expect(insert).toBeDisabled();
+    await expect(editor).toHaveText("// keep");
+    await editor.press("Control+z");
+    await expect(editor).toHaveText("");
+    const sequence = "18446744073709551615";
+    await start.fill(sequence);
+    await start.press("End");
+    await expect(start).toHaveValue(sequence);
+    await expect(insert).toBeEnabled();
+    await page.screenshot({
+      path: info.outputPath("long-sequence.png"),
+      animations: "disabled",
+    });
+    await expect(start).toBeInViewport({ ratio: 1 });
+    expect(
+      await start.evaluate((el) => el.scrollWidth - el.clientWidth),
+    ).toBeLessThanOrEqual(1);
+    await expect(start).toHaveJSProperty("scrollLeft", 0);
+    await expect(insert).toBeInViewport({ ratio: 1 });
+    await insert.click();
+    await expect(editor).toBeFocused();
+    await editor.press("Control+Home");
+    await expect(editor).toContainText(`serial.followSession("${sequence}"`);
+    await editor.press("Control+z");
+    await expect(editor).toHaveText("");
+    expect(await submitted(page)).toEqual({ native: [], generic: [] });
+  });
+
   test(`session hooks insert a selected, bounded handler in ${narrow ? "Chinese" : "English"}`, async ({
     page,
   }, info) => {
