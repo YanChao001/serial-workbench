@@ -2,7 +2,7 @@ import { isTauri, recordFrontendError } from "./tauri";
 import { errorMessage } from "./native-error";
 let intervalStarted = 0;
 let count = 0;
-function redact(text: string) {
+export function redactClientError(text: string) {
   return text
     .replace(/https?:\/\/[^\s)]+/g, (value) => {
       try {
@@ -33,8 +33,10 @@ export function reportClientError(
   if (count++ >= 20) return;
   const stack = error instanceof Error ? error.stack : undefined;
   void recordFrontendError({
-    message: redact(errorMessage(error)),
-    stack: stack ? redact(stack) : undefined,
-    componentStack: componentStack ? redact(componentStack) : undefined,
+    message: redactClientError(errorMessage(error)),
+    stack: stack ? redactClientError(stack) : undefined,
+    componentStack: componentStack
+      ? redactClientError(componentStack)
+      : undefined,
   }).catch(() => {});
 }

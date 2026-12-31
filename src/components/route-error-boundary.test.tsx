@@ -12,7 +12,10 @@ import { reportClientError } from "@/lib/report-error";
 import { RouteErrorBoundary } from "./route-error-boundary";
 
 vi.mock("@/lib/tauri", () => ({ isTauri: () => false }));
-vi.mock("@/lib/report-error", () => ({ reportClientError: vi.fn() }));
+vi.mock(import("@/lib/report-error"), async (original) => ({
+  ...(await original()),
+  reportClientError: vi.fn(),
+}));
 function Broken() {
   throw new Error("Page failure");
   return null;

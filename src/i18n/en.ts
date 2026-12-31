@@ -561,6 +561,10 @@ export const en = {
   "common.helpFor": "Help for {name}",
   "common.details": "View details",
   "common.renderError": "Interface error",
+  "common.pageRecoveryHint":
+    "Try this page again first. Reloading the window may discard unsaved changes.",
+  "common.windowRecoveryHint":
+    "Reload this window to continue. Unsaved changes may be lost.",
   "common.reload": "Reload",
   "common.language": "Language",
   "settings.title": "Settings",

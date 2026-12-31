@@ -1,9 +1,9 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
-import { Button } from "@/components/ui/button";
+import { RenderRecovery } from "./render-recovery";
 import { getLocale, isLanguage } from "@/i18n/registry";
 import { createTranslator } from "@/i18n/translate";
 import { loadSettings } from "@/lib/settings-model";
-import { reportClientError } from "@/lib/report-error";
+import { redactClientError, reportClientError } from "@/lib/report-error";
 import { errorMessage } from "@/lib/native-error";
 
 type ErrorBoundaryProps = {
@@ -19,7 +19,7 @@ type ErrorBoundaryState = {
  *
  * 桌面应用崩在 React 里比崩在网页里更难查：窗口默认是隐藏的，
  * 出错时用户只会看到 Rust 兜底线程在 3 秒后弹出的空白窗口，没有任何线索。
- * 这里至少留下错误文本、控制台堆栈和一次重试入口。
+ * 这里保留重新加载和诊断详情入口。
  *
  * React 的错误边界只能用类组件实现，这是规范里对 class 的唯一例外。
  */
@@ -35,9 +35,17 @@ export class ErrorBoundary extends Component<
     };
   }
 
-  componentDidCatch(error: Error, info: ErrorInfo) {
+  componentDidCatch(error: unknown, info: ErrorInfo) {
     reportClientError(error, info.componentStack ?? undefined);
-    console.error("界面渲染失败", error, info.componentStack);
+    console.error(
+      "界面渲染失败",
+      redactClientError(
+        error instanceof Error && typeof error.stack === "string"
+          ? error.stack
+          : errorMessage(error),
+      ),
+      redactClientError(info.componentStack ?? ""),
+    );
   }
 
   render() {
@@ -51,18 +59,11 @@ export class ErrorBoundary extends Component<
     );
 
     return (
-      <div
-        data-surface="solid"
-        className="flex h-screen flex-col items-center justify-center gap-3 p-8 text-center text-foreground"
-      >
-        <p className="text-sm font-medium">{t("common.renderError")}</p>
-        <p className="max-w-md font-mono text-xs break-words text-muted-foreground">
-          {error.message}
-        </p>
-        <Button size="sm" onClick={() => window.location.reload()}>
-          {t("common.reload")}
-        </Button>
-      </div>
+      <main className="flex h-dvh flex-col items-center overflow-auto p-3">
+        <div className="my-auto w-full max-w-xl">
+          <RenderRecovery t={t} error={error} />
+        </div>
+      </main>
     );
   }
 }
