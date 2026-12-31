@@ -10,6 +10,7 @@ import {
 } from "@serial-workbench/contracts";
 import type { HistoryStreamItem, ReceiveIdleMs } from "@/lib/receive-history";
 import type { WorkbenchLabels } from "./labels";
+import { formatCalendarDate } from "./metric-format";
 
 export type StreamRowTime = { time: EventTime; idleMs?: ReceiveIdleMs };
 
@@ -106,12 +107,6 @@ const timeOptions = {
   hourCycle: "h23",
 } satisfies Intl.DateTimeFormatOptions;
 const localTime = new Intl.DateTimeFormat("en-GB", timeOptions);
-const dateOptions = {
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-} satisfies Intl.DateTimeFormatOptions;
-const localDate = new Intl.DateTimeFormat("sv-SE", dateOptions);
 export const timeFormats = [
   "localDateTime",
   "localTimeOnly",
@@ -181,12 +176,7 @@ export function compactStreamTime(
         : localTime
     ).format(value);
     if (options?.format !== "localTimeOnly") {
-      const date = (
-        timeZone
-          ? new Intl.DateTimeFormat("sv-SE", { ...dateOptions, timeZone })
-          : localDate
-      ).format(value);
-      text = date + " " + text;
+      text = formatCalendarDate(value, timeZone) + " " + text;
     }
   }
   // Date 会补足毫秒，秒的小数只取原始墙钟，并受记录分辨率限制。

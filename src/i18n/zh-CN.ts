@@ -5833,7 +5833,7 @@ export const zhCN = {
   "workbench.operation.noMatchingTasks": "没有匹配的任务",
   "workbench.operation.taskCount": "{total} 项 · 进行中 {active}",
   "workbench.operation.target": "主机 {host} · 目标 {id}",
-  "workbench.operation.status": "状态",
+  "workbench.operation.status": "主机任务状态",
   "workbench.operation.liveWorkers": "当前工作线程",
   "workbench.operation.peakWorkers": "峰值工作线程",
   "workbench.operation.heapSample": "最近 V8 堆用量",

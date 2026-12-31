@@ -92,7 +92,7 @@ async function inspectHostDetails(
   tool: Locator,
   id: string,
   chinese: boolean,
-  screenshot?: string,
+  activity?: { acceptedAt: string; screenshot: string },
 ) {
   const page = tool.page();
   const name = chinese ? "主机任务详情" : "Host operation details";
@@ -100,6 +100,16 @@ async function inspectHostDetails(
   const details = page.getByRole("dialog", { name, exact: true });
   await expect(tool.getByText(id, { exact: true })).toHaveCount(0);
   await trigger.press("Enter");
+  await expect(
+    details.getByText(chinese ? "主机任务状态" : "Host task status", {
+      exact: true,
+    }),
+  ).toBeVisible();
+  if (activity) {
+    const time = details.locator("time").first();
+    await expect(time).toHaveAttribute("datetime", activity.acceptedAt);
+    await expect(time).toHaveText("2026-11-08 00:01:02.003");
+  }
   const value = details.getByText(id, { exact: true });
   await expect(value).toBeInViewport();
   await expect(value).toHaveCSS("user-select", "text");
@@ -109,8 +119,11 @@ async function inspectHostDetails(
   expect(
     await details.evaluate((node) => node.scrollWidth <= node.clientWidth),
   ).toBe(true);
-  if (screenshot)
-    await page.screenshot({ path: screenshot, animations: "disabled" });
+  if (activity)
+    await page.screenshot({
+      path: activity.screenshot,
+      animations: "disabled",
+    });
   await page.keyboard.press("Escape");
   await expect(details).toHaveCount(0);
   await expect(trigger).toBeFocused();
@@ -129,6 +142,9 @@ for (const [actionId, mode] of [
     if (chinese) await page.setViewportSize({ width: 375, height: 640 });
     const hostId = "workbench-gui-host";
     const id = "file-operation-" + randomUUID();
+    const acceptedAt = await page.evaluate(() =>
+      new Date(2026, 10, 8, 0, 1, 2, 3).toISOString(),
+    );
     await seedWorkbenchFixture(page, {
       language: chinese ? "zh" : "en",
       theme: chinese ? "dark" : "light",
@@ -137,6 +153,7 @@ for (const [actionId, mode] of [
       peerReceipt: {
         operation: {
           ...operation(id),
+          acceptedAt,
           requestId: randomUUID(),
           executionHostId: hostId,
           actionId,
@@ -186,12 +203,10 @@ for (const [actionId, mode] of [
     await expect(
       tool.getByRole("radio", { name: mode, exact: true }),
     ).toBeChecked();
-    await inspectHostDetails(
-      tool,
-      id,
-      chinese,
-      info.outputPath("device-host-details.png"),
-    );
+    await inspectHostDetails(tool, id, chinese, {
+      acceptedAt,
+      screenshot: info.outputPath("device-host-details.png"),
+    });
     await expect(
       tool.getByRole("textbox", { name: chinese ? "设备路径" : "Device path" }),
     ).toHaveValue(actionId === read || actionId === create ? "" : "/");

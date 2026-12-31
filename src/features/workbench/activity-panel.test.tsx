@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import userEvent from "@testing-library/user-event";
 import type { OperationSummary } from "@serial-workbench/contracts";
 import { ActivityPanel } from "./activity-panel";
+import { compactStreamTime } from "./stream-presentation";
 import { labels, operation } from "./test-fixtures";
 afterEach(cleanup);
 it("names the empty activity list and never starts takeover on a repeated or composing activation", () => {
@@ -90,7 +91,8 @@ it("shows readable activity details without exposing technical identities", asyn
     executionMode: source.executionMode,
     state: "failed",
     revision: "2",
-    acceptedAt: source.acceptedAt,
+    acceptedAt: new Date(2026, 10, 8, 23, 59, 59, 998).toISOString(),
+    settledAt: new Date(2026, 10, 9, 0, 0, 0, 1).toISOString(),
     revealTarget: source.revealTarget,
     progress: { completed: "12", total: "24", unit: "bytes" },
     errorCode: "PERMISSION_DENIED",
@@ -121,10 +123,17 @@ it("shows readable activity details without exposing technical identities", asyn
     name: labels.operationText.details,
   });
   expect(details).toHaveTextContent(labels.operationText.states.failed);
-  expect(details.querySelector("time")).toHaveAttribute(
-    "datetime",
-    source.acceptedAt,
-  );
+  const times = Array.from(details.querySelectorAll("time"));
+  expect(times.map((time) => time.dateTime)).toEqual([
+    summary.acceptedAt,
+    summary.settledAt,
+  ]);
+  expect(times.map((time) => time.textContent)).toEqual([
+    "2026-11-08 23:59:59.998",
+    "2026-11-09 00:00:00.001",
+  ]);
+  for (const time of times)
+    expect(time.textContent).toBe(compactStreamTime(time.dateTime));
   expect(details).not.toHaveTextContent("mcp-agent");
   expect(details).not.toHaveTextContent("PERMISSION_DENIED");
   await userEvent.setup().keyboard("{Escape}");
