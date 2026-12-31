@@ -17,6 +17,7 @@ import { inferProtocol } from "../../packages/plugin-sdk/examples/reference-prot
 import {
   builtinProtocolLearningAction,
   marketProtocolLearningAction,
+  maxLearningSamples,
   protocolLearningAction,
 } from "../../packages/plugin-sdk/examples/reference-protocol-learning/action-id";
 import { en } from "../../src/i18n/en";
@@ -690,7 +691,16 @@ test("learns variable-length samples on one archive page and reveals their recor
         },
         "from:9": {
           mode: "raw",
-          records: [recorded(Buffer.from("F14005", "hex"), position + 4n, 9)],
+          records: [
+            recorded(
+              Buffer.concat([
+                Buffer.from("F14005", "hex"),
+                Buffer.alloc(maxLearningSamples, 0xa5),
+              ]),
+              position + 4n,
+              9,
+            ),
+          ],
           readerGeneration: "1",
           archiveTotalRecords: "9",
           nextRecord: "10",
@@ -907,6 +917,24 @@ test("learns variable-length samples on one archive page and reveals their recor
   await expect(draftEditor).toBeFocused();
   const edited = (await draftEditor.inputValue()) + " ";
   await draftEditor.fill(edited);
+  // 同一来源、起点和长度的重复操作不能清掉分析结果或改变草案来源。
+  const added = dialog.getByRole("button", {
+    name: en["workbench.learning.sampleAdded"],
+  });
+  await width.fill("05");
+  await expect(added).toBeDisabled();
+  await added.press("Enter");
+  await expect(choices).toHaveCount(3);
+  for (const choice of await choices.all()) await expect(choice).toBeChecked();
+  await expect(evidence).toBeVisible();
+  await expect(draftEditor).toHaveValue(edited);
+  await expect(
+    dialog.getByText(
+      en["workbench.learning.pastDraftSource"].replace("{numbers}", "3"),
+      { exact: false },
+    ),
+  ).toHaveCount(0);
+  expect(analyses()).toBe(1);
   const reveal = evidence
     .getByRole("button", { name: en["workbench.learning.reveal"] })
     .first();
@@ -975,5 +1003,59 @@ test("learns variable-length samples on one archive page and reveals their recor
     dialog.getByText(en["workbench.learning.noFrames"]),
   ).toBeVisible();
   await expect(choices).toHaveCount(0);
+  await width.fill("1");
+  for (let i = 0; i < maxLearningSamples; i++) {
+    await offset.fill(String(position + 4n + BigInt(i)));
+    await add.press("Enter");
+  }
+  await expect(choices).toHaveCount(maxLearningSamples);
+  await offset.fill(String(position + 4n + BigInt(maxLearningSamples)));
+  const full = dialog.getByRole("button", {
+    name: en["workbench.learning.samplesFull"].replace(
+      "{limit}",
+      String(maxLearningSamples),
+    ),
+  });
+  await expect(full).toBeDisabled();
+  await dialog.screenshot({ path: info.outputPath("samples-full.png") });
+  await full.press("Enter");
+  await expect(choices).toHaveCount(maxLearningSamples);
+  await offset.fill(String(position + 4n));
+  await width.fill("2");
+  const replace = dialog.getByRole("button", {
+    name: en["workbench.learning.replaceReplaySample"]
+      .replace("{previous}", "1")
+      .replace("{bytes}", "2"),
+  });
+  await expect(replace).toBeEnabled();
+  await dialog.screenshot({ path: info.outputPath("replace-sample.png") });
+  await replace.press("Enter");
+  await expect(added).toBeFocused();
+  await expect(choices).toHaveCount(maxLearningSamples);
+  await expect(choices.first()).toHaveAccessibleName(/F1 40/);
+  await added.press("Enter");
+  await expect(choices).toHaveCount(maxLearningSamples);
+  await choices.first().check();
+  await width.fill("4096");
+  await dialog
+    .getByRole("button", {
+      name: en["workbench.learning.replaceReplaySample"]
+        .replace("{previous}", "2")
+        .replace("{bytes}", "4096"),
+    })
+    .press("Enter");
+  await expect(dialog.getByRole("alert")).toHaveText(
+    en["workbench.learning.invalidReplaySample"],
+  );
+  await expect(choices.first()).toBeChecked();
+  await expect(choices.first()).toHaveAccessibleName(/F1 40/);
+  await width.fill("2");
+  await expect(added).toBeDisabled();
+  await expect(dialog.getByRole("alert")).toHaveCount(0);
+  await clearSamples.press("Enter");
+  await expect(offset).toBeFocused();
+  await expect(choices).toHaveCount(0);
+  await expect(add).toBeEnabled();
+  expect(analyses()).toBe(1);
   await expectNoWrites(page);
 });

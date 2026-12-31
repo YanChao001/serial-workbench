@@ -188,7 +188,7 @@
 | P2     | 工作区菜单或会话指标 → 协议分帧                    | [#1478](https://github.com/YanChao001/serial-workbench/pull/1478) 已验五种规则、超长帧头、转义、粘贴、翻页及旧样本隔离。空范围保留手填值，无效输入不扫描。[#1887](https://github.com/YanChao001/serial-workbench/pull/1887) [选词时保留范围与结果](./acceptance/protocols.md#通用分帧proto-01)。                                                          |
 | P2     | 协议分帧 → 帧模板 → 拼装、校验并反解               | [#1479](https://github.com/YanChao001/serial-workbench/pull/1479) 超长输入曾被截断，编辑 JSON 后仍可用旧定义反解。已验原文、撤销、跨行粘贴及变量，组帧只填入空反解框。[#1818](https://github.com/YanChao001/serial-workbench/pull/1818) [长帧反解](./acceptance/protocols.md#帧模板io-14)可选中校验字段，显示计算值，按范围返回原文，保持零发送。         |
 | P2     | 协议分帧 → 帧模板 → 填入发送草稿                   | [#1480](https://github.com/YanChao001/serial-workbench/pull/1480) 已验空稿填入、只读与撤权、额外处理、退出回焦及受控单发。[#1834](https://github.com/YanChao001/serial-workbench/pull/1834) [模板选词](./acceptance/protocols.md#帧模板io-14)隔离拼装、应用和填入，取消保留结果。                                                                         |
-| P2     | 协议分帧或回放字段图 → 协议学习模式                | [#1481](https://github.com/YanChao001/serial-workbench/pull/1481) [帧定位、撤权、换样与组字](./acceptance/protocols.md#协议学习模式proto-12fut-05)。[#1901](https://github.com/YanChao001/serial-workbench/pull/1901) 窄窗对齐帧长和证据，取消定位保留草案。                                                                                              |
+| P2     | 协议分帧或回放字段图 → 协议学习模式                | [#1481](https://github.com/YanChao001/serial-workbench/pull/1481) [帧定位、撤权、换样与组字](./acceptance/protocols.md#协议学习模式proto-12fut-05)。[#1901](https://github.com/YanChao001/serial-workbench/pull/1901) 窄窗依据表。[#1902](https://github.com/YanChao001/serial-workbench/pull/1902) 重复添加保留分析，满额可替换。                        |
 | P0     | 字段定义与构造值                                   | [#1482](https://github.com/YanChao001/serial-workbench/pull/1482) 重进编辑曾清零，单字节字段粘贴 `ABCD` 曾直接预览 `AB`。已验超限保留全文、跳回字段、还原与撤销、替换前确认、过期读取、失效源帧和零发送。                                                                                                                                                 |
 | P1     | 录制缺口通知与模态工具                             | [#1483](https://github.com/YanChao001/serial-workbench/pull/1483) 历史缺口曾弹出实时告警并遮住样本。回放、录制尾部和断线前记录改为行内标注。核对第二行操作、历史导出、同源实时告警与去重。                                                                                                                                                                |
 | P1     | 实时通知与已打开的工具窗                           | [#1484](https://github.com/YanChao001/serial-workbench/pull/1484) 实时缺口提示曾遮住断线前记录，订阅失败提示曾覆盖窄窗故障排查按钮。已验菜单、模态层级、Esc 返回、连续缺口去重与五秒提示时长、缺口日志和后到的错误。                                                                                                                                      |
@@ -672,7 +672,8 @@
 | 插件／插件列表与详情 | P1 | 插件 → 已安装筛选与市场分页 | 筛选后用方向键从搜索框进入结果，核对组字、无结果、切换页签和详情返回焦点 | 已验 |
 | 设置／系统状态、恢复与更新 | P1 | 关于 → 前端依赖许可 | 通过键盘加载下一页，核对新增条目的可见性、展开原文与末页焦点 | 已验 |
 | 工作台／协议候选与草案 | P1 | 协议分帧或回放字段图 → 协议学习模式 | 窄窗对比不同长度的样本，核对切换候选、定位原始字节和返回时的焦点与草案 | 已验 |
-| 工作台／协议候选与草案 | P1 | 协议分帧或回放字段图 → 协议学习模式 | 重复添加同一回放区间或更改帧长，核对勾选、结果、草案与满额时的可用操作 | 待审 |
+| 工作台／协议候选与草案 | P1 | 协议分帧或回放字段图 → 协议学习模式 | 重复添加同一回放区间或更改帧长，核对勾选、结果、草案与满额时的可用操作 | 已验 |
+| 工作台／脚本编辑与调试 | P0 | 工作台 → 运行脚本 → 确认、单步与继续 | 按住单步或继续时更换暂停快照，检查松开后是否误操作新暂停点及重新按下的目标 | 待审 |
 | 工作台／分帧与协议定义 | P1 | 协议字段 → 总线负载 | 窄窗选择帧率后明细首屏看不到帧率列，核对指标列位置、说明占用和横向滚动 | 已验 |
 | 插件／插件列表与详情 | P0 | 本地插件选取、安装与恢复 | 原生选择器取消安装与恢复 | 待环境 |
 | 工作台／测试套件与夹具 | P0 | 工作区菜单 → 离线录制夹具 → 创建、运行和导出 | 原生选择器取消夹具导出 | 待环境 |

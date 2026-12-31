@@ -4062,6 +4062,9 @@ export const zhCN = {
   "workbench.learning.samples": "抓包样本",
   "workbench.learning.sampleRange": "帧 {index} · 字节 [{start}, {end})",
   "workbench.learning.addReplaySample": "添加为学习样本",
+  "workbench.learning.sampleAdded": "已添加该样本",
+  "workbench.learning.replaceReplaySample": "替换 {previous} → {bytes} 字节",
+  "workbench.learning.samplesFull": "已达上限（{limit}）",
   "workbench.learning.clearReplaySamples": "清空学习样本",
   "workbench.learning.invalidReplaySample":
     "请选择当前录制页内完整的连续 RX 区间。",

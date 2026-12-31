@@ -4486,8 +4486,11 @@ export const en = {
   "workbench.learning.undoDiscard": "Undo discard",
   "workbench.learning.samples": "Capture samples",
   "workbench.learning.sampleRange": "Frame {index} · bytes [{start}, {end})",
-  "workbench.learning.addReplaySample": "Add range as learning sample",
-  "workbench.learning.clearReplaySamples": "Clear learning samples",
+  "workbench.learning.addReplaySample": "Add sample",
+  "workbench.learning.sampleAdded": "Sample added",
+  "workbench.learning.replaceReplaySample": "Replace {previous} → {bytes} B",
+  "workbench.learning.samplesFull": "Limit reached ({limit})",
+  "workbench.learning.clearReplaySamples": "Clear samples",
   "workbench.learning.invalidReplaySample":
     "Choose a complete range within the current recording page. The range must have continuous RX bytes.",
   "workbench.learning.selected": "{count} of {limit} samples selected",

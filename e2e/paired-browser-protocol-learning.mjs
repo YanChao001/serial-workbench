@@ -121,7 +121,7 @@ try {
     await length.fill(String(width));
     await dialog
       .getByRole("button", {
-        name: "Add range as learning sample",
+        name: "Add sample",
         exact: true,
       })
       .click();
