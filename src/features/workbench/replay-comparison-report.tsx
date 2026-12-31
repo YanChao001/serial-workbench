@@ -75,10 +75,12 @@ function FrameDetails({
 }
 
 export function ComparisonReport({
+  names,
   rows,
   baseline,
   candidate,
 }: {
+  names: { baseline: string; candidate: string };
   baseline: ReplayComparisonSample;
   candidate: ReplayComparisonSample;
   rows: SessionComparisonRow[];
@@ -337,8 +339,8 @@ export function ComparisonReport({
             className="workbench-form-grid workbench-form-grid-pair"
           >
             <div className="grid min-w-0 content-start gap-1.5 rounded-md border p-3">
-              <h4 className="font-medium">
-                {t("workbench.comparison.baseline")}
+              <h4 className="font-medium wrap-anywhere">
+                {t("workbench.comparison.baseline")} · {names.baseline}
               </h4>
               <FrameDetails
                 sample={baseline}
@@ -347,8 +349,8 @@ export function ComparisonReport({
               />
             </div>
             <div className="grid min-w-0 content-start gap-1.5 rounded-md border p-3">
-              <h4 className="font-medium">
-                {t("workbench.comparison.candidate")}
+              <h4 className="font-medium wrap-anywhere">
+                {t("workbench.comparison.candidate")} · {names.candidate}
               </h4>
               <FrameDetails
                 sample={candidate}

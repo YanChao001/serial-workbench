@@ -75,5 +75,11 @@ export function replayFieldPage(
     breaks,
     fixedFrameWidth: width,
   };
-  return { inspection, gap, limited: stop === "limit" };
+  const { hostId, instanceEpoch, sessionId, sessionEpoch } = source;
+  return {
+    source: { hostId, instanceEpoch, sessionId, sessionEpoch },
+    inspection,
+    gap,
+    limited: stop === "limit",
+  };
 }

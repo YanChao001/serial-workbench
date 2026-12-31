@@ -90,7 +90,7 @@ export function projectReplayComparison(
     });
   }
   return {
-    source: inspection.target,
+    source: result.source,
     anchor: String(anchor),
     width,
     frames,
