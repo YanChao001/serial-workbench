@@ -86,7 +86,9 @@ it.each(["cancelled", "failed", "interrupted", "unknown", "late"] as const)(
     await user.click(confirm);
     await user.click(screen.getByRole("button", { name: "List directory" }));
     if (state === "late") {
-      const refresh = await screen.findByRole("button", { name: "Refresh" });
+      const refresh = await screen.findByRole("button", {
+        name: "Refresh receipt",
+      });
       const cancelled = {
         ...accepted,
         state: "cancelled" as const,

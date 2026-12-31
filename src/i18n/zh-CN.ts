@@ -2553,7 +2553,7 @@ export const zhCN = {
   "workbench.firmware.fileLabel": "固件文件",
   "workbench.firmware.offset": "写入偏移",
   "workbench.firmware.receipt": "烧录回执",
-  "workbench.firmware.operationId": "操作 ID",
+  "workbench.operationId": "操作 ID",
   "workbench.firmware.tool": "工具",
   "workbench.firmware.profile": "包 / 配方",
   "workbench.firmware.confirmedUsbTarget": "确认的 USB 目标",
@@ -2621,6 +2621,8 @@ export const zhCN = {
   "workbench.firmware.cancelUnconfirmed": "未确认取消，请核对烧录状态后重试。",
   "workbench.deviceFiles.checkActivity": "要核实设备上的文件，请重新列目录。",
   "workbench.deviceFiles.activity": "主机活动 · {action} · {state}",
+  "workbench.deviceFiles.hostDetails": "主机任务详情",
+  "workbench.deviceFiles.refreshReceipt": "刷新回执",
   "workbench.deviceFiles.tab": "设备文件",
   "workbench.deviceFiles.directory": "目录",
   "workbench.deviceFiles.fileRange": "文件范围",
@@ -2660,8 +2662,7 @@ export const zhCN = {
   "workbench.deviceFiles.parent": "上级",
   "workbench.deviceFiles.offset": "字节偏移",
   "workbench.deviceFiles.length": "读取字节数",
-  "workbench.deviceFiles.idle":
-    "我已确认设备停在空白的 MicroPython REPL 提示符",
+  "workbench.deviceFiles.idle": "已确认设备显示空白的 MicroPython REPL 提示符",
   "workbench.deviceFiles.unavailable": "需要可写的字节流会话及设备动作授权。",
   "workbench.deviceFiles.pathMismatch":
     "路径与目标不一致，请核对空格和大小写。",

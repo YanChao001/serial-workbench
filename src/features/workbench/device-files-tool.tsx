@@ -63,6 +63,7 @@ import { OperationActions } from "./operation-actions";
 import { useToolAction } from "./transfer-capture-actions";
 import { useToolActionAvailability } from "./use-tool-action-availability";
 import { WorkbenchIconButton } from "./workbench-icon-button";
+import { OperationDetails } from "./operation-details";
 
 type CreateSourceAccess =
   | { kind: "browser" }
@@ -550,6 +551,27 @@ export function DeviceFilesTool(
     mode === "create" ||
     preparingDelete ||
     (mode === "directory" && deletionOperation);
+  function hostDetails(
+    record: Operation | OperationSummary,
+    describedBy: string,
+  ) {
+    return (
+      <OperationDetails
+        key={record.operationId}
+        operation={record}
+        text={operationText}
+        label={t("workbench.deviceFiles.hostDetails")}
+        describedBy={describedBy}
+      >
+        <dl className="workbench-capture-values">
+          <div>
+            <dt>{t("workbench.operationId")}</dt>
+            <dd className="select-text font-mono">{record.operationId}</dd>
+          </div>
+        </dl>
+      </OperationDetails>
+    );
+  }
   const feedback = (checking ||
     unread ||
     phase ||
@@ -600,8 +622,8 @@ export function DeviceFilesTool(
         </p>
       )}
       {unread && (
-        <div className="grid gap-1">
-          <p role="alert" id={field + "-receipt"}>
+        <div className="flex min-w-0 items-start gap-2">
+          <p className="min-w-0 flex-1" role="alert" id={field + "-receipt"}>
             {t("workbench.unknown")} ·{" "}
             <code className="whitespace-break-spaces">
               {unread.selection.path}
@@ -612,31 +634,7 @@ export function DeviceFilesTool(
                 : operationText.failure(unread.issue?.code)}
             </span>
           </p>
-          <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <span
-              className="min-w-0 flex-1 font-mono text-xs"
-              id={field + "-operation"}
-            >
-              {t("workbench.receipt")} · {unread.operation.operationId}
-            </span>
-            <GuardedActionButton
-              scope={unread.operation.operationId}
-              size="sm"
-              variant="outline"
-              aria-describedby={field + "-receipt " + field + "-operation"}
-              disabled={work.busy || !canUse || composing}
-              {...lock}
-              onClick={() => {
-                panel.current?.focus({ preventScroll: true });
-                restorePath.current = true;
-                void work.run((signal) =>
-                  readReceipt(unread.operation, unread.selection, signal),
-                );
-              }}
-            >
-              {t("common.refresh")}
-            </GuardedActionButton>
-          </div>
+          {hostDetails(unread.operation, field + "-receipt")}
         </div>
       )}
       {showOperation && (
@@ -743,22 +741,22 @@ export function DeviceFilesTool(
         </ToggleGroup>
       </div>
       {props.activity && (
-        <div className="min-w-0 border-y py-1 wrap-anywhere" role="status">
-          <p>
-            {t("workbench.deviceFiles.activity", {
-              action: operationName(props.activity.actionId, operationText),
-              state: operationText.states[props.activity.state],
-            })}
-          </p>
-          <span className="font-mono text-xs select-text text-muted-foreground">
-            {props.activity.operationId}
-          </span>
-          {(props.activity.actionId === deviceFilesDelete ||
-            props.activity.actionId === deviceFilesCreate) && (
-            <p className="text-muted-foreground">
-              {t("workbench.deviceFiles.checkActivity")}
+        <div className="flex min-w-0 items-start gap-2 border-y py-1 wrap-anywhere">
+          <div role="status" className="min-w-0 flex-1">
+            <p className="font-medium" id={field + "-activity"}>
+              {t("workbench.deviceFiles.activity", {
+                action: operationName(props.activity.actionId, operationText),
+                state: operationText.states[props.activity.state],
+              })}
             </p>
-          )}
+            {(props.activity.actionId === deviceFilesDelete ||
+              props.activity.actionId === deviceFilesCreate) && (
+              <p className="text-muted-foreground">
+                {t("workbench.deviceFiles.checkActivity")}
+              </p>
+            )}
+          </div>
+          {hostDetails(props.activity, field + "-activity")}
         </div>
       )}
       <div className="workbench-form-row">
@@ -987,6 +985,25 @@ export function DeviceFilesTool(
       )}
       <div className="workbench-tool-footer">
         {pinFeedback && feedback}
+        {unread && (
+          <GuardedActionButton
+            scope={unread.operation.operationId}
+            size="sm"
+            variant="outline"
+            aria-describedby={field + "-receipt"}
+            disabled={work.busy || !canUse || composing}
+            {...lock}
+            onClick={() => {
+              panel.current?.focus({ preventScroll: true });
+              restorePath.current = true;
+              void work.run((signal) =>
+                readReceipt(unread.operation, unread.selection, signal),
+              );
+            }}
+          >
+            {t("workbench.deviceFiles.refreshReceipt")}
+          </GuardedActionButton>
+        )}
         {next && (
           <GuardedActionButton
             scope={pressScope(next)}

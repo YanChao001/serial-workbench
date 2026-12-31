@@ -2803,7 +2803,7 @@ export const en = {
   "workbench.firmware.fileLabel": "Firmware file",
   "workbench.firmware.offset": "Write offset",
   "workbench.firmware.receipt": "Flash receipt",
-  "workbench.firmware.operationId": "Operation ID",
+  "workbench.operationId": "Operation ID",
   "workbench.firmware.tool": "Tool",
   "workbench.firmware.profile": "Package / recipe",
   "workbench.firmware.confirmedUsbTarget": "Confirmed USB target",
@@ -2883,6 +2883,8 @@ export const en = {
   "workbench.deviceFiles.checkActivity":
     "List the directory again to check the file on the device.",
   "workbench.deviceFiles.activity": "Host activity · {action} · {state}",
+  "workbench.deviceFiles.hostDetails": "Host operation details",
+  "workbench.deviceFiles.refreshReceipt": "Refresh receipt",
   "workbench.deviceFiles.tab": "Device files",
   "workbench.deviceFiles.directory": "Directory",
   "workbench.deviceFiles.fileRange": "File range",
@@ -2924,8 +2926,7 @@ export const en = {
   "workbench.deviceFiles.parent": "Parent",
   "workbench.deviceFiles.offset": "Byte offset",
   "workbench.deviceFiles.length": "Bytes to read",
-  "workbench.deviceFiles.idle":
-    "I confirmed the device is at a blank MicroPython REPL prompt",
+  "workbench.deviceFiles.idle": "I see a blank MicroPython REPL prompt",
   "workbench.deviceFiles.unavailable":
     "A writable byte stream and access to this device action are required.",
   "workbench.deviceFiles.pathMismatch":
