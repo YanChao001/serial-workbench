@@ -1,6 +1,6 @@
 import type { WorkspaceChartBinding } from "@serial-workbench/contracts";
 import { lazy, Suspense, useState, type ReactNode } from "react";
-import { guardActionEnter } from "@/commands/guard-action-enter";
+import { guardSummaryEnter } from "@/commands/guard-action-enter";
 import { useI18n } from "@/providers/i18n";
 import type { FramingFrame } from "./framing-model";
 import type { LiveFieldInput } from "./live-field-table";
@@ -40,14 +40,7 @@ export function ProtocolToolGroup({
           ? "workbench-protocol-tools workbench-framing"
           : "workbench-protocol-tools"
       }
-      onKeyDownCapture={(event) => {
-        // 从目录跳到工具后，按住的回车不能再次折叠目标。
-        if (
-          event.target instanceof HTMLElement &&
-          event.target.matches("summary")
-        )
-          guardActionEnter(event);
-      }}
+      onKeyDownCapture={guardSummaryEnter}
     >
       {children}
     </div>
