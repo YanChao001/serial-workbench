@@ -11,7 +11,7 @@ import {
   guardControlActivation,
 } from "@/commands/guard-action-enter";
 import { pasteSeparatedLines } from "./single-line-paste";
-import { useDraftInput } from "./use-draft-input";
+import { useDraftBindings, useDraftInput } from "./use-draft-input";
 import { OptionsSelect } from "@/components/options-select";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -44,6 +44,7 @@ function SampleRow({
   group,
   index,
   issue,
+  drafts,
   change,
   remove,
 }: {
@@ -51,6 +52,7 @@ function SampleRow({
   group: string;
   index: number;
   issue?: SampleIssue;
+  drafts: ReturnType<typeof useDraftBindings>;
   change: (key: number, field: SampleField, value: string) => void;
   remove?: () => void;
 }) {
@@ -58,8 +60,12 @@ function SampleRow({
   const editor = useDraftInput();
   const sampleLabel = t("workbench.crc.sample", { index: index + 1 });
   const errorId = group + "-error";
-  const updateChecksum = (value: string) =>
-    change(sample.id, "checksum", value);
+  const bytes = drafts.bind(group + "-bytes", sample.bytes, (text) =>
+    change(sample.id, "bytes", text),
+  );
+  const checksum = drafts.bind(group + "-checksum", sample.checksum, (text) =>
+    change(sample.id, "checksum", text),
+  );
   const message =
     issue &&
     (issue.reason === "hex"
@@ -85,11 +91,9 @@ function SampleRow({
           aria-invalid={issue?.field === "bytes"}
           aria-describedby={issue?.field === "bytes" ? errorId : undefined}
           className="min-h-14 font-mono text-xs"
-          value={sample.bytes}
+          {...bytes}
           spellCheck={false}
-          onChange={(event) =>
-            change(sample.id, "bytes", event.currentTarget.value)
-          }
+          onChange={(event) => bytes.onChange(event.currentTarget.value)}
         />
         {issue?.field === "bytes" && error}
       </div>
@@ -103,11 +107,11 @@ function SampleRow({
             aria-invalid={issue?.field === "checksum"}
             aria-describedby={issue?.field === "checksum" ? errorId : undefined}
             className="min-w-0 flex-1 font-mono"
-            value={sample.checksum}
+            {...checksum}
             spellCheck={false}
-            onPaste={(event) => pasteSeparatedLines(event, updateChecksum)}
+            onPaste={(event) => pasteSeparatedLines(event, checksum.onChange)}
             onKeyDown={guardActionEnter}
-            onChange={(event) => updateChecksum(event.currentTarget.value)}
+            onChange={(event) => checksum.onChange(event.currentTarget.value)}
           />
           {remove && (
             <Button
@@ -115,6 +119,8 @@ function SampleRow({
               variant="outline"
               size="sm"
               aria-label={t("workbench.crc.removeSample", { index: index + 1 })}
+              disabled={drafts.composing}
+              {...drafts.protect}
               onClick={remove}
             >
               {t("workbench.crc.remove")}
@@ -141,6 +147,7 @@ export default function CrcRecognitionTool() {
   const { t } = useI18n();
   const id = useId();
   const nextSample = useRef(1);
+  const drafts = useDraftBindings();
   const [samples, setSamples] = useState<Sample[]>([initialSample]);
   const [width, setWidth] = useState("auto");
   const [order, setOrder] = useState<CrcOrder>("auto");
@@ -173,6 +180,7 @@ export default function CrcRecognitionTool() {
     dirty,
     retainAfterUnmount: false,
     discard: () => {
+      drafts.reset();
       setSamples([initialSample]);
       setWidth("auto");
       setOrder("auto");
@@ -215,6 +223,7 @@ export default function CrcRecognitionTool() {
 
   function analyze(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (drafts.composing) return;
     clearResult();
     const parsed = [];
     for (const sample of samples) {
@@ -261,11 +270,12 @@ export default function CrcRecognitionTool() {
         <p className="text-xs text-muted-foreground">
           {t("workbench.crc.help")}
         </p>
-        <div className="flex flex-wrap gap-3">
+        <div className="flex flex-wrap gap-3" {...drafts.protect}>
           <label className="grid gap-1.5 text-sm" htmlFor={id + "-width"}>
             {t("workbench.crc.width")}
             <OptionsSelect
               id={id + "-width"}
+              disabled={drafts.composing}
               value={width}
               options={[
                 { value: "auto", label: t("workbench.crc.auto") },
@@ -284,6 +294,7 @@ export default function CrcRecognitionTool() {
             {t("workbench.crc.order")}
             <OptionsSelect<CrcOrder>
               id={id + "-order"}
+              disabled={drafts.composing}
               value={order}
               options={[
                 { value: "auto", label: t("workbench.crc.auto") },
@@ -304,6 +315,7 @@ export default function CrcRecognitionTool() {
             group={id + "-" + sample.id}
             index={index}
             issue={failure?.id === sample.id ? failure : undefined}
+            drafts={drafts}
             change={updateSample}
             remove={
               samples.length > 1
@@ -321,11 +333,14 @@ export default function CrcRecognitionTool() {
           />
         ))}
         <div className="flex flex-wrap gap-2">
-          <Button type="submit">{t("workbench.crc.analyze")}</Button>
+          <Button type="submit" disabled={drafts.composing} {...drafts.protect}>
+            {t("workbench.crc.analyze")}
+          </Button>
           <Button
             type="button"
             variant="outline"
-            disabled={samples.length >= maxCrcSamples}
+            disabled={drafts.composing || samples.length >= maxCrcSamples}
+            {...drafts.protect}
             onClick={() => {
               const next = { ...initialSample, id: nextSample.current++ };
               focusSample.current = next.id;
