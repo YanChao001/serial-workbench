@@ -159,6 +159,8 @@ cargo test --locked -p serial-workbench-cli --test commands headless_offline_ --
 
 ## 规则触发（AUTO-07）
 
+[#1893](https://github.com/YanChao001/serial-workbench/pull/1893) 在[规则选择测试](../../e2e/browser/rule-trigger.spec.ts)的 `switching active rules` 中按住第二条规则的停止按钮，Shift+Tab 回到任务列表，用键盘切到第一条，再在停止按钮上松手。原先会误停第一条。现在取消请求为零，焦点留在任务列表，状态提示未发送停止请求。明确重新点击才停止第一条，提示随即清除。
+
 [#1826](https://github.com/YanChao001/serial-workbench/pull/1826) [自动应答](../../e2e/browser/rule-trigger.spec.ts)。原先候选内容会进入武装请求。现用受控组字分别按住保存和武装，确认后松手仍零提交，焦点留在原框，不提示权限变化。独立保存后核对文件全文，重新武装仅提交一次，响应为 `4F 4B`。编辑下一版选词时仍可停止当前规则。取消选词后停止，核对原任务回执。
 
 [#1786](https://github.com/YanChao001/serial-workbench/pull/1786) [受控自动应答](../../e2e/browser/rule-trigger.spec.ts)提交 250 ms 延时，再把本地草稿改为 750 ms。取消退出保留草稿，放弃后切入空工作区，未选会话不能操作原任务。放弃临时视图不打断工作区切换。切回并选中原虚拟会话，摘要仍为 250 ms，只提交一次，只对原任务请求一次停止，未发送调试字节。摘要只在本窗口跟踪任务期间保留，[按任务和会话代次核验](../../src/features/workbench/rule-task-observations.test.ts)，不保存动作参数。未接真实设备。
