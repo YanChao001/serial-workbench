@@ -270,6 +270,89 @@ test("plugin theme retry and fallback keep focus without interrupting another co
   expect(await writes()).toEqual([null]);
 });
 
+for (const language of ["zh", "en"] as const) {
+  test(`plugin theme withdrawal during navigation keeps the remaining target explicit (${language})`, async ({
+    page,
+  }, info) => {
+    const zh = language === "zh";
+    const first = {
+      packageId: "lab.meter",
+      themeId: "lab.meter.night",
+      archiveSha256: "a".repeat(64),
+      accent: "#3456AB",
+      displayName: zh ? "设备观测" : "Instrument",
+    };
+    const second = {
+      ...first,
+      packageId: "lab.scope",
+      themeId: "lab.scope.night",
+      archiveSha256: "b".repeat(64),
+      accent: "#1A6A73",
+    };
+    await page.setViewportSize({ width: 390, height: 530 });
+    await seedWorkbenchFixture(page, {
+      currentPage: "settings",
+      language,
+      theme: zh ? "dark" : "light",
+      sidebarCollapsed: true,
+      nodeThemes: [first, second],
+      sharedSettings: { fontSize: "lg" },
+    });
+    await page.goto("./#/settings");
+    const picker = page.getByRole("combobox", {
+      name: zh ? "插件主题" : "Plugin theme",
+    });
+    const writes = () =>
+      page.evaluate(() =>
+        window.workbenchFixture.settingsWrites.map((s) => s.nodeTheme),
+      );
+    const width = () =>
+      picker.evaluate((node) => node.getBoundingClientRect().width);
+    const initial = await width();
+    await picker.press("Enter");
+    await page.keyboard.press("ArrowDown");
+    const target = page.getByRole("option", { name: /lab\.meter/ });
+    await expect(target).toBeFocused();
+    await expect(target).toBeInViewport({ ratio: 1 });
+    const listWidth = await page
+      .getByRole("listbox")
+      .evaluate((node) => node.getBoundingClientRect().width);
+    expect(Math.abs(initial - listWidth)).toBeLessThanOrEqual(1);
+    const lines = await target.getByText(/lab\.meter/).evaluate((label) => {
+      const text = document.createRange();
+      text.selectNodeContents(label);
+      return text.getClientRects().length;
+    });
+    expect(lines).toBe(1);
+    await page.screenshot({
+      path: info.outputPath("themes-open.png"),
+      animations: "disabled",
+    });
+    await page.evaluate(
+      (theme) => window.workbenchFixture.setNodeThemes([theme]),
+      second,
+    );
+    await expect(target).toHaveCount(0);
+    await expect(picker).toBeFocused();
+    await expect(picker).toHaveAttribute("aria-expanded", "false");
+    await expect(picker).toHaveText(zh ? "使用基础主题色" : "Use base accent");
+    expect(await writes()).toEqual([]);
+    await picker.press("Enter");
+    await page.keyboard.press("ArrowDown");
+    const remaining = page.getByRole("option", {
+      name: second.displayName,
+      exact: true,
+    });
+    await expect(remaining).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(picker).toBeFocused();
+    await expect(picker).toHaveText(second.displayName);
+    expect(await width()).toBe(initial);
+    const { packageId, themeId, archiveSha256 } = second;
+    await expect.poll(writes).toEqual([{ packageId, themeId, archiveSha256 }]);
+  });
+}
+
 test("same-name plugin themes keep the exact selection across reordering and withdrawal", async ({
   page,
 }, info) => {
