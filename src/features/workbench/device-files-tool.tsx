@@ -24,6 +24,7 @@ import { useBeforeWorkbenchLeave } from "./workbench-dialog-exit";
 import { WorkbenchFileField } from "./workbench-file-field";
 import { Checkbox } from "@/components/ui/checkbox";
 import { SingleLineDraftInput } from "@/components/single-line-draft-input";
+import { keepComposition, useSingleLinePreedit } from "./use-draft-input";
 import { GuardedActionButton } from "./guarded-action-button";
 import { SingleTokenInput } from "./single-token-input";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -321,13 +322,27 @@ export function DeviceFilesTool(
     setReceipt(undefined);
   }
 
+  // 选词期间沿用已确认的查询与回执，取消输入不会重置偏移或新建确认。
+  const pathDraft = useSingleLinePreedit(path, editPath);
+  const offsetDraft = useSingleLinePreedit(offset, (value) => {
+    setOffset(value);
+    setReceipt(undefined);
+  });
+  const lengthDraft = useSingleLinePreedit(length, (value) => {
+    setLength(value);
+    setReceipt(undefined);
+  });
+  const composing =
+    pathDraft.composing || offsetDraft.composing || lengthDraft.composing;
+  const lock = composing ? keepComposition : undefined;
+
   function choosePath(value: string, nextMode: DeviceFilesMode) {
     editPath(value, nextMode);
     pathField.current?.focus();
   }
 
   function chooseSource() {
-    if (!createSource || busy || !canUse) return;
+    if (!createSource || busy || composing || !canUse) return;
     if (createSource.kind === "browser") {
       fileInput.current?.click();
       return;
@@ -378,7 +393,7 @@ export function DeviceFilesTool(
   }
 
   function start(selection: DeviceFilesRequest | undefined) {
-    if (!selection || !target || disabled || busy) return;
+    if (!selection || !target || disabled || busy || composing) return;
     if (!canUse || (selection.kind === "delete" ? !canDelete : !confirmed))
       return;
     if (selection.kind === "create" && !source) return;
@@ -522,7 +537,7 @@ export function DeviceFilesTool(
         : undefined;
 
   // 只按会话、请求和权限区分，普通接收更新不能打断同一次操作。
-  const ready = confirmed && canUse && !busy;
+  const ready = confirmed && canUse && !busy && !composing;
   const pressScope = (selection: DeviceFilesRequest | undefined) =>
     JSON.stringify([target, selection, ready]);
   const checking = work.busy && lastOperation?.state === "succeeded" && !report;
@@ -609,7 +624,8 @@ export function DeviceFilesTool(
               size="sm"
               variant="outline"
               aria-describedby={field + "-receipt " + field + "-operation"}
-              disabled={work.busy || !canUse}
+              disabled={work.busy || !canUse || composing}
+              {...lock}
               onClick={() => {
                 panel.current?.focus({ preventScroll: true });
                 restorePath.current = true;
@@ -698,7 +714,8 @@ export function DeviceFilesTool(
         <ToggleGroup
           type="single"
           value={mode}
-          disabled={busy}
+          disabled={busy || composing}
+          {...lock}
           aria-label={t("workbench.deviceFiles.tab")}
           onValueChange={(value) => {
             if (
@@ -754,7 +771,7 @@ export function DeviceFilesTool(
             id={`${field}-path`}
             ref={pathField}
             className="min-w-0 flex-1"
-            value={path}
+            {...pathDraft.input}
             disabled={busy}
             aria-invalid={rejectedPath || (path.length > 0 && !validPath)}
             aria-describedby={
@@ -764,7 +781,6 @@ export function DeviceFilesTool(
             }
             autoComplete="off"
             spellCheck={false}
-            onValueChange={editPath}
             onRejected={() => {
               setRejectedPath(true);
               setConfirmed(false);
@@ -774,7 +790,10 @@ export function DeviceFilesTool(
             type="button"
             variant="outline"
             className="h-[var(--workbench-control-size)]"
-            disabled={busy || !validDevicePath(path) || path === "/"}
+            disabled={
+              busy || composing || !validDevicePath(path) || path === "/"
+            }
+            {...lock}
             onClick={() =>
               choosePath(
                 path.slice(0, path.lastIndexOf("/")) || "/",
@@ -799,12 +818,8 @@ export function DeviceFilesTool(
                 invalidOffset || exceedsEnd ? rangeHint : undefined
               }
               inputMode="numeric"
-              value={offset}
+              {...offsetDraft.input}
               disabled={busy}
-              onValueChange={(value) => {
-                setOffset(value);
-                setReceipt(undefined);
-              }}
             />
           </div>
           <div className="grid min-w-0 gap-1">
@@ -818,18 +833,14 @@ export function DeviceFilesTool(
                 invalidCount || exceedsEnd ? rangeHint : undefined
               }
               inputMode="numeric"
-              value={length}
+              {...lengthDraft.input}
               disabled={busy}
-              onValueChange={(value) => {
-                setLength(value);
-                setReceipt(undefined);
-              }}
             />
           </div>
         </div>
       )}
       {mode === "create" && (
-        <div className="grid min-w-0 gap-1">
+        <div className="grid min-w-0 gap-1" {...lock}>
           {createSource?.kind === "browser" && canUse && !busy && (
             <input
               type="file"
@@ -846,7 +857,7 @@ export function DeviceFilesTool(
             label={t("workbench.deviceFiles.source")}
             actionLabel={t("workbench.tools.selectSource")}
             filename={source?.name}
-            ariaDisabled={busy || !canUse}
+            ariaDisabled={busy || !canUse || composing}
             onChoose={chooseSource}
           />
           {sourceLength !== undefined && (
@@ -884,11 +895,12 @@ export function DeviceFilesTool(
       <label
         htmlFor={`${field}-ready`}
         className="flex min-w-0 items-center gap-2"
+        {...lock}
       >
         <Checkbox
           id={`${field}-ready`}
           checked={confirmed && canUse}
-          disabled={busy || !canUse || rejectedPath}
+          disabled={busy || composing || !canUse || rejectedPath}
           onCheckedChange={(value) => {
             setPhase(undefined);
             setConfirmed(value === true);
@@ -924,7 +936,8 @@ export function DeviceFilesTool(
                           entry.kind === "directory" ? "directory" : "read",
                         )
                       }
-                      disabled={busy}
+                      disabled={busy || composing}
+                      {...lock}
                     >
                       {entry.name}
                     </Button>
@@ -943,7 +956,8 @@ export function DeviceFilesTool(
                         })}
                         tooltip={t("workbench.deviceFiles.deleteTitle")}
                         className="shrink-0 self-center"
-                        disabled={busy}
+                        disabled={busy || composing}
+                        {...lock}
                         onClick={() => setPendingDeletion(entryPath)}
                       >
                         <Trash2 aria-hidden="true" />
@@ -978,6 +992,7 @@ export function DeviceFilesTool(
             scope={pressScope(next)}
             variant="outline"
             disabled={!ready}
+            {...lock}
             onClick={() => {
               if (next.kind === "read") setOffset(String(next.offset));
               start(next);
@@ -994,6 +1009,7 @@ export function DeviceFilesTool(
           scope={pressScope(request)}
           onClick={() => start(request)}
           disabled={!request || !ready}
+          {...lock}
         >
           {label}
         </GuardedActionButton>

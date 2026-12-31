@@ -550,6 +550,21 @@ test("device files list is an explicit, scoped action in the wide workbench", as
   await dialog.screenshot({
     path: testInfo.outputPath("device-files-wide-en.png"),
   });
+  await pathField.press("End");
+  await withComposition(page, async (compose, commit) => {
+    await compose("x");
+    await expect(pathField).toHaveValue("/flashx");
+    const file = tool.getByRole("button", { name: "wave.bin", exact: true });
+    await expect(file).toBeVisible();
+    await confirmWhilePressed(page, file, () => compose(""));
+    await expect(pathField).toBeFocused();
+    await expect(pathField).toHaveValue("/flash");
+    await compose("x");
+    await confirmWhilePressed(page, start, () => commit("2"));
+    await expect(pathField).toHaveValue("/flash2");
+    await expect(file).toHaveCount(0);
+  });
+  expect(await invocations()).toHaveLength(1);
 });
 
 for (const language of ["en", "zh"] as const) {
@@ -605,6 +620,28 @@ for (const language of ["en", "zh"] as const) {
       name: chinese ? "设备路径" : "Device path",
     });
     await rejectSplitPath(page, pathField, consent, submit, creationPath);
+    await pathField.press("End");
+    await withComposition(page, async (compose, commit) => {
+      await compose("x");
+      await expect(pathField).toHaveValue(creationPath + "x");
+      await expect(consent).toBeChecked();
+      await confirmWhilePressed(page, choose, () => compose(""));
+      await expect(pathField).toBeFocused();
+      await compose("x");
+      await submit.scrollIntoViewIfNeeded();
+      await confirmWhilePressed(page, submit, () => compose(""));
+      await expect(pathField).toBeFocused();
+      await expect(pathField).toHaveValue(creationPath);
+      await expect(consent).toBeChecked();
+      await compose("er");
+      await commit("2");
+      await expect(pathField).toHaveValue(creationPath + "2");
+      await expect(consent).not.toBeChecked();
+      await expect(submit).toBeDisabled();
+    });
+    await pathField.fill(creationPath);
+    await expect(submit).toBeDisabled();
+    await consent.press("Space");
     await expect(
       tool.getByRole("textbox", {
         name: chinese ? "本地源文件" : "Local source file",
@@ -707,6 +744,29 @@ test("device binary read and range controls fit a narrow Chinese workbench", asy
   const bytes = tool.getByText("00 04 FF 0A", { exact: true });
   await expect(bytes).toBeVisible();
   await expect(tool.getByText("偏移 19 · 4 B")).toBeVisible();
+  const pathField = tool.getByRole("textbox", { name: "设备路径" });
+  await withComposition(page, async (compose) => {
+    await pathField.press("End");
+    await compose("x");
+    await expect(pathField).toHaveValue("/flash/wave.binx");
+    await expect(offset).toHaveValue("19");
+    await expect(bytes).toBeVisible();
+    await dialog.screenshot({
+      path: testInfo.outputPath("read-candidate.png"),
+    });
+    await confirmWhilePressed(page, start, () => compose(""));
+    await expect(pathField).toBeFocused();
+    for (const field of [offset, length]) {
+      await field.press("End");
+      await compose("1");
+      await expect(bytes).toBeVisible();
+      await confirmWhilePressed(page, start, () => compose(""));
+      await expect(field).toBeFocused();
+    }
+    await expect(offset).toHaveValue("19");
+    await expect(length).toHaveValue("4");
+    await expect(bytes).toBeVisible();
+  });
   const [resultBox, actionBox] = await Promise.all([
     bytes.boundingBox(),
     start.boundingBox(),
@@ -716,15 +776,16 @@ test("device binary read and range controls fit a narrow Chinese workbench", asy
   expect((resultBox?.y ?? 0) + (resultBox?.height ?? 0)).toBeLessThan(
     actionBox?.y ?? 0,
   );
-  const calls = await page.evaluate(() =>
-    window.workbenchFixture.invocations
-      .filter(
-        ({ actionId }) =>
-          actionId === "swb.reference.device-files.micropython.read",
-      )
-      .map(({ params }) => params),
-  );
-  expect(calls).toEqual([
+  const calls = () =>
+    page.evaluate(() =>
+      window.workbenchFixture.invocations
+        .filter(
+          ({ actionId }) =>
+            actionId === "swb.reference.device-files.micropython.read",
+        )
+        .map(({ params }) => params),
+    );
+  expect(await calls()).toEqual([
     {
       path: "/flash/wave.bin",
       offset: 19,
@@ -743,6 +804,15 @@ test("device binary read and range controls fit a narrow Chinese workbench", asy
   });
   const idle = tool.getByRole("checkbox", { name: /空白的 MicroPython/u });
   await expect(idle).toBeChecked();
+  await pathField.press("End");
+  await withComposition(page, async (compose, commit) => {
+    await compose("er");
+    await confirmWhilePressed(page, start, () => commit("2"));
+  });
+  await expect(pathField).toHaveValue("/flash/wave.bin2");
+  await expect(offset).toHaveValue("0");
+  await expect(bytes).toHaveCount(0);
+  expect(await calls()).toHaveLength(1);
   await tool.getByRole("radio", { name: "目录", exact: true }).click();
   await tool.getByRole("textbox", { name: "设备路径" }).fill("/flash");
   await expect(idle).toBeChecked();
