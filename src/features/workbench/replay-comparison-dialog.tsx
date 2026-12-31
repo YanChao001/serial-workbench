@@ -13,11 +13,16 @@ import { isRecord } from "@/lib/settings-model";
 import { streamSourceKey } from "@/lib/stream-source";
 import { HelpTooltip } from "@/components/help-tooltip";
 import { replaySourceOptions, sourceIdentity } from "./replay-source-labels";
-import { pasteSeparatedLines } from "./single-line-paste";
+import { SingleTokenInput } from "./single-token-input";
+import { JsonTextarea } from "./json-textarea";
+import {
+  keepComposition,
+  useDraftInput,
+  useDraftPreedit,
+  useSingleLinePreedit,
+} from "./use-draft-input";
 import { ComparisonReport } from "./replay-comparison-report";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import { OptionsSelect } from "@/components/options-select";
 import { useI18n } from "@/providers/i18n";
 import { useUnsavedWork } from "@/providers/unsaved-work";
@@ -66,9 +71,11 @@ function ComparisonForm({
   candidate,
   names,
   checking,
+  onClear,
 }: Partial<Sources> & {
   names: Record<keyof Sources, string>;
   checking: boolean;
+  onClear: () => void;
 }) {
   const { t } = useI18n();
   const id = useId();
@@ -103,7 +110,19 @@ function ComparisonForm({
 
   const available = Boolean(baseline && candidate);
   const [showDraft, setShowDraft] = useState(false);
-  const editor = useRef<HTMLTextAreaElement>(null);
+  const keyDraft = useSingleLinePreedit(
+    mode === "prefix" ? prefix : fields,
+    changeKey,
+  );
+  const definitionDraft = useDraftPreedit(definition, (text) => {
+    if (available || text) setShowDraft(Boolean(text));
+    setDefinition(text);
+    clearReport();
+  });
+  const composing = keyDraft.composing || definitionDraft.composing;
+  const protect = composing && keepComposition;
+  const showEditor = available || showDraft || definitionDraft.composing;
+  const editor = useDraftInput(showEditor);
   const keyInput = useRef<HTMLInputElement>(null);
   const disclosure = useRef<HTMLDetailsElement>(null);
   const missing = useRef<HTMLParagraphElement>(null);
@@ -144,15 +163,19 @@ function ComparisonForm({
     else setFields(value);
     clearReport();
   }
+  const resetKey = keyDraft.reset;
   useLayoutEffect(() => {
-    if (available || !report) return;
+    if (available) return;
+    resetKey();
+    if (!report) return;
     setReport(undefined);
     if (!disclosure.current?.contains(document.activeElement))
       missing.current?.focus();
-  }, [available, report]);
+  }, [available, report, resetKey]);
   function compare(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!baseline || !candidate || keyIssue || definitionIssue) return;
+    if (composing || !baseline || !candidate || keyIssue || definitionIssue)
+      return;
     try {
       const compiled = hasDraft
         ? compileProtocolFieldDocument(definition, format)
@@ -209,16 +232,6 @@ function ComparisonForm({
     )
       disclosure.current.open = true;
   }, [mode, available, definitionIssue]);
-  if (!available && !showDraft)
-    return (
-      <p tabIndex={-1} ref={missing} role="status">
-        {t(
-          checking
-            ? "workbench.comparison.checking"
-            : "workbench.comparison.selectBoth",
-        )}
-      </p>
-    );
   return (
     <div className="grid min-w-0 gap-3">
       <form className="grid min-w-0 gap-3" onSubmit={compare}>
@@ -227,18 +240,21 @@ function ComparisonForm({
             {t(
               checking
                 ? "workbench.comparison.checking"
-                : "workbench.comparison.draft",
+                : showEditor
+                  ? "workbench.comparison.draft"
+                  : "workbench.comparison.selectBoth",
             )}
           </p>
         )}
         {available && (
           <div className="workbench-form-grid workbench-form-grid-pair">
-            <div className="grid gap-1">
+            <div className="grid gap-1" {...protect}>
               <label htmlFor={id + "-mode"}>
                 {t("workbench.comparison.alignment")}
               </label>
               <OptionsSelect
                 id={id + "-mode"}
+                disabled={composing}
                 value={mode}
                 options={(
                   [
@@ -268,14 +284,12 @@ function ComparisonForm({
                       : "workbench.comparison.fieldIds",
                   )}
                 </label>
-                <Input
+                <SingleTokenInput
                   ref={keyInput}
                   id={id + "-key"}
-                  value={mode === "prefix" ? prefix : fields}
+                  {...keyDraft.input}
                   inputMode={mode === "prefix" ? "numeric" : "text"}
                   onKeyDown={guardActionEnter}
-                  onPaste={(event) => pasteSeparatedLines(event, changeKey)}
-                  onChange={(event) => changeKey(event.currentTarget.value)}
                   aria-invalid={Boolean(keyIssue)}
                   aria-describedby={keyIssue ? id + "-key-error" : undefined}
                 />
@@ -292,46 +306,47 @@ function ComparisonForm({
             {keyIssue}
           </p>
         )}
-        <details ref={disclosure}>
-          <summary className="cursor-pointer">
-            {t("workbench.comparison.definition")}
-          </summary>
-          <div className="mt-2 grid gap-2">
-            <label htmlFor={id + "-format"}>
-              {t("workbench.comparison.format")}
-            </label>
-            <OptionsSelect
-              id={id + "-format"}
-              value={format}
-              options={[
-                { value: "json", label: "JSON" },
-                { value: "yaml", label: "YAML" },
-              ]}
-              onValueChange={(value) => {
-                if (value === "json" || value === "yaml") {
-                  setFormat(value);
-                  clearReport();
+        {showEditor && (
+          <details ref={disclosure}>
+            <summary className="cursor-pointer">
+              {t("workbench.comparison.definition")}
+            </summary>
+            <div className="mt-2 grid gap-2">
+              <div className="grid gap-1" {...protect}>
+                <label htmlFor={id + "-format"}>
+                  {t("workbench.comparison.format")}
+                </label>
+                <OptionsSelect
+                  id={id + "-format"}
+                  disabled={composing}
+                  value={format}
+                  options={[
+                    { value: "json", label: "JSON" },
+                    { value: "yaml", label: "YAML" },
+                  ]}
+                  onValueChange={(value) => {
+                    if (value === "json" || value === "yaml") {
+                      setFormat(value);
+                      clearReport();
+                    }
+                  }}
+                />
+              </div>
+              <JsonTextarea
+                aria-label={t("workbench.comparison.definition")}
+                {...definitionDraft.input}
+                highlight={format === "json"}
+                ref={editor}
+                aria-invalid={Boolean(definitionIssue)}
+                aria-describedby={
+                  definitionIssue ? id + "-definition-error" : undefined
                 }
-              }}
-            />
-            <Textarea
-              aria-label={t("workbench.comparison.definition")}
-              value={definition}
-              ref={editor}
-              aria-invalid={Boolean(definitionIssue)}
-              aria-describedby={
-                definitionIssue ? id + "-definition-error" : undefined
-              }
-              className="min-h-24 font-mono text-xs"
-              onChange={(event) => {
-                if (available) setShowDraft(Boolean(event.currentTarget.value));
-                setDefinition(event.currentTarget.value);
-                clearReport();
-              }}
-            />
-          </div>
-        </details>
-        {definitionIssue && (
+                className="min-h-24"
+              />
+            </div>
+          </details>
+        )}
+        {showEditor && definitionIssue && (
           <p
             role="alert"
             id={id + "-definition-error"}
@@ -340,16 +355,27 @@ function ComparisonForm({
             {definitionIssue}
           </p>
         )}
-        {available && (
-          <div className="workbench-tool-footer">
+        <div className="workbench-tool-footer">
+          <Button
+            type="button"
+            className="mr-auto"
+            variant="outline"
+            onClick={onClear}
+            disabled={composing}
+            {...protect}
+          >
+            {t("workbench.comparison.clear")}
+          </Button>
+          {available && (
             <Button
               type="submit"
-              disabled={Boolean(keyIssue || definitionIssue)}
+              disabled={composing || Boolean(keyIssue || definitionIssue)}
+              {...protect}
             >
               {t("workbench.comparison.run")}
             </Button>
-          </div>
-        )}
+          )}
+        </div>
       </form>
       {baseline && candidate && report ? (
         <ComparisonReport
@@ -444,20 +470,12 @@ export default function ReplayComparisonDialog({
             baseline={baseline}
             candidate={candidate}
             checking={checking.baseline || checking.candidate}
+            onClear={() => {
+              void beforeReplace().then((allowed) => {
+                if (allowed) comparison.clear();
+              });
+            }}
           />
-          <div>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => {
-                void beforeReplace().then((allowed) => {
-                  if (allowed) comparison.clear();
-                });
-              }}
-            >
-              {t("workbench.comparison.clear")}
-            </Button>
-          </div>
         </div>
       )}
     </WorkbenchDialog>

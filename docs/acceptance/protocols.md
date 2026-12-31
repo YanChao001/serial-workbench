@@ -55,6 +55,8 @@ cargo test --locked -p serial-workbench-host --test client_parity native_node_dy
 
 ## 会话对比（PROTO-11）
 
+[#1859](https://github.com/YanChao001/serial-workbench/pull/1859) 用 `comparison keeps` 选中第 3 帧，在前缀长度、字段 ID 和协议定义中分别输入候选。取消后保留帧、报告和原值，确认修改后清掉旧报告。选词时按住「对比报文」或「清除对比」，即使松手前结束选词也不执行。JSON 平时着色，选词时显示原生文本。撤销基准读取权限时收回报告，保留编辑中的协议定义及焦点。
+
 [#1858](https://github.com/YanChao001/serial-workbench/pull/1858) 用 `comparison distinguishes recordings` 在 420 px 窗口对比同名、同代次但实例不同的录制。基准和对照的摘要与逐帧详情应分别标明实例 1 和 9，字节起点为 100 和 200。悬停或聚焦「来源详情」可查完整身份。聚焦基准详情时撤销该侧读取权限，核对提示、基准来源及两侧对比字节消失，对照来源保留，焦点回到状态说明，全程零发送。
 
 运行 `pnpm exec vitest run src/features/workbench/session-comparison-model.test.ts`。使用相同帧长读取两段只读录制，以原始事件和字节界限核对数据。位置模式保留已知缺失帧的序号，前缀和多字段模式分别用插入帧、重复键、无法解码的键及乱序设备地址核对配对。字节差检查零基半开区间，字段差检查同字段的原值和解码值。右侧相对耗时减左侧相对耗时，跨时钟、采集缺口或非单调时间返回未知。夹具校对高位纳秒、跨接收块来源及两侧边界。首帧或后续帧内部的时钟回退会使该帧及后续相对时差未知，仍保留字节区间和字段差异。
