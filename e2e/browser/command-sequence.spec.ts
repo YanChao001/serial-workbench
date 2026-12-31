@@ -889,14 +889,27 @@ test("a transient status read failure leaves task observation and stopping avail
   await expect(stop).toBeEnabled();
   const status = dialog.getByRole("status");
   const target = dialog.getByText(/Destination Virtual serial/);
+  await expect(
+    dialog.getByRole("button", { name: "Run sequence" }),
+  ).toBeHidden();
+  for (const button of [retry, stop]) {
+    await expect(button).toHaveAccessibleDescription(
+      "Destination Virtual serial · session generation 1",
+    );
+    await expect(button).toBeInViewport({ ratio: 1 });
+  }
+  const left = (await retry.boundingBox())!;
+  const right = (await stop.boundingBox())!;
+  expect(left.y).toBeCloseTo(right.y, 0);
+  expect(left.x + left.width).toBeLessThanOrEqual(right.x);
   await dialog.screenshot({ path: info.outputPath("sequence-unobserved.png") });
   await expect(status).toContainText("Task status is unconfirmed.");
   await expect(status).not.toContainText("Command sequence is running.");
   await expect(status).not.toContainText("Completed steps");
   await expect(status).toBeFocused({ timeout: 1000 });
   await expect(target).toBeInViewport({ ratio: 1, timeout: 1000 });
-  await expect(stop).toBeInViewport({ ratio: 1, timeout: 1000 });
-  await retry.focus();
+  await page.keyboard.press("Tab");
+  await expect(retry).toBeFocused();
   await page.keyboard.down("Enter");
   await expect(retry).toBeHidden();
   await expect(status).toContainText("Completed steps 1");
@@ -927,6 +940,20 @@ test("a transient status read failure leaves task observation and stopping avail
   await expect(dialog.getByRole("status")).toContainText(
     "Host confirmed that the task stopped.",
   );
+  const calls = await page.evaluate(
+    (actionId) =>
+      window.workbenchFixture.invocations
+        .filter(
+          (call) =>
+            call.actionId === actionId || call.actionId === "operation.cancel",
+        )
+        .map((call) => [call.actionId, call.target.id]),
+    builtinCommandSequenceAction,
+  );
+  expect(calls).toEqual([
+    [builtinCommandSequenceAction, "session"],
+    ["operation.cancel", "fixture-sequence"],
+  ]);
 });
 
 test("sequence rejects a long paste without turning its valid prefix into a runnable plan", async ({

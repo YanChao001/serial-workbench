@@ -72,28 +72,48 @@ export function ScheduleStartButton({
   );
 }
 
-// 任务状态未明时，重查替代无法使用的启动按钮。终态已知时，可独立重读报告。
+type TaskActions = {
+  destinationId: string;
+  busy: boolean;
+  recheck?: { label: string; onClick: () => void };
+  stop?: { label: string; onClick: () => void; disabled: boolean };
+};
+
 export function ScheduleActions({
   busy,
   recheck,
   stop,
   ...start
-}: ComponentProps<typeof ScheduleStartButton> & {
-  busy: boolean;
-  recheck?: { label: string; onClick: () => void };
-  stop?: { label: string; onClick: () => void; disabled: boolean };
-}) {
+}: ComponentProps<typeof ScheduleStartButton> & TaskActions) {
+  return (
+    <ScheduleActionRow
+      destinationId={start.destinationId}
+      busy={busy}
+      recheck={recheck}
+      stop={stop}
+    >
+      <ScheduleStartButton {...start} disabled={busy || start.disabled} />
+    </ScheduleActionRow>
+  );
+}
+
+// 任务状态未明时，重查替代无法使用的启动按钮。终态已知时，可独立重读报告。
+export function ScheduleActionRow({
+  busy,
+  recheck,
+  stop,
+  destinationId,
+  children,
+}: TaskActions & { children: ReactNode }) {
   return (
     <div className="flex min-w-0 flex-wrap items-start justify-end gap-2 [&>button]:h-auto [&>button]:min-h-(--control-height) [&>button]:max-w-full [&>button]:py-1 [&>button]:whitespace-normal">
-      {(!busy || !recheck) && (
-        <ScheduleStartButton {...start} disabled={busy || start.disabled} />
-      )}
+      {(!busy || !recheck) && children}
       {recheck && (
         <Button
           type="button"
           size="sm"
           variant="outline"
-          aria-describedby={start.destinationId}
+          aria-describedby={destinationId}
           onClick={recheck.onClick}
         >
           {recheck.label}
@@ -104,7 +124,7 @@ export function ScheduleActions({
           type="button"
           size="sm"
           variant="outline"
-          aria-describedby={start.destinationId}
+          aria-describedby={destinationId}
           disabled={stop.disabled}
           onClick={stop.onClick}
         >
