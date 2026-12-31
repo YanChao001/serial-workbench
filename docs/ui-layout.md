@@ -239,7 +239,7 @@
 | P0     | 多端口广播 → 逐端口结果 → 停止、重查               | [#1528](https://github.com/YanChao001/serial-workbench/pull/1528) 解决已结算行残留停止错误、按钮消失丢焦点。已验两种返回顺序、目标读屏说明、单路停止和重查零补发，[证据](./acceptance/io.md#多端口广播io-17)。                                                                                                                                            |
 | P0     | 多端口广播 → 选端口、载入草稿、再次发送            | [#1529](https://github.com/YanChao001/serial-workbench/pull/1529) 已区分已选和可写数量，移除后回到列表。修复覆盖草稿无法撤销、微调字节后遗漏全组发送提醒。已验不可写恢复、长按、撤销和零提交，[证据](./acceptance/io.md#多端口广播io-17)。                                                                                                                |
 | P1     | 工作区菜单 → 规则触发 → 示例、预览和已武装任务     | [#1530](https://github.com/YanChao001/serial-workbench/pull/1530) 载入后聚焦编辑器，已有定义时收起示例。[#1786](https://github.com/YanChao001/serial-workbench/pull/1786) 已验[已提交摘要、草稿、切换与停止](./acceptance/automation.md#规则触发auto-07)。[#1893](https://github.com/YanChao001/serial-workbench/pull/1893) 按住停止再切换任务不误停。    |
-| P0     | 工作区菜单 → 离线录制夹具 → 创建、运行和导出       | [#1531](https://github.com/YanChao001/serial-workbench/pull/1531) 修复超长数字截成合法前缀、旧回执混入新草稿。已验错误定位、长按与取消保留输入。[#1873](https://github.com/YanChao001/serial-workbench/pull/1873) 取消导出保留失败定位，清除旧导出提示。原生选择器另验。[证据](./acceptance/replay.md#离线录制夹具auto-19)。                              |
+| P0     | 工作区菜单 → 离线录制夹具 → 创建、运行和导出       | [#1531](https://github.com/YanChao001/serial-workbench/pull/1531) 已验数字、长按、错误定位。[#1873](https://github.com/YanChao001/serial-workbench/pull/1873) 取消导出保留失败位置。[#1919](https://github.com/YanChao001/serial-workbench/pull/1919) 按内容定高，已验[原生取消与焦点](./acceptance/replay.md#离线录制夹具auto-19)。                      |
 | P0     | 录制工具 → 脱敏 → 编辑规则、预览与开始录制         | [#1532](https://github.com/YanChao001/serial-workbench/pull/1532) 修复超长规则和样例截断，按实际字节与行数关联字段提示。已验中英文、完整后缀、跨行输入、超限阻断、晚结果和追加参数，[证据](./acceptance/replay.md#日志脱敏log-07sec-02)。                                                                                                                 |
 | P0     | 录制工具 → 写入方式、覆盖确认、高级                | [#1533](https://github.com/YanChao001/serial-workbench/pull/1533) 隔离保存路径与原录制目录，标明覆盖对象和跨页容量错误。已验选取、取消、超限零提交与精确换算，[目标](./acceptance/logging.md#追加与覆盖log-05)及[容量](./acceptance/logging.md#磁盘保护log-11)。                                                                                          |
 | P0     | 录制 → 运行状态、停止和重试                        | [#1534](https://github.com/YanChao001/serial-workbench/pull/1534) 修复持续按键移焦后误停，区分过期数据、等待停止与已封存。已验状态读取失败、重试焦点、晚回执和受控共享录制，[证据](./acceptance/logging.md#异步写盘log-06)。                                                                                                                              |
@@ -686,7 +686,7 @@
 | 工作台／连接配置 | P0 | 连接栏 → UDP 连接 | 专用连接表单与通用插件参数变更时，旧按压不提交，保留编辑焦点和显式重试 | 已验 |
 | 工作台／分帧与协议定义 | P1 | 协议字段 → 总线负载 | 窄窗选择帧率后明细首屏看不到帧率列，核对指标列位置、说明占用和横向滚动 | 已验 |
 | 插件／插件列表与详情 | P0 | 本地插件选取、安装与恢复 | 原生选择器取消安装与恢复 | 待环境 |
-| 工作台／测试套件与夹具 | P0 | 工作区菜单 → 离线录制夹具 → 创建、运行和导出 | 原生选择器取消夹具导出 | 待环境 |
+| 工作台／测试套件与夹具 | P0 | 工作区菜单 → 离线录制夹具 → 创建、运行和导出 | 原生选择器取消夹具导出 | 已验 |
 | 工作台／诊断与自检 | P0 | 虚拟环回与实体端口接线确认 | 专用设备接线后核对环回目标 | 待环境 |
 | 系统界面／平台原生交互 | P0 | 系统通知 → 发送测试通知 → 失败后重试 | 系统通知实际投递和点击定位 | 待环境 |
 | 应用外壳／窗口与命令 | P1 | 快捷键速查与改键 | 平台读屏和输入法核对改键反馈 | 待环境 |

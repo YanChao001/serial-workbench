@@ -66,7 +66,9 @@ Host 专项用 `cargo test --locked -p serial-workbench-host --lib recorded_peer
 
 ## 离线录制夹具（AUTO-19）
 
-[#1873](https://github.com/YanChao001/serial-workbench/pull/1873) 用 `cancelling a fixture export` 在 410 × 460 中英文窗口运行失败样本。按 Enter 导出副本，等待时禁用运行和导出。模拟取消后焦点回到导出，仍可核对原文件名、失败字段与录制序号 4。再次导出成功后，副本回执替换运行结果。下一次取消不再显示旧成功提示。全程一次运行、三次明确导出请求。系统窗口另验。
+[#1873](https://github.com/YanChao001/serial-workbench/pull/1873) 用 `cancelling a fixture export` 在 410 × 460 中英文窗口运行失败样本。按 Enter 导出副本，等待时禁用运行和导出。模拟取消后焦点回到导出，仍可核对原文件名、失败字段与录制序号 4。再次导出成功后，副本回执替换运行结果。下一次取消不再显示旧成功提示。全程一次运行、三次明确导出请求。
+
+[#1919](https://github.com/YanChao001/serial-workbench/pull/1919) 在 [Linux GTK](https://github.com/YanChao001/serial-workbench/actions/runs/52961676546) 和 [Windows](https://github.com/YanChao001/serial-workbench/actions/runs/52964408141) 先打开失败样本，再选择另一份夹具导出。取消保存后焦点回到导出，原文件名、失败字段和录制序号 3 仍在。成功导出后取消选源，旧回执清除。原件与已有副本字节保持不变。见 `native-offline-fixture.json` 和 `cancel-export.png`。Linux 截图暴露固定大窗留白，改为按内容定高，Windows 首轮还发现等待时焦点丢失。触发按钮保留焦点并拦截重复提交，复验新布局及两次取消均通过。macOS 的本轮取消路径待独立桌面复验。
 
 **编辑与选文件。** [#1531](https://github.com/YanChao001/serial-workbench/pull/1531) 在[定义测试](../../src/features/workbench/offline-fixture-definition.test.ts)核对无符号整数、时钟余量、原始帧数量、字节总量与超长断言。运行 `pnpm test:ui e2e/browser/offline-fixture.spec.ts`，在种子最大值后再粘一位，提交应保留全部数字，焦点回到种子。坏帧提示轮次和字段。按住 Enter 从断言区移到创建按钮，确认没有文件请求。取消选择保留草稿和焦点。创建后再编辑，旧成功回执消失。切到文件页核对失败路径、录制序号、执行器摘要和副本文件名。
 

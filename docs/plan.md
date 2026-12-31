@@ -12,7 +12,7 @@
 
 **当前专注界面审查。** 功能补齐队列暂缓。逐项发现、修复、证据和平台待验范围统一维护在[界面审查进度](./ui-layout.md#界面审查进度)。同步核对仅命令可达的入口。
 
-- **浏览器复验**　`test/linux-browser-preflight` [#1918](https://github.com/YanChao001/serial-workbench/pull/1918) 已通过 51 项工作流与门禁测试。[四片结果](https://github.com/YanChao001/serial-workbench/actions/runs/52961142624)齐后，先查协议组字、服务离线和首个新失败的断言及截图。
+- **浏览器复验**　`test/linux-browser-preflight` [#1918](https://github.com/YanChao001/serial-workbench/pull/1918) 修复了[首次分片](https://github.com/YanChao001/serial-workbench/actions/runs/52961142624)暴露的连接日志、窄窗收发、监视选区和协议焦点问题。本机定向检查已通过，按 [Linux 复验](https://github.com/YanChao001/serial-workbench/actions/runs/52966200406)核对失败断言和截图。
 - **最近完成**　[活动详情](./acceptance/lan.md#本机接管)按需读取输入，先列参数摘要或隐藏原因。[高级统计窗口](./acceptance/analysis.md#高级统计窗口viz-05)对比表固定行号，联动详情与下拉选择。[外部协议草案](./acceptance/host.md#外部协议草案fut-01)与[工作区图表定义](./acceptance/clients.md#视图图表绑定viz-12)按需展开原文，先核对样本读数或绑定通道。此前的[连接参数与提交目标](./acceptance/network.md#签名插件传输)、[HTTP 推送](./acceptance/lan.md#单批-http-推送net-05)等记录按入口查[界面审查进度](./ui-layout.md#界面审查进度)。
 - **下一项**　优先处理用户反馈和已确认的缺陷。按[入口清单](./ui-layout.md#界面审查进度)对照实际页面与审查记录，优先补齐未覆盖的整页流程、独立窗口和动态插件视图。已验操作按[复查条件](./ui-layout.md#分区复查队列)重开。没有新差异时结束本轮，待环境项等条件具备再恢复。在独立原生环境复核恢复重试期间关窗时的原件和重启提示、收发选区和输入法、跨窗草稿与通知定位。实体接线留待专用设备可用后复验。
 
