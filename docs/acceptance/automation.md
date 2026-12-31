@@ -528,6 +528,8 @@ AUTO-01 软件验收通过。[`e5fb052e` 四目标预检](https://github.com/Yan
 
 ## 用户脚本调试（AUTO-03）
 
+[#1852](https://github.com/YanChao001/serial-workbench/pull/1852) [选词与断点定位](../../e2e/browser/trusted-script-tool.spec.ts)。脚本第 2 行选词时点第 1 行断点曾跳行，点行号会失焦，点语言框会展开列表。现分别按住三个入口，确认「中」后松手，再输入「文」，仅第 2 行注释变成「中文」。重新按回车可定位第 1 行，切到 TypeScript 后断点仍在，未运行脚本。受控 Chromium 验中英文，系统输入法另验。
+
 [#1734](https://github.com/YanChao001/serial-workbench/pull/1734) [Node 断点](../../scripts/node-backend-cancellation.test.mjs)核对同前缀变量。完整名称恰好占 96 个 UTF-16 代码单元，值为 17。再加一个字符的变量值为 27，预览保留首尾，切分处不拆代理对。[调试界面](../../e2e/browser/trusted-script-tool.spec.ts)可查到两个值，勾选完整名称仅监视 17。粘贴含 `…` 的预览不提供精确监视。宽窗和 420 像素窄窗核对名称、值和提示。
 
 [#1733](https://github.com/YanChao001/serial-workbench/pull/1733) [调试失效](../../e2e/browser/trusted-script-tool.spec.ts)分别在变量筛选期间撤权、挂起一次快照查询后拒绝继续命令。焦点落在状态，空格或回车未发出取消请求。Tab 仍可到停止，恢复后不抢焦点，旧快照不能带回变量。英文宽窗主动继续后，确认运行才聚焦停止。按住回车不取消，松开再按只取消一次。
