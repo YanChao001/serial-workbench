@@ -115,6 +115,8 @@ Windows x64 使用测试目录、临时身份和回环验证以下三类拒绝�
 
 ### 宿主市场目录与归档（FUT-07）
 
+[#1899](https://github.com/YanChao001/serial-workbench/pull/1899) [插件结果键盘复验](../../e2e/browser/plugins.spec.ts)覆盖中英文、已安装和市场页签。组字、Shift 组合键和空结果保留输入焦点。方向键只进入当前结果，详情关闭回原卡片。两列末行只有一项时可到达，改为单列后按新位置导航。市场第二页在途时只改首尾空格，已读项保留，续页正常追加，共两次查询，零插件变更。
+
 [#1813](https://github.com/YanChao001/serial-workbench/pull/1813) [版本选择与筛选](../../e2e/browser/plugins.spec.ts)。从市场选择已安装的 0.1.2，Esc 回到卡片，加载更多、切到已安装再返回，卡片和详情均保留 0.1.2，主操作仍为管理。重新搜索才恢复首项 0.1.3。已安装列表按 0.1.2 命中、按 0.1.3 无匹配，退出详情焦点回到原卡片，全程未请求安装。390 像素中文窗的三个操作同排，1060 像素英文窗与搜索框居中对齐。
 
 [#1747](https://github.com/YanChao001/serial-workbench/pull/1747) [核对发布者](../../e2e/browser/plugins.spec.ts)。360 × 460 中英文窗口单击只选中 64 位指纹，SHA-256 说明和来源另列，无横滚。打开时按住 Enter 不写入，主动复制只写指纹，等待时重复按下不重交。受控剪贴板拒写后就地提示，焦点保留，可重试。Esc 回到核对按钮，重开不显示旧回执，不触发插件操作。复验[帮助链接](../../e2e/browser/help-command-targets.spec.ts)及[配对码](../../e2e/browser/browser-access.spec.ts)。
