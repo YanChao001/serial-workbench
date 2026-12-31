@@ -3,6 +3,7 @@ import { flushSync } from "react-dom";
 import type { DeviceDescriptor, OpenParams } from "@serial-workbench/contracts";
 import { guardActionEnter } from "@/commands/guard-action-enter";
 import { ConnectionForm } from "./connection-form";
+import { GuardedActionButton } from "./guarded-action-button";
 import { Button } from "@/components/ui/button";
 import { JsonTextarea } from "./json-textarea";
 import {
@@ -165,14 +166,17 @@ export function PluginTransportParameters({
                 {problem}
               </p>
             )}
-            <Button
+            <GuardedActionButton
+              scope={
+                composing ? "composing" : opening ? "opening" : "draft:" + text
+              }
               type="submit"
               disabled={composing}
               aria-disabled={opening || composing}
               {...protect}
             >
               {opening ? labels.opening : labels.open}
-            </Button>
+            </GuardedActionButton>
           </div>
         </ConnectionForm>
       )}

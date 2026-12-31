@@ -229,6 +229,7 @@ export function MqttConnectionParameters({
         </fieldset>
       </div>
       <ConnectionActions
+        inputs={[draft]}
         opening={opening}
         error={submitted ? error : undefined}
         endpoint={invalid ? undefined : url + " · QoS " + qos}

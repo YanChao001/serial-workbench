@@ -197,6 +197,7 @@ export function TcpConnectionParameters({
         ) : null}
       </div>
       <ConnectionActions
+        inputs={[role, fields]}
         opening={opening}
         endpoint={endpoint}
         reviewHint={reviewHint}

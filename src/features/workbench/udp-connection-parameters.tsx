@@ -327,6 +327,7 @@ export function UdpConnectionParameters({
         )}
       </div>
       <ConnectionActions
+        inputs={[family, mode, fields, localHostPlatform]}
         opening={opening}
         endpoint={preview}
         error={attempted === "submitted" ? error : undefined}

@@ -1,6 +1,11 @@
 import { pasteLines } from "./automation-hex";
 import { confirmWhilePressed, withComposition } from "./keyboard";
-import { builtinTcp, device, networkCapabilities } from "./transport.fixture";
+import {
+  builtinTcp,
+  device,
+  networkCapabilities,
+  editWhilePressed,
+} from "./transport.fixture";
 import { holdWorkbenchChunk } from "./hold-workbench-chunk";
 import { auditAccessibility } from "./accessibility";
 import { expect, test } from "@playwright/test";
@@ -272,6 +277,8 @@ test("plugin connection sends only valid JSON objects and retains the draft on a
   ).toEqual([]);
 
   const draft = '{\n"port": 43210}';
+  await parameters.fill('{"port": 43209}');
+  await editWhilePressed(connect, parameters, draft);
   await parameters.fill("{");
   await parameters.press("Enter");
   await page.keyboard.insertText('"port": 43210}');
@@ -882,7 +889,8 @@ test("short Chinese local pipe reviews the exact path and clears a rejected atte
     page.evaluate(() => window.workbenchFixture.connectRequests);
   await expect(field).toBeFocused();
   const path = "/tmp/" + "界".repeat(27) + "  A.sock";
-  await field.fill(path);
+  await field.fill("/tmp/previous.sock");
+  await editWhilePressed(open, field, path);
   await page.screenshot({ path: info.outputPath("pipe-wide.png") });
   await page.setViewportSize({ width: 360, height: 265 });
   await field.focus();
@@ -1407,7 +1415,7 @@ test("TCP client checks pasted address and port before any request", async ({
   await expect
     .poll(() => preview.evaluate((node) => node.scrollTop))
     .toBeGreaterThan(0);
-  await address.fill("2001:db8::1");
+  await editWhilePressed(connect, address, "2001:db8::1");
   await expect(connect).toHaveAccessibleDescription("[2001:db8::1]:8000");
   await expect(preview).not.toHaveAttribute("tabindex", "0");
   await port.press("Enter");
@@ -1804,7 +1812,8 @@ test("short UDP form keeps the directed broadcast target visible and validates t
     await page.evaluate(() => window.workbenchFixture.connectRequests),
   ).toEqual([]);
   await page.screenshot({ path: info.outputPath("udp-directed-error.png") });
-  await local.fill("192.0.2.21");
+  await local.fill("192.0.2.20");
+  await editWhilePressed(open, local, "192.0.2.21");
   await host.focus();
   const target = "Local 192.0.2.21:auto → Destination 192.0.2.255:42000";
   await expect(open).toHaveAccessibleDescription(target);
@@ -2225,7 +2234,12 @@ test("short WebSocket client reviews the normalized endpoint without echoing que
   expect(
     await page.evaluate(() => window.workbenchFixture.connectRequests),
   ).toEqual([]);
-  await url.fill("wss://DEVICE.example:443/test/../events?channel=sample");
+  await url.fill("wss://DEVICE.example:443/test/../events?channel=first");
+  await editWhilePressed(
+    connect,
+    url,
+    "wss://DEVICE.example:443/test/../events?channel=sample",
+  );
   await expect(dialog.getByRole("alert")).toHaveCount(0);
   await page.screenshot({
     path: info.outputPath("websocket-short-target.png"),
@@ -2708,7 +2722,7 @@ test("the wide RFC 2217 form keeps the negotiated line settings in the session r
   await connect.click();
   await expect(port).toBeFocused();
   await port.fill("2217");
-  await baud.fill("230400");
+  await editWhilePressed(connect, baud, "230400");
   const summary = dialog.locator("summary");
   await summary.focus();
   await summary.press("Enter");

@@ -28,6 +28,8 @@
 
 ## 签名插件传输
 
+[#1912](https://github.com/YanChao001/serial-workbench/pull/1912) 在受控对端按住连接，修改 [TCP 地址、UDP 广播接口、WebSocket 查询参数、RFC 2217 波特率、本地管道路径或通用插件参数](../../e2e/browser/plugin-transport.spec.ts)，另测 [MQTT 发布主题](../../e2e/browser/mqtt-transport.spec.ts)和 [BLE 串口选择](../../e2e/browser/ble-simulator.spec.ts)。松手时请求数不增加，焦点和新值保留在编辑处。重新确认后只提交新参数。
+
 先按[签名运行时](./extensions.md#签名运行时与-sdk)准备固定 Node、设置 `SWB_NODE_RUNTIME_TEST_ROOT`。共用命令覆盖 TCP、UDP、WebSocket 和 RFC 2217 的签名 Host 与工作台。按需执行共用命令及下列协议专项。
 
 ```sh

@@ -126,6 +126,7 @@ export function PipeConnectionParameters({
         </p>
       </div>
       <ConnectionActions
+        inputs={[endpoint, localHostPlatform]}
         button={t(opening ? "workbench.opening" : "workbench.open")}
         opening={opening}
         endpoint={valid ? endpoint : undefined}
