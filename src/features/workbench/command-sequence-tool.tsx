@@ -58,6 +58,7 @@ import type {
 import { SequenceDefinitionLimitError } from "./sequence-definition";
 import { GuardedActionButton } from "./guarded-action-button";
 import {
+  ScheduleActionRow,
   ScheduleDestination,
   ScheduleStartButton,
 } from "./schedule-destination";
@@ -1119,6 +1120,7 @@ export function CommandSequenceTool({
   const readOnlyReceipt =
     credentialReview?.receipt === "missing" &&
     restriction === "workbench.readOnly";
+  const destinationId = id + "-destination";
   const changed = (pressInterrupted || run.phase === "changed") && !current;
   const progressText = t(
     run.phase === "starting" && run.submitted
@@ -1133,7 +1135,7 @@ export function CommandSequenceTool({
       onKeyDownCapture={guardControlActivation}
     >
       <ScheduleDestination
-        id={id + "-destination"}
+        id={destinationId}
         access={access}
         restriction={restriction}
         changed={changed}
@@ -1631,13 +1633,37 @@ export function CommandSequenceTool({
             </p>
           )}
         </ScheduleStatus>
-        <div className="flex min-w-0 flex-wrap justify-end gap-2">
+        <ScheduleActionRow
+          destinationId={destinationId}
+          busy={busy}
+          recheck={
+            access && unobserved && current
+              ? {
+                  label: t("commandSequence.retryObservation"),
+                  onClick: () => {
+                    statusField.current?.focus({ preventScroll: true });
+                    setRun({ phase: "accepted", operation: current });
+                  },
+                }
+              : undefined
+          }
+          stop={
+            access?.cancel && current && isOperationActive(current.state)
+              ? {
+                  label: t("commandSequence.cancel"),
+                  onClick: () => void cancel(),
+                  disabled: !!cancelling,
+                }
+              : undefined
+          }
+        >
           {recoveryPending || packet ? (
             <Button
               type="button"
               ref={startButton}
               size="sm"
               {...protect}
+              aria-describedby={destinationId}
               disabled={!actionId || busy || composing}
               onClick={() => {
                 if (access && packet) {
@@ -1660,7 +1686,7 @@ export function CommandSequenceTool({
               access={access}
               actionId={actionId}
               restriction={restriction}
-              destinationId={id + "-destination"}
+              destinationId={destinationId}
               onInterrupt={() => setPressInterrupted(true)}
               disabled={
                 busy || !credentialsReady || !runtimeDefinition || !filesReady
@@ -1686,31 +1712,7 @@ export function CommandSequenceTool({
               {t("workbench.tools.browserFile.cancelUpload")}
             </Button>
           )}
-          {access && unobserved && current && (
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={() => {
-                statusField.current?.focus({ preventScroll: true });
-                setRun({ phase: "accepted", operation: current });
-              }}
-            >
-              {t("commandSequence.retryObservation")}
-            </Button>
-          )}
-          {access?.cancel && current && isOperationActive(current.state) && (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={!!cancelling}
-              onClick={() => void cancel()}
-            >
-              {t("commandSequence.cancel")}
-            </Button>
-          )}
-        </div>
+        </ScheduleActionRow>
       </div>
       <Dialog
         open={!!credentialReview}

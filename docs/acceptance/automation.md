@@ -71,6 +71,8 @@ cargo test --locked -p serial-workbench-cli --test commands headless_offline_ --
 
 ## 命令序列（IO-10）
 
+[#1892](https://github.com/YanChao001/serial-workbench/pull/1892) 用[命令序列](../../e2e/browser/command-sequence.spec.ts)的 `transient status read failure` 在 375 × 420 窗口中断进度读取。重查与停止同排，都关联设备和会话代次。Tab 从状态提示到重查，按住 Enter 完成重查，焦点回到状态提示。继续按 Tab 到停止，重复 Enter 不提交，松开重按才停止。核对一次启动和一次停止，目标分别为原会话和原任务。
+
 [#1879](https://github.com/YanChao001/serial-workbench/pull/1879) 用 [short sequence review](../../e2e/browser/credential-send.spec.ts) 在 380 × 350 中英文窗口核对五个模拟引用。滚到末项仍可见端口、会话代次和操作，Esc 回到复核，零提交。确认一次后模拟丢回执，查询无记录时展开原序列至最后一步，重试说明和目标仍可见。Tab 从返回到重试，Shift+Tab 后回车回到查询，草稿保留。总计一次模拟请求和一次模拟写入。
 
 [#1864](https://github.com/YanChao001/serial-workbench/pull/1864) 在 `masked sequence input` 中从文件载入 `AA`，追加候选 ` BB`，保留 1 B 绑定和掩码。选词时按住选择文件再取消，不打开选择器。按住运行再确认 ` CC`，松手不执行，重新按下只提交一次 `AA CC`。用 `a failed binary replacement` 复验换文件失败后取消选词仍保留错误、阻止运行旧值。
