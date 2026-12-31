@@ -7,6 +7,7 @@ import { guardSummaryEnter } from "@/commands/guard-action-enter";
 import { OptionsSelect } from "@/components/options-select";
 import { Button } from "@/components/ui/button";
 import { useFormKeys } from "./use-form-keys";
+import { keepComposition, useSingleLinePreedit } from "./use-draft-input";
 import { SingleTokenInput } from "./single-token-input";
 import { parseU64 } from "@/lib/u64";
 import { useI18n } from "@/providers/i18n";
@@ -79,6 +80,16 @@ export default function ReplayFieldChart({
     inspection: FramingInspection;
   }>();
   const [sampleError, setSampleError] = useState(false);
+  const offsetDraft = useSingleLinePreedit(offset, (text) => {
+    setOffset(text);
+    setSampleError(false);
+  });
+  const widthDraft = useSingleLinePreedit(width, (text) => {
+    setWidth(text);
+    setSampleError(false);
+  });
+  const composing = offsetDraft.composing || widthDraft.composing;
+  const protect = composing && keepComposition;
   const [learningOpen, setLearningOpen] = useState(false);
   const [localDraft, setLocalDraft] = useState(false);
   const [attempt, setAttempt] = useState<{
@@ -98,7 +109,8 @@ export default function ReplayFieldChart({
   const length = /^\d{1,4}$/.test(width) ? Number(width) : 0;
   const invalidOffset = offset !== "" && at === undefined;
   const invalidWidth = width !== "" && (!length || length > 4096);
-  const valid = source && at !== undefined && length >= 1 && length <= 4096;
+  const valid =
+    !composing && source && at !== undefined && length >= 1 && length <= 4096;
   const current =
     attempt?.records === records &&
     attempt.sourceKey === key &&
@@ -155,7 +167,7 @@ export default function ReplayFieldChart({
   }
 
   function stage(side: ComparisonSide) {
-    if (!outcome || at === undefined || !onStageComparison) return;
+    if (composing || !outcome || at === undefined || !onStageComparison) return;
     const sample = projectReplayComparison(outcome, at, length);
     if (sample.frames.length) onStageComparison(side, sample);
   }
@@ -163,12 +175,13 @@ export default function ReplayFieldChart({
   return (
     <div className="@container space-y-4" onKeyDownCapture={guardSummaryEnter}>
       <form {...formKeys} onSubmit={analyze} className="space-y-3">
-        <div className="grid gap-1">
+        <div className="grid gap-1" {...protect}>
           <label htmlFor={id + "-source"}>
             {t("workbench.framing.source")}
           </label>
           <OptionsSelect
             id={id + "-source"}
+            disabled={composing}
             value={key}
             onValueChange={(value) => {
               setSourceKey(value);
@@ -184,29 +197,21 @@ export default function ReplayFieldChart({
           <label className="grid gap-1">
             {t("workbench.fieldChart.replayOffset")}
             <SingleTokenInput
-              value={offset}
+              {...offsetDraft.input}
               inputMode="numeric"
               aria-invalid={invalidOffset}
               aria-describedby={
                 invalidOffset ? id + "-offset-error" : undefined
               }
-              onValueChange={(nextText) => {
-                setOffset(nextText);
-                setSampleError(false);
-              }}
             />
           </label>
           <label className="grid gap-1">
             {t("workbench.framing.fixedLength")}
             <SingleTokenInput
-              value={width}
+              {...widthDraft.input}
               inputMode="numeric"
               aria-invalid={invalidWidth}
               aria-describedby={invalidWidth ? id + "-width-error" : undefined}
-              onValueChange={(nextText) => {
-                setWidth(nextText);
-                setSampleError(false);
-              }}
             />
           </label>
         </div>
@@ -224,7 +229,12 @@ export default function ReplayFieldChart({
           </p>
         )}
         <div className="flex flex-wrap gap-2">
-          <Button type="submit" variant="outline" disabled={!valid}>
+          <Button
+            type="submit"
+            variant="outline"
+            disabled={!valid}
+            {...protect}
+          >
             {t("workbench.framing.scan")}
           </Button>
           {learning && (
@@ -233,6 +243,7 @@ export default function ReplayFieldChart({
                 type="button"
                 variant="outline"
                 disabled={!valid || sampleCount >= maxLearningSamples}
+                {...protect}
                 onClick={addSample}
               >
                 {t("workbench.learning.addReplaySample")}
@@ -241,6 +252,8 @@ export default function ReplayFieldChart({
                 <Button
                   type="button"
                   variant="outline"
+                  disabled={composing}
+                  {...protect}
                   onClick={() => {
                     setSamples(undefined);
                     setSampleError(false);
@@ -280,6 +293,8 @@ export default function ReplayFieldChart({
                 type="button"
                 variant="outline"
                 size="sm"
+                disabled={composing}
+                {...protect}
                 onClick={() => stage("baseline")}
               >
                 {t("workbench.comparison.stageBaseline")}
@@ -288,6 +303,8 @@ export default function ReplayFieldChart({
                 type="button"
                 variant="outline"
                 size="sm"
+                disabled={composing}
+                {...protect}
                 onClick={() => stage("candidate")}
               >
                 {t("workbench.comparison.stageCandidate")}

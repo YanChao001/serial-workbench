@@ -7,6 +7,7 @@ import {
 import { auditAccessibility } from "./accessibility";
 import { pasteLines } from "./automation-hex";
 import {
+  confirmWhilePressed,
   holdCompositionEnter,
   holdEnter,
   repeatEnterAfterTab,
@@ -315,15 +316,14 @@ test("replay chart traces a compacted and filtered field to both original captur
     .getByRole("button", { name: "Plot selected receive bytes" })
     .click();
   const dialog = page.getByRole("dialog", { name: "Replay field chart" });
-  await dialog
-    .getByRole("textbox", { name: "First frame byte offset" })
-    .fill("100");
-  await dialog
-    .getByRole("textbox", { name: en["workbench.framing.fixedLength"] })
-    .fill("2");
-  await dialog
-    .getByRole("button", { name: en["workbench.framing.scan"] })
-    .click();
+  const anchor = dialog.getByLabel(en["workbench.fieldChart.replayOffset"]);
+  const frameLength = dialog.getByLabel(en["workbench.framing.fixedLength"]);
+  const scan = dialog.getByRole("button", {
+    name: en["workbench.framing.scan"],
+  });
+  await anchor.fill("100");
+  await frameLength.fill("2");
+  await scan.click();
   await expect(
     dialog.getByText("46 complete frames", { exact: false }),
   ).toContainText("Some frames cannot be assembled");
@@ -477,6 +477,34 @@ test("replay chart traces a compacted and filtered field to both original captur
   await byteOffset.press("Enter");
   await expect(chart.getByRole("status")).toHaveText("Frame 33 · 16.5 V");
   await expect(chart.getByRole("listitem")).toContainText("Capture record 40");
+
+  for (const input of [anchor, frameLength]) {
+    const original = await input.inputValue();
+    await input.press("End");
+    await withComposition(page, async (compose) => {
+      await compose("er");
+      await expect(input).toHaveValue(original + "er");
+      if (input === anchor)
+        await dialog.screenshot({
+          path: info.outputPath("replay-scan-candidate.png"),
+        });
+      await expect(chart.getByRole("status")).toHaveText("Frame 33 · 16.5 V");
+      await expect(input).toHaveAttribute("aria-invalid", "false");
+      await confirmWhilePressed(page, scan, () => compose(""));
+    });
+    await expect(input).toBeFocused();
+    await expect(input).toHaveValue(original);
+    await expect(byteOffset).toHaveValue("165");
+    await expect(chart.getByRole("listitem")).toContainText(
+      "Capture record 40",
+    );
+    await rules.press("Enter");
+    await expect(sequenceRule).toHaveValue("voltage");
+    await expect(anomalies.getByRole("status")).toContainText(
+      "Intervals skipped due to gaps in source data · 1",
+    );
+    await rules.press("Enter");
+  }
 
   await chart.getByRole("checkbox", { name: "Last 32 frames" }).check();
   await expect(csv).toHaveAccessibleDescription("Export frames 15–46");
@@ -2323,11 +2351,10 @@ async function openComparison(
     const chart = page.getByRole("dialog", {
       name: words["workbench.fieldChart.replayTitle"],
     });
-    await chart
-      .getByRole("textbox", {
-        name: words["workbench.fieldChart.replayOffset"],
-      })
-      .fill(start);
+    const offset = chart.getByRole("textbox", {
+      name: words["workbench.fieldChart.replayOffset"],
+    });
+    await offset.fill(start);
     await chart
       .getByRole("textbox", {
         name: words["workbench.framing.fixedLength"],
@@ -2337,7 +2364,16 @@ async function openComparison(
     await chart
       .getByRole("button", { name: words["workbench.framing.scan"] })
       .click();
-    await chart.getByRole("button", { name: action }).click();
+    const assign = chart.getByRole("button", { name: action });
+    await offset.press("End");
+    await withComposition(page, async (compose) => {
+      await compose("yi");
+      await assign.scrollIntoViewIfNeeded();
+      await confirmWhilePressed(page, assign, () => compose(""));
+    });
+    await expect(offset).toBeFocused();
+    await expect(offset).toHaveValue(start);
+    await assign.click();
     await expect(chart).toHaveCount(0);
   }
   await page
