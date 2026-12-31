@@ -71,6 +71,8 @@ cargo test --locked -p serial-workbench-cli --test commands headless_offline_ --
 
 ## 命令序列（IO-10）
 
+[#1864](https://github.com/YanChao001/serial-workbench/pull/1864) 在 `masked sequence input` 中从文件载入 `AA`，追加候选 ` BB`，保留 1 B 绑定和掩码。选词时按住选择文件再取消，不打开选择器。按住运行再确认 ` CC`，松手不执行，重新按下只提交一次 `AA CC`。用 `a failed binary replacement` 复验换文件失败后取消选词仍保留错误、阻止运行旧值。
+
 [#1825](https://github.com/YanChao001/serial-workbench/pull/1825) [序列选词与参数绑定](../../e2e/browser/command-sequence.spec.ts)。在虚拟会话中选中 HEX 字节 `41`，输入候选 `fa`。旧版会提交含 `fa` 的执行请求或保存该定义。现预览保留 `41`，选词期间点击、按住后确认 `42` 再松手均零提交、零导出，焦点留在编辑器。独立运行只提交一份含 `42` 的定义，独立保存只导出同一原文。412 × 610 下取消选词，已绑定文件参数 `AA` 与手填参数 `BB` 均保留。仅验受控请求，原生选词与实体线路另验。
 
 [#1788](https://github.com/YanChao001/serial-workbench/pull/1788) [序列](../../e2e/browser/command-sequence.spec.ts)、[规则](../../e2e/browser/rule-trigger.spec.ts)和[套件定义](../../e2e/browser/test-suite.spec.ts)共用 JSON 高亮。受控浏览器检查浅色和深色下的键名、字符串、数字及布尔值。420 和 1024 像素宽度下，含中文、转义引号、表情和末尾换行的长文本与着色层等宽，滚动高度和位置相同。另验撤销、保留选区、不完整字符串、大量符号、模拟组字事件及强制颜色模式。编辑期间没有启动任务或发送字节。原生输入法待独立桌面复验。

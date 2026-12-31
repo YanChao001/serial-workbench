@@ -91,29 +91,35 @@ export function useSingleLinePreedit(
 
 // 多字段表单只有当前输入框持有候选，预览与提交始终读取已确认的草稿。
 export function useDraftFields<Key extends string>(
-  values: Record<Key, string>,
+  values: Record<Key, string> | ((key: Key) => string),
   commit: (key: Key, text: string) => void,
 ) {
   const [candidate, setCandidate] = useState<{ key: Key; text: string }>();
   function field(key: Key) {
+    const value = typeof values === "function" ? values(key) : values[key];
     const active = candidate?.key === key;
     return {
-      value: active ? candidate.text : values[key],
+      value: active ? candidate.text : value,
       onChange(text: string) {
         if (active) setCandidate({ key, text });
-        else if (text !== values[key]) commit(key, text);
+        else if (text !== value) commit(key, text);
       },
       ...draftCompositionEvents(active, (editing, text) => {
         if (editing) setCandidate({ key, text });
         else if (active) {
           setCandidate(undefined);
-          if (text !== values[key]) commit(key, text);
+          if (text !== value) commit(key, text);
         }
       }),
     };
   }
   const composing = candidate !== undefined;
-  return { field, composing, protect: composing && keepComposition };
+  return {
+    field,
+    composing,
+    protect: composing && keepComposition,
+    reset: () => setCandidate(undefined),
+  };
 }
 
 export function useDraftComposition(onStart?: () => void) {
