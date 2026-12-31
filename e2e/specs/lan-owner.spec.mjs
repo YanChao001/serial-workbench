@@ -30,8 +30,24 @@ async function chooseAccess(label) {
 
 async function checkSharingRevision(caller, session) {
   const main = await browser.getWindowHandle();
-  const edit = () =>
-    $("button[aria-label='Edit permissions for " + caller.hostId + "']");
+  // 会话到达后，同一对端的按钮会从已配对列表移到会话权限区。
+  // 等候实际会话行，避免在布局切换时点到旧位置。
+  async function editSession() {
+    await click(
+      $(
+        "section[aria-label='Session permissions'] button[aria-label='Edit permissions for " +
+          caller.hostId +
+          "']",
+      ),
+    );
+    await dialogButton("Change peer").waitForDisplayed();
+    await byText(
+      "bdi",
+      caller.hostId,
+      "//*[@role='dialog']",
+    ).waitForDisplayed();
+    await $("#lan-session-0").waitForEnabled();
+  }
   const input = () => $("#lan-peer-info");
   const status = async (access) => {
     const result = await cli(ownerProfile, "lan", "status");
@@ -54,7 +70,7 @@ async function checkSharingRevision(caller, session) {
       "The pairing or permissions changed. Check the peer and review sharing again.",
     ).waitForDisplayed();
     assert.deepEqual(await status("readOnly"), version);
-    await click(edit());
+    await editSession();
     assert.equal(await $("#lan-session-0").getText(), "View only");
     assert.equal(await dialogButton("Save sharing").isExisting(), false);
   }
@@ -79,12 +95,7 @@ async function checkSharingRevision(caller, session) {
     await openDeepLink("/settings?focus=lanAccess");
     await click(button("Manage sharing"));
     await input().waitForDisplayed();
-    await click(edit());
-    await byText(
-      "bdi",
-      caller.hostId,
-      "//*[@role='dialog']",
-    ).waitForDisplayed();
+    await editSession();
     await browser.saveScreenshot(evidence("secondary-sharing.png"));
     await chooseAccess("View only");
     await click(dialogButton("Save sharing"));
