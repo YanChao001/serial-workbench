@@ -3124,10 +3124,7 @@ export const en = {
   "workbench.tools.browserFile.noReceipt":
     "Host has no accepted operation for that request.",
   "workbench.tools.transferEvidence": "Transfer receipt",
-  "workbench.tools.draft": "Send draft",
   "workbench.tools.captureDraft": "Recording settings",
-  "workbench.tools.saveUnavailable":
-    "These tool options can be discarded; saving is unavailable.",
   "workbench.tools.captureTools": "Capture and replay tools",
   "workbench.tools.captureContentType": "Content type",
   "workbench.tools.captureRedactedAppendHint":

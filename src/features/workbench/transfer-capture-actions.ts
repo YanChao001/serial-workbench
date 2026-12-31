@@ -57,7 +57,6 @@ export function useToolAction(formatError?: (reason: unknown) => string) {
 export function useToolDraft<T>(
   value: T,
   label: string,
-  unavailable: string,
   discard: (value: T) => void,
   save?: (value: T, signal?: AbortSignal) => Promise<void>,
 ) {
@@ -67,11 +66,12 @@ export function useToolDraft<T>(
     id: `workbench-tool-${id}`,
     label,
     dirty: JSON.stringify(value) !== JSON.stringify(saved),
-    async save(signal) {
-      if (!save) throw new Error(unavailable);
-      await save(value, signal);
-      if (!signal?.aborted) setSaved(value);
-    },
+    save: save
+      ? async (signal) => {
+          await save(value, signal);
+          if (!signal?.aborted) setSaved(value);
+        }
+      : undefined,
     discard: () => discard(saved),
   });
 }

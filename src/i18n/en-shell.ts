@@ -221,7 +221,7 @@ export const enShell = {
   "nativeError.clipboardWriteFailed": "Could not copy. Try again.",
   "nativeError.busy": "Too many operations are running. Try again shortly.",
   "lifecycle.resolveDescription":
-    "Some items need your attention. Cancel to return, or discard the items below to continue.",
+    "Some changes can’t be saved here. Cancel to go back or discard all changes listed below.",
   "lifecycle.scopeDescription": "Save or discard changes before continuing.",
   "lifecycle.installTitle": "Review before installing",
   "lifecycle.installChanged":
