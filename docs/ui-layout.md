@@ -220,7 +220,7 @@
 | P2     | 故障定位与插件 → 固件崩溃解码                      | [#1512](https://github.com/YanChao001/serial-workbench/pull/1512) 长按 Enter 反复切换记录来源，结果滚动遮住输入。共用按键保护，只滚动到首条反馈，调整路径与行号排版。已查[文件、粘贴、摘要不符与 ESP 回溯](./acceptance/firmware.md#离线固件解码diag-07)。                                                                                                |
 | P0     | 工作台 → 运行脚本 → 确认、单步与继续               | [#1513](https://github.com/YanChao001/serial-workbench/pull/1513) 长按 Enter 会关闭刚打开的确认层，或从“继续”移焦后误停脚本。复用控件按键保护，[复验松开前零取消、重新按下只停止一次](./acceptance/automation.md#用户脚本调试auto-03)。                                                                                                                   |
 | P0     | 工作台 → 运行脚本 → 会话重连                       | [#1514](https://github.com/YanChao001/serial-workbench/pull/1514) 同一会话换代会丢源码，确认只显示端口名。保留同设备会话的草稿与未保存登记，[重开后重新核对主机、会话和代次](./acceptance/automation.md#用户脚本运行auto-01)。                                                                                                                            |
-| P1     | 工作台 → 运行脚本 → 编辑器与输出                   | [#1515](https://github.com/YanChao001/serial-workbench/pull/1515) [编辑区与底栏](./acceptance/automation.md#脚本编辑器auto-02)。 [#1807](https://github.com/YanChao001/serial-workbench/pull/1807) 重读保留选区和位置。[#1833](https://github.com/YanChao001/serial-workbench/pull/1833) 源码扩高，选词隔离运行、调试和插入。                             |
+| P1     | 工作台 → 运行脚本 → 编辑器与输出                   | [#1515](https://github.com/YanChao001/serial-workbench/pull/1515) 编辑区与底栏。[#1807](https://github.com/YanChao001/serial-workbench/pull/1807) 重读保留选区。[#1833](https://github.com/YanChao001/serial-workbench/pull/1833) 选词隔离运行与调试。[#1850](https://github.com/YanChao001/serial-workbench/pull/1850) 插入模板保护焦点和选区。          |
 | P0     | 工作台 → 运行脚本 → 断点与变量                     | [#1516](https://github.com/YanChao001/serial-workbench/pull/1516) 长按断点按钮会在源码插入换行，移除监视项后失焦。隔离[移焦前的续键](./acceptance/automation.md#用户脚本调试auto-03)，统一变量类型和值，删除后聚焦相邻项或筛选框。                                                                                                                        |
 | P0     | 工作区菜单 → 测试套件 → 离线应答错误注入           | [#1517](https://github.com/YanChao001/serial-workbench/pull/1517) 重连曾使运行按钮重新可用。离线开关与参数随套件草稿保留，[换代和编辑时继续禁止运行](./acceptance/automation.md#离线应答错误注入proto-13)。                                                                                                                                               |
 | P0     | 工作区菜单 → 测试套件 → 运行与停止                 | [#1518](https://github.com/YanChao001/serial-workbench/pull/1518) 窄窗固定目标和执行栏，启停时聚焦状态。[#1787](https://github.com/YanChao001/serial-workbench/pull/1787) 显示进度，停止可重试，重跑隔离旧回执。[#1826](https://github.com/YanChao001/serial-workbench/pull/1826) 选词不运行或导出。                                                      |
@@ -609,7 +609,8 @@
 | 工作台／设备文件与烧录 | P1 | 活动记录 → 设备文件 | 核对窄窗下长操作编号、结果层级及定位后重新提交的边界 | 已验 |
 | 工作台／设备文件与烧录 | P1 | 设备文件 → 终态与回执 | 设备回执未知时核对主机状态含义、详情时间与跨界面日期格式 | 已验 |
 | 工作台／连接配置 | P1 | 连接参数 → 数据位、发送 → 行尾 | TCP 角色列表完整动效下缩窗再放大，逐帧核对宽度、左右边缘和回焦 | 已验 |
-| 工作台／脚本编辑与调试 | P1 | 工作台 → 运行脚本 → 编辑器与输出 | 编辑器选词期间插入会话或编解码模板，核对选区、撤销和焦点 | 待审 |
+| 工作台／脚本编辑与调试 | P1 | 工作台 → 运行脚本 → 编辑器与输出 | 编辑器选词期间插入会话或编解码模板，核对选区、撤销和焦点 | 已验 |
+| 工作台／脚本编辑与调试 | P1 | 活动 → 脚本任务详情 | 窄窗查看脚本输出，核对会话、任务编号、详情丢失与恢复时的操作对象 | 待审 |
 | 插件／插件列表与详情 | P0 | 本地插件选取、安装与恢复 | 原生选择器取消安装与恢复 | 待环境 |
 | 工作台／测试套件与夹具 | P0 | 工作区菜单 → 离线录制夹具 → 创建、运行和导出 | 原生选择器取消夹具导出 | 待环境 |
 | 工作台／诊断与自检 | P0 | 虚拟环回与实体端口接线确认 | 专用设备接线后核对环回目标 | 待环境 |
