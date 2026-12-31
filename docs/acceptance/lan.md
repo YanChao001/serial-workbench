@@ -184,7 +184,7 @@ pnpm exec esbuild packages/plugin-sdk/examples/reference-chart/view.ts --bundle 
 - 定时器未执行时模拟休眠恢复，按回车复制或打开，模拟剪贴板和外部链接均无请求。
 - 复制回执晚于到期和重新配对时，新码不继承旧结果。若另一窗口已停用，到期复查后显示已停用，清除过期提示。
 
-[Linux 浏览器访问](https://github.com/YanChao001/serial-workbench/actions/runs/50878201449)已验证旧窗口不能覆盖新配对，撤权后原会话保持可用。[Windows 原生双窗口](https://github.com/YanChao001/serial-workbench/actions/runs/50906480515)在 `bcb5be99` 复验访问变更、旧码清除与原会话保持。局域网共享的同指纹重配另验。
+[Linux 浏览器访问](https://github.com/YanChao001/serial-workbench/actions/runs/50878201449)已验证旧窗口不能覆盖新配对，撤权后原会话保持可用。[Windows 原生双窗口](https://github.com/YanChao001/serial-workbench/actions/runs/50906480515)在 `bcb5be99` 复验访问变更、旧码清除与原会话保持。局域网共享的同指纹重配见下文。
 
 用 `pnpm test:ui e2e/browser/browser-access.spec.ts --workers=1 --retries=0` 核对中英文、宽窄窗、键盘焦点及接管时的端口、客户端和确认编号。受控服务先执行配对或停用，再丢弃操作回执和首次状态查询回执。
 
@@ -269,6 +269,8 @@ cargo test --locked -p serial-workbench-host --test client_parity paired_browser
 **两窗口编辑。** 窗口 A 准备授予操作权，B 先取消录制、解除配对或抢先完成首次配对。A 保存时应提示变更、清空旧选择，焦点回到配对信息框。编辑中启停监听也不能让旧选择继承新版本。同一对端解除后重新配对，即使修订号相同，A 也不能解除新配对。重新选择时应显示最新权限。
 
 [#1254](https://github.com/YanChao001/serial-workbench/pull/1254) 的[四目标双 Host 回环](https://github.com/YanChao001/serial-workbench/actions/runs/50882852478)使用候选 `5b1ab7dc`。在 `lan-write-sharing.log` 核对以下结果。客户端上线和写入后仍能按原版本合法撤权，旧草稿不能恢复共享，同指纹重新配对后旧操作被拒，新连接仍可用。
+
+[#1922](https://github.com/YanChao001/serial-workbench/pull/1922) 在 [Windows 双窗口](https://github.com/YanChao001/serial-workbench/actions/runs/52973386427/job/164014633654)核对同一会话和对端。副窗改为只读，主窗旧草稿不能恢复写入或录制。副窗解除并重新配对，主窗旧确认不能解除新配对。`lan-owner/receipt.json` 还确认接管只撤回选中客户端的写权限，读取和本机回环保持可用。`484c17a3` 的副窗截图暴露了会话列表迟到时误提示开串口。[中英文回归](../../e2e/browser/lan-access.spec.ts)核对保存的会话授权先于串口出现时的提示，列表到达后显示原权限，不触发保存。
 
 在「活动」选择已登记的 MCP 客户端，按当前端口发起接管。等待中禁用重复提交，Host 成功结算后显示发起时选定的客户端、端口和受影响操作数。核对 `affectedOperationIds` 数量，不把它当作已取消的发送量。切换客户端、会话代次或连接后，不显示其他对象的回执。失败时不得显示已收回权限。
 
