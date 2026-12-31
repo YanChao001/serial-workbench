@@ -1,6 +1,7 @@
 /// <reference lib="dom" />
 import { releaseAfterChange, releaseAfterEdit } from "./schedule-activation";
 import { pasteLines } from "./automation-hex";
+import { confirmWhilePressed, withComposition } from "./keyboard";
 import { createHash, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { expect, test, type Locator, type Page } from "@playwright/test";
@@ -870,6 +871,33 @@ for (const language of ["en", "zh"] as const) {
       );
     }
     await expect(input).not.toHaveAttribute("aria-invalid", "true");
+    await input.fill(path.slice(0, -1));
+    await input.press("End");
+    await withComposition(page, async (compose, commit) => {
+      await compose(path.slice(-1));
+      await expect(input).toHaveValue(path);
+      await confirm.screenshot({
+        path: testInfo.outputPath("delete-candidate.png"),
+      });
+      await expect(submit).toBeDisabled();
+      await expect(input).not.toHaveAttribute("aria-invalid", "true");
+      await expect(input).toHaveAccessibleDescription(
+        /输入法选词|Finish or cancel/,
+      );
+      await confirmWhilePressed(page, submit, () => commit(path.slice(-1)));
+      await expect(input).toBeFocused();
+      await expect(input).toHaveValue(path);
+      await compose("x");
+      await confirmWhilePressed(page, submit, () => compose(""));
+      await expect(input).toBeFocused();
+      await expect(input).toHaveValue(path);
+      await compose("x");
+      await confirmWhilePressed(page, readiness, () => compose(""));
+      await expect(readiness).toBeChecked();
+      await expect(input).toBeFocused();
+    });
+    await expect(confirm).toBeVisible();
+    expect(await invocations()).toEqual([]);
     await rejectSplitPath(page, input, readiness, submit, path);
     await confirm.screenshot({
       path: testInfo.outputPath(`device-delete-confirm-${language}.png`),

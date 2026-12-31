@@ -2,6 +2,7 @@ import { createHash, webcrypto } from "node:crypto";
 import {
   act,
   cleanup,
+  fireEvent,
   render,
   screen,
   waitFor,
@@ -739,6 +740,13 @@ it.each(["submit", "revoke", "leave", "unmount"])(
     expect(confirm()).toBeDisabled();
     await user.click(dialog.getByRole("checkbox"));
     expect(confirm()).toBeEnabled();
+    const editing = dialog.getByRole("textbox", { name: inputName });
+    if (step === "revoke") {
+      await user.click(editing);
+      fireEvent.compositionStart(editing);
+      fireEvent.change(editing, { target: { value: "/flash/wave.binx" } });
+      expect(confirm()).toBeDisabled();
+    }
     act(() =>
       permissions.publish(
         permissions.subscriptions[0]!,
@@ -748,6 +756,13 @@ it.each(["submit", "revoke", "leave", "unmount"])(
     expect(confirm()).toBeDisabled();
     expect(invoke).toHaveBeenCalledTimes(1);
     act(() => permissions.publish(permissions.subscriptions[0]!, () => true));
+    if (step === "revoke") {
+      expect(editing).not.toBeInTheDocument();
+      fireEvent.compositionEnd(editing, {
+        target: { value: "/flash/wave.bin" },
+      });
+      fireEvent.input(editing, { target: { value: "/flash/wave.bin" } });
+    }
     expect(confirm()).toBeDisabled();
     expect(dialog.getByRole("textbox", { name: inputName })).toHaveValue("");
     expect(dialog.getByRole("checkbox")).not.toBeChecked();

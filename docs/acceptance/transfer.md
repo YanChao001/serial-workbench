@@ -246,6 +246,8 @@ Windows 代码候选 `e259b87f7781cf148576484a95da15f17acc64dc` 使用固定 Nod
 
 ## 工作台删除设备文件（XFER-06）
 
+[#1844](https://github.com/YanChao001/serial-workbench/pull/1844) [受控删除](../../e2e/browser/device-files.spec.ts)在中文长路径和英文连续空格路径上用候选补齐最后一位。候选即使与设备路径逐字相同也不能删除，按住删除或确认勾选再结束选词，焦点保留在输入框，删除请求为零。重新明确提交一次，核对原路径与回执。[撤权回归](../../src/features/workbench/device-files-tool.test.tsx)在选词时撤销再恢复权限，旧输入框迟到的选词结果不能恢复路径和勾选。系统输入法另验。
+
 [#1738](https://github.com/YanChao001/serial-workbench/pull/1738) [删除复验](../../e2e/browser/device-files.spec.ts)。英文文件名含两个连续空格。按住删除后改成一个空格，提示核对空格和大小写，改回后松手不提交。重新独立按下只删除原路径一次，回执保留两个空格。另验分行输入失效、取消后返回原行、中文 375 像素深色窗口长路径与错误提示。
 
 [#1504](https://github.com/YanChao001/serial-workbench/pull/1504) 在设备文件页和删除窗口核对设备、会话和代次。复跑 `pnpm test:ui e2e/browser/device-files.spec.ts`，按住 Enter 从输入框移焦到列目录、读取、新建、删除按钮，均应零请求。松开再独立操作只提交一次。375 像素中文深色下长文件名可换行，逐字确认路径，Esc 退回原行。英文宽窗核对删除成功，中文核对原已缺失。

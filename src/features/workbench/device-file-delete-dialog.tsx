@@ -1,5 +1,6 @@
 import { useId, useRef, useState } from "react";
 import { GuardedActionButton } from "./guarded-action-button";
+import { keepComposition, useSingleLinePreedit } from "./use-draft-input";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
@@ -35,15 +36,21 @@ export function DeviceFileDeleteDialog({
   const [confirmedPath, setConfirmedPath] = useState("");
   const [rejected, setRejected] = useState(false);
   const [ready, setReady] = useState(false);
-  if (!available && (confirmedPath || ready || rejected)) {
+  const draft = useSingleLinePreedit(confirmedPath, (value) => {
+    setConfirmedPath(value);
+    setRejected(false);
+  });
+  if (!available && (confirmedPath || ready || rejected || draft.composing)) {
+    draft.reset();
     setRejected(false);
     setConfirmedPath("");
     setReady(false);
   }
-  const canDelete = available && confirmedPath === path && ready;
+  const canDelete =
+    available && !draft.composing && confirmedPath === path && ready;
   const pathError = rejected
     ? t("workbench.deviceFiles.rejectedPath")
-    : ready && confirmedPath && confirmedPath !== path
+    : ready && !draft.composing && confirmedPath && confirmedPath !== path
       ? t("workbench.deviceFiles.pathMismatch")
       : undefined;
 
@@ -70,22 +77,38 @@ export function DeviceFileDeleteDialog({
           {path}
         </code>
         <div className="grid min-w-0 gap-1">
-          <label htmlFor={field}>{t("workbench.deviceFiles.deletePath")}</label>
+          <div className="flex flex-wrap items-baseline justify-between gap-x-2">
+            <label htmlFor={field}>
+              {t("workbench.deviceFiles.deletePath")}
+            </label>
+            {draft.composing && (
+              <span
+                className="text-xs text-muted-foreground"
+                id={field + "-pending"}
+              >
+                {t("workbench.finishComposition")}
+              </span>
+            )}
+          </div>
           <SingleLineDraftInput
+            // 撤权后替换输入节点，隔离原输入法在恢复权限后才送达的事件。
+            key={String(available)}
             type="text"
             className="font-mono"
             aria-invalid={!!pathError || undefined}
-            aria-describedby={pathError ? field + "-error" : undefined}
+            aria-describedby={
+              pathError
+                ? field + "-error"
+                : draft.composing
+                  ? field + "-pending"
+                  : undefined
+            }
             id={field}
             ref={input}
             autoComplete="off"
             spellCheck={false}
             disabled={!available}
-            value={confirmedPath}
-            onValueChange={(value) => {
-              setConfirmedPath(value);
-              setRejected(false);
-            }}
+            {...draft.input}
             onRejected={() => {
               setRejected(true);
               setReady(false);
@@ -104,10 +127,11 @@ export function DeviceFileDeleteDialog({
         <label
           htmlFor={field + "-ready"}
           className="flex min-w-0 items-start gap-2"
+          {...(draft.composing && keepComposition)}
         >
           <Checkbox
             id={field + "-ready"}
-            disabled={!available || rejected}
+            disabled={!available || rejected || draft.composing}
             checked={ready}
             onCheckedChange={(value) => setReady(value === true)}
           />
@@ -122,6 +146,7 @@ export function DeviceFileDeleteDialog({
             scope={String(canDelete)}
             variant="destructive"
             disabled={!canDelete}
+            {...(draft.composing && keepComposition)}
             onClick={() => onDelete(confirmedPath)}
           >
             {t("workbench.deviceFiles.deleteConfirm")}
