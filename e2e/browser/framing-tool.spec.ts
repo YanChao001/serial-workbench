@@ -8472,30 +8472,35 @@ for (const language of ["zh", "en"] as const) {
     await page.screenshot({
       path: info.outputPath("terminal-" + language + ".png"),
     });
-    const bar = (await toolbar.boundingBox())!;
-    const surface = (await page.locator(".workbench-ansi-body").boundingBox())!;
-    const viewport = (await screen.boundingBox())!;
-    const stats = (await footer.boundingBox())!;
-    expect(bar.height).toBeCloseTo(row.height, 0);
-    expect(bar.x).toBeCloseTo(row.x, 0);
-    expect(surface.x).toBeCloseTo(bar.x, 0);
-    expect(surface.width).toBeCloseTo(bar.width, 0);
-    expect(surface.y).toBeCloseTo(bar.y + bar.height, 0);
-    expect(viewport.y + viewport.height).toBeCloseTo(stats.y, 0);
-    expect(surface.y + surface.height).toBeCloseTo(stats.y + stats.height, 0);
-    const controls = await toolbar
-      .locator(
-        ':is([data-slot="select-trigger"], .workbench-icon-button, [role="switch"]):not(details *), .workbench-ansi-panels > button',
-      )
-      .evaluateAll((nodes) =>
-        nodes.map((node) => {
-          const { y, height } = node.getBoundingClientRect();
-          return y + height / 2;
-        }),
-      );
-    expect(controls).toHaveLength(7);
-    for (const center of controls)
-      expect(center).toBeCloseTo(bar.y + bar.height / 2, 0);
+    async function checkLayout(reference: typeof row, controlCount: number) {
+      const bar = (await toolbar.boundingBox())!;
+      const surface = (await page
+        .locator(".workbench-ansi-body")
+        .boundingBox())!;
+      const viewport = (await screen.boundingBox())!;
+      const stats = (await footer.boundingBox())!;
+      expect(bar.height).toBeCloseTo(reference.height, 0);
+      expect(bar.x).toBeCloseTo(reference.x, 0);
+      expect(bar.y).toBeCloseTo(reference.y, 0);
+      expect(bar.width).toBeCloseTo(reference.width, 0);
+      expect(surface.x).toBeCloseTo(bar.x, 0);
+      expect(surface.width).toBeCloseTo(bar.width, 0);
+      expect(surface.y).toBeCloseTo(bar.y + bar.height, 0);
+      expect(viewport.y + viewport.height).toBeCloseTo(stats.y, 0);
+      expect(surface.y + surface.height).toBeCloseTo(stats.y + stats.height, 0);
+      const controls = await toolbar
+        .locator("button:visible")
+        .evaluateAll((nodes) =>
+          nodes.map((node) => {
+            const { y, height } = node.getBoundingClientRect();
+            return y + height / 2;
+          }),
+        );
+      expect(controls).toHaveLength(controlCount);
+      for (const center of controls)
+        expect(center).toBeCloseTo(bar.y + bar.height / 2, 0);
+    }
+    await checkLayout(row, 7);
     await page.setViewportSize({ width: 420, height: 640 });
     await page.screenshot({
       path: info.outputPath("compact-tools-" + language + ".png"),
@@ -8523,6 +8528,70 @@ for (const language of ["zh", "en"] as const) {
       await expect(panel).toBeFocused();
       await expect(panel).toHaveAttribute("aria-expanded", "false");
     }
+
+    await page.setViewportSize({ width: 1120, height: 740 });
+    const t = zh ? zhCN : en;
+    const nav = page.locator("#app-sidebar");
+    const overview = nav.getByRole("link", {
+      name: t["nav.overview"],
+      exact: true,
+    });
+    const terminal = nav.getByRole("link", {
+      name: t["nav.terminal"],
+      exact: true,
+    });
+    await overview.press("Enter");
+    await page
+      .getByRole("button", {
+        name: t["workbench.open"] + " Virtual serial",
+        exact: true,
+      })
+      .click();
+    const active = page.getByRole("tab", {
+      name: "Virtual serial",
+      exact: true,
+    });
+    await expect(active).toBeVisible();
+    const draft = page.getByRole("textbox", {
+      name: t["workbench.draft"],
+      exact: true,
+    });
+    await draft.fill("KEEP 42");
+    await nav
+      .getByRole("button", { name: t["workbench.dockRight"] })
+      .press("Space");
+    await expect(nav).toHaveAttribute("data-dock", "right");
+    const rightRow = (await receive.boundingBox())!;
+    await terminal.press("Enter");
+    await expect(keys).toBeEnabled();
+    await expect(keys).not.toBeChecked();
+    await expect(active).toBeVisible();
+    await expect(nav).toHaveAttribute("data-dock", "right");
+    await expect(screen.locator(".xterm-screen")).toBeVisible();
+    await page.screenshot({
+      path: info.outputPath("connected-right-" + language + ".png"),
+      animations: "disabled",
+    });
+    await checkLayout(rightRow, 8);
+    await keys.click();
+    await expect(keys).toBeChecked();
+    await expect(toolbar.locator(".workbench-ansi-shell")).toBeVisible();
+    await checkLayout(rightRow, 10);
+    await page.screenshot({
+      path: info.outputPath("keyboard-right-" + language + ".png"),
+      animations: "disabled",
+    });
+    await search.press("Enter");
+    await page.keyboard.press("Escape");
+    await expect(search).toBeFocused();
+    await overview.press("Enter");
+    await expect(draft).toHaveValue("KEEP 42");
+    await expect(draft).toBeVisible();
+    await expect(active).toBeVisible();
+    await expect(nav).toHaveAttribute("data-dock", "right");
+    await terminal.press("Enter");
+    await expect(keys).toBeEnabled();
+    await expect(keys).not.toBeChecked();
     expect(
       await page.evaluate(() => window.workbenchFixture.sentBytes),
     ).toEqual([]);
