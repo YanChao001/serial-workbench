@@ -113,6 +113,7 @@ import {
   Save,
   Copy,
   Minus,
+  Plus,
   ChevronDown,
   ChevronLeft,
   Ellipsis,
@@ -922,18 +923,30 @@ function WorkspaceEditorDraft({
       : !devices.length
         ? (labels.noDevices ?? t("workbench.noDevices"))
         : undefined;
+  const addViewLabel = labels.addView ?? "Add view";
   const addViewAction = onAddDevice ? (
     <Popover open={deviceChoices.open} onOpenChange={deviceChoices.toggle}>
       <PopoverTrigger asChild>
-        <Button
-          ref={addViewButton}
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={locked}
-        >
-          {labels.addView ?? "Add view"}
-        </Button>
+        {view ? (
+          <WorkbenchIconButton
+            ref={addViewButton}
+            label={addViewLabel}
+            variant="outline"
+            disabled={locked}
+          >
+            <Plus aria-hidden="true" />
+          </WorkbenchIconButton>
+        ) : (
+          <Button
+            ref={addViewButton}
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={locked}
+          >
+            {addViewLabel}
+          </Button>
+        )}
       </PopoverTrigger>
       <PopoverContent
         align={view ? "end" : "start"}

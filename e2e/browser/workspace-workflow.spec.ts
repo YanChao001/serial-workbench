@@ -367,6 +367,17 @@ for (const language of ["en", "zh"] as const) {
       page.evaluate(() => window.workbenchFixture.savedTextExports);
     await expect(name).toHaveValue("Bench A");
     await name.fill("Unpublished");
+    await view.fill("virtual:echo");
+    const selector = editor.locator(".workbench-workspace-view-selector");
+    const current = selector.getByRole("combobox");
+    await expect(current).toHaveText("virtual:echo");
+    const add = selector.getByRole("button", {
+      name: t["workbench.tools.addSerialView"],
+    });
+    expect((await current.boundingBox())!.height).toBeLessThanOrEqual(
+      (await add.boundingBox())!.height + 1,
+    );
+    await editor.screenshot({ path: info.outputPath("current-view.png") });
     await view.fill("Draft Motor");
     await trigger.press("Enter");
     const action = files.getByRole("button", {
