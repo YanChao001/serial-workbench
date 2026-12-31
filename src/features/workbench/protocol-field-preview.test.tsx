@@ -217,6 +217,45 @@ it("previews the supplied sample separately and rechecks the operation before ad
   expect(screen.queryByText("43")).not.toBeInTheDocument();
 });
 
+it("keeps YAML field definitions intact through preview and adoption", async () => {
+  const yaml = `version: "1"
+byteLength: 2
+fields:
+  - id: rpm
+    kind: integer
+    byteOffset: 0
+    width: 2
+    order: big
+    signed: false
+`;
+  render(
+    draftView(async () => ({
+      kind: "protocol_draft",
+      value: {
+        definition: yaml,
+        definitionFormat: "yaml",
+        bytesBase64: "ACo=",
+      },
+    })),
+  );
+  const user = userEvent.setup();
+  const apply = await applyDraft();
+  const preview = screen.getByRole("region", {
+    name: en["workbench.fields.draft"],
+  });
+  expect(within(preview).getByRole("cell")).toHaveTextContent("42");
+  await user.click(within(preview).getByText("Field definition · YAML"));
+  const source = await within(preview).findByLabelText(
+    en["workbench.fields.definition"],
+  );
+  expect(source.textContent).toBe(yaml);
+  expect(source.querySelector("[data-token]")).toBeNull();
+  await user.click(apply);
+  expect(screen.getByLabelText(en["workbench.fields.definition"])).toHaveValue(
+    yaml,
+  );
+});
+
 it("rejects a mismatched sample and clears the preview after revocation", async () => {
   let permitted = false;
   let revoked = false;

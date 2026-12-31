@@ -7,6 +7,7 @@ import {
   compileProtocolFieldDocument,
   type FieldDefinitionFormat,
 } from "../../../packages/plugin-sdk/examples/reference-framing/protocol-field-document";
+import { FieldDefinitionDetails } from "./field-definition-details";
 import type { OperationInputReader } from "./operation-input";
 import { ProtocolReadingValue } from "./protocol-reading-value";
 
@@ -121,27 +122,49 @@ export function ProtocolDraftPreview({
   return (
     <section
       aria-label={t("workbench.fields.draft")}
-      className="space-y-2 rounded-md border p-3 text-sm"
+      className="min-w-0 space-y-1.5 rounded-md border p-2.5 text-sm"
     >
-      <h4 className="font-medium">
-        {t("workbench.fields.draft")} · {draft.format.toUpperCase()}
-      </h4>
-      <pre className="max-h-36 overflow-auto rounded bg-muted p-2 text-xs whitespace-pre-wrap wrap-anywhere">
-        {draft.definition}
-      </pre>
-      <p className="max-h-16 overflow-auto wrap-anywhere font-mono text-xs">
-        {t("workbench.fields.draftSample")} · {draft.hex}
-      </p>
-      <dl className="grid max-h-40 grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-1 overflow-auto wrap-anywhere text-xs">
-        {draft.readings.map((reading) => (
-          <div className="contents" key={reading.id}>
-            <dt>{reading.id}</dt>
-            <dd>
-              <ProtocolReadingValue reading={reading} />
-            </dd>
-          </div>
-        ))}
-      </dl>
+      <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+        <h4 className="font-medium">{t("workbench.fields.draft")}</h4>
+        <p className="max-h-16 min-w-0 overflow-auto text-xs wrap-anywhere">
+          <span className="text-muted-foreground">
+            {t("workbench.fields.draftSample")}
+          </span>{" "}
+          <code dir="ltr" className="select-text">
+            {draft.hex}
+          </code>
+        </p>
+      </div>
+      <div className="max-h-40 overflow-auto">
+        <table className="w-full table-fixed text-left text-xs wrap-anywhere">
+          <thead className="sticky top-0 bg-muted text-muted-foreground">
+            <tr>
+              <th scope="col" className="w-2/5 px-2 py-1 font-medium">
+                {t("workbench.fields.name")}
+              </th>
+              <th scope="col" className="px-2 py-1 font-medium">
+                {t("workbench.fields.value")}
+              </th>
+            </tr>
+          </thead>
+          <tbody className="divide-y select-text">
+            {draft.readings.map((reading) => (
+              <tr key={reading.id} className="align-top">
+                <th scope="row" className="px-2 py-1 font-mono font-normal">
+                  {reading.id}
+                </th>
+                <td className="px-2 py-1 tabular-nums">
+                  <ProtocolReadingValue reading={reading} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <FieldDefinitionDetails
+        format={draft.format}
+        definition={draft.definition}
+      />
       <div className="flex flex-wrap items-center gap-2">
         <Button
           type="button"
