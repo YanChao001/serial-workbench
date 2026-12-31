@@ -1,8 +1,9 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { StreamItem } from "../../packages/contracts/src/index";
 import { session } from "../../src/features/workbench/test-fixtures";
+import { en } from "../../src/i18n/en";
 import { zhCN } from "../../src/i18n/zh-CN";
-import { expectVisibleValue } from "./visible-label";
+import { expectVisibleValue, tailVisible } from "./visible-label";
 import { auditAccessibility } from "./accessibility";
 import {
   publishSessionChange,
@@ -142,6 +143,64 @@ async function openSessions(
   if (initialCount) await appendRecords(page, 0, initialCount);
 }
 
+for (const zh of [false, true]) {
+  test(`receive retention shows both losses before accepting in a short window (${zh ? "zh" : "en"})`, async ({
+    page,
+  }, info) => {
+    const t = zh ? zhCN : en;
+    await openSessions(page, zh, 0);
+    await appendRecords(page, 0, 6, 200);
+    await page.setViewportSize({ width: 380, height: 420 });
+    const display = page.getByRole("button", {
+      name: t["workbench.tools.displayOptions"],
+      exact: true,
+    });
+    await display.click();
+    const group = page.getByRole("group", {
+      name: t["workbench.historyRetention"],
+    });
+    const maximum = group.getByRole("combobox", {
+      name: t["workbench.historyRecords"],
+    });
+    const usage = group.getByRole("definition").first();
+    await expect(usage).toHaveText(/^6 \/ [\d,]+ · 24 B$/);
+    await maximum.focus();
+    await expect(maximum).toBeInViewport({ ratio: 1 });
+    const control = (await maximum.boundingBox())!;
+    await maximum.press("Enter");
+    const list = page.getByRole("listbox");
+    const one = page.getByRole("option", { name: /^1 / });
+    const here = t["workbench.historyTrimCount"].replace("{count}", "5");
+    const others = t["workbench.historyOtherSessions"].replace("{count}", "1");
+    await page.keyboard.press("Home");
+    await expect(one).toBeFocused();
+    await expect(one).toHaveAccessibleName("1 " + here + " " + others);
+    await page.screenshot({
+      path: info.outputPath("retention-impact.png"),
+      animations: "disabled",
+    });
+    await expect(one).toBeInViewport({ ratio: 1 });
+    const popup = (await list.boundingBox())!;
+    expect(Math.abs(popup.x - control.x)).toBeLessThanOrEqual(1);
+    expect(Math.abs(popup.width - control.width)).toBeLessThanOrEqual(1);
+    expect(await tailVisible(one, here)).toBe(true);
+    expect(await tailVisible(one, others)).toBe(true);
+    await auditAccessibility(page, info, "receive-trim-impact");
+    expect(
+      await list.evaluate((el) => el.scrollWidth - el.clientWidth),
+    ).toBeLessThanOrEqual(1);
+    await page.keyboard.press("Escape");
+    await expect(maximum).toBeFocused();
+    await expect(usage).toHaveText(/^6 \/ [\d,]+ · 24 B$/);
+    await maximum.press("Escape");
+    await page
+      .getByRole("tab", { name: "Virtual serial", exact: true })
+      .click();
+    await display.click();
+    await expect(usage).toHaveText(/^6 \/ [\d,]+ · 12 B$/);
+  });
+}
+
 test("receive retention previews trimming in another session before committing", async ({
   page,
 }, info) => {
@@ -164,8 +223,8 @@ test("receive retention previews trimming in another session before committing",
     /All sessions in this window/,
   );
   await maximum.press("Enter");
-  const ten = page.getByRole("option", { name: "10", exact: true });
-  await expect(ten).toHaveAccessibleDescription("");
+  const ten = page.getByRole("option", { name: /^10(?: |$)/ });
+  await expect(ten).toHaveAccessibleName("10");
   const incoming: unknown[] = records("session", false, 6, 12, 200);
   expect(
     await page.evaluate(
@@ -174,14 +233,12 @@ test("receive retention previews trimming in another session before committing",
     ),
   ).toBe(1);
   await ten.focus();
-  await expect(ten).toHaveAccessibleDescription("Other sessions affected: 1");
+  await expect(ten).toHaveAccessibleName("10 Other sessions affected: 1");
   await page
     .getByRole("listbox")
     .screenshot({ path: info.outputPath("other-session.png") });
-  await expect(
-    page.getByRole("option", { name: "1", exact: true }),
-  ).toHaveAccessibleDescription(
-    "This session: remove 5 Other sessions affected: 1",
+  await expect(page.getByRole("option", { name: /^1 / })).toHaveAccessibleName(
+    "1 This session: remove 5 Other sessions affected: 1",
   );
   await ten.dispatchEvent("keydown", { key: "Enter", repeat: true });
   await ten.dispatchEvent("keydown", { key: "Enter", isComposing: true });
@@ -195,13 +252,13 @@ test("receive retention previews trimming in another session before committing",
   await display.click();
   await expect(usage).toHaveText(/^18 \/ [\d,]+ · 36 B$/);
   await maximum.click();
-  await expect(ten).toHaveAccessibleDescription("This session: remove 8");
+  await expect(ten).toHaveAccessibleName("10 This session: remove 8");
   await page.keyboard.press("Escape");
   await maximum.press("Escape");
   await tab("Peer serial").click();
   await display.click();
   await maximum.click();
-  await expect(ten).toHaveAccessibleDescription("Other sessions affected: 1");
+  await expect(ten).toHaveAccessibleName("10 Other sessions affected: 1");
   await ten.press("Enter");
   await expect(usage).toHaveText("6 / 10 · 24 B");
   await maximum.press("Escape");

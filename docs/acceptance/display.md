@@ -308,6 +308,8 @@ Windows x64 无头 Chromium 用基线 `88e62e22` 复现分帧列表在用户点�
 
 ## 原始事件缓存（PERF-07）
 
+[#1888](https://github.com/YanChao001/serial-workbench/pull/1888) 在[双会话测试](../../e2e/browser/live-session-comparison.spec.ts)中以 380 × 420 中英文窗口打开记录上限，按 Home 聚焦 1 条。原先提示挤成竖排，后台影响被截。现在列表和控件同宽，首项完整显示本会话移除 5 条、另有 1 个会话受影响。选项名称含数量和两项影响，列表无横滚。Esc 回到上限控件，切换会话核对两边各保留 6 条。
+
 [软件验收通过](https://github.com/YanChao001/serial-workbench/pull/1054)。[窗口偏好](../development.md#接收缓存与显示)只控制本地缓存，Host 游标、慢读者缺口和录制队列的处理保持独立。录制队列溢出时停止。
 
 Windows 候选 `4218861f` 已分层复验。

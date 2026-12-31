@@ -1545,11 +1545,11 @@
   font-size: 0.8125rem;
   font-weight: 500;
 }
+/* 缩容提示与控件同宽，给本会话和后台会话的影响各留一行。 */
 .workbench-history-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(5rem, 1fr);
-  align-items: center;
-  gap: 0.5rem;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--app-space-1);
 }
 .workbench-history-row > button {
   width: 100%;
