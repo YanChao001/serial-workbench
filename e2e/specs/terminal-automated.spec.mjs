@@ -678,6 +678,56 @@ describe("Signed terminal on the real desktop", () => {
     );
   });
 
+  it("keeps the workspace draft and returns focus after cancelling the Windows save dialog", async function () {
+    if (!useWindowsPickers) return this.skip();
+    this.timeout(90000);
+    await ready();
+    await language("en");
+    await expectCommittedLanguage("en");
+    const { handle } = await currentWindowsZoom("main");
+    await navigate("/");
+    await click($("button[aria-label='Workspace']"));
+    const editor = $("[role='dialog']");
+    const name = editor.$(".workbench-workspace-fields > label > input");
+    await name.waitForEnabled();
+    const original = await name.getValue();
+    const draft = "Unsaved bench";
+    await name.setValue(draft);
+    const revert = dialogButton("Revert…");
+    await revert.waitForEnabled();
+    const files = dialogButton("Files");
+    await click(files);
+    const picker = await selectWindowsFile(
+      dialogButton("Export workspace file"),
+      "Cancel",
+      "",
+    );
+    assert.equal(picker.owner, Number(handle));
+    await browser.waitUntil(
+      async () =>
+        (await files.getAttribute("aria-disabled")) !== "true" &&
+        (await files.isFocused()),
+    );
+    assert.equal(await name.getValue(), draft);
+    assert.ok(await revert.isEnabled());
+    await browser.saveScreenshot(file("workspace-export-cancel.png"));
+    await click(revert);
+    await click(dialogButton("Discard changes"));
+    await browser.waitUntil(async () => (await name.getValue()) === original);
+    await click(editor.$("[data-slot='dialog-close']"));
+    await editor.waitForDisplayed({ reverse: true });
+    writeFileSync(
+      file("workspace-export-cancel.json"),
+      JSON.stringify({
+        picker,
+        draftRetained: true,
+        focusRestored: true,
+        originalRestored: true,
+      }),
+      { flag: "wx" },
+    );
+  });
+
   it("imports and exports commands through the owned Windows file dialogs", async function () {
     if (!useWindowsPickers) return this.skip();
     this.timeout(90000);
