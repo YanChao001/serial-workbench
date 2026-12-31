@@ -589,6 +589,7 @@ export function CalendarScheduleTool({
       </div>
       <div className="workbench-tool-footer">
         <ScheduleStatus
+          id={workId + "-status"}
           composing={composing}
           statusRef={statusRegion}
           changed={changed}
@@ -647,6 +648,8 @@ export function CalendarScheduleTool({
           )}
         </ScheduleStatus>
         <ScheduleActions
+          operation={phase ? undefined : watched}
+          statusId={workId + "-status"}
           inputs={[draft]}
           composing={composing}
           access={access}

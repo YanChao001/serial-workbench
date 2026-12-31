@@ -894,7 +894,7 @@ test("a transient status read failure leaves task observation and stopping avail
   ).toBeHidden();
   for (const button of [retry, stop]) {
     await expect(button).toHaveAccessibleDescription(
-      "Destination Virtual serial · session generation 1",
+      /Destination Virtual serial · session generation 1 .*Task fixture-sequence/,
     );
     await expect(button).toBeInViewport({ ratio: 1 });
   }

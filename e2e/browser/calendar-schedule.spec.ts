@@ -739,7 +739,7 @@ test("calendar observation failures leave the original task reachable in a short
   await expect(arm).toBeHidden();
   for (const button of [retry, stop]) {
     await expect(button).toHaveAccessibleDescription(
-      "Destination Virtual serial · session generation 1",
+      /Destination Virtual serial · session generation 1 .*Task fixture-calendar/,
     );
   }
   const left = (await retry.boundingBox())!;

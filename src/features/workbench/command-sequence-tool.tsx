@@ -1541,6 +1541,7 @@ export function CommandSequenceTool({
       </div>
       <div className="workbench-tool-footer">
         <ScheduleStatus
+          id={id + "-status"}
           composing={composing}
           statusRef={statusField}
           changed={changed}
@@ -1634,6 +1635,8 @@ export function CommandSequenceTool({
           )}
         </ScheduleStatus>
         <ScheduleActionRow
+          operation={current}
+          statusId={id + "-status"}
           destinationId={destinationId}
           busy={busy}
           recheck={
