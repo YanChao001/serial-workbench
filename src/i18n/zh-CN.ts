@@ -2570,6 +2570,7 @@ export const zhCN = {
   "workbench.firmware.reopenedEpoch": "重开会话代次",
   "workbench.firmware.mismatch": "读回内容与固件不符",
   "workbench.firmware.range": "擦除范围",
+  "workbench.firmware.pendingRange": "选词后更新擦除范围",
   "workbench.firmware.loading": "正在查询烧录工具…",
   "workbench.firmware.unavailable": "请打开可写的本机原生串口。",
   "workbench.firmware.empty": "当前会话没有可用的烧录工具。",

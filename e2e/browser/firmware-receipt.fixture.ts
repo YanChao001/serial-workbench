@@ -1,5 +1,6 @@
 import { expect, test, type Locator } from "@playwright/test";
 import { pasteLines } from "./automation-hex";
+import { confirmWhilePressed, withComposition } from "./keyboard";
 import type { FileMetadata } from "@serial-workbench/contracts";
 
 export function firmwareMetadata(file: {
@@ -15,13 +16,54 @@ export function firmwareMetadata(file: {
   };
 }
 
-export async function rejectSplitAddress(
+export async function checkFlashAddress(
   address: Locator,
   review: Locator,
   valid: string,
 ) {
   await address.fill(valid);
   await expect(review).toBeEnabled();
+  const page = address.page();
+  const confirm = page.getByRole("dialog", { name: /确认烧录|Review flash/ });
+  const range = page
+    .locator(".workbench-form-row")
+    .filter({ hasText: /擦除范围|Erase range/ })
+    .locator("code");
+  const original = await range.innerText();
+  await withComposition(page, async (compose, commit) => {
+    // 最后一位是可使地址合法的数字，选词未结束也不能核对。
+    await address.fill(valid.slice(0, -1));
+    await address.press("End");
+    const previous = await range.innerText();
+    await compose(valid.slice(-1));
+    await expect(address).toHaveValue(valid);
+    await review.scrollIntoViewIfNeeded();
+    await page.screenshot({
+      path: test.info().outputPath("address-preedit.png"),
+    });
+    await expect(review).toBeDisabled();
+    await expect(address).toHaveAccessibleDescription(
+      /选词后更新|Finish input/,
+    );
+    await expect(range).toHaveText(previous);
+    await confirmWhilePressed(page, review, () => commit(valid.slice(-1)));
+    await expect(confirm).toHaveCount(0);
+    await expect(address).toBeFocused();
+    await expect(range).toHaveText(original);
+    const reviewTop = () =>
+      review.evaluate((node) => node.getBoundingClientRect().top);
+    const originalTop = await reviewTop();
+    await compose("x");
+    await expect(address).toHaveValue(valid + "x");
+    await expect(range).toHaveText(original);
+    await expect(address).toHaveAttribute("aria-invalid", "false");
+    expect(await reviewTop()).toBeCloseTo(originalTop, 0);
+    await review.scrollIntoViewIfNeeded();
+    await confirmWhilePressed(page, review, () => compose(""));
+    await expect(address).toBeFocused();
+    await expect(address).toHaveValue(valid);
+    await expect(confirm).toHaveCount(0);
+  });
   const split = valid.slice(0, -2) + "\n" + valid.slice(-2);
   await address.focus();
   await address.selectText();

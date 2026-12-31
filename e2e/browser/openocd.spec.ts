@@ -11,7 +11,7 @@ import { en } from "../../src/i18n/en";
 import { operation } from "../../src/features/workbench/test-fixtures";
 import {
   firmwareMetadata,
-  rejectSplitAddress,
+  checkFlashAddress,
   checkReadbackReceipt,
 } from "./firmware-receipt.fixture";
 import { seedWorkbenchFixture } from "./workbench.fixture";
@@ -438,7 +438,7 @@ for (const terminal of [
         await startAddress.fill(address);
         await expect(review).toBeDisabled();
       }
-      await rejectSplitAddress(startAddress, review, "0x08000000");
+      await checkFlashAddress(startAddress, review, "0x08000000");
       await startAddress.fill("0x08000000");
       await review.click();
       const confirm = page.getByRole("dialog", { name: reviewName });

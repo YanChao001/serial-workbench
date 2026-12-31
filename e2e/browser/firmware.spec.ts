@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import {
   firmwareMetadata,
-  rejectSplitAddress,
+  checkFlashAddress,
 } from "./firmware-receipt.fixture";
 import { releaseAfterEdit } from "./schedule-activation";
 import type {
@@ -756,7 +756,7 @@ for (const scenario of [
           ).toHaveCount(0);
         }
         if (chinese || scenario === "wide") {
-          await rejectSplitAddress(
+          await checkFlashAddress(
             offset,
             review,
             fixtureRecipe ? "0x100" : "0x10000",
