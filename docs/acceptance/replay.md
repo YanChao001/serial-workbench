@@ -42,6 +42,8 @@ cargo test --locked -p serial-workbench-host --test capture_api_host physical_se
 
 ## 录制交互模拟（LOG-09）
 
+[#1861](https://github.com/YanChao001/serial-workbench/pull/1861) 用 `recorded peer keeps tentative HEX` 在 `0` 后输入候选 `1`。按住提交并完成选词后松开，剩余请求仍为 3 B。取消后续候选并往返两个对端，原标签保留 `01`，另一标签为空。重新提交一次才变为 2 B，全程无串口写入。中文窄窗在读取进度失败后选词，保留失败原因和输入，按住重读按钮不能触发重试。宽窗核对输入与录制响应对齐，窄窗核对错误底色及重试入口。
+
 [#1809](https://github.com/YanChao001/serial-workbench/pull/1809) [进度读取](../../e2e/browser/replay-layout.spec.ts)失败时，明确提示重新读取模拟对端进度。中文窄窗连续两次失败仍保留 HEX、焦点和禁用的提交按钮。重读成功后才允许手动提交。若先前输入已接收，保留回执并清空已提交内容。英文窄窗下来源变化提示重新打开，撤权时收起输入和响应，恢复访问只查进度。全程无真实串口写入。
 
 **选取录制的归属（LOG-08、LOG-09）。** [#1775](https://github.com/YanChao001/serial-workbench/pull/1775) [浏览器复验](../../e2e/browser/replay-layout.spec.ts)从快捷操作发起模拟，在工作区 B 编辑名称时交回 A 的文件，焦点留在名称框，后台没有打开旧对端。重新选取只提交新文件一次。420 像素中英文窗口从工作区菜单停止等待，焦点回到菜单。录制弹窗内原位停止、按 Esc 关闭或转到运行状态后，迟到的选择均不打开回放、不启动录制。普通串口零写入。[组件复验](../../src/features/workbench/workspace-layout.test.tsx)核对旧选择不能解除新等待，提交后切换工作区不会撤销操作。停止等待只忽略本次结果，系统文件窗口可能仍需手动关闭，原生窗口回焦另验。
