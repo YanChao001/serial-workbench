@@ -1,7 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { HostError } from "@serial-workbench/contracts";
 import { auditAccessibility } from "./accessibility";
-import { device, networkCapabilities } from "./transport.fixture";
+import {
+  device,
+  networkCapabilities,
+  editWhilePressed,
+} from "./transport.fixture";
 import { seedWorkbenchFixture } from "./workbench.fixture";
 import { en } from "../../src/i18n/en";
 import { zhCN } from "../../src/i18n/zh-CN";
@@ -133,6 +137,8 @@ test("MQTT accepts loopback plaintext and omits an unused will", async ({
   await expect(form.dialog.getByText(/0\/256 UTF-16/)).toBeInViewport({
     ratio: 1,
   });
+  await form.publish.fill("line/2/command");
+  await editWhilePressed(form.connect, form.publish, topics.publishTopic);
   await form.dialog.screenshot({ path: info.outputPath("mqtt-wide.png") });
   await verifyConnection(form, { url, ...topics, qos: 0 });
 });

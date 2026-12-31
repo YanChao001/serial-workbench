@@ -399,6 +399,7 @@ export function Rfc2217ConnectionParameters({
       </div>
 
       <ConnectionActions
+        inputs={[draft]}
         opening={opening}
         endpoint={preview}
         error={attempted === "submitted" ? error : undefined}

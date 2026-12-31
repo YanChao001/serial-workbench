@@ -983,8 +983,18 @@ test("BLE simulator binds UART B, renders split UTF-8 and rediscovers B before r
   await write.click();
   await option(commandOnly.uuid).click();
   await expect(mode).toHaveText(en["bleSim.command"]);
-  await service.click();
-  await option(second.name).click();
+  await connect.hover();
+  await page.mouse.down();
+  try {
+    await service.press("Enter");
+    await option(second.name).press("Enter");
+    await expect(service).toHaveText(second.name);
+    await connect.hover();
+  } finally {
+    await page.mouse.up();
+  }
+  expect(await requests()).toEqual([]);
+  await expect(service).toBeFocused();
   const rx = second.characteristics.find((c) => c.notify)!.uuid;
   const tx = second.characteristics.find((c) => c.command)!.uuid;
   const expectBinding = async () => {

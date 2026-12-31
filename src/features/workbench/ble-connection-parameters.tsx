@@ -302,6 +302,7 @@ export function BleConnectionParameters({
         {pending && <p role="status">{t("common.loading")}</p>}
       </div>
       <ConnectionActions
+        inputs={[peripheral?.id, params]}
         opening={opening}
         disabled={!valid}
         error={issue}

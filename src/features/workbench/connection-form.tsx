@@ -1,5 +1,5 @@
 import { useId, type ReactNode } from "react";
-import { Button } from "@/components/ui/button";
+import { GuardedActionButton } from "./guarded-action-button";
 import { DialogCancel } from "@/components/ui/dialog";
 import { trackOverflowTabStop } from "@/lib/overflow-tab-stop";
 import { useI18n } from "@/providers/i18n";
@@ -31,6 +31,7 @@ export function ConnectionForm({ children, className, busy, onSubmit }: Props) {
 }
 
 export function ConnectionActions({
+  inputs,
   endpoint,
   opening,
   button,
@@ -39,6 +40,8 @@ export function ConnectionActions({
   secondary,
   disabled = false,
 }: {
+  // 预览会省略主题、查询参数等内容。按压必须绑定完整的连接参数。
+  inputs: readonly unknown[];
   endpoint?: string;
   opening: boolean;
   button: string;
@@ -70,7 +73,8 @@ export function ConnectionActions({
         {secondary ?? (
           <DialogCancel disabled={opening}>{t("common.cancel")}</DialogCancel>
         )}
-        <Button
+        <GuardedActionButton
+          scope={JSON.stringify([inputs, opening, disabled])}
           type="submit"
           disabled={disabled}
           aria-disabled={opening || disabled}
@@ -81,7 +85,7 @@ export function ConnectionActions({
           }
         >
           {button}
-        </Button>
+        </GuardedActionButton>
       </div>
     </div>
   );

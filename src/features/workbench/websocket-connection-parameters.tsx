@@ -423,6 +423,7 @@ export function WebsocketConnectionParameters({
         )}
       </div>
       <ConnectionActions
+        inputs={[fields, caCertificateRef, clientCertificateSha256]}
         endpoint={preview}
         opening={busy}
         button={button}
