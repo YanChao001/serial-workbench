@@ -70,6 +70,8 @@ node e2e/firmware-symbols-desktop.mjs
 
 ## 烧录二次确认（XFER-07）
 
+[#1843](https://github.com/YanChao001/serial-workbench/pull/1843) [三种烧录入口共用的地址复验](../../e2e/browser/firmware-receipt.fixture.ts)使用 Chromium 输入法候选。串口偏移从 `0x1000` 补一位 `0`，确认前仍显示 `[0x1000, 0x3000)`，确认后才更新成 `[0x10000, 0x12000)`。USB DFU 和 OpenOCD 另验从无效地址变为有效地址。按住核对按钮再确认或取消选词，焦点留在输入框，不弹出复核框。明确核对后才可开始，受控对端按预期范围收到请求。系统输入法和实机另验。
+
 [#1784](https://github.com/YanChao001/serial-workbench/pull/1784) 串口、USB DFU 和 OpenOCD 都默认收起摘要，展开「核对文件」可查看宿主登记的完整固件 SHA-256。受控串口取消确认后重选同名、同大小的另一镜像，核对新摘要、默认焦点和提交的文件引用。[组件测试](../../src/features/workbench/firmware-review.test.tsx)在确认中分别改变文件引用和摘要，旧确认失效。停止等待后，旧查询不得改写新选择。
 
 [#1764](https://github.com/YanChao001/serial-workbench/pull/1764) [串口配方](../../e2e/browser/firmware.spec.ts)在按住核对按钮时把写入偏移从 `0x1000` 改为 `0x2000`，松手不进入确认框。与 [USB DFU](../../e2e/browser/usb-dfu.spec.ts)、[OpenOCD](../../e2e/browser/openocd.spec.ts) 共用[多行地址复验](../../e2e/browser/firmware-receipt.fixture.ts)。直接插入可能产生空格，粘贴和拖放则清空错误输入。三条路径均禁用核对并关联错误说明。保留文件，输入有效地址后按新范围重新核对。换配方丢弃旧文件选择，刷新 USB 或探针后旧扫描、读芯片结果不能恢复确认。均使用受控页面。
