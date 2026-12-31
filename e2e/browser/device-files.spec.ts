@@ -88,6 +88,34 @@ const create = "swb.reference.device-files.micropython.create";
 const remove = "swb.reference.device-files.micropython.delete";
 const creationPath = "/flash/wave-new.bin";
 
+async function inspectHostDetails(
+  tool: Locator,
+  id: string,
+  chinese: boolean,
+  screenshot?: string,
+) {
+  const page = tool.page();
+  const name = chinese ? "主机任务详情" : "Host operation details";
+  const trigger = tool.getByRole("button", { name, exact: true });
+  const details = page.getByRole("dialog", { name, exact: true });
+  await expect(tool.getByText(id, { exact: true })).toHaveCount(0);
+  await trigger.press("Enter");
+  const value = details.getByText(id, { exact: true });
+  await expect(value).toBeInViewport();
+  await expect(value).toHaveCSS("user-select", "text");
+  await expect(
+    details.getByText(chinese ? "操作 ID" : "Operation ID"),
+  ).toBeVisible();
+  expect(
+    await details.evaluate((node) => node.scrollWidth <= node.clientWidth),
+  ).toBe(true);
+  if (screenshot)
+    await page.screenshot({ path: screenshot, animations: "disabled" });
+  await page.keyboard.press("Escape");
+  await expect(details).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+}
+
 for (const [actionId, mode] of [
   [list, "Directory"],
   [read, "File range"],
@@ -158,7 +186,12 @@ for (const [actionId, mode] of [
     await expect(
       tool.getByRole("radio", { name: mode, exact: true }),
     ).toBeChecked();
-    await expect(tool.getByText(id, { exact: true })).toBeVisible();
+    await inspectHostDetails(
+      tool,
+      id,
+      chinese,
+      info.outputPath("device-host-details.png"),
+    );
     await expect(
       tool.getByRole("textbox", { name: chinese ? "设备路径" : "Device path" }),
     ).toHaveValue(actionId === read || actionId === create ? "" : "/");
@@ -469,9 +502,15 @@ for (const failure of ["operation", "report"] as const) {
     );
     await dialog.screenshot({ path: info.outputPath("delete-pending.png") });
     await page.evaluate(() => window.workbenchFixture.releaseRawCursor?.());
-    const check = tool.getByRole("button", { name: "Refresh", exact: true });
+    const check = tool.getByRole("button", {
+      name: "Refresh receipt",
+      exact: true,
+    });
     await expect(check).toBeEnabled({ timeout: 3500 });
-    await expect(tool).toContainText("fixture-device-file-2");
+    await inspectHostDetails(tool, "fixture-device-file-2", false);
+    await expect(check).toHaveAccessibleDescription(
+      /Outcome unknown.*wave\.bin/,
+    );
     await expect(tool).toContainText("/flash/wave.bin");
     await expect(tool).not.toContainText(/Queued|Deleted /);
     await check.focus();

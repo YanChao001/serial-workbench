@@ -61,7 +61,7 @@ export function FirmwareReceipt({
     fields?.readbackSha256 !== undefined &&
     fields.readbackSha256 !== fields.firmwareSha256;
   const rows = [
-    [t("workbench.firmware.operationId"), operation.operationId],
+    [t("workbench.operationId"), operation.operationId],
     [t("workbench.firmware.tool"), fields?.tool],
     [t("workbench.firmware.profile"), fields?.profile],
     [t("workbench.firmware.confirmedUid"), fields?.siliconUid],
