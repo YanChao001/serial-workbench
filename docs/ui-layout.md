@@ -332,7 +332,7 @@
 | P0     | 连接 → 端口、超时、重连与线路设置                  | [#1611](https://github.com/YanChao001/serial-workbench/pull/1611) [连接设置](./acceptance/connections.md#自动重连conn-07)保留端口、波特率、时序与重连参数的分行分隔，阻止保存无效草稿，跨视图定位待修正的设备。                                                                                                                                           |
 | P0     | 发送与自动化 → 序列、凭据、重复发送和故障注入      | [#1612](https://github.com/YanChao001/serial-workbench/pull/1612) [定时发送](./acceptance/io.md#定时与循环发送io-09)拒绝分行轮数被拼成 12，联查启动时序、凭据等待、[监测](./acceptance/automation.md#独立连续监测viz-14)及[故障注入](./acceptance/automation.md#离线应答错误注入proto-13)。                                                               |
 | P0     | 设备与协议 → 设备文件、寄存器、从站、时间线及回环  | [#1613](https://github.com/YanChao001/serial-workbench/pull/1613) [设备文件](./acceptance/transfer.md#设备文件工作台xfer-06)、[寄存器和事务](./acceptance/protocols.md#modbus-寄存器与监视proto-10proto-20)及[环回](./acceptance/desktop.md#环回自检diag-01line-15)分别核对分行数值、越界提示、禁止提交和更正。                                           |
-| P1     | 文件传输 → 横向协议标签                            | [#1616](https://github.com/YanChao001/serial-workbench/pull/1616) 窄窗用两端箭头[翻看协议](./acceptance/transfer.md#文件发送与原始流传输)，保留已选任务、输入焦点和路径。宽窗放得下时收起箭头。                                                                                                                                                           |
+| P1     | 文件传输 → 横向协议标签                            | [#1616](https://github.com/YanChao001/serial-workbench/pull/1616) 窄窗用两端箭头[翻看协议](./acceptance/transfer.md#文件发送与原始流传输)，保留已选任务、输入焦点和路径。宽窗放得下时收起箭头。[#1845](https://github.com/YanChao001/serial-workbench/pull/1845) 固件表单独立滚动，协议和接口保持可见。                                                   |
 | P1     | 分析与显示 → 采样、范围、定位、历史和列宽          | [#1615](https://github.com/YanChao001/serial-workbench/pull/1615) [图表和回放](./acceptance/charts.md#长录制字段图表viz-02)、[波形](./acceptance/analysis.md#离线-uart-波形包diag-08)、[终端与定位](./acceptance/display.md#ansi-历史与搜索term-15term-16)校验分行输入，覆盖采样、窗口、列宽、记录和[示例端口](./acceptance/clients.md#会话模板sess-03)。 |
 | P0     | 连接栏 → 设备选择与无线菜单                        | [#1620](https://github.com/YanChao001/serial-workbench/pull/1620) 刷新被拒绝时，用户可能把旧列表当成最新结果。已验[菜单内提示、重试、晚返回与草稿保留](./acceptance/connections.md#端口枚举与友好名conn-01)，日志只记一次。[#1639](https://github.com/YanChao001/serial-workbench/pull/1639) 关闭列表后仍区分过期、刷新失败与无设备，录制视图同步复验。   |
 | P0     | 收发区 → 超短窗口                                  | [#1624](https://github.com/YanChao001/serial-workbench/pull/1624) 410 × 258 下收发工具栏重叠 46 px。已验分区滚动、键盘往返、编码菜单、放宽后恢复停靠、保留草稿及零发送。                                                                                                                                                                                  |
@@ -604,7 +604,8 @@
 | 工作台／发送配置 | P0 | 收发工具 → 字符重映射 | 发送替换内容选词中按下应用或切换方向，核对规则归属、草稿与实际发送字节 | 已验 |
 | 工作台／设备文件与烧录 | P0 | 固件 → 地址输入与确认范围 | 选词期间按住核对按钮，复验确认范围与实际调用 | 已验 |
 | 工作台／设备文件与烧录 | P0 | 设备文件 → 逐字确认删除 | 选词候选恰好匹配原路径时按下删除，复验确认、撤权与实际调用 | 已验 |
-| 工作台／设备文件与烧录 | P1 | 文件传输 → 横向协议标签 | 420 像素宽的固件页滚动至核对按钮后，检查协议和烧录方式是否可见、焦点是否被遮挡 | 待审 |
+| 工作台／设备文件与烧录 | P1 | 文件传输 → 横向协议标签 | 420 像素宽的固件页滚动至核对按钮后，检查协议和烧录方式是否可见、焦点是否被遮挡 | 已验 |
+| 工作台／设备文件与烧录 | P0 | 设备文件 → 路径与提交范围 | 选词或取消时检查目录、读取和新建的路径、偏移、回执与提交次数 | 待审 |
 | 插件／插件列表与详情 | P0 | 本地插件选取、安装与恢复 | 原生选择器取消安装与恢复 | 待环境 |
 | 工作台／测试套件与夹具 | P0 | 工作区菜单 → 离线录制夹具 → 创建、运行和导出 | 原生选择器取消夹具导出 | 待环境 |
 | 工作台／诊断与自检 | P0 | 虚拟环回与实体端口接线确认 | 专用设备接线后核对环回目标 | 待环境 |

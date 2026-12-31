@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import type {
   SerialToolRecipeList,
@@ -108,138 +108,153 @@ export function FirmwareTool({
           : t("workbench.firmware.preparing")
     : undefined;
   const outcome = job && !task.running ? firmwareOutcome(t, operation) : [];
+  const body = useRef<HTMLDivElement>(null);
+  // 切换接口时从新目标开始，任务启动和结束时露出进度或回执。
+  useLayoutEffect(() => {
+    if (body.current) body.current.scrollTop = 0;
+  }, [mode, task.running]);
   return (
     <section
-      className="grid min-w-0 gap-3 @container"
+      className="flex h-full min-w-0 flex-col gap-2 @container"
       onKeyDownCapture={guardControlActivation}
       aria-label={t("workbench.firmware.tab")}
     >
-      {job && (
-        <div className="grid min-w-0 gap-1 rounded-md border p-2">
-          <div className="min-w-0 wrap-anywhere">
-            <p className="font-medium">
-              {job.kind === "serial"
-                ? t("workbench.replayTransmit.destination", {
-                    device: job.deviceName,
-                    session: job.target.sessionId ?? job.target.id,
-                    epoch: job.target.sessionEpoch ?? "—",
-                  })
-                : job.deviceName}
-            </p>
-            <p className="select-text text-muted-foreground">{job.fileName}</p>
-          </div>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div
-              className="min-w-0 flex-1 basis-48 wrap-anywhere"
-              role="status"
-              aria-live="polite"
-            >
-              {status && <p>{status}</p>}
-              {outcome.map((line) => (
-                <p key={line}>{line}</p>
-              ))}
-              {firmwareFileError ? (
-                <p>{firmwareFileError}</p>
-              ) : (
-                error &&
-                error !== firmwarePortReturn(operation)?.error &&
-                operation?.state !== "cancelled" && (
-                  <code className="block text-xs wrap-anywhere">{error}</code>
-                )
-              )}
-              {job.cancelUnconfirmed &&
-                operation?.state !== "cancel_requested" && (
-                  <p className="text-destructive">
-                    {t("workbench.firmware.cancelUnconfirmed")}
-                  </p>
+      {!task.running && (
+        <ToggleGroup
+          type="single"
+          className="shrink-0"
+          value={mode}
+          aria-label={t("workbench.firmware.mode")}
+          onValueChange={(value) => {
+            if (value === "serial" || value === "dfu" || value === "openocd")
+              setChoice(value);
+          }}
+        >
+          <ToggleGroupItem value="serial">
+            {t("workbench.firmware.serial")}
+          </ToggleGroupItem>
+          <ToggleGroupItem value="dfu">USB DFU</ToggleGroupItem>
+          <ToggleGroupItem value="openocd">OpenOCD</ToggleGroupItem>
+        </ToggleGroup>
+      )}
+      <div
+        ref={body}
+        className="grid min-h-0 min-w-0 content-start gap-3 overflow-y-auto overscroll-contain scroll-py-1 p-0.5"
+      >
+        {job && (
+          <div className="grid min-w-0 gap-1 rounded-md border p-2">
+            <div className="min-w-0 wrap-anywhere">
+              <p className="font-medium">
+                {job.kind === "serial"
+                  ? t("workbench.replayTransmit.destination", {
+                      device: job.deviceName,
+                      session: job.target.sessionId ?? job.target.id,
+                      epoch: job.target.sessionEpoch ?? "—",
+                    })
+                  : job.deviceName}
+              </p>
+              <p className="select-text text-muted-foreground">
+                {job.fileName}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div
+                className="min-w-0 flex-1 basis-48 wrap-anywhere"
+                role="status"
+                aria-live="polite"
+              >
+                {status && <p>{status}</p>}
+                {outcome.map((line) => (
+                  <p key={line}>{line}</p>
+                ))}
+                {firmwareFileError ? (
+                  <p>{firmwareFileError}</p>
+                ) : (
+                  error &&
+                  error !== firmwarePortReturn(operation)?.error &&
+                  operation?.state !== "cancelled" && (
+                    <code className="block text-xs wrap-anywhere">{error}</code>
+                  )
                 )}
-              {job.observationError && (
-                <p>{t("workbench.firmware.observeFailed")}</p>
+                {job.cancelUnconfirmed &&
+                  operation?.state !== "cancel_requested" && (
+                    <p className="text-destructive">
+                      {t("workbench.firmware.cancelUnconfirmed")}
+                    </p>
+                  )}
+                {job.observationError && (
+                  <p>{t("workbench.firmware.observeFailed")}</p>
+                )}
+              </div>
+              {task.running && operation && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={
+                    job.cancelPending || operation.state === "cancel_requested"
+                  }
+                  onClick={() => void task.cancel()}
+                >
+                  {t("workbench.firmware.cancelFlash")}
+                </Button>
               )}
             </div>
-            {task.running && operation && (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={
-                  job.cancelPending || operation.state === "cancel_requested"
-                }
-                onClick={() => void task.cancel()}
-              >
-                {t("workbench.firmware.cancelFlash")}
-              </Button>
+            {!task.running && operation && (
+              <FirmwareReceipt
+                key={operation.operationId}
+                operation={operation}
+                t={t}
+              />
+            )}
+            {task.running && progress !== undefined && (
+              <Progress
+                aria-label={t("workbench.firmware.tab")}
+                value={Number(progress)}
+                className="mt-1 h-1"
+              />
             )}
           </div>
-          {!task.running && operation && (
-            <FirmwareReceipt
-              key={operation.operationId}
-              operation={operation}
-              t={t}
-            />
-          )}
-          {task.running && progress !== undefined && (
-            <Progress
-              aria-label={t("workbench.firmware.tab")}
-              value={Number(progress)}
-              className="mt-1 h-1"
-            />
-          )}
-        </div>
-      )}
-      {!task.running && (
-        <>
-          <ToggleGroup
-            type="single"
-            value={mode}
-            aria-label={t("workbench.firmware.mode")}
-            onValueChange={(value) => {
-              if (value === "serial" || value === "dfu" || value === "openocd")
-                setChoice(value);
-            }}
-          >
-            <ToggleGroupItem value="serial">
-              {t("workbench.firmware.serial")}
-            </ToggleGroupItem>
-            <ToggleGroupItem value="dfu">USB DFU</ToggleGroupItem>
-            <ToggleGroupItem value="openocd">OpenOCD</ToggleGroupItem>
-          </ToggleGroup>
-          {mode === "openocd" && ready ? (
-            <OpenOcdForm
-              key={JSON.stringify([generation, hostId])}
-              {...{ t, generation, hostId, task }}
-              initialSelection={
-                selection?.kind === "openocd" ? selection : undefined
-              }
-            />
-          ) : mode === "dfu" && ready ? (
-            <UsbDfuForm
-              key={JSON.stringify([generation, hostId])}
-              {...{ t, generation, hostId, task }}
-              initialSelection={
-                selection?.kind === "dfu" ? selection : undefined
-              }
-            />
-          ) : mode === "serial" && target && eligible ? (
-            <FirmwareForm
-              key={JSON.stringify([
-                generation,
-                target.hostId,
-                target.id,
-                target.sessionEpoch,
-              ])}
-              {...{ t, generation, target, deviceName, task }}
-              initialSelection={
-                selection?.kind === "serial" ? selection : undefined
-              }
-            />
-          ) : (
-            <p role="status" className="text-muted-foreground">
-              {t("workbench.firmware.unavailable")}
-            </p>
-          )}
-        </>
-      )}
+        )}
+        {!task.running && (
+          <>
+            {mode === "openocd" && ready ? (
+              <OpenOcdForm
+                key={JSON.stringify([generation, hostId])}
+                {...{ t, generation, hostId, task }}
+                initialSelection={
+                  selection?.kind === "openocd" ? selection : undefined
+                }
+              />
+            ) : mode === "dfu" && ready ? (
+              <UsbDfuForm
+                key={JSON.stringify([generation, hostId])}
+                {...{ t, generation, hostId, task }}
+                initialSelection={
+                  selection?.kind === "dfu" ? selection : undefined
+                }
+              />
+            ) : mode === "serial" && target && eligible ? (
+              <FirmwareForm
+                key={JSON.stringify([
+                  generation,
+                  target.hostId,
+                  target.id,
+                  target.sessionEpoch,
+                ])}
+                {...{ t, generation, target, deviceName, task }}
+                initialSelection={
+                  selection?.kind === "serial" ? selection : undefined
+                }
+              />
+            ) : (
+              <p role="status" className="text-muted-foreground">
+                {t("workbench.firmware.unavailable")}
+              </p>
+            )}
+          </>
+        )}
+      </div>
     </section>
   );
 }

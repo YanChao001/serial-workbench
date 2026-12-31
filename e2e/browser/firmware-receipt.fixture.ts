@@ -30,6 +30,35 @@ export async function checkFlashAddress(
     .filter({ hasText: /擦除范围|Erase range/ })
     .locator("code");
   const original = await range.innerText();
+  const firmware = page.getByRole("tab", {
+    name: /^(固件|Firmware)$/,
+    selected: true,
+  });
+  const rail = page.getByRole("tablist", {
+    name: /^(传输方式|Transfer mode)$/,
+  });
+  const selected = page
+    .getByRole("tabpanel", { name: /^(固件|Firmware)$/ })
+    .getByRole("radio", {
+      checked: true,
+      name: /^(串口|Serial|USB DFU|OpenOCD)$/,
+    });
+  async function checkNavigation() {
+    await expect(rail).toBeInViewport({ ratio: 0.99 });
+    // 水平滚动到最右端的标签有亚像素舍入，另查整条导航的可见性。
+    await expect(firmware).toBeInViewport({ ratio: 0.95 });
+    await expect(selected).toBeInViewport({ ratio: 0.99 });
+    await expect(review).toBeInViewport({ ratio: 0.99 });
+  }
+  await review.scrollIntoViewIfNeeded();
+  await checkNavigation();
+  await address.press("End");
+  await page.keyboard.press("Tab");
+  await expect(review).toBeFocused();
+  await checkNavigation();
+  await page.screenshot({
+    path: test.info().outputPath("firmware-review-focus.png"),
+  });
   await withComposition(page, async (compose, commit) => {
     // 最后一位是可使地址合法的数字，选词未结束也不能核对。
     await address.fill(valid.slice(0, -1));

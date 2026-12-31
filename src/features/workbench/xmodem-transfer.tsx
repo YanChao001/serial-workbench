@@ -276,7 +276,11 @@ export function FileTransferModes({
           {textFile}
         </TabsContent>
       )}
-      {firmware && <TabsContent value="firmware">{firmware}</TabsContent>}
+      {firmware && (
+        <TabsContent value="firmware" className="min-h-0">
+          {firmware}
+        </TabsContent>
+      )}
       {deviceFiles && (
         <TabsContent
           value="deviceFiles"

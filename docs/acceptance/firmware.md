@@ -70,6 +70,8 @@ node e2e/firmware-symbols-desktop.mjs
 
 ## 烧录二次确认（XFER-07）
 
+[#1845](https://github.com/YanChao001/serial-workbench/pull/1845) [核对位置](../../e2e/browser/firmware-receipt.fixture.ts)。在 USB DFU 和 OpenOCD 的 420 像素宽窗口滚到表单末尾，从起始地址按 Tab 到「确认烧录」。传输页签、当前烧录接口和焦点仍可见。串口配方另验中英文与横向标签溢出，切换接口或任务开始、结束时回到正文顶部核对目标、进度或回执。
+
 [#1843](https://github.com/YanChao001/serial-workbench/pull/1843) [三种烧录入口共用的地址复验](../../e2e/browser/firmware-receipt.fixture.ts)使用 Chromium 输入法候选。串口偏移从 `0x1000` 补一位 `0`，确认前仍显示 `[0x1000, 0x3000)`，确认后才更新成 `[0x10000, 0x12000)`。USB DFU 和 OpenOCD 另验从无效地址变为有效地址。按住核对按钮再确认或取消选词，焦点留在输入框，不弹出复核框。明确核对后才可开始，受控对端按预期范围收到请求。系统输入法和实机另验。
 
 [#1784](https://github.com/YanChao001/serial-workbench/pull/1784) 串口、USB DFU 和 OpenOCD 都默认收起摘要，展开「核对文件」可查看宿主登记的完整固件 SHA-256。受控串口取消确认后重选同名、同大小的另一镜像，核对新摘要、默认焦点和提交的文件引用。[组件测试](../../src/features/workbench/firmware-review.test.tsx)在确认中分别改变文件引用和摘要，旧确认失效。停止等待后，旧查询不得改写新选择。
