@@ -307,6 +307,8 @@ ARM64 运行时定向复验确认首方插件首次启动与重启后的登记�
 
 ## 文件传输进度（XFER-04）
 
+[#1907](https://github.com/YanChao001/serial-workbench/pull/1907) [直接发送](../../e2e/browser/transfer-progress.spec.ts)在 420 × 540 下核对折叠摘要和高级表单。停止后已接纳 4 B / 10 B、结果未知 0 B 时收起明细，保留设备确认状态和分块设置。重新展开显示源文件已读 8 B。重开后另验结果未知 1 B 的停止任务，自动展开，未重复发送或停止。[接替任务](../../src/features/workbench/transfer-options.test.tsx)按发起方显示来源，取消描述不沿用旧文件名。
+
 [#1848](https://github.com/YanChao001/serial-workbench/pull/1848) [任务列表](../../e2e/browser/transfer-progress.spec.ts)和[设备文件](../../e2e/browser/device-files.spec.ts)共用「主机任务状态」，设备结果未知时仍须核实回执。提交、开始、结束和采样时间按本地年月日与毫秒显示，保留原始时间属性。[活动详情](../../src/features/workbench/activity-panel.test.tsx)核对跨午夜的提交与结束时间，均与默认收发记录一致。中英文筛选后移除选中行，焦点回到搜索，不会取消邻行。
 
 **源文件读取进度。** [#1582](https://github.com/YanChao001/serial-workbench/pull/1582) 用[传输面板和任务列表](../../e2e/browser/transfer-progress.spec.ts)复验。收起进度详情或筛掉任务后推进模拟时钟 1.25 秒，两处各自新增的查询从 2 次降为 0 次。展开详情时重新查询，焦点保留在摘要。
