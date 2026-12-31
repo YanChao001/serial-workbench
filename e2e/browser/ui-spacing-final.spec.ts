@@ -659,12 +659,10 @@ test("title and workbench menus fit their contents and keep actions reachable", 
   const encodingWidth = (await encoding.boundingBox())!.width;
   await encoding.press("ArrowDown");
   const list = page.getByRole("listbox");
-  // 编码候选说明比紧凑工具栏的触发框长，需要在视口内扩宽。
-  await expect(
-    list.getByText(en["workbench.encodingEvidencePending"]),
-  ).toBeVisible();
+  await expect(list).toBeVisible();
+  await expect(list).not.toContainText(en["workbench.encodingSampleBytes"]);
   const listBounds = (await list.boundingBox())!;
-  expect(listBounds.width).toBeGreaterThan(encodingWidth);
+  expect(listBounds.width).toBeCloseTo(encodingWidth, 0);
   expect(listBounds.x).toBeGreaterThanOrEqual(7.5);
   expect(listBounds.x + listBounds.width).toBeLessThanOrEqual(402.5);
   const viewport = list.locator("[data-slot=select-viewport]");

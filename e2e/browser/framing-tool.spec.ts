@@ -9044,6 +9044,47 @@ for (const language of ["zh", "en"] as const) {
     await search.press("Enter");
     await page.keyboard.press("Escape");
     await expect(search).toBeFocused();
+    await page.setViewportSize({ width: 420, height: 550 });
+    const codec = toolbar.getByRole("combobox", {
+      name: t["workbench.receiveEncoding"],
+      exact: true,
+    });
+    await expect(codec).toHaveText("UTF-8");
+    const anchor = (await codec.boundingBox())!;
+    const menu = page.getByRole("listbox");
+    await codec.press("Enter");
+    await expect(menu).toBeVisible();
+    const gbk = menu.getByRole("option", { name: "GBK", exact: true });
+    await page.keyboard.press("ArrowDown");
+    await expect(gbk).toBeFocused();
+    await expect(gbk).toBeInViewport({ ratio: 1 });
+    await page.screenshot({
+      path: info.outputPath("keyboard-codec-" + language + ".png"),
+      animations: "disabled",
+    });
+    const popup = (await menu.boundingBox())!;
+    await expect(menu).not.toContainText(t["workbench.encodingSampleBytes"]);
+    await page.keyboard.press("Escape");
+    await expect(codec).toBeFocused();
+    await expect(codec).toHaveText("UTF-8");
+    await expect(keys).toBeChecked();
+    await codec.press("Enter");
+    await page.keyboard.press("ArrowDown");
+    await expect(gbk).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(codec).toBeFocused();
+    await expect(codec).toHaveText("GBK");
+    // 首次加载旧编码时终端暂停，重新就绪后须手动开启发送。
+    await expect(keys).toBeEnabled();
+    await expect(keys).not.toBeChecked();
+    await keys.click();
+    await expect(keys).toBeChecked();
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+    expect(popup.width).toBeCloseTo(anchor.width, 0);
+    expect(popup.x).toBeCloseTo(Math.max(anchor.x, 8), 0);
+    await page.setViewportSize({ width: 1120, height: 740 });
     await overview.press("Enter");
     await expect(draft).toHaveValue("KEEP 42");
     await expect(draft).toBeVisible();
