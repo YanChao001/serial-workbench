@@ -1803,6 +1803,8 @@ test("history stop press survives a writable revision change on the same target"
     true,
   );
   await preview.click();
+  // 预览和重发都读取历史字节，只挂起重发阶段的读取。
+  await expect(resend).toBeEnabled();
   await page.evaluate(() => {
     window.workbenchFixture.holdHistoryRead = true;
   });
