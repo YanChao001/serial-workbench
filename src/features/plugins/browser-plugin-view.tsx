@@ -3,6 +3,7 @@ import { ContractValidationError } from "@serial-workbench/contracts";
 import { HostRequestError } from "@serial-workbench/host-client";
 import { CircleAlertIcon, XIcon } from "lucide-react";
 import { watchDisplayScale } from "@/lib/display-scale";
+import { trackOverflowTabStop } from "@/lib/overflow-tab-stop";
 import type { NodeViewPresentation } from "@/lib/generated/bindings";
 import type { HostConnection } from "@/lib/host-client";
 import { LanguageSwitch } from "@/components/language-switch";
@@ -379,8 +380,13 @@ export function BrowserPluginView({
         returnFocusRef={{ current: view.opener ?? null }}
       >
         <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2">
-          <DialogTitle className="leading-snug wrap-anywhere">
-            {title}
+          <DialogTitle
+            key={title}
+            title={title}
+            ref={trackOverflowTabStop}
+            className="max-h-[2lh] overflow-y-auto overscroll-contain leading-snug wrap-anywhere select-text"
+          >
+            <span className="block">{title}</span>
           </DialogTitle>
           <LanguageSwitch className="col-start-2 w-fit" />
           <DialogClose asChild>

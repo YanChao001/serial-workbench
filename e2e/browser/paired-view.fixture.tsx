@@ -44,7 +44,13 @@ const view: BrowserViewOpen = {
   viewId: "bench.monitor.rx",
   operationId: "op",
   archiveSha256: "a".repeat(64),
-  titles: { en: "Serial measurement · Bench 12", zh: "串口测量 · 12 号测试台" },
+  titles:
+    location.search === "?long"
+      ? {
+          en: "Differential pressure, coolant temperature and sample clock · Channel 17 / RS-485 industrial controller calibration and diagnostics / Bench 12",
+          zh: "十七号通道差压与冷却液温度采样时钟同步监测和多段串口报文分析 · 工业控制器多通道数据采集校准、长时间运行诊断与通信质量记录测试台 12",
+        }
+      : { en: "Serial measurement · Bench 12", zh: "串口测量 · 12 号测试台" },
   dark: language === "zh",
 };
 

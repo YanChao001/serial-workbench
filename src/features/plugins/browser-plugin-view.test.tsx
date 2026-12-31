@@ -250,9 +250,12 @@ it.each([
       expect(document.querySelector("iframe")).toBeNull();
       resume();
     }
-    const frame = await screen.findByTitle<HTMLIFrameElement>(
-      switching ? "电压图表" : title,
-    );
+    const frame = await waitFor(() => {
+      const element = document.querySelector("iframe");
+      if (!element) throw new Error("Plugin frame has not mounted");
+      expect(element.title).toBe(switching ? "电压图表" : title);
+      return element;
+    });
     if (switching) expect(new URL(frame.src).hash.split(".")[1]).toBe("zh-CN");
     const source = frame.contentWindow!;
     const transfer = vi
@@ -313,7 +316,8 @@ it.each([
       await user.click(screen.getByRole("combobox"));
       await user.click(screen.getByRole("option", { name: "English" }));
       expect(screen.getByRole("dialog", { name: title })).toBeVisible();
-      expect(screen.getByTitle(title)).toBe(frame);
+      expect(document.querySelector("iframe")).toBe(frame);
+      expect(frame.title).toBe(title);
       expect(frame.src).toBe(originalUrl);
       expect(screen.getByRole("combobox")).toHaveFocus();
       expect(port.postMessage).toHaveBeenLastCalledWith({

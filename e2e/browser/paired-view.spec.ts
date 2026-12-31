@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { auditAccessibility } from "./accessibility";
 import { mountBrowserFixture } from "./paired-browser";
 import { pairedFrameScript } from "./plugin-frame";
 import { getLocale } from "../../src/i18n/registry";
@@ -19,6 +20,80 @@ async function serveView(page: Page, stallFirst: boolean) {
   });
   return () => requests;
 }
+
+test("long paired view title keeps recovery and the reader available when switching language", async ({
+  page,
+}, info) => {
+  const requests = await serveView(page, true);
+  const compact = { width: 328, height: 264 };
+  await page.setViewportSize(compact);
+  await page.goto("./?long#zh");
+  const opener = page.getByRole("button", { name: "Open", exact: true });
+  await opener.click();
+  const dialog = page.getByRole("dialog");
+  const title = dialog.getByRole("heading");
+  const language = dialog.getByRole("combobox");
+  const close = dialog.getByRole("button", { name: "关闭" });
+  const loading = dialog.getByRole("status");
+  await expect(loading).toHaveText(
+    getLocale("zh").messages["plugins.viewLoading"],
+  );
+  await expect.poll(requests).toBe(1);
+  await dialog.screenshot({ path: info.outputPath("loading.png") });
+  for (const item of [loading, language, close])
+    await expect(item).toBeInViewport({ ratio: 1 });
+  await expect(dialog).toHaveAccessibleName(await title.innerText());
+  await expect(title).toHaveAttribute("title", await title.innerText());
+  await language.focus();
+  await page.keyboard.press("Shift+Tab");
+  await expect(title).toBeFocused();
+  await page.keyboard.press("End");
+  await expect
+    .poll(() =>
+      title.evaluate(
+        (el) =>
+          el.scrollTop > 0 &&
+          el.scrollTop + el.clientHeight >= el.scrollHeight - 1,
+      ),
+    )
+    .toBe(true);
+  await page.keyboard.press("Tab");
+  await expect(language).toBeFocused();
+  await page.evaluate(() => window.dispatchEvent(new Event("drop-reader")));
+  const retry = dialog.getByRole("button", {
+    name: getLocale("zh").messages["plugins.reloadView"],
+  });
+  const alert = dialog.getByRole("alert");
+  await expect(alert).toHaveText(getLocale("zh").messages["plugins.viewError"]);
+  await dialog.screenshot({ path: info.outputPath("retry.png") });
+  for (const item of [alert, retry])
+    await expect(item).toBeInViewport({ ratio: 1 });
+  await auditAccessibility(page, info, "long-title-retry");
+  await retry.press("Enter");
+  const frame = page.locator("iframe");
+  await expect(page.frameLocator("iframe").locator("pre")).toHaveText(
+    "RX · session",
+  );
+  await dialog.screenshot({ path: info.outputPath("connected-zh.png") });
+  await expect(title).toContainText("测试台");
+  const height = await frame.evaluate((frame) => frame.clientHeight);
+  expect(height).toBeGreaterThan(compact.height / 2);
+  await language.press("ArrowDown");
+  await page.getByRole("option", { name: "English" }).click();
+  await expect(title).toContainText("Bench");
+  await expect(frame).toHaveAttribute("title", await title.innerText());
+  await expect(dialog).toHaveAccessibleName(await title.innerText());
+  await expect(language).toBeFocused();
+  await dialog.screenshot({ path: info.outputPath("connected-en.png") });
+  expect(await frame.evaluate((frame) => frame.clientHeight)).toBe(height);
+  expect(await title.evaluate((el) => el.scrollTop)).toBe(0);
+  await expect(page.frameLocator("iframe").locator("pre")).toHaveText(
+    "RX · session",
+  );
+  await page.keyboard.press("Escape");
+  await expect(opener).toBeFocused();
+  expect(requests()).toBe(2);
+});
 
 for (const language of ["zh", "en"] as const) {
   test(`paired view keeps loading and retry usable across compact navigation (${language})`, async ({
@@ -70,6 +145,10 @@ for (const language of ["zh", "en"] as const) {
     );
     await page.setViewportSize(wide);
     await expect(sidebar).toBeVisible();
+    await expect(dialog.getByRole("heading")).not.toHaveAttribute(
+      "tabindex",
+      "0",
+    );
     await expect(close).toBeFocused();
     await close.press("Enter");
     await expect(opener).toBeFocused();
