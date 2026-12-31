@@ -22,6 +22,7 @@ import type {
 } from "@serial-workbench/contracts";
 import type { SelectedFileResource } from "@/lib/tauri";
 import { Button } from "@/components/ui/button";
+import { GuardedActionButton } from "./guarded-action-button";
 import { SingleTokenInput } from "./single-token-input";
 import { Progress } from "@/components/ui/progress";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -82,6 +83,7 @@ export type TransferOptionsLabels = Record<
   | "writeWaitMs"
   | "preview"
   | "sendFile"
+  | "sendPressInterrupted"
   | "invalidRange"
   | "transferEvidence"
   | "unavailable"
@@ -187,6 +189,9 @@ function TransferOptionsForm({
   sessionRevision,
 }: TransferOptionsProps) {
   const [source, setSource] = useState<TransferSource>();
+  // 文件名与长度可能相同。以每次选取区分文件，避免将本地路径或交接凭据用作控件标识。
+  const [sourceVersion, setSourceVersion] = useState(0);
+  const [pressInterrupted, setPressInterrupted] = useState(false);
   const [browserSource, setBrowserSource] = useState<File>();
   const [selectionError, setSelectionError] = useState(false);
   const [browserProgress, setBrowserProgress] = useState<BrowserFileProgress>();
@@ -363,6 +368,7 @@ function TransferOptionsForm({
   const dropZone = useRef<HTMLDivElement>(null);
   function acceptSource(selected: TransferSource | null, signal: AbortSignal) {
     if (!selected || signal.aborted) return;
+    setSourceVersion((version) => version + 1);
     setSource(selected);
     setTracked(undefined);
     setDraft((current) => ({
@@ -390,6 +396,7 @@ function TransferOptionsForm({
     setSelectionError(!selected);
     setFeedback(undefined);
     setTracked(undefined);
+    setSourceVersion((version) => version + 1);
     setBrowserSource(selected);
     setDraft((current) => ({
       ...current,
@@ -418,6 +425,7 @@ function TransferOptionsForm({
   }
   function send() {
     if (!canSend) return;
+    setPressInterrupted(false);
     selection.clear();
     void action.run(async (wait) => {
       setFeedback(undefined);
@@ -757,6 +765,15 @@ function TransferOptionsForm({
           {restriction}
         </p>
       )}
+      {canSend && pressInterrupted && (
+        <p
+          role="status"
+          id={issueId + "-interrupted"}
+          className="text-sm wrap-anywhere"
+        >
+          {labels.sendPressInterrupted}
+        </p>
+      )}
       <div className="workbench-tool-footer">
         {destination && (
           <p className="min-w-0 flex-1 text-sm font-medium text-balance break-keep wrap-anywhere">
@@ -811,21 +828,30 @@ function TransferOptionsForm({
             {browserLabels.checkReceipt}
           </Button>
         ) : (
-          <Button
-            type="button"
+          <GuardedActionButton
+            scope={
+              canSend
+                ? JSON.stringify([sourceVersion, sessionRevision, draft])
+                : "disabled"
+            }
             size="sm"
             disabled={!canSend}
+            onInterrupt={() => {
+              if (!action.busy || selection.waiting) setPressInterrupted(true);
+            }}
             aria-describedby={
               restriction
                 ? issueId + "-write"
                 : selection.phase
                   ? issueId + "-selection"
-                  : undefined
+                  : canSend && pressInterrupted
+                    ? issueId + "-interrupted"
+                    : undefined
             }
             onClick={send}
           >
             {labels.sendFile}
-          </Button>
+          </GuardedActionButton>
         )}
       </div>
       <WorkbenchNotice

@@ -80,6 +80,7 @@ function transferLabels(t: Translate): TransferOptionsLabels {
     writeWaitMs: t("workbench.tools.writeWaitMs"),
     preview: t("workbench.tools.preview"),
     sendFile: t("workbench.tools.sendFile"),
+    sendPressInterrupted: t("workbench.sendPressInterrupted"),
     invalidRange: t("workbench.tools.invalidRange"),
     pacing: (chunks, delayMs) =>
       t("workbench.tools.pacing", { chunks, delayMs }),
