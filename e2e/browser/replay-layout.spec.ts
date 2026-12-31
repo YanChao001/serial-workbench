@@ -2269,6 +2269,7 @@ async function openComparison(
   page: Page,
   language: "en" | "zh",
   width: number,
+  sameName = false,
 ) {
   const words = language === "en" ? en : zhCN;
   function profile(
@@ -2294,8 +2295,8 @@ async function openComparison(
               kind: "event",
               value: {
                 hostId: "workbench-gui-host",
-                instanceEpoch: "1",
-                sessionId: "recorded-" + label,
+                instanceEpoch: sameName && label === "candidate" ? "9" : "1",
+                sessionId: sameName ? "shared-line" : "recorded-" + label,
                 sessionEpoch: "2",
                 configurationRevision: "1",
                 eventSeq: String(15 + index),
@@ -2413,14 +2414,14 @@ async function openComparison(
     })
     .click();
   await stage("100", words["workbench.comparison.stageBaseline"]);
-  if (language === "en") {
+  if (language === "en" && !sameName) {
     const opener = page.getByRole("button", {
       name: "Recording comparison (1/2)",
     });
     await opener.click();
     const pending = page.getByRole("dialog", { name: "Recording comparison" });
     await expect(
-      pending.getByText("recorded-baseline @ 2", { exact: true }),
+      pending.getByText("recorded-baseline", { exact: true }),
     ).toBeVisible();
     await expect(
       pending.getByText(words["workbench.comparison.selectBoth"]),
@@ -2485,6 +2486,59 @@ async function expectNoWrites(page: Page) {
     }),
   ).toEqual({ sentBytes: [], writes: [] });
 }
+
+test("comparison distinguishes recordings with the same session and different host instances", async ({
+  page,
+}, info) => {
+  const dialog = await openComparison(page, "zh", 3, true);
+  await page.setViewportSize({ width: 420, height: 580 });
+  const baseline = dialog.getByRole("group", { name: "基准", exact: true });
+  const candidate = dialog.getByRole("group", { name: "对照", exact: true });
+  await expect(baseline).toContainText("shared-line · 实例 1");
+  await expect(candidate).toContainText("shared-line · 实例 9");
+  await dialog.screenshot({
+    path: info.outputPath("comparison-instances.png"),
+  });
+  await expect(baseline).toContainText("字节 100");
+  await expect(candidate).toContainText("字节 200");
+  const details = baseline.getByRole("button", { name: "来源详情" });
+  await details.hover();
+  await expect(page.getByRole("tooltip")).toContainText("workbench-gui-host");
+  await expect(page.getByRole("tooltip")).toContainText("会话代次 2");
+  await page.mouse.move(0, 0);
+  await dialog.getByRole("button", { name: "对比报文" }).click();
+  const table = dialog.getByRole("region", { name: "帧对比表" });
+  await expect(table).toBeFocused();
+  await table.press("Enter");
+  const hex = dialog.locator("pre");
+  await expect(hex).toHaveText(["01 08 0B", "01 08 4D"]);
+  await expect(hex.first().locator("..").locator("..")).toContainText(
+    "shared-line · 实例 1",
+  );
+  await expect(hex.last().locator("..").locator("..")).toContainText(
+    "shared-line · 实例 9",
+  );
+  await expect
+    .poll(() => dialog.evaluate((el) => el.scrollWidth - el.clientWidth))
+    .toBeLessThanOrEqual(1);
+  await candidate.getByRole("button").focus();
+  await page.keyboard.press("Shift+Tab");
+  await expect(details).toBeFocused();
+  await expect(page.getByRole("tooltip")).toContainText("实例 1");
+  await page.evaluate(() => {
+    window.workbenchFixture.deniedReplayReads.push("replay-baseline");
+    window.dispatchEvent(new Event("focus"));
+  });
+  await expect(table).toHaveCount(0);
+  await expect(baseline).not.toContainText("shared-line");
+  await expect(page.getByRole("tooltip")).toHaveCount(0);
+  await expect(dialog.getByRole("status")).toBeFocused();
+  await expect(candidate).toContainText("shared-line");
+  await expect(dialog).not.toContainText("实例 1");
+  await expect(hex).toHaveCount(0);
+  await expectNoWrites(page);
+});
+
 test("two recordings compare long frames in synchronized byte pages", async ({
   page,
 }, info) => {
@@ -2528,10 +2582,10 @@ test("two recordings compare frame bytes, field values and elapsed time and hono
 }, info) => {
   const dialog = await openComparison(page, "en", 3);
   await expect(
-    dialog.getByText("recorded-baseline @ 2", { exact: true }),
+    dialog.getByText("recorded-baseline", { exact: true }),
   ).toBeVisible();
   await expect(
-    dialog.getByText("recorded-candidate @ 2", { exact: true }),
+    dialog.getByText("recorded-candidate", { exact: true }),
   ).toBeVisible();
   const compare = dialog.getByRole("button", { name: "Compare frames" });
   const report = dialog.getByRole("region", { name: "Comparison results" });
@@ -2746,7 +2800,7 @@ test("two recordings compare frame bytes, field values and elapsed time and hono
     dialog.getByText("No source selected", { exact: true }),
   ).toBeVisible();
   await expect(
-    dialog.getByText("recorded-candidate @ 2", { exact: true }),
+    dialog.getByText("recorded-candidate", { exact: true }),
   ).toBeVisible();
   await expect(definition).toHaveValue(draft);
   await expect(dialog.locator("pre")).toHaveCount(0);

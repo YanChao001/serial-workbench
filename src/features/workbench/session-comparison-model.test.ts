@@ -307,6 +307,12 @@ test("replay projections retain split frame provenance and skip missing physical
     record(rx(8, "43", 6, [7, 8])),
   ];
   const capture = replayComparisonFrames(records, first, firstByte, 2);
+  expect(capture?.source).toEqual({
+    hostId: first.hostId,
+    instanceEpoch: first.instanceEpoch,
+    sessionId: first.sessionId,
+    sessionEpoch: first.sessionEpoch,
+  });
   expect(capture?.gap).toBe(true);
   expect(capture?.frames.map(({ position }) => position)).toEqual([1n, 2n, 4n]);
   expect(capture?.frames[0]).toMatchObject({

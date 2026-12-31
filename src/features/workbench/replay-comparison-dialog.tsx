@@ -10,6 +10,9 @@ import {
   guardActionEnter,
 } from "@/commands/guard-action-enter";
 import { isRecord } from "@/lib/settings-model";
+import { streamSourceKey } from "@/lib/stream-source";
+import { HelpTooltip } from "@/components/help-tooltip";
+import { replaySourceOptions, sourceIdentity } from "./replay-source-labels";
 import { pasteSeparatedLines } from "./single-line-paste";
 import { ComparisonReport } from "./replay-comparison-report";
 import { Button } from "@/components/ui/button";
@@ -42,9 +45,6 @@ function Overview({ sample }: { sample: ReplayComparisonSample }) {
   const { t } = useI18n();
   return (
     <div className="min-w-0 wrap-anywhere">
-      <p className="font-mono text-xs">
-        {sample.source.sessionId} @ {sample.source.sessionEpoch}
-      </p>
       <p>
         {t("workbench.comparison.source", {
           offset: sample.anchor,
@@ -64,8 +64,12 @@ function Overview({ sample }: { sample: ReplayComparisonSample }) {
 function ComparisonForm({
   baseline,
   candidate,
+  names,
   checking,
-}: Partial<Sources> & { checking: boolean }) {
+}: Partial<Sources> & {
+  names: Record<keyof Sources, string>;
+  checking: boolean;
+}) {
   const { t } = useI18n();
   const id = useId();
   const [mode, setMode] = useState<FrameAlignment["kind"]>("ordinal");
@@ -350,6 +354,7 @@ function ComparisonForm({
       {baseline && candidate && report ? (
         <ComparisonReport
           key={report.serial}
+          names={names}
           rows={report.rows}
           baseline={baseline}
           candidate={candidate}
@@ -370,6 +375,16 @@ export default function ReplayComparisonDialog({
 }) {
   const { t } = useI18n();
   const { baseline, candidate, checking } = comparison;
+  const sources = new Map<string, ReplayComparisonSample["source"]>();
+  for (const sample of [baseline, candidate]) {
+    if (sample) sources.set(streamSourceKey(sample.source), sample.source);
+  }
+  const labels = new Map(
+    replaySourceOptions(t, sources).map(({ value, label }) => [value, label]),
+  );
+  const name = (sample?: ReplayComparisonSample) =>
+    sample ? labels.get(streamSourceKey(sample.source))! : "";
+  const names = { baseline: name(baseline), candidate: name(candidate) };
   return (
     <WorkbenchDialog
       open={comparison.open}
@@ -391,12 +406,28 @@ export default function ReplayComparisonDialog({
               return (
                 <div
                   key={side}
-                  className="grid min-w-0 content-start gap-1.5 rounded-md border p-3"
+                  role="group"
+                  aria-label={t(`workbench.comparison.${side}`)}
+                  className="grid min-w-0 content-start gap-1 rounded-md border px-3 py-2"
                   aria-busy={checking[side]}
                 >
-                  <h3 className="font-medium">
-                    {t(`workbench.comparison.${side}`)}
-                  </h3>
+                  <div className="flex items-center gap-2">
+                    <h3 className="shrink-0 font-medium">
+                      {t(`workbench.comparison.${side}`)}
+                    </h3>
+                    {sample && (
+                      <>
+                        <span className="min-w-0 select-text wrap-anywhere font-mono text-xs">
+                          {names[side]}
+                        </span>
+                        <HelpTooltip
+                          label={t("workbench.fieldChart.sourceDetails")}
+                        >
+                          {sourceIdentity(t, sample.source)}
+                        </HelpTooltip>
+                      </>
+                    )}
+                  </div>
                   {sample ? (
                     <Overview sample={sample} />
                   ) : checking[side] ? (
@@ -409,6 +440,7 @@ export default function ReplayComparisonDialog({
             })}
           </div>
           <ComparisonForm
+            names={names}
             baseline={baseline}
             candidate={candidate}
             checking={checking.baseline || checking.candidate}
