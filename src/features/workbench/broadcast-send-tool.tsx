@@ -30,7 +30,12 @@ import {
   type BroadcastDestination,
   type BroadcastRow,
 } from "./broadcast-send";
-import { useDraftInput } from "./use-draft-input";
+import {
+  draftCompositionEvents,
+  keepComposition,
+  useDraftInput,
+  useDraftPreedit,
+} from "./use-draft-input";
 import { deviceLabelsById } from "./device-names";
 import { GuardedActionButton } from "./guarded-action-button";
 import { operationStateText } from "./operation-text";
@@ -100,6 +105,12 @@ export default function BroadcastSendTool({
   const results = useRef<HTMLElement>(null);
   const focusResults = useRef(false);
   const [dirty, setDirty] = useState(false);
+  const { composing, input } = useDraftPreedit(hex, (text) => {
+    setReplaced(undefined);
+    setHex(text);
+    setDirty(true);
+  });
+  const protect = composing && keepComposition;
   const [pressInterrupted, setPressInterrupted] = useState(false);
   const [run, setRun] = useState(() => memory.get(scope));
   const rows = useSyncExternalStore(
@@ -234,7 +245,12 @@ export default function BroadcastSendTool({
     });
   });
   const canStart = Boolean(
-    ready && !active && !unavailable.length && picked.length >= 2 && bytes,
+    ready &&
+    !active &&
+    !composing &&
+    !unavailable.length &&
+    picked.length >= 2 &&
+    bytes,
   );
 
   const reviewSelected =
@@ -257,6 +273,7 @@ export default function BroadcastSendTool({
       });
     if (candidates.length < 2) return t("broadcastSend.openTwo");
     if (picked.length < 2) return t("broadcastSend.selectTwo");
+    if (composing) return t("workbench.finishComposition");
     if (!bytes) return issue ?? t("broadcastSend.enterBytes");
     if (reviewSelected) return t("broadcastSend.review");
   }
@@ -375,13 +392,17 @@ export default function BroadcastSendTool({
                 const checked = selected.some((item) => item.key === key);
                 return (
                   <li key={key}>
-                    <label className="flex items-start gap-2 rounded-sm p-1.5 text-sm">
+                    <label
+                      className="flex items-start gap-2 rounded-sm p-1.5 text-sm"
+                      {...protect}
+                    >
                       <input
                         type="checkbox"
                         className="mt-0.5 size-4 shrink-0 accent-primary"
                         checked={checked}
                         disabled={
-                          !checked && selected.length >= broadcastTargetLimit
+                          composing ||
+                          (!checked && selected.length >= broadcastTargetLimit)
                         }
                         onChange={() => {
                           setDirty(true);
@@ -437,6 +458,8 @@ export default function BroadcastSendTool({
                   size="sm"
                   variant="outline"
                   className="justify-self-start"
+                  disabled={composing}
+                  {...protect}
                   onClick={() => {
                     (
                       targets.current?.querySelector<HTMLInputElement>(
@@ -471,14 +494,11 @@ export default function BroadcastSendTool({
               id={id + "-hex"}
               className="min-h-24 min-w-0 font-mono text-xs"
               spellCheck={false}
-              value={hex}
+              value={input.value}
+              {...draftCompositionEvents(composing, input.onCompositionChange)}
+              onChange={input.onChange}
               aria-invalid={issue ? true : undefined}
               aria-describedby={issue ? id + "-error" : undefined}
-              onChange={(event) => {
-                setReplaced(undefined);
-                setHex(event.target.value);
-                setDirty(true);
-              }}
             />
             {(replaced !== undefined ||
               (draftBytes &&
@@ -488,6 +508,8 @@ export default function BroadcastSendTool({
                 size="sm"
                 variant="outline"
                 className="justify-self-start"
+                disabled={composing}
+                {...protect}
                 onClick={() => {
                   if (replaced !== undefined) {
                     setHex(replaced);
@@ -509,14 +531,16 @@ export default function BroadcastSendTool({
               </Button>
             )}
             {bytes ? (
-              <p className="font-mono text-xs wrap-anywhere">
-                {bytes.length > 64 && (
-                  <span className="block font-sans text-muted-foreground">
-                    {t("broadcastSend.truncated", { count: 64 })}
-                  </span>
-                )}
-                {formatHex(bytes.subarray(0, 64))}
-                {bytes.length > 64 ? " …" : ""}
+              <p className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-xs wrap-anywhere">
+                <span className="text-muted-foreground">
+                  {bytes.length > 64
+                    ? t("broadcastSend.truncated", { count: 64 })
+                    : t("workbench.selectionPreview")}
+                </span>
+                <span className="font-mono select-text">
+                  {formatHex(bytes.subarray(0, 64))}
+                  {bytes.length > 64 ? " …" : ""}
+                </span>
               </p>
             ) : (
               issue && (
@@ -543,6 +567,7 @@ export default function BroadcastSendTool({
             focusTargetId={id + "-summary"}
             onInterrupt={() => setPressInterrupted(true)}
             disabled={!canStart}
+            {...protect}
             aria-describedby={
               issue && hint === issue ? id + "-error" : id + "-summary"
             }

@@ -1,4 +1,8 @@
-import { repeatEnterAfterTab } from "./keyboard";
+import {
+  confirmWhilePressed,
+  repeatEnterAfterTab,
+  withComposition,
+} from "./keyboard";
 import {
   releaseAfterChange,
   releaseAfterGateChange,
@@ -155,6 +159,75 @@ for (const input of ["pointer", "Space", "pointer-configuration"] as const) {
   });
 }
 
+test("broadcast waits for committed HEX and an independent press on both ports", async ({
+  page,
+}, info) => {
+  const { panel, first, second, editor, confirm, receipts } =
+    await prepareBroadcast(page, "en", "ABC");
+  const load = panel.getByRole("button", { name: "Use bytes from send draft" });
+  const undo = panel.getByRole("button", { name: "Undo draft replacement" });
+  await first.check();
+  await second.check();
+  await editor.fill("00");
+  await editor.press("End");
+  await withComposition(page, async (compose, commit) => {
+    await compose(" FF");
+    await expect(editor).toHaveValue("00 FF");
+    await expect(
+      panel.getByText("Byte preview", { exact: true }),
+    ).toBeVisible();
+    await expect(confirm).toHaveAccessibleDescription(
+      /1 B per port · 2 selected.*Finish or cancel text input first/,
+    );
+    await expect(panel.getByText("00", { exact: true })).toBeVisible();
+    await expect(first).toBeDisabled();
+    await expect(second).toBeDisabled();
+    await expect(load).toBeDisabled();
+    await panel.screenshot({
+      path: info.outputPath("broadcast-composing.png"),
+    });
+    await confirmWhilePressed(page, confirm, () => commit(" FE"));
+  });
+  await expect(editor).toBeFocused();
+  await expect(editor).toHaveValue("00 FE");
+  await expect(receipts).toHaveCount(0);
+  expect(await broadcastCalls(page)).toHaveLength(0);
+  await withComposition(page, async (compose) => {
+    await compose("z");
+    await expect(editor).not.toHaveAttribute("aria-invalid", "true");
+    await expect(panel.getByText("00 FE", { exact: true })).toBeVisible();
+    await confirmWhilePressed(page, load, () => compose(""));
+  });
+  await expect(editor).toHaveValue("00 FE");
+  await load.click();
+  await expect(editor).toHaveValue("41 42 43");
+  await editor.press("End");
+  await withComposition(page, async (compose) => {
+    await compose(" AA");
+    await expect(confirm).toBeDisabled();
+    await confirmWhilePressed(page, undo, () => compose(""));
+  });
+  await expect(editor).toHaveValue("41 42 43");
+  await undo.click();
+  await expect(editor).toHaveValue("00 FE");
+  await expect(first).toBeChecked();
+  await expect(second).toBeChecked();
+  expect(await broadcastCalls(page)).toHaveLength(0);
+  await confirm.press("Enter");
+  await expect(
+    receipts.getByText("2 bytes accepted · 0 bytes unconfirmed"),
+  ).toHaveCount(2);
+  const calls = await broadcastCalls(page);
+  expect(calls.map((call) => call.target.sessionId).sort()).toEqual([
+    "second-session",
+    "session",
+  ]);
+  expect(calls.map((call) => call.params.bytesBase64)).toEqual([
+    "AP4=",
+    "AP4=",
+  ]);
+});
+
 test("broadcast confirmation press expires when the editor replaces a valid byte", async ({
   page,
 }, info) => {
@@ -212,7 +285,7 @@ test("broadcast confirms one payload for two ports and restores their independen
   await editor.fill("00 FF");
   await expect(confirm).toBeDisabled();
   await second.check();
-  await expect(panel.getByText("2 bytes per port · 2 selected")).toBeVisible();
+  await expect(panel.getByText("2 B per port · 2 selected")).toBeVisible();
   expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
     [],
   );
