@@ -1,11 +1,4 @@
-import {
-  useCallback,
-  useEffect,
-  useId,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { useCallback, useEffect, useId, useMemo, memo, useState } from "react";
 import {
   ContractValidationError,
   TX_MAX_BYTES,
@@ -30,6 +23,12 @@ import type {
 import { useI18n } from "@/providers/i18n";
 import type { PeerDraft } from "./view-send";
 import { useToolAction } from "./transfer-capture-actions";
+import {
+  draftCompositionEvents,
+  keepComposition,
+  useDraftInput,
+  useDraftPreedit,
+} from "./use-draft-input";
 
 export type ReplayPeerAccess = Pick<
   HostContextValue,
@@ -144,9 +143,15 @@ function PeerExchange({
 }) {
   const { t } = useI18n();
   const id = useId();
-  const editor = useRef<HTMLTextAreaElement>(null);
+  const editor = useDraftInput();
   const [edited, setEdited] = useState(false);
   const [input, setInput] = useState(() => draft?.input ?? "");
+  const hex = useDraftPreedit(input, (value) => {
+    if (draft) draft.input = value;
+    setInput(value);
+    setEdited(true);
+  });
+  const protect = hex.composing && keepComposition;
   const [current, setCurrent] = useState<
     | { value: ReplayPeerState }
     | { error: unknown; submitted?: ReplayPeerProgress }
@@ -237,15 +242,22 @@ function PeerExchange({
       : TX_MAX_BYTES;
   const bytes = useMemo(() => parseInput(input), [input]);
   const mismatch = action.errorCode === "REPLAY_PEER_MISMATCH";
-  const issue = !bytes
-    ? t("workbench.replayPeer.invalidHex")
-    : bytes.length > limit
-      ? t("workbench.replayPeer.limit", { bytes: limit })
-      : mismatch && !edited
-        ? action.error
-        : undefined;
+  const issue = hex.composing
+    ? undefined
+    : !bytes
+      ? t("workbench.replayPeer.invalidHex")
+      : bytes.length > limit
+        ? t("workbench.replayPeer.limit", { bytes: limit })
+        : mismatch && !edited
+          ? action.error
+          : undefined;
   const canSubmit =
-    state && !state.progress.atEnd && !action.busy && bytes?.length && !issue;
+    state &&
+    !state.progress.atEnd &&
+    !action.busy &&
+    !hex.composing &&
+    bytes?.length &&
+    !issue;
   const reading = !current || (retryable && action.busy);
   function exchangeError() {
     if (!failed) return mismatch ? undefined : action.error;
@@ -313,7 +325,12 @@ function PeerExchange({
         <Textarea
           ref={editor}
           id={id + "-input"}
-          value={input}
+          value={hex.input.value}
+          {...draftCompositionEvents(
+            hex.composing,
+            hex.input.onCompositionChange,
+          )}
+          onChange={hex.input.onChange}
           className="min-h-24 font-mono text-sm"
           spellCheck={false}
           aria-invalid={!!issue}
@@ -321,17 +338,13 @@ function PeerExchange({
             issue ? id + "-issue" : errorText ? id + "-error" : undefined
           }
           readOnly={action.busy}
-          onChange={(event) => {
-            if (draft) draft.input = event.target.value;
-            setInput(event.target.value);
-            setEdited(true);
-          }}
         />
         {issue && (
           <p
             id={id + "-issue"}
             role="alert"
-            className="text-sm text-destructive"
+            data-surface="reading"
+            className="rounded-md px-2 py-1 text-sm text-destructive"
           >
             {issue}
           </p>
@@ -340,17 +353,18 @@ function PeerExchange({
           <p
             id={id + "-error"}
             role="alert"
+            data-surface="reading"
             className={
               retryable && failed.submitted
-                ? "text-sm"
-                : "text-sm text-destructive"
+                ? "rounded-md px-2 py-1 text-sm"
+                : "rounded-md px-2 py-1 text-sm text-destructive"
             }
           >
             {errorText}
           </p>
         )}
-        <div className="flex flex-wrap gap-2">
-          <Button type="submit" size="sm" disabled={!canSubmit}>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button type="submit" size="sm" disabled={!canSubmit} {...protect}>
             {t("workbench.replayPeer.submit")}
           </Button>
           {retryable && (
@@ -358,7 +372,8 @@ function PeerExchange({
               type="button"
               variant="outline"
               size="sm"
-              disabled={action.busy}
+              disabled={action.busy || hex.composing}
+              {...protect}
               onClick={() => {
                 editor.current?.focus();
                 void action.run((signal) => reload(signal, failed.submitted));
@@ -367,53 +382,65 @@ function PeerExchange({
               {t("workbench.replayPeer.reload")}
             </Button>
           )}
-        </div>
-        {reading && (
-          <p role="status" className="text-sm text-muted-foreground">
-            {t("workbench.replayPeer.loading")}
-          </p>
-        )}
-        {state && (
-          <p role="status" className="text-sm text-muted-foreground">
-            {state.progress.atEnd
-              ? t("workbench.replayPeer.complete")
-              : t("workbench.replayPeer.progress", {
-                  turns: state.progress.completedTurns,
-                  bytes: state.progress.remainingRequestBytes,
-                })}
-          </p>
-        )}
-      </form>
-      {state && (
-        <section
-          className="grid min-w-0 gap-2 rounded-md border p-3"
-          aria-labelledby={id + "-responses"}
-        >
-          <h3 id={id + "-responses"} className="text-sm font-medium">
-            {t("workbench.replayPeer.responses")}
-          </h3>
-          {state.responses.length ? (
-            <ul className="grid max-h-48 gap-2 overflow-y-auto">
-              {state.responses.map((response) => (
-                <li key={response.recordOrdinal} className="grid min-w-0 gap-1">
-                  <span className="text-sm text-muted-foreground">
-                    {t("workbench.replayPeer.record", {
-                      ordinal: response.recordOrdinal,
-                    })}
-                  </span>
-                  <code className="wrap-anywhere font-mono text-sm">
-                    {formatHex(base64ToBytes(response.bytesBase64))}
-                  </code>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-sm text-muted-foreground">
-              {t("workbench.replayPeer.noResponse")}
+          {reading && (
+            <p role="status" className="text-sm text-muted-foreground">
+              {t("workbench.replayPeer.loading")}
             </p>
           )}
-        </section>
-      )}
+          {state && (
+            <p role="status" className="text-sm text-muted-foreground">
+              {state.progress.atEnd
+                ? t("workbench.replayPeer.complete")
+                : t("workbench.replayPeer.progress", {
+                    turns: state.progress.completedTurns,
+                    bytes: state.progress.remainingRequestBytes,
+                  })}
+            </p>
+          )}
+        </div>
+      </form>
+      {state && <RecordedResponses responses={state.responses} />}
     </div>
   );
 }
+
+const RecordedResponses = memo(function RecordedResponses({
+  responses,
+}: {
+  responses: ReplayPeerState["responses"];
+}) {
+  const { t } = useI18n();
+  const id = useId();
+  return (
+    <section className="grid min-w-0 gap-2" aria-labelledby={id + "-responses"}>
+      <h3 id={id + "-responses"} className="text-sm font-medium">
+        {t("workbench.replayPeer.responses")}
+      </h3>
+      <div
+        data-surface="reading"
+        className="min-h-24 min-w-0 rounded-md border px-3 py-2"
+      >
+        {responses.length ? (
+          <ul className="grid max-h-48 gap-2 overflow-y-auto">
+            {responses.map((response) => (
+              <li key={response.recordOrdinal} className="grid min-w-0 gap-1">
+                <span className="text-sm text-muted-foreground">
+                  {t("workbench.replayPeer.record", {
+                    ordinal: response.recordOrdinal,
+                  })}
+                </span>
+                <code className="wrap-anywhere font-mono text-sm">
+                  {formatHex(base64ToBytes(response.bytesBase64))}
+                </code>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            {t("workbench.replayPeer.noResponse")}
+          </p>
+        )}
+      </div>
+    </section>
+  );
+});

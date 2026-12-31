@@ -3758,6 +3758,53 @@ async function openPeerTabs(page: Page) {
     send: peer.getByRole("button", { name: "Send to simulated peer" }),
   };
 }
+test("recorded peer keeps tentative HEX out of requests and tab drafts", async ({
+  page,
+}, info) => {
+  const { tab, peer, input, send } = await openPeerTabs(page);
+  const actions = () =>
+    page.evaluate(
+      () =>
+        Reflect.get(
+          Reflect.get(window, "recordedPeerFixture"),
+          "invocations",
+        ) as unknown[],
+    );
+  await tab("controller").click();
+  const progress = peer.getByRole("status");
+  await expect(progress).toContainText("Remaining 3 B");
+  const before = await actions();
+  await input.fill("0");
+  await input.press("End");
+  await withComposition(page, async (compose, commit) => {
+    await compose("1");
+    await expect(input).toHaveValue("01");
+    await peer.screenshot({ path: info.outputPath("peer-hex-candidate.png") });
+    await confirmWhilePressed(page, send, () => commit("1"));
+  });
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue("01");
+  await expect(progress).toContainText("Remaining 3 B");
+  expect(await actions()).toEqual(before);
+  await withComposition(page, async (compose) => {
+    await compose("er");
+    await expect(input).toHaveValue("01er");
+    await expect(input).toHaveAttribute("aria-invalid", "false");
+    await expect(send).toBeDisabled();
+    await compose("");
+  });
+  await tab("backup").click();
+  await expect(input).toHaveValue("");
+  await tab("controller").click();
+  await expect(input).toHaveValue("01");
+  await expect(send).toBeEnabled();
+  expect(await actions()).toEqual(before);
+  await send.press("Enter");
+  await expect(progress).toContainText("Remaining 2 B");
+  await expect(input).toHaveValue("");
+  expect(await actions()).toHaveLength(before.length + 1);
+  await expectNoWrites(page);
+});
 test("recorded peer tabs isolate unsubmitted HEX and never restore confirmed input", async ({
   page,
 }, info) => {
@@ -4005,6 +4052,15 @@ test("a simulated peer keeps the Chinese HEX draft through read failure and retr
   const reload = peer.getByRole("button", {
     name: zhCN["workbench.replayPeer.reload"],
   });
+  await input.press("End");
+  await withComposition(page, async (compose) => {
+    await compose("er");
+    await expect(input).toHaveAccessibleDescription(
+      zhCN["workbench.replayPeer.readFailed"],
+    );
+    await confirmWhilePressed(page, reload, () => compose(""));
+  });
+  await expect(input).toHaveValue("01 02");
   await reload.press("Enter");
   await expect(reload).toBeEnabled();
   await expect(input).toBeFocused();
