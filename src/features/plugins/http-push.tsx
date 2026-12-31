@@ -143,23 +143,36 @@ function pushControl(composing: boolean, disabled = false) {
   return composing ? { ...keepComposition, disabled: true } : { disabled };
 }
 
+function ReceiverAddress({ url }: { url: string }) {
+  return (
+    <bdi
+      dir="ltr"
+      className="block font-mono text-sm font-medium text-foreground wrap-anywhere"
+    >
+      {url}
+    </bdi>
+  );
+}
+
 function ReceiverAccess({
   target,
   url,
   composing,
 }: {
-  target: Target;
+  target: SessionTarget;
   url: string;
   composing: boolean;
 }) {
   const { t } = useI18n();
   const { connection } = useHost();
   const action = useToolAction(() => t("httpPush.accessFailed"));
+  const label = useId();
   function save(mode: "authorize" | "revoke") {
-    if (!connection || action.busy) return;
+    if (composing || !connection || action.busy) return;
     const { clientId, actorId } = connection.attachment;
-    void action.run(async () => {
+    void action.run(async (signal) => {
       const id = await receiverDigest(url);
+      signal.throwIfAborted();
       const params = {
         ...(mode === "authorize" ? { clientId } : { actorId }),
         permissions: ["http.push"],
@@ -172,41 +185,59 @@ function ReceiverAccess({
     });
   }
   return (
-    <details className="min-w-0 border-0 open:basis-full">
-      <summary
-        data-surface="transparent"
-        className="w-fit rounded-sm px-1 py-1 font-medium"
-        onKeyDown={guardActionEnter}
+    <div className="mt-1.5 grid min-w-0 gap-1.5 wrap-anywhere">
+      <p
+        id={label}
+        className="rounded-md bg-muted/50 px-2 py-1.5 text-muted-foreground"
       >
-        {t("httpPush.access")}
-      </summary>
-      <p className="my-2 text-xs text-muted-foreground wrap-anywhere">
-        {t("httpPush.accessHelp")}
+        {t("httpPush.accessScope", {
+          id: target.sessionId,
+          epoch: target.sessionEpoch,
+        })}
+        <ReceiverAddress url={url} />
       </p>
+      <p>{t("httpPush.accessHelp")}</p>
       <div className="flex flex-wrap gap-2">
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          {...pushControl(composing, !connection)}
-          aria-disabled={action.busy || undefined}
-          onClick={() => save("authorize")}
-        >
-          {t("httpPush.grantFile")}
-        </Button>
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          {...pushControl(composing, !connection)}
-          aria-disabled={action.busy || undefined}
-          onClick={() => save("revoke")}
-        >
-          {t("httpPush.revokeFile")}
-        </Button>
+        {(["authorize", "revoke"] as const).map((mode) => (
+          <GuardedActionButton
+            key={mode}
+            scope={
+              composing || !connection
+                ? "disabled"
+                : action.busy
+                  ? "busy"
+                  : "ready"
+            }
+            size="sm"
+            variant="outline"
+            {...pushControl(composing, !connection)}
+            aria-describedby={label}
+            aria-disabled={action.busy || undefined}
+            onKeyDown={guardActionEnter}
+            onClick={() => save(mode)}
+          >
+            {t(
+              mode === "authorize"
+                ? "httpPush.grantFile"
+                : "httpPush.revokeFile",
+            )}
+          </GuardedActionButton>
+        ))}
       </div>
       {action.error && <p role="alert">{action.error}</p>}
-    </details>
+      {url.startsWith("https://") && (
+        <details className="min-w-0 border-0">
+          <summary
+            data-surface="transparent"
+            className="w-fit rounded-sm py-1 text-muted-foreground"
+            onKeyDown={guardActionEnter}
+          >
+            {t("httpPush.bearerSetup")}
+          </summary>
+          <p className="text-muted-foreground">{t("httpPush.bearerHelp")}</p>
+        </details>
+      )}
+    </div>
   );
 }
 
@@ -1111,7 +1142,22 @@ function PushForm({
       {atEnd && <p>{t("httpPush.atEnd")}</p>}
       {validUrl && (
         <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs">
-          <ReceiverAccess target={target} url={url} composing={composing} />
+          <details className="min-w-0 border-0 open:basis-full">
+            <summary
+              data-surface="transparent"
+              className="w-fit rounded-sm px-1 py-1 font-medium"
+              onKeyDown={guardActionEnter}
+            >
+              {t("httpPush.access")}
+            </summary>
+            {/* 保留展开状态，换地址时终止原目标尚未送到保存窗口的请求。 */}
+            <ReceiverAccess
+              key={url}
+              target={target}
+              url={url}
+              composing={composing}
+            />
+          </details>
           {supportsRange && (
             <>
               <input
@@ -1197,12 +1243,7 @@ function PushForm({
                 id: target.sessionId,
                 epoch: target.sessionEpoch,
               })}{" "}
-              <bdi
-                dir="ltr"
-                className="block font-mono text-sm font-medium text-foreground"
-              >
-                {url}
-              </bdi>
+              <ReceiverAddress url={url} />
             </p>
             {preview.authMode && (
               <p className="font-medium">{t("httpPush.hostBearer")}</p>

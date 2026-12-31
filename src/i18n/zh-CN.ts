@@ -5646,8 +5646,12 @@ export const zhCN = {
   "httpPush.previewSaved": "预览文件中的批次 [{start}, {end})",
   "httpPush.export": "导出最近提交（JSON）",
   "httpPush.access": "接收端发送权限",
+  "httpPush.accessScope": "会话 {id} / {epoch} · 接收地址",
   "httpPush.accessHelp":
-    "预览只需会话读取权。发送还需本机操作者通过 CLI 为当前客户端、会话代次和接收地址授予 http.push。导出参数不会更改权限。使用 HTTPS Bearer 认证时，在 Host 本机设置 SWB_HTTP_PUSH_AUTH_REF，仅填写凭据引用名。令牌不经过工作台。",
+    "预览只需会话读取权限。导出不会更改权限。本机操作者可通过 CLI 为当前客户端、会话和地址授予或撤销 http.push。",
+  "httpPush.bearerSetup": "配置 HTTPS Bearer 认证",
+  "httpPush.bearerHelp":
+    "在 Host 本机将 SWB_HTTP_PUSH_AUTH_REF 设为凭据引用名。令牌不经过工作台。",
   "httpPush.grantFile": "导出授权参数",
   "httpPush.revokeFile": "导出撤销参数",
   "httpPush.accessFailed": "权限参数保存失败，请重试。",

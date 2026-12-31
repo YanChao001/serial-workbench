@@ -6241,8 +6241,12 @@ export const en = {
   "httpPush.previewSaved": "Preview saved batch [{start}, {end})",
   "httpPush.export": "Export recent submissions (JSON)",
   "httpPush.access": "Receiver permission",
+  "httpPush.accessScope": "Session {id} / {epoch} · Receiver",
   "httpPush.accessHelp":
-    "Preview requires session read access. To send, a local operator must grant http.push for this client, session epoch and endpoint using the CLI. Exporting parameters does not change access. For HTTPS Bearer authentication, set SWB_HTTP_PUSH_AUTH_REF on the Host to the local credential reference name only. The token stays out of the workbench.",
+    "Preview requires session read access. Exporting leaves permissions unchanged. A local operator can use the CLI to grant or revoke http.push for this client, session and endpoint.",
+  "httpPush.bearerSetup": "Configure HTTPS Bearer authentication",
+  "httpPush.bearerHelp":
+    "On the Host, set SWB_HTTP_PUSH_AUTH_REF to the local credential reference name. The token stays out of the workbench.",
   "httpPush.grantFile": "Export grant parameters",
   "httpPush.revokeFile": "Export revoke parameters",
   "httpPush.accessFailed": "Could not save permission parameters. Try again.",

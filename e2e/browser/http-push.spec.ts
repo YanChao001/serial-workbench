@@ -1022,7 +1022,8 @@ test("show the entire destination and require a fresh preview after editing its 
   await expect(
     panel.getByText(`Session session / 1 sends to ${url}`, { exact: true }),
   ).toBeVisible();
-  await expect(panel.getByText(url, { exact: true })).toBeVisible();
+  const preview = panel.getByRole("group", { name: "Batch preview" });
+  await expect(preview.getByText(url, { exact: true })).toBeVisible();
   expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
     true,
   );
@@ -1030,7 +1031,7 @@ test("show the entire destination and require a fresh preview after editing its 
   await consent.check();
   await endpoint.fill(url + "2");
   await endpoint.fill(url);
-  await expect(panel.getByText(url, { exact: true })).toHaveCount(0);
+  await expect(preview).toHaveCount(0);
   await expect(consent).not.toBeChecked();
   await expect(consent).toBeDisabled();
   await expect(
@@ -1040,6 +1041,87 @@ test("show the entire destination and require a fresh preview after editing its 
     previewId,
   ]);
 });
+
+for (const language of ["zh", "en"] as const) {
+  test(`permission export follows only a freshly reviewed receiver (${language})`, async ({
+    page,
+  }, info) => {
+    const t = createTranslator(language === "zh" ? zhCN : en);
+    await page.setViewportSize({
+      width: language === "zh" ? 390 : 880,
+      height: 720,
+    });
+    const panel = await openPush(page, language);
+    const endpoint = panel.getByLabel(t("httpPush.url"));
+    const root = "https://receiver.example/" + "x".repeat(96);
+    const url = root + "/bench-b";
+    await endpoint.fill(root + "/bench-a");
+    await panel.getByText(t("httpPush.access"), { exact: true }).click();
+    const grant = panel.getByRole("button", { name: t("httpPush.grantFile") });
+    const revoke = panel.getByRole("button", {
+      name: t("httpPush.revokeFile"),
+    });
+    const files = () =>
+      page.evaluate(() => window.workbenchFixture.savedTextExports);
+    await grant.focus();
+    await page.screenshot({
+      path: info.outputPath("permission-" + language + ".png"),
+    });
+    for (const [button, next] of [
+      [grant, url],
+      [revoke, root + "/bench-c"],
+    ] as const) {
+      await button.hover();
+      await page.mouse.down();
+      try {
+        await endpoint.fill(next);
+        await button.hover();
+      } finally {
+        await page.mouse.up();
+      }
+      await page.screenshot({
+        path: info.outputPath(
+          "changed-" + language + "-" + next.at(-1) + ".png",
+        ),
+      });
+      expect(await files()).toHaveLength(0);
+      await expect(endpoint).toBeFocused();
+    }
+    await endpoint.fill(url);
+    await grant.focus();
+    await expect(grant).toHaveAccessibleDescription(/bench-b$/);
+    await expect(revoke).toHaveAccessibleDescription(/bench-b$/);
+    const address = panel.getByText(url, { exact: true });
+    await expect(address).toBeInViewport({ ratio: 1 });
+    expect(
+      await address.evaluate((el) => el.scrollWidth <= el.clientWidth),
+    ).toBe(true);
+    await expect(panel.getByText(/SWB_HTTP_PUSH_AUTH_REF/)).toBeHidden();
+    await page.screenshot({
+      path: info.outputPath("receiver-" + language + ".png"),
+    });
+    await grant.press("Enter");
+    await expect.poll(files).toHaveLength(1);
+    const [file] = await files();
+    expect(file!.name).toBe("http-push-authorize.json");
+    expect(JSON.parse(file!.content)).toMatchObject({
+      targets: [
+        {
+          sessionId: "session",
+          sessionEpoch: "1",
+          id: createHash("sha256").update(url).digest("hex"),
+        },
+      ],
+    });
+    expect(await pushCalls(page)).toHaveLength(0);
+    const help = panel.getByText(t("httpPush.bearerSetup"), { exact: true });
+    await help.press("Enter");
+    await expect(panel.getByText(/SWB_HTTP_PUSH_AUTH_REF/)).toBeVisible();
+    await help.press("Enter");
+    await expect(help).toBeFocused();
+    await auditAccessibility(page, info, "receiver-" + language);
+  });
+}
 
 test("receiver grants bind the client and exact session without sending or authorizing", async ({
   page,
@@ -1056,6 +1138,7 @@ test("receiver grants bind the client and exact session without sending or autho
   await expect(source).toHaveText("Virtual serial · device · session / 1");
   await expect(panel.getByLabel("HTTP endpoint")).toHaveValue(url);
   await panel.getByText("Receiver permission", { exact: true }).click();
+  await expect(panel.getByText(en["httpPush.bearerSetup"])).toHaveCount(0);
   await panel.getByRole("button", { name: "Export grant parameters" }).click();
   await expect
     .poll(() =>
