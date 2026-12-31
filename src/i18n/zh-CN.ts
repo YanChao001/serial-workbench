@@ -3759,10 +3759,10 @@ export const zhCN = {
   "credential.retry": "重试发送",
   "credential.notFound": "暂未查到回执。若原请求尚未接纳，重试会发送凭据。",
   "credential.writeBlocked": "当前不可发送凭据",
-  "credential.retryBlocked": "当前端口不允许重试。仍可查询回执。",
+  "credential.retryBlocked": "暂未查到回执。当前端口不允许重试，仍可查询回执。",
   "credential.retryStale":
-    "会话或配置已变化，无法重试。请先核实设备状态，如需再次发送，请关闭并重新打开此会话。",
-  "credential.recording": "请先结束当前录制再重试。仍可查询回执。",
+    "暂未查到回执。会话或配置已变化，无法重试。如需再次发送，请先核实设备状态，再重新打开会话。",
+  "credential.recording": "暂未查到回执。请先结束录制再重试，仍可查询回执。",
   "credential.admissionUnconfirmed":
     "尚未确认是否接纳。请查询回执，查询不会发送凭据。",
   "credential.missing": "当前 Host 中没有这个名称的凭据。",

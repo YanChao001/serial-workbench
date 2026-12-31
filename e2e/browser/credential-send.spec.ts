@@ -402,6 +402,131 @@ for (const { narrow, unknown } of [
   );
 }
 
+for (const language of ["en", "zh"] as const)
+  test(`short direct credential receipt preserves the target and separates lookup from retry (${language})`, async ({
+    page,
+  }, info) => {
+    const label = (en: string, zh: string) => (language === "zh" ? zh : en);
+    const port = "Virtual Bench / Channel 17 / USB-Adapter-0123456789-B";
+    const name = "fixture-ref-" + "x".repeat(50) + "-B";
+    const hostId = "workbench-gui-host";
+    await page.setViewportSize({ width: 380, height: 320 });
+    await seedWorkbenchFixture(page, {
+      language,
+      theme: language === "zh" ? "dark" : "light",
+      watchSessionChanges: true,
+      loseFirstCredentialReply: true,
+      device: {
+        deviceId: "device",
+        hostId,
+        systemName: port,
+        fingerprint: { transport: "serial", evidence: "unreliable" },
+        capabilities: session().capabilities,
+      },
+    });
+    await page.goto("./#/");
+    await page.evaluate(
+      ({ name, hostId }) => {
+        window.workbenchFixture.credentialSaves.push({
+          name,
+          hostId,
+          bytes: 1,
+        });
+        window.workbenchFixture.credentialReceipt = "missing";
+      },
+      { name, hostId },
+    );
+    const button = (en: string, zh: string) =>
+      page.getByRole("button", { name: label(en, zh), exact: true });
+    await button("Open " + port, "打开 " + port).click();
+    const trigger = button("Send credential", "发送凭据");
+    await trigger.press("Enter");
+    const dialog = page.getByRole("dialog");
+    await dialog
+      .getByLabel(label("Local credential name", "本机凭据名称"))
+      .fill(name);
+    await button("Review send…", "核对发送…").click();
+    const target = dialog.getByText(
+      port + label(" · session 1", " · 会话代次 1"),
+      { exact: true },
+    );
+    const reference = dialog.getByText(name, { exact: true });
+    const send = button("Confirm credential send", "确认发送凭据");
+    await expect(button("Back", "返回")).toBeFocused();
+    await expect(target).toBeInViewport({ ratio: 1 });
+    await send.press("Enter");
+    const check = button("Check receipt", "查询回执");
+    const later = button("Check later", "稍后查看");
+    const retry = button("Retry send", "重试发送");
+    await expect(later).toBeFocused();
+    await expect(retry).toHaveCount(0);
+    await check.press("Enter");
+    await expect(retry).toBeEnabled();
+    await expect(later).toBeFocused();
+    await dialog.screenshot({ path: info.outputPath("retry.png") });
+    for (const item of [
+      target,
+      reference,
+      dialog.getByRole("status"),
+      later,
+      check,
+      retry,
+    ])
+      await expect(item).toBeInViewport({ ratio: 1 });
+    await expect(check).toHaveAttribute("data-variant", "default");
+    await expect(retry).toHaveAttribute("data-variant", "outline");
+    await retry.hover();
+    await page.mouse.down();
+    try {
+      await publishSessionChange(page, 2, {
+        readOnly: true,
+        deviceId: "device",
+      });
+      await expect(retry).toBeDisabled();
+    } finally {
+      await page.mouse.up();
+    }
+    await expect(later).toBeFocused();
+    const alert = dialog.getByRole("alert");
+    await expect(alert).toContainText(
+      label("does not allow a retry", "不允许重试"),
+    );
+    await dialog.screenshot({ path: info.outputPath("limited.png") });
+    for (const item of [target, reference, alert, later, check, retry])
+      await expect(item).toBeInViewport({ ratio: 1 });
+    await expect(dialog).not.toContainText(
+      label("Retrying will send", "重试会发送"),
+    );
+    await expect(alert).toContainText(
+      label("No receipt found", "暂未查到回执"),
+    );
+    await auditAccessibility(page, info, "direct-limited");
+    await page.keyboard.press("Escape");
+    await expect(trigger).toBeFocused();
+    await trigger.press("Enter");
+    await expect(later).toBeFocused();
+    await expect(retry).toHaveCount(0);
+    await page.keyboard.press("Tab");
+    await expect(check).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(retry).toBeDisabled();
+    await expect(later).toBeFocused();
+    await later.press("Enter");
+    await expect(trigger).toBeFocused();
+    expect(
+      await page.evaluate(() => {
+        const f = window.workbenchFixture;
+        return [
+          f.credentialSends.length,
+          f.credentialWrites.length,
+          f.queryInputs.filter(
+            (q) => q.actionId === "operation.get" && q.params.requestId,
+          ).length,
+        ];
+      }),
+    ).toEqual([1, 1, 2]);
+  });
+
 test("a retry can perform the first write only after an explicit check and outside a recording", async ({
   page,
 }, info) => {
