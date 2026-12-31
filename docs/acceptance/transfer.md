@@ -200,13 +200,15 @@ Windows 代码候选 `e2bf4acfe8e1a353c9a99b2a02f26bfe0372a0a0` 使用固定 Nod
 
 ## 设备文件工作台（XFER-06）
 
+[#1847](https://github.com/YanChao001/serial-workbench/pull/1847) [活动定位与刷新回执](../../e2e/browser/device-files.spec.ts)核对列目录、读取、新建和删除四类主机活动，其中删除在 375 像素中文窄窗复验。回车打开详情可选取完整操作编号，Esc 退回原按钮。420 像素英文窄窗中断删除结果查询，「刷新回执」只查询原任务，列目录和删除各执行一次。
+
 [#1762](https://github.com/YanChao001/serial-workbench/pull/1762) [受控浏览器](../../e2e/browser/device-files.spec.ts)在 390 像素中文深色窗暂缓返回接收游标。回车取消后焦点回到路径，再次等待时切只读再恢复，旧游标返回前已可操作，保留路径并要求重新确认。旧请求零调用，主动重试仅一次。420 像素英文浅色窗核对删除前取消按钮关联文件路径与等待说明。[组件](../../src/features/workbench/device-files-tool.test.tsx)另验旧选源结果不覆盖现有文件、旧内容读取不解除新等待、离开面板时未提交的删除不再发出。
 
-[#1761](https://github.com/YanChao001/serial-workbench/pull/1761) 在 420 像素宽的[受控浏览器](../../e2e/browser/device-files.spec.ts)删除 `/flash/wave.bin`，分别中断任务状态查询和设备报告读取。核对结果未知时仍显示路径和任务编号，回车刷新后显示设备核验结果，焦点回到路径，空闲确认保持未选。全程仅调用一次列目录、一次删除。[组件回归](../../src/features/workbench/device-files-tool.test.tsx)覆盖取消、失败、中断和未知终态解锁，拒绝旧版本和其他任务的终态，等待报告期间撤权再恢复也不能沿用确认。
+[#1761](https://github.com/YanChao001/serial-workbench/pull/1761) 在 420 像素宽的[受控浏览器](../../e2e/browser/device-files.spec.ts)删除 `/flash/wave.bin`，分别中断任务状态查询和设备报告读取。结果未知时保留路径，任务编号可在详情中核对。回车刷新回执后显示设备核验结果，焦点回到路径，空闲确认保持未选。全程仅调用一次列目录、一次删除。[组件回归](../../src/features/workbench/device-files-tool.test.tsx)覆盖取消、失败、中断和未知终态解锁，拒绝旧版本和其他任务的终态，等待报告期间撤权再恢复也不能沿用确认。
 
 [#1613](https://github.com/YanChao001/serial-workbench/pull/1613) [设备文件](../../e2e/browser/device-files.spec.ts)在 375 像素中文界面分别粘贴两行偏移、读取长度，再输入有效但相加越界的数值。核对控件关联错误且不能读取，改回偏移 19、长度 4 后只请求一次。
 
-[#1505](https://github.com/YanChao001/serial-workbench/pull/1505) 从「活动」定位设备文件操作，列目录和删除落在目录页，读取和新建分别落在文件范围和新建页。核对主机动作、状态和完整操作编号。主机活动完成不代表设备已写入或删除。历史记录不回填路径、不恢复确认、不重放请求，实际文件状态可重新列目录核实。
+[#1505](https://github.com/YanChao001/serial-workbench/pull/1505) 从「活动」定位设备文件操作，列目录和删除落在目录页，读取和新建分别落在文件范围和新建页。核对主机动作、状态和详情中的完整操作编号。主机活动完成不代表设备已写入或删除。历史记录不回填路径、不恢复确认、不重放请求，实际文件状态可重新列目录核实。
 
 运行 `pnpm test src/features/workbench/workspace-layout.test.tsx` 验证主机、执行主机、连接代次和动作可用性，重连后清除旧定位。运行 `pnpm test:ui e2e/browser/device-files.spec.ts e2e/browser/firmware.spec.ts` 核对四类定位均零调用、窄窗直达和窗口缩小时选中页签仍可见，以及键盘 End 与鼠标切换。
 
