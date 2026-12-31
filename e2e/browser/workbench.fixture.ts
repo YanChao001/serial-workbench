@@ -161,6 +161,7 @@ type FixtureExtensionReply =
 export type WorkbenchFixture = {
   savedDiagnostics: string[];
   readonly watchingSession: boolean;
+  readonly watchingOperations: boolean;
   exposeSessionScope: () => string;
   publishSession: (snapshot: SessionSnapshot) => number;
   holdOpenSessionClose?: boolean;
@@ -1796,6 +1797,13 @@ export async function seedWorkbenchFixture(
     const fixture: WorkbenchFixture = {
       exposeSessionScope,
       savedDiagnostics: [],
+      get watchingOperations() {
+        return [...stateChannels.values()].some(
+          (entry) =>
+            entry.scopeId === "host.operations" &&
+            callbacks.has(entry.callback),
+        );
+      },
       get watchingSession() {
         return [...stateChannels.values()].some(
           (entry) => entry.scopeId === sessionScope.scopeId,

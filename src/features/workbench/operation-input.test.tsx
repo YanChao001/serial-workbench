@@ -75,12 +75,10 @@ it.each([
 );
 
 it("uses the same serial line summary as connection tools without mounting raw parameters", async () => {
-  const read = vi
-    .fn<OperationInputReader>()
-    .mockResolvedValue({
-      kind: "configure",
-      value: { requested: session().configuration },
-    });
+  const read = vi.fn<OperationInputReader>().mockResolvedValue({
+    kind: "configure",
+    value: { requested: session().configuration },
+  });
   const view = render(
     <OperationInputView operationId="configure" read={read} labels={labels} />,
   );
@@ -92,12 +90,10 @@ it("uses the same serial line summary as connection tools without mounting raw p
 
 it("keeps all transmitted bytes visible even past the paste preview boundary", async () => {
   const text = "A".repeat(256) + "Z";
-  const read = vi
-    .fn<OperationInputReader>()
-    .mockResolvedValue({
-      kind: "tx",
-      value: { bytesBase64: btoa(text), writeWaitMs: "100" },
-    });
+  const read = vi.fn<OperationInputReader>().mockResolvedValue({
+    kind: "tx",
+    value: { bytesBase64: btoa(text), writeWaitMs: "100" },
+  });
   render(<OperationInputView operationId="tx" read={read} labels={labels} />);
   fireEvent.click(screen.getByRole("button"));
   expect((await screen.findByLabelText(labels.text)).textContent).toBe(text);

@@ -67,6 +67,10 @@ function task(
   };
 }
 async function publish(page: Page, ...tasks: Operation[]) {
+  // 只等待订阅就绪。发布会推进游标，同一批不能重发。
+  await expect
+    .poll(() => page.evaluate(() => window.workbenchFixture.watchingOperations))
+    .toBe(true);
   expect(
     await page.evaluate(
       (ops) => window.workbenchFixture.emitPeerOperations(JSON.parse(ops)),
