@@ -853,7 +853,7 @@ export default function CommandLibraryPanel({
       : undefined;
   const canBrowse = !editor && revision !== undefined;
   const { endDrag, startDrag, dropTarget, canDrag } = useCommandDrag(
-    writable && !busy && !picked,
+    writable && !busy && !picked && !editor,
     move,
   );
 
@@ -899,6 +899,8 @@ export default function CommandLibraryPanel({
               label={t("commandLibrary.filterPage")}
               query={query}
               onQueryChange={(value) => {
+                // 来源行可能被筛掉，不能等待原生 dragend 清除这次移动。
+                if (value.trim().toLowerCase() !== filter) endDrag();
                 setQuery(value);
                 setCompleted(undefined);
               }}

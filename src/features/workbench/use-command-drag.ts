@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { CommandGroup, CommandSummary } from "@serial-workbench/contracts";
 
 const commandType = "application/x-swb-command";
@@ -14,10 +14,23 @@ export function useCommandDrag(
 ) {
   const dragging = useRef<CommandSummary | undefined>(undefined);
   const [drop, setDrop] = useState<CommandGroup | CommandSummary>();
-  function endDrag() {
+  const endDrag = useCallback(() => {
+    if (!dragging.current) return;
     dragging.current = undefined;
     setDrop(undefined);
-  }
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!canDrag) return;
+    window.addEventListener("resize", endDrag);
+    window.addEventListener("blur", endDrag);
+    return () => {
+      window.removeEventListener("resize", endDrag);
+      window.removeEventListener("blur", endDrag);
+      endDrag();
+    };
+  }, [canDrag, endDrag]);
+
   function startDrag(event: React.DragEvent, command: CommandSummary) {
     if (!canDrag) {
       event.preventDefault();
