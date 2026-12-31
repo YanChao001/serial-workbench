@@ -195,6 +195,54 @@ async fn browser_event(reader: &mut Lines<BufReader<ChildStdout>>, expected: &st
         .unwrap_or_else(|| panic!("Browser exited while waiting for {expected}"))
 }
 
+// 配对浏览器只有读取权限。桌面按共享文档的当前修订切换语言，等浏览器
+// 收到实际投影后再进入下一步，包括隔离帧尚未加载时的第一次切换。
+async fn follow_desktop_language(
+    connection: &HostClient,
+    reader: &mut Lines<BufReader<ChildStdout>>,
+) {
+    let target = Target {
+        host_id: connection.attachment().host_id.clone(),
+        kind: ResourceKind::try_from("settings").unwrap(),
+        id: client("shared"),
+        session_id: None,
+        session_epoch: None,
+    };
+    for _ in 0..3 {
+        let locale = match browser_event(reader, "SET_LOCALE").await.as_str() {
+            "SET_LOCALE zh-CN" => Language::Zh,
+            "SET_LOCALE en" => Language::En,
+            _ => panic!("Expected a desktop language change"),
+        };
+        let request = query(
+            connection.attachment(),
+            target.clone(),
+            "settings.read",
+            json!({}),
+        );
+        let RpcResult::Query(QueryResult::Settings(result)) = success(
+            connection
+                .request(RpcRequest::Query(request))
+                .await
+                .unwrap(),
+        ) else {
+            panic!("Missing shared settings");
+        };
+        let mut settings = result.document.value;
+        assert_ne!(settings.language, locale);
+        settings.language = locale;
+        mutate(
+            connection,
+            &target,
+            "settings.save",
+            json!({"value": settings}),
+            result.document.revision.get(),
+        )
+        .await;
+    }
+    stage(reader, "LOCALE_CHANGED").await;
+}
+
 async fn stage(reader: &mut Lines<BufReader<ChildStdout>>, expected: &str) {
     assert_eq!(
         browser_event(reader, expected).await,
@@ -398,6 +446,7 @@ async fn run_signed_view(reference: &str, package: &str) {
                 "content.read".into(),
                 "device.modify".into(),
                 "plugins.manage".into(),
+                "settings.modify".into(),
             ],
             targets: vec![host_target.clone()],
             expires_at: None,
@@ -497,7 +546,7 @@ async fn run_signed_view(reference: &str, package: &str) {
         );
         let first = echo(&ordinary, &raw, &session, "1.25\r\n").await;
         send(&mut input, "FIRST_SAMPLE_WRITTEN").await;
-        stage(&mut events, "LOCALE_CHANGED").await;
+        follow_desktop_language(&ordinary, &mut events).await;
         let second = echo(&ordinary, &raw, &session, "-2\n").await;
         send(&mut input, "POST_LOCALE_DATA_WRITTEN").await;
         stage(&mut events, "VIEW_CLOSED").await;
@@ -523,7 +572,7 @@ async fn run_signed_view(reference: &str, package: &str) {
         );
         terminal = None;
     } else {
-        stage(&mut events, "LOCALE_CHANGED").await;
+        follow_desktop_language(&ordinary, &mut events).await;
         let after_locale = echo(&ordinary, &raw, &session, AFTER_LOCALE).await;
         send(&mut input, "POST_LOCALE_DATA_WRITTEN").await;
         if !legacy {

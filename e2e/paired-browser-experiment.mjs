@@ -202,7 +202,10 @@ try {
   await expect(destination.dialog).toHaveCount(0);
   const devices = await openTool(destination.page, /^(Devices|设备)$/);
   await devices.getByRole("tab", { name: /^(Saved|已保存)$/ }).click();
-  await expect(devices.getByText(/Offline device|离线设备/)).toBeVisible();
+  const savedDevice = devices.getByRole("region", {
+    name: /^(Saved device|原绑定)$/,
+  });
+  await expect(savedDevice.getByText(/^(Unmatched|未匹配)$/)).toBeVisible();
   const confirm = devices.getByRole("button", {
     name: /^(Save binding|保存绑定) /,
   });
@@ -218,9 +221,6 @@ try {
     "workspace.save",
   ]);
   await confirm.click();
-  const savedDevice = devices.getByRole("region", {
-    name: /^(Saved device|原绑定)$/,
-  });
   await expect(
     savedDevice.getByText("virtual:echo", { exact: true }),
   ).toBeVisible();

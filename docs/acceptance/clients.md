@@ -132,7 +132,7 @@ HTTP 监听器和配对浏览器 WebSocket 文件发送用例共用 [Virtual Ech
 
 [工作区编辑回归](../../e2e/browser/workspace-workflow.spec.ts)同时修改工作区名和视图名。两个导出入口都应说明只用已保存的配置。导出普通文件一次，核对文件仍含原名，编辑仍在，未写入工作区、连接设备或发送数据。等待期间不得重复导出或在完成时抢回已移走的焦点。
 
-[#1921](https://github.com/YanChao001/serial-workbench/pull/1921) 还原只需应用内确认，导出才打开系统保存框。[Windows 隔离桌面](https://github.com/YanChao001/serial-workbench/actions/runs/52971061605/job/164006894453)在 `9b7ad98a` 用 Esc 取消导出，`workspace-export-cancel.json` 确认草稿保留，焦点回到「文件」，明确还原后才恢复原名。该次截图中 `virtual:echo` 在当前视图框内折行。改为有视图时用带提示的加号，空工作区保留「添加视图」文字。浏览器在 390 和 980 像素宽复验，名称与两枚按钮同高，长名称和重名标识仍可换行。
+[#1921](https://github.com/YanChao001/serial-workbench/pull/1921) 还原只需应用内确认，导出才打开系统保存框。[Windows 隔离桌面](https://github.com/YanChao001/serial-workbench/actions/runs/52971061605/job/164006894453)在 `9b7ad98a` 用 Esc 取消导出，`workspace-export-cancel.json` 确认草稿保留，焦点回到「文件」，明确还原后才恢复原名。该次截图中 `virtual:echo` 在当前视图框内折行。改为有视图时用带提示的加号，空工作区保留「添加视图」文字。浏览器在 390 和 980 像素宽复验，名称与两枚按钮同高，长名称和重名标识仍可换行。[#1924](https://github.com/YanChao001/serial-workbench/pull/1924) 在加号和文字之间切换时保留同一个按钮。键盘确认移除最后一个视图后，焦点回到「添加视图」，再次按 Enter 选串口，Esc 退回原按钮。
 
 三个视图中的后两项同名。修改首项名称后，选择中间项并打开「移除视图」，确认显示所选编号且焦点在「取消」。长按回车、组字回车或 Esc 不得移除视图。确认后选中后一项，保存前不得写入，保存后按标识核对首项和末项的修改均保留。再核对移除唯一视图后焦点回到「添加视图」。
 

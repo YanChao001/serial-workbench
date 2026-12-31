@@ -50,6 +50,7 @@ const terminal = {
   stages: [],
   subscriptions: [],
   sendRequests: 0,
+  sharedSettingsWrites: 0,
   cleanups: [],
   phase: "launch-chromium",
   diagnostics: {
@@ -124,6 +125,11 @@ function observeWire(socket) {
     const request = body.request;
     if (!request) return;
     if (request.params?.actionId === "session.tx") terminal.sendRequests++;
+    if (
+      request.method === "action.invoke" &&
+      request.params.actionId === "settings.save"
+    )
+      terminal.sharedSettingsWrites++;
     if (
       channel === "control" &&
       request.method === "action.invoke" &&
@@ -424,13 +430,8 @@ try {
   const pageLanguage = page.locator("html");
   const language = dialog.getByRole("combobox", { name: languageLabel });
   const selectLanguage = async (locale) => {
-    await language.click();
-    await page
-      .getByRole("option", {
-        name: locale === "zh-CN" ? "简体中文" : "English",
-        exact: true,
-      })
-      .click();
+    await expect(language).toBeDisabled(wait);
+    announce("SET_LOCALE " + locale);
     await expect(pageLanguage).toHaveAttribute("lang", locale, wait);
   };
   const text = frame.getByLabel(/^(Serial data|串口数据)$/);
@@ -817,6 +818,7 @@ try {
   terminal.phase = "read-workbench-after-revoke";
   terminal.workbenchAfterRevoke = await reopenDetails(true);
   assert.equal(terminal.sendRequests, 0);
+  assert.equal(terminal.sharedSettingsWrites, 0);
   announce("VIEW_RETIRED");
   terminal.phase = "done";
 } catch (error) {

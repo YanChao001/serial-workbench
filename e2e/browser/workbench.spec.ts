@@ -274,7 +274,10 @@ for (const language of ["zh", "en"] as const) {
     await expect(open).toBeEnabled();
     await draft.fill("AT");
     await check(false);
-    await device.press("Enter");
+    await expect(device).toBeInViewport({ ratio: 1 });
+    await device.focus();
+    await expect(device).toBeFocused();
+    await page.keyboard.press("Enter");
     await expect(page.getByRole("listbox")).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(device).toBeFocused();

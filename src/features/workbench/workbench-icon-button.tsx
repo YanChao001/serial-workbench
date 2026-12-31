@@ -12,6 +12,7 @@ import {
 export function WorkbenchIconButton({
   label,
   tooltip = label,
+  showLabel = false,
   children,
   variant = "ghost",
   className,
@@ -19,6 +20,8 @@ export function WorkbenchIconButton({
 }: Omit<ComponentProps<typeof Button>, "children" | "aria-label" | "size"> & {
   label: string;
   tooltip?: ReactNode;
+  /** 空态展开文字时保留同一个按钮，便于弹窗归还焦点。 */
+  showLabel?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -28,22 +31,25 @@ export function WorkbenchIconButton({
           <Button
             {...props}
             type="button"
-            size="icon-sm"
+            size={showLabel ? "sm" : "icon-sm"}
             variant={variant}
-            className={cn("workbench-icon-button", className)}
+            className={cn(!showLabel && "workbench-icon-button", className)}
             aria-label={label}
           >
             {children}
+            {showLabel && label}
           </Button>
         </TooltipTrigger>
-        <TooltipContent
-          className="workbench-icon-tooltip"
-          side="bottom"
-          sideOffset={6}
-          collisionPadding={8}
-        >
-          {tooltip}
-        </TooltipContent>
+        {!showLabel && (
+          <TooltipContent
+            className="workbench-icon-tooltip"
+            side="bottom"
+            sideOffset={6}
+            collisionPadding={8}
+          >
+            {tooltip}
+          </TooltipContent>
+        )}
       </Tooltip>
     </TooltipProvider>
   );
