@@ -8,6 +8,8 @@
 
 ## 工作台命令搜索（UX-01）
 
+[#1883](https://github.com/YanChao001/serial-workbench/pull/1883) 用 [short palette](../../e2e/browser/shortcut-reference.spec.ts) 在中英文大字号下选中末项，窗口从 1050 × 700 缩至 350 × 238。快速操作高亮项和速查当前改键按钮仍完整可见，可主动滚回首项。改键按钮的无障碍名称包含可见文字与命令名。F1 与 Ctrl+K 切换后按 Esc，发送草稿和焦点保留，未发送或新开窗口。
+
 在工作台按 Ctrl+K 输入工具名称。完整标题优先于其他命令的模糊关键词。打开工具只进入对应界面，发送、脚本执行和线路变更仍需在工具内操作。
 
 [#1595](https://github.com/YanChao001/serial-workbench/pull/1595) 选中的命令被撤下或操作目标变化时，应保留搜索词与焦点，提示重新选择。在用户修改搜索、用方向键定位或明确点击前，Enter 不执行替换项。
