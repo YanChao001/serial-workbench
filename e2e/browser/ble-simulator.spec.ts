@@ -784,7 +784,8 @@ test.describe("compact port picker", () => {
     reducedMotion: "reduce",
   });
 
-  for (const [wireless, language, width, height] of [
+  for (const [wireless, language, width, height, docked] of [
+    [false, "zh", 440, 425, true],
     [false, "en", 420, 360],
     [true, "en", 360, 520],
     [true, "zh", 320, 480],
@@ -797,7 +798,7 @@ test.describe("compact port picker", () => {
       const first = prefix + "-A";
       const second = prefix + "-B";
       await seedWorkbenchFixture(page, {
-        sidebarCollapsed: true,
+        sidebarCollapsed: !docked,
         language,
         theme: language === "zh" ? "dark" : "light",
         device: mappedPort(first),
@@ -805,6 +806,21 @@ test.describe("compact port picker", () => {
       });
       await page.goto("./#/");
       const selector = page.locator(".workbench-device-select");
+      if (docked) {
+        const nav = page.locator("#app-sidebar");
+        await nav
+          .getByRole("button", { name: zhCN["workbench.dockRight"] })
+          .press("Space");
+        await expect(nav).toHaveAttribute("data-dock", "right");
+        await selector.press("Enter");
+        await page.keyboard.press("ArrowDown");
+        await expect(
+          page.getByRole("option", { name: "COM11 · " + second, exact: true }),
+        ).toBeFocused();
+        await page.keyboard.press("Escape");
+        await expect(selector).toBeFocused();
+        await expect(selector).toHaveAccessibleDescription("COM11 · " + first);
+      }
       if (wireless) {
         await openWirelessMenu(page, language);
         await page.screenshot({ path: info.outputPath("wireless-long.png") });
@@ -842,6 +858,11 @@ test.describe("compact port picker", () => {
             }),
           )
           .toBe(true);
+      }
+      if (docked) {
+        const bounds = (await page.getByRole("listbox").boundingBox())!;
+        const sidebar = (await page.locator("#app-sidebar").boundingBox())!;
+        expect(bounds.x + bounds.width).toBeLessThanOrEqual(sidebar.x);
       }
       await page.screenshot({ path: info.outputPath("ports-expanded.png") });
       await auditAccessibility(page, info, "port-picker");

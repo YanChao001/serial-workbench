@@ -1424,6 +1424,109 @@ test("TCP client checks pasted address and port before any request", async ({
   ]);
 });
 
+for (const language of ["zh", "en"] as const) {
+  test(`right-docked device picker keeps the port and TCP target separate (${language})`, async ({
+    page,
+  }, info) => {
+    const t = language === "zh" ? zhCN : en;
+    await page.setViewportSize({ width: 440, height: 425 });
+    const serial = {
+      ...device,
+      systemName: "COM42",
+      driver: "fixture-serial",
+      fingerprint: { transport: "serial", evidence: "unreliable" },
+    } as const;
+    await seedWorkbenchFixture(page, {
+      language,
+      theme: language === "zh" ? "dark" : "light",
+      device: serial,
+      watchDeviceDirectory: true,
+      secondDevice: { ...builtinTcp, deviceId: "builtin-tcp" },
+      recentConnections: { revision: "1", entries: [] },
+    });
+    await page.goto("./#/");
+    const nav = page.locator("#app-sidebar");
+    await nav
+      .getByRole("button", { name: t["workbench.dockRight"] })
+      .press("Space");
+    await expect(nav).toHaveAttribute("data-dock", "right");
+    const picker = page.locator(".workbench-device-select");
+    const list = page.getByRole("listbox");
+    const tcp = t["tcpConnection.title"];
+    const option = list.getByRole("option", { name: tcp, exact: true });
+    const shot = (name: string) =>
+      page.screenshot({
+        path: info.outputPath(name + "-" + language + ".png"),
+        animations: "disabled",
+      });
+    await expect(picker).toHaveText("COM42");
+    const anchor = (await picker.boundingBox())!;
+    await picker.press("Enter");
+    await expect(
+      list.getByRole("option", { name: "COM42", exact: true }),
+    ).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await expect(option).toBeFocused();
+    await expect(option).toBeInViewport({ ratio: 1 });
+    await shot("ports");
+    const popup = (await list.boundingBox())!;
+    expect(popup.width).toBeCloseTo(anchor.width, 0);
+    expect(popup.x).toBeCloseTo(anchor.x, 0);
+    const another = {
+      ...serial,
+      deviceId: "adapter-19",
+      systemName: "operator-station-rear-connector-19",
+    };
+    await page.evaluate(
+      (entries) => window.workbenchFixture.publishDeviceDirectory(entries),
+      [serial, { ...builtinTcp, deviceId: "builtin-tcp" }, another],
+    );
+    await expect(
+      list.getByRole("option", { name: another.systemName }),
+    ).toBeVisible();
+    await expect(option).toBeFocused();
+    expect((await list.boundingBox())!.width).toBeCloseTo(popup.width, 0);
+    await page.keyboard.press("Escape");
+    await expect(picker).toBeFocused();
+    await expect(picker).toHaveText("COM42");
+    await picker.press("Enter");
+    await page.keyboard.press("ArrowDown");
+    await expect(option).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(picker).toHaveText(tcp);
+    await expect(picker).toBeFocused();
+    const open = page.getByRole("button", {
+      name: t["workbench.open"] + " " + tcp,
+      exact: true,
+    });
+    await expect(open).toBeInViewport({ ratio: 1 });
+    await open.press("Enter");
+    const dialog = page.getByRole("dialog", { name: tcp, exact: true });
+    await expect(dialog).toBeVisible();
+    await shot("tcp");
+    await page.keyboard.press("Escape");
+    await expect(open).toBeFocused();
+    await expect(picker).toHaveText(tcp);
+    await shot("selected");
+    if (language === "en") {
+      const gap = await picker.locator("bdi").evaluate((node) => {
+        const before = node.parentElement!.previousElementSibling!;
+        return (
+          node.getBoundingClientRect().left -
+          before.getBoundingClientRect().right
+        );
+      });
+      expect(gap).toBeGreaterThan(0);
+    }
+    expect(
+      await page.evaluate(() => window.workbenchFixture.connectRequests),
+    ).toEqual([]);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+  });
+}
+
 test("TCP role list follows the field without horizontal animation", async ({
   page,
 }, info) => {

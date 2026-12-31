@@ -112,7 +112,7 @@
 | P0     | 长内容粘贴与实际发送范围                           | [#1401](https://github.com/YanChao001/serial-workbench/pull/1401) 已验序列、循环、日历任务六个 HEX 字段的超限与跨行粘贴、无效时零提交。[#1402](https://github.com/YanChao001/serial-workbench/pull/1402) 已验混合输入、命令库正文和变量超限、修正后保存重读与发送。                                                                                       |
 | P1     | 命令库、发送历史与发送配置                         | [#1381](https://github.com/YanChao001/serial-workbench/pull/1381) 双栏对齐，备注换行，分页常驻。[#1632](https://github.com/YanChao001/serial-workbench/pull/1632) 区分同前缀名称、移动目标和退出层级。[#1636](https://github.com/YanChao001/serial-workbench/pull/1636) [按页筛选](./acceptance/io.md#命令库归档io-07)保留输入和焦点。                    |
 | P0     | 发送历史筛选、固定与重发                           | [#1384](https://github.com/YanChao001/serial-workbench/pull/1384) 预编辑不再隐藏选中项，Esc 先清空，提示未显示的选择。已验重发与停止按键、撤权、固定和恢复。                                                                                                                                                                                              |
-| P1     | 连接栏、设备库、配置、会话控制与标签菜单           | [#1383](https://github.com/YanChao001/serial-workbench/pull/1383) 设备筛选已验组字与键盘。[#1385](https://github.com/YanChao001/serial-workbench/pull/1385) 调整窄窗摘要，已验同名选择、消失与恢复、重绑确认及返回焦点。[#1386](https://github.com/YanChao001/serial-workbench/pull/1386) 断开和停止重连时保留键盘位置，已验进度播报文本、长按与晚回执。  |
+| P1     | 连接栏、设备库、配置、会话控制与标签菜单           | [#1383](https://github.com/YanChao001/serial-workbench/pull/1383) 筛选组字。[#1385](https://github.com/YanChao001/serial-workbench/pull/1385) 同名重绑与回焦。[#1386](https://github.com/YanChao001/serial-workbench/pull/1386) 断开、重连及晚回执。[#1871](https://github.com/YanChao001/serial-workbench/pull/1871) 短列表对齐，长端口保留尾号。        |
 | P1     | 打开失败、切换目标与插件连接参数                   | [#1387](https://github.com/YanChao001/serial-workbench/pull/1387) 通知注明请求时的设备，已验同名切换、晚到成功与失败、键盘重试和零写入。[#1388](https://github.com/YanChao001/serial-workbench/pull/1388) 已验长草稿、长按、失败重试与放弃确认。[选词与回焦](./acceptance/connections.md#连接类型与能力conn-15)覆盖打开和发现。                           |
 | P1     | 侧栏导航与停靠                                     | [#1406](https://github.com/YanChao001/serial-workbench/pull/1406) 已验侧栏中英文标签、小数像素截断、键盘提示、长按 Enter、取消调宽、左右停靠和折叠恢复。                                                                                                                                                                                                  |
 | P1     | 标题栏、菜单与窄窗导航                             | [#1407](https://github.com/YanChao001/serial-workbench/pull/1407) 已验跨宽度焦点、隐藏菜单、长按和组字保护。[#1816](https://github.com/YanChao001/serial-workbench/pull/1816) [窄窗大字号](./acceptance/desktop.md#菜单与侧栏布局)下页面名可读，菜单按实际绑定单独提供快捷键。                                                                            |
@@ -632,7 +632,8 @@
 | 工作台／Modbus | P1 | Modbus 数值格与地址分组 | 窄窗读数和轮询前能否核对站号、功能码与地址范围，工具栏保持单行，切换设置后摘要跟随目标 | 已验 |
 | 工作台／Modbus | P0 | Modbus 寄存器 → 监视与只读跟随 | 站号与地址选词时按住读取或监视，核对摘要、撤销后的读数和写入草稿及零误发 | 已验 |
 | 工作台／终端 | P1 | 工作台 → ANSI 工具栏和 Shell 设置 | 开启键盘发送后在窄窗展开编码下拉框，核对宽度、选项、键盘取消和确认后的焦点及零误发 | 已验 |
-| 工作台／设备库 | P1 | 连接栏、设备库、配置、会话控制与标签菜单 | 导航靠右且窗口窄时，核对长名称端口和连接类型列表的边界、键盘移动、取消与选中目标 | 待审 |
+| 工作台／设备库 | P1 | 连接栏、设备库、配置、会话控制与标签菜单 | 导航靠右且窗口窄时，核对长名称端口和连接类型列表的边界、键盘移动、取消与选中目标 | 已验 |
+| 插件／插件列表与详情 | P0 | 本地插件选取、安装与恢复 | 在安装框选定来源并等待文件时取消，重开后核对来源、迟到结果、焦点与零误安装 | 待审 |
 | 工作台／分帧与协议定义 | P1 | 协议字段 → 总线负载 | 窄窗选择帧率后明细首屏看不到帧率列，核对指标列位置、说明占用和横向滚动 | 已验 |
 | 插件／插件列表与详情 | P0 | 本地插件选取、安装与恢复 | 原生选择器取消安装与恢复 | 待环境 |
 | 工作台／测试套件与夹具 | P0 | 工作区菜单 → 离线录制夹具 → 创建、运行和导出 | 原生选择器取消夹具导出 | 待环境 |
