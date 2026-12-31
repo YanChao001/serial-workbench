@@ -508,6 +508,9 @@ export const zhCN = {
   "common.helpFor": "了解{name}",
   "common.details": "查看详情",
   "common.renderError": "界面异常",
+  "common.pageRecoveryHint":
+    "建议先重试当前页面。重新加载整个窗口可能丢失未保存的更改。",
+  "common.windowRecoveryHint": "请重新加载窗口以继续。未保存的更改可能丢失。",
   "common.reload": "重新加载",
   "common.language": "语言",
   "settings.title": "设置",

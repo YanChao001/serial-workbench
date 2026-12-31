@@ -1,6 +1,7 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
+import { RenderRecovery } from "./render-recovery";
 import type { Translate } from "@/i18n/translate";
 import type { MessageKey } from "@/i18n/zh-CN";
 import { reportClientError } from "@/lib/report-error";
@@ -35,34 +36,21 @@ class PageBoundary extends Component<PageBoundaryProps, PageBoundaryState> {
       error: error instanceof Error ? error : new Error(errorMessage(error)),
     };
   }
-  componentDidCatch(error: Error, info: ErrorInfo) {
+  componentDidCatch(error: unknown, info: ErrorInfo) {
     reportClientError(error, info.componentStack ?? undefined);
   }
   render() {
     if (!this.state.error) return this.props.children;
     const { t, onBack, backLabel } = this.props;
     return (
-      <section
-        role="alert"
-        data-surface="solid"
-        className="rounded-xl border p-6"
-      >
-        <h2 className="text-base font-medium">{t("common.renderError")}</h2>
-        <p className="mt-2 break-words font-mono text-xs text-muted-foreground">
-          {this.state.error.message}
-        </p>
-        <div className="mt-4 flex flex-wrap gap-2">
-          <Button onClick={() => this.setState({ error: null })}>
-            {t("common.retry")}
-          </Button>
-          <Button variant="outline" onClick={onBack}>
-            {t(backLabel)}
-          </Button>
-          <Button variant="outline" onClick={() => window.location.reload()}>
-            {t("common.reload")}
-          </Button>
-        </div>
-      </section>
+      <RenderRecovery error={this.state.error} t={t}>
+        <Button type="button" onClick={() => this.setState({ error: null })}>
+          {t("common.retry")}
+        </Button>
+        <Button type="button" variant="outline" onClick={onBack}>
+          {t(backLabel)}
+        </Button>
+      </RenderRecovery>
     );
   }
 }

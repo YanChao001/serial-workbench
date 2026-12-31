@@ -4,7 +4,7 @@ import { build } from "esbuild";
 // 在网页预览中挂载真实的配对端组件，Host 交互由各自的夹具提供。
 export async function mountBrowserFixture(
   page: Page,
-  name: "browser-pairing" | "paired-view",
+  name: "browser-pairing" | "paired-view" | "render-recovery",
 ) {
   const bundle = await build({
     entryPoints: [`e2e/browser/${name}.fixture.tsx`],
