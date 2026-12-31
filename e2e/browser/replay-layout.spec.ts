@@ -2539,6 +2539,107 @@ test("comparison distinguishes recordings with the same session and different ho
   await expectNoWrites(page);
 });
 
+test("comparison keeps the selected frame during alignment and definition composition", async ({
+  page,
+}, info) => {
+  const dialog = await openComparison(page, "en", 3);
+  const compare = dialog.getByRole("button", { name: "Compare frames" });
+  const clear = dialog.getByRole("button", { name: "Clear comparison" });
+  const report = dialog.getByRole("region", { name: "Comparison results" });
+  const alignment = dialog.getByRole("combobox", { name: "Frame alignment" });
+  await alignment.click();
+  await page.getByRole("option", { name: "Byte prefix" }).click();
+  const size = dialog.getByRole("textbox", { name: "Prefix length (bytes)" });
+  await compare.click();
+  await report.getByRole("button", { name: "Inspect frames 3 → 3" }).click();
+  const third = report.getByText("03 08 0A", { exact: true });
+  await expect(third).toBeVisible();
+  await size.press("End");
+  await withComposition(page, async (compose) => {
+    await compose("er");
+    await expect(size).toHaveValue("1er");
+    await dialog.screenshot({ path: info.outputPath("comparison-key.png") });
+    await expect(third).toHaveCount(1);
+    await expect(size).toHaveAttribute("aria-invalid", "false");
+    await expect(alignment).toBeDisabled();
+    await confirmWhilePressed(page, compare, () => compose(""));
+  });
+  await expect(size).toBeFocused();
+  await expect(size).toHaveValue("1");
+  await holdCompositionEnter(page, size);
+  await expect(third).toHaveCount(1);
+  await dialog.getByText("Protocol field definition", { exact: true }).click();
+  const definition = dialog.getByRole("textbox", {
+    name: "Protocol field definition",
+  });
+  const draft = JSON.stringify({
+    version: "1",
+    byteLength: 3,
+    fields: [
+      { id: "unit", kind: "integer", width: 1, order: "big", byteOffset: 0 },
+    ],
+  });
+  await definition.fill(draft);
+  await expect(report).toHaveCount(0);
+  await alignment.click();
+  await page.getByRole("option", { name: "Protocol fields" }).click();
+  const keys = dialog.getByRole("textbox", { name: /Field IDs/ });
+  await keys.fill("unit");
+  await compare.click();
+  await expect(report).toBeVisible();
+  await page.setViewportSize({ width: 420, height: 580 });
+  const ink = dialog.locator(".workbench-json-ink");
+  await expect(ink).toHaveText(draft);
+  for (const input of [keys, definition]) {
+    const original = await input.inputValue();
+    await input.press("Control+End");
+    await withComposition(page, async (compose) => {
+      await compose(" ,");
+      await expect(input).toHaveValue(original + " ,");
+      if (input === definition) await expect(ink).toHaveCount(0);
+      await expect(report).toHaveCount(1);
+      await expect(dialog.getByRole("alert")).toHaveCount(0);
+      await expect(compare).toBeDisabled();
+      await clear.scrollIntoViewIfNeeded();
+      await confirmWhilePressed(page, clear, () => compose(""));
+    });
+    await expect(input).toBeFocused();
+    await expect(input).toHaveValue(original);
+    await expect(report).toHaveCount(1);
+  }
+  await expect(ink).toHaveText(draft);
+  await definition.scrollIntoViewIfNeeded();
+  await dialog.screenshot({
+    path: info.outputPath("comparison-definition.png"),
+  });
+  await definition.press("Control+End");
+  await withComposition(page, async (compose, commit) => {
+    await compose("space");
+    await compare.scrollIntoViewIfNeeded();
+    await confirmWhilePressed(page, compare, () => commit(" "));
+  });
+  await expect(definition).toHaveValue(draft + " ");
+  await expect(report).toHaveCount(0);
+  await compare.click();
+  await expect(report).toBeVisible();
+  await definition.press("Control+End");
+  await withComposition(page, async (compose) => {
+    await compose("yi");
+    await page.evaluate(() => {
+      window.workbenchFixture.deniedReplayReads.push("replay-baseline");
+      window.dispatchEvent(new Event("focus"));
+    });
+    await expect(report).toHaveCount(0);
+    await expect(definition).toBeFocused();
+    await expect(clear).toBeDisabled();
+    await compose("");
+  });
+  await expect(definition).toHaveValue(draft + " ");
+  await expect(clear).toBeEnabled();
+  await expect(compare).toHaveCount(0);
+  await expectNoWrites(page);
+});
+
 test("two recordings compare long frames in synchronized byte pages", async ({
   page,
 }, info) => {
