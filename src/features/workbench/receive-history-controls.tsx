@@ -54,22 +54,17 @@ export function ReceiveHistoryControls({
     ]
       .filter(Boolean)
       .join("\n");
-    const hintId = id + "-trim-" + limit;
     return (
       <SelectItem
         key={limit}
         value={String(limit)}
         textValue={text}
-        aria-describedby={impact ? hintId : undefined}
+        className="*:[span]:last:flex-1"
       >
-        <span className="flex min-w-0 items-baseline gap-x-2 tabular-nums">
-          <span className="min-w-12 shrink-0">{text}</span>
+        <span className="flex w-full min-w-0 flex-wrap items-baseline gap-x-1.5 tabular-nums">
+          <span className="min-w-10 shrink-0">{text}</span>{" "}
           {impact && (
-            <span
-              id={hintId}
-              aria-hidden="true"
-              className="max-w-48 text-xs text-muted-foreground whitespace-pre-line"
-            >
+            <span className="min-w-[min(100%,8rem)] flex-1 text-xs text-muted-foreground whitespace-pre-line">
               {impact}
             </span>
           )}

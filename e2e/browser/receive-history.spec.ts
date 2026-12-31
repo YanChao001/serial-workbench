@@ -33,7 +33,7 @@ function firstVisibleOffset(log: Locator) {
   });
 }
 
-async function choose(page: Page, name: string, value: string) {
+async function choose(page: Page, name: string, value: string | RegExp) {
   await page.getByRole("combobox", { name, exact: true }).click();
   await page.getByRole("option", { name: value, exact: true }).click();
 }
@@ -102,7 +102,7 @@ async function trimToOneRecord(page: Page) {
     exact: true,
   });
   await options.click();
-  await choose(page, en["workbench.historyRecords"], "1");
+  await choose(page, en["workbench.historyRecords"], /^1(?: |$)/);
   await options.click();
 }
 
@@ -570,7 +570,7 @@ test("keeps focused HEX boundaries through window activation and eviction", asyn
   await page.goto("./#/");
   const options = page.getByRole("button", { name: "Display options" });
   await options.click();
-  await choose(page, en["workbench.historyRecords"], "500");
+  await choose(page, en["workbench.historyRecords"], /^500(?: |$)/);
   await options.click();
   await page.getByRole("button", { name: "Open Virtual serial" }).click();
   await expect
@@ -4132,7 +4132,7 @@ for (const sample of [
       exact: true,
     });
     await options.click();
-    await choose(page, words["workbench.historyRecords"], "10");
+    await choose(page, words["workbench.historyRecords"], /^10(?: |$)/);
     await options.click();
     await log.hover();
     await page.mouse.wheel(0, -40);
@@ -4554,16 +4554,23 @@ for (const sample of [
     await usage
       .getByRole("combobox", { name: words["workbench.historyRecords"] })
       .click();
-    const reduce = page.getByRole("option", { name: "100", exact: true });
-    await expect(reduce).toHaveAccessibleDescription(
-      words["workbench.historyTrimCount"].replace("{count}", "1,410"),
+    const reduce = page.getByRole("option", { name: /^100 / });
+    await expect(reduce).toHaveAccessibleName(
+      "100 " + words["workbench.historyTrimCount"].replace("{count}", "1,410"),
     );
     await expect(
       page.getByRole("option", { name: "5,000", exact: true }),
     ).toHaveAccessibleDescription("");
-    await page
-      .getByRole("listbox")
-      .screenshot({ path: info.outputPath("cache-impact.png") });
+    const choices = page.getByRole("listbox");
+    const trimHint = (count: string) =>
+      choices.getByText(
+        words["workbench.historyTrimCount"].replace("{count}", count),
+        { exact: true },
+      );
+    const firstHint = (await trimHint("1,509").boundingBox())!;
+    const lastHint = (await trimHint("486").boundingBox())!;
+    expect(Math.abs(firstHint.x - lastHint.x)).toBeLessThanOrEqual(1);
+    await choices.screenshot({ path: info.outputPath("cache-impact.png") });
     await reduce.press("Escape");
     await expect(usage.getByRole("definition").first()).toHaveText(
       "1,510 / 5,000 · 18,120 B",
@@ -4583,7 +4590,7 @@ for (const sample of [
     await expect(usage.getByRole("definition").first()).toHaveText(
       "1,510 / 5,000 · 18,120 B",
     );
-    await choose(page, words["workbench.historyRecords"], "100");
+    await choose(page, words["workbench.historyRecords"], /^100(?: |$)/);
     await expect(usage.getByRole("definition").first()).toHaveText(
       "100 / 100 · 1,200 B" +
         words["workbench.historyEvicted"] +

@@ -32,30 +32,27 @@ it("identifies the affected layers before a byte limit change and clears the hin
     screen.getByRole("combobox", { name: labels.historyCapacity }),
     { key: "ArrowDown" },
   );
-  const one = await screen.findByRole("option", { name: "1 MiB" });
-  expect(one).toHaveAccessibleDescription(
-    "This session: trim Display records / Source events",
+  const one = await screen.findByRole("option", { name: /^1 MiB / });
+  expect(one).toHaveAccessibleName(
+    "1 MiB This session: trim Display records / Source events",
   );
   expect(
-    screen.getByRole("option", { name: "2 MiB" }),
-  ).toHaveAccessibleDescription("This session: trim Source events");
-  expect(
-    screen.getByRole("option", { name: "4 MiB" }),
-  ).toHaveAccessibleDescription("");
+    screen.getByRole("option", {
+      name: "2 MiB This session: trim Source events",
+    }),
+  ).toBeVisible();
+  expect(screen.getByRole("option", { name: "4 MiB" })).toBeVisible();
   expect(onChange).not.toHaveBeenCalled();
   rerender(renderOptions(false, true));
-  for (const name of ["1 MiB", "2 MiB"]) {
-    expect(screen.getByRole("option", { name })).toHaveAccessibleDescription(
-      "Other sessions affected: 1",
-    );
+  for (const size of ["1 MiB", "2 MiB"]) {
+    expect(
+      screen.getByRole("option", {
+        name: size + " Other sessions affected: 1",
+      }),
+    ).toBeVisible();
   }
-  expect(
-    screen.getByRole("option", { name: "4 MiB" }),
-  ).toHaveAccessibleDescription("");
   rerender(renderOptions(false));
-  expect(
-    screen.getByRole("option", { name: "1 MiB" }),
-  ).toHaveAccessibleDescription("");
+  expect(one).toHaveAccessibleName("1 MiB");
   expect(screen.queryByText(/This session: trim/)).toBeNull();
   fireEvent.click(screen.getByRole("option", { name: "1 MiB" }));
   expect(onChange).toHaveBeenCalledWith({ maxRecords: 1000, maxBytes: MiB });
