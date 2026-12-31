@@ -5,6 +5,7 @@ import { once } from "node:events";
 import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
 import { browser } from "@wdio/globals";
+import { focusMainWindow } from "./settings.mjs";
 
 const execute = promisify(execFile);
 const xdo = async (...args) =>
@@ -111,6 +112,8 @@ async function dropFilesOnX11(binary, selector, paths) {
 }
 
 async function dropFilesOnDesktop(binary, selector, paths) {
+  // macOS 文件源会成为前台应用。先等主窗重新获得焦点，再计算本次落点。
+  if (process.platform === "darwin") await focusMainWindow();
   const point = await viewportPoint(selector);
   const destination =
     process.platform === "darwin"
