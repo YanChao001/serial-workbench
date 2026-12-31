@@ -583,6 +583,100 @@ test("explicit native intent binds exact source and renders the verified result"
 });
 
 for (const narrow of [false, true]) {
+  for (const events of [false, true]) {
+    test(`script template keeps preedit in the editor (${events ? "events" : "codec"}, ${narrow ? "zh" : "en"})`, async ({
+      page,
+    }, info) => {
+      const dialog = await openScript(page, "ready", narrow);
+      const editor = dialog.getByRole("textbox", {
+        name: narrow ? "源码" : "Source code",
+      });
+      const toggle = dialog.getByRole("button", {
+        name: narrow ? "会话事件" : "Session events",
+        exact: true,
+      });
+      if (events) await toggle.click();
+      const action = dialog.getByRole("button", {
+        name: events
+          ? narrow
+            ? "插入事件处理"
+            : "Insert event handlers"
+          : narrow
+            ? "插入片段"
+            : "Frame codec",
+        exact: true,
+      });
+      await editor.focus();
+      const area = dialog.locator(".cm-scroller");
+      const initial = await area.boundingBox();
+      await withComposition(page, async (compose) => {
+        await compose("zhong");
+        await expect(editor).toContainText("zhong");
+        await expect(toggle).toBeDisabled();
+        expect(await area.boundingBox()).toEqual(initial);
+        await action.scrollIntoViewIfNeeded();
+        await page.screenshot({ path: info.outputPath("candidate.png") });
+        await confirmWhilePressed(page, action, async () => {
+          await expect(editor).toBeFocused();
+          await compose("");
+        });
+      });
+      await expect(editor).toBeFocused();
+      await expect(editor).toHaveText("");
+      await expect(toggle).toHaveAttribute("aria-expanded", String(events));
+      await expect(page.getByRole("menu")).toHaveCount(0);
+      await action.press("Enter");
+      if (!events && narrow) {
+        await page.getByRole("menuitem", { name: "帧编解码" }).press("Enter");
+      }
+      await expect(editor).toBeFocused();
+      await editor.press("Control+Home");
+      await expect(editor).toContainText(
+        events ? "serial.followSession(" : "export function encode(",
+      );
+      await editor.press("Control+z");
+      await expect(editor).toHaveText("");
+      await expect(editor).toBeFocused();
+      expect(await submitted(page)).toEqual({ native: [], generic: [] });
+      expect(
+        await page.evaluate(() => window.workbenchFixture.sentBytes),
+      ).toEqual([]);
+    });
+  }
+
+  test(`script snippet replaces only the selected text after preedit (${narrow ? "zh" : "en"})`, async ({
+    page,
+  }) => {
+    const dialog = await openScript(page, "ready", narrow);
+    const editor = dialog.getByRole("textbox", {
+      name: narrow ? "源码" : "Source code",
+    });
+    const action = dialog.getByRole("button", {
+      name: narrow ? "插入片段" : "Log",
+      exact: true,
+    });
+    await editor.fill("// A");
+    await editor.press("Control+End");
+    await withComposition(page, async (compose, commit) => {
+      await compose("zhong");
+      await expect(editor).toHaveText("// Azhong");
+      await confirmWhilePressed(page, action, () => commit("中"));
+    });
+    await expect(editor).toBeFocused();
+    await expect(editor).toHaveText("// A中");
+    await editor.press("Shift+ArrowLeft");
+    await action.click();
+    if (narrow)
+      await page.getByRole("menuitem", { name: "日志", exact: true }).click();
+    await expect(editor).toBeFocused();
+    await expect(editor).toHaveText('// Alog("echo");');
+    await editor.press("Control+z");
+    await expect(editor).toHaveText("// A中");
+    await page.keyboard.insertText("文");
+    await expect(editor).toHaveText("// A文");
+    expect(await submitted(page)).toEqual({ native: [], generic: [] });
+  });
+
   test(`session hooks insert a selected, bounded handler in ${narrow ? "Chinese" : "English"}`, async ({
     page,
   }, info) => {
@@ -615,6 +709,7 @@ for (const narrow of [false, true]) {
     await withComposition(page, async (compose, commit) => {
       await compose("8");
       await expect(start).toHaveValue("38");
+      await expect(toggle).toBeDisabled();
       await insert.hover();
       await confirmWhilePressed(page, insert, async () => {
         await expect(start).toBeFocused();

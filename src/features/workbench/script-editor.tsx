@@ -91,11 +91,13 @@ type Report = { from: number; line: number; column: number };
 function SessionHookControls({
   language,
   disabled,
+  sourceComposing,
   onInsert,
   id,
 }: {
   language: ScriptLanguage;
   disabled: boolean;
+  sourceComposing: boolean;
   onInsert: (text: string) => void;
   id: string;
 }) {
@@ -103,6 +105,8 @@ function SessionHookControls({
   const [open, setOpen] = useState(false);
   const [start, setStart] = useState("1");
   const { input, composing, reset } = useSingleLinePreedit(start, setStart);
+  const editing = sourceComposing || composing;
+  const locked = sourceComposing || disabled;
   const [selected, setSelected] = useState(allSessionHooks);
   const source = open
     ? sessionHooksSource(language, start, selected)
@@ -115,6 +119,8 @@ function SessionHookControls({
         variant="outline"
         aria-expanded={open}
         aria-controls={open ? id : undefined}
+        disabled={editing}
+        {...(editing && keepComposition)}
         onClick={() => {
           reset();
           setOpen(!open);
@@ -125,7 +131,8 @@ function SessionHookControls({
       {open && (
         <fieldset
           id={id}
-          disabled={disabled}
+          disabled={locked}
+          {...(sourceComposing && keepComposition)}
           className="order-last grid min-w-0 basis-full gap-2 rounded-md border p-2 text-sm"
         >
           <legend className="sr-only">{t("scriptEditor.events")}</legend>
@@ -141,7 +148,7 @@ function SessionHookControls({
             ).map((key) => (
               <label key={key} className="flex items-center gap-1.5">
                 <Checkbox
-                  disabled={disabled || key === "onError"}
+                  disabled={locked || key === "onError"}
                   checked={key === "onError" || selected[key]}
                   onCheckedChange={(value) =>
                     setSelected({ ...selected, [key]: value === true })
@@ -166,10 +173,10 @@ function SessionHookControls({
               type="button"
               size="sm"
               variant="outline"
-              disabled={disabled || !source || composing}
+              disabled={locked || !source || composing}
               {...(composing && keepComposition)}
               onClick={() => {
-                if (!composing && source) {
+                if (!locked && !composing && source) {
                   setOpen(false);
                   onInsert(source);
                 }
@@ -567,7 +574,8 @@ export function ScriptEditor({
             <SessionHookControls
               id={id + "-events"}
               language={language}
-              disabled={composing || readOnly || Boolean(source.trim())}
+              disabled={readOnly || Boolean(source.trim())}
+              sourceComposing={composing}
               onInsert={insert}
             />
           </div>
