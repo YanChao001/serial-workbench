@@ -15,8 +15,29 @@ export function FieldDefinitionDetails({
   children?: ReactNode;
 }) {
   const { t } = useI18n();
+  return (
+    <CodeDetails
+      label={summary ?? t("workbench.fields.definition")}
+      format={format}
+      code={() => definition}
+    >
+      {children}
+    </CodeDetails>
+  );
+}
+
+export function CodeDetails({
+  label,
+  format,
+  code,
+  children,
+}: {
+  label: string;
+  format: WorkspaceChartFormat;
+  code: () => string;
+  children?: ReactNode;
+}) {
   const [open, setOpen] = useState(false);
-  const label = summary ?? t("workbench.fields.definition");
   return (
     <details
       className="min-w-0 text-xs wrap-anywhere"
@@ -31,7 +52,7 @@ export function FieldDefinitionDetails({
           <CodeBlock
             aria-label={label}
             language={format === "json" ? "json" : "text"}
-            code={definition}
+            code={code()}
             dir="ltr"
             className="max-h-36 rounded-md bg-muted p-2 select-text whitespace-pre-wrap wrap-anywhere focus-visible:ring-inset [&_.code-token--property]:inline-block [&_.code-token--property]:max-w-full"
           />
