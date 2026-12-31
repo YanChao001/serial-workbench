@@ -92,6 +92,8 @@ export async function openProtocolTransfer(
     language?: "en" | "zh";
     theme?: "light" | "dark";
     watchSessionChanges?: boolean;
+    watchOperations?: boolean;
+    cancelPublished?: boolean;
     transferSource?: SelectedFileResource;
     transferSourceContent?: { bytesBase64: string; fingerprint: string };
     captureTarget?: SelectedFileResource;
@@ -107,12 +109,16 @@ export async function openProtocolTransfer(
   if (options.theme === "dark")
     await expect(page.locator("html")).toHaveClass(/\bdark\b/);
   const chinese = options.language === "zh";
-  const title = chinese ? "文件传输" : "File transfer";
   await page
     .getByRole("button", {
       name: chinese ? /Virtual serial/ : "Open Virtual serial",
     })
     .click();
+  return showProtocolTransfer(page, chinese);
+}
+
+export async function showProtocolTransfer(page: Page, chinese: boolean) {
+  const title = chinese ? "文件传输" : "File transfer";
   await page
     .getByRole("button", { name: chinese ? "工作区菜单" : "Workspace menu" })
     .press("ArrowDown");

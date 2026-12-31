@@ -4,13 +4,15 @@ import { GuardedActionButton } from "./guarded-action-button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { Translate } from "@/i18n/translate";
 import {
-  asciiSend,
   zmodemArmReceive,
   zmodemReceive,
   type FileProtocolProps,
   type useFileProtocolTask,
 } from "./file-protocol-actions";
-import { formatByteSize } from "./metric-format";
+import { formatByteSize, formatSampleTime } from "./metric-format";
+import { parseU64 } from "@/lib/u64";
+import { operationProgress } from "./operation-text";
+import { TransferProgressBar } from "./transfer-progress";
 import { WorkbenchWait } from "./workbench-wait";
 import { OperationActions } from "./operation-actions";
 
@@ -145,25 +147,36 @@ export function FileProtocolForm({
     ? (props.operationText.actions[actionLabel] ?? label)
     : label;
   const external = task.active && !task.fromForm;
+  const statusId = useId();
+  const destinationId = useId();
+  const status = (
+    <div className="flex flex-wrap items-baseline gap-x-2 text-sm">
+      <span className="font-medium">{operationLabel}</span>
+      <FileProtocolStatus task={task} props={props} />
+    </div>
+  );
   return (
     <div
       className="flex h-full min-h-0 flex-col gap-2"
       onKeyDownCapture={guardControlActivation}
     >
       <div className="grid min-h-0 flex-1 content-start gap-2 overflow-y-auto">
-        {external ? (
-          <p className="text-sm wrap-anywhere">{task.operation?.operationId}</p>
+        {external && task.operation ? (
+          <ProtocolActivity
+            operation={task.operation}
+            props={props}
+            id={statusId}
+          >
+            {status}
+          </ProtocolActivity>
         ) : (
           children
         )}
       </div>
       {!external && summary}
       {task.work.error && <p role="alert">{task.work.error}</p>}
-      {showStatus && task.operation && (
-        <div className="flex flex-wrap items-baseline gap-x-2 text-sm">
-          <span className="font-medium">{operationLabel}</span>
-          <FileProtocolStatus task={task} props={props} />
-        </div>
+      {!external && showStatus && task.operation && (
+        <div id={statusId}>{status}</div>
       )}
       {task.picker && task.notice && task.noticeId ? (
         <WorkbenchWait
@@ -188,6 +201,7 @@ export function FileProtocolForm({
       <div className="workbench-tool-footer">
         {props.destination && (
           <p
+            id={destinationId}
             className={`min-w-0 flex-1 text-sm font-medium text-balance break-keep wrap-anywhere ${alternate && !task.active ? "basis-full" : "basis-32"}`}
           >
             {props.destination}
@@ -198,6 +212,9 @@ export function FileProtocolForm({
             task={task}
             props={props}
             label={operationLabel}
+            describedBy={
+              props.destination ? statusId + " " + destinationId : statusId
+            }
           />
         ) : (
           <div className="ml-auto flex flex-wrap justify-end gap-2">
@@ -227,6 +244,62 @@ export function FileProtocolForm({
   );
 }
 
+function ProtocolActivity({
+  operation,
+  props,
+  id,
+  children,
+}: {
+  operation: NonNullable<ProtocolTask["operation"]>;
+  props: FileProtocolProps;
+  id: string;
+  children: ReactNode;
+}) {
+  const { operationText: text, actorId } = props;
+  const { progress, acceptedAt } = operation;
+  const total = parseU64(progress?.total ?? "");
+  const completed = parseU64(progress?.completed ?? "");
+  return (
+    <div className="grid gap-2 text-sm wrap-anywhere">
+      <div id={id} className="grid gap-1">
+        {children}
+        <div className="flex flex-wrap gap-x-3 text-muted-foreground">
+          {actorId && (
+            <span>
+              {actorId === operation.actorId
+                ? text.thisClient
+                : text.otherClient}
+            </span>
+          )}
+          <span>
+            {text.detailFields.accepted}{" "}
+            <time
+              className="tabular-nums"
+              dateTime={acceptedAt}
+              title={acceptedAt}
+            >
+              {formatSampleTime(acceptedAt)}
+            </time>
+          </span>
+        </div>
+      </div>
+      {progress &&
+        total !== undefined &&
+        total > 0n &&
+        completed !== undefined &&
+        completed <= total && (
+          <TransferProgressBar
+            completed={completed}
+            total={total}
+            succeeded={false}
+            label={text.transfer.bar}
+            valueText={operationProgress(progress, text)}
+          />
+        )}
+    </div>
+  );
+}
+
 function FileProtocolStatus({
   task,
   props,
@@ -242,13 +315,13 @@ function FileProtocolStatus({
       : undefined;
   return (
     <div role="status">
-      {text ?? props.operationText.states[operation.state]}
-      {(active || (operation.actionId === asciiSend && !text)) &&
-        operation.progress && (
-          <span className="ml-2 tabular-nums">
-            {formatByteSize(operation.progress.completed)}
-          </span>
-        )}
+      {operation.state !== "cancel_requested" &&
+        (text ?? props.operationText.states[operation.state])}
+      {(active || (!text && !files)) && operation.progress && (
+        <span className="ml-2 tabular-nums">
+          {operationProgress(operation.progress, props.operationText)}
+        </span>
+      )}
       {files && (
         <span className="ml-2">
           {props.t("workbench.ymodem.saved", {
@@ -265,7 +338,9 @@ function FileProtocolCancel({
   task,
   props,
   label,
+  describedBy,
 }: {
+  describedBy: string;
   task: ProtocolTask;
   props: FileProtocolProps;
   label: string;
@@ -276,6 +351,7 @@ function FileProtocolCancel({
   return (
     <OperationActions
       operation={operation}
+      describedBy={describedBy}
       watchActions={host.watchActions}
       labels={{
         operation: label,

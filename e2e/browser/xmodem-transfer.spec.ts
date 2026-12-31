@@ -1,12 +1,148 @@
 /// <reference lib="dom" />
 import { expect, test } from "@playwright/test";
+import type { Operation } from "@serial-workbench/contracts";
+import { operation } from "../../src/features/workbench/test-fixtures";
+import { en } from "../../src/i18n/en";
+import { zhCN } from "../../src/i18n/zh-CN";
 import { publishSessionChange } from "./workbench.fixture";
 import { auditAccessibility } from "./accessibility";
 import {
   checkProtocolInput,
   openProtocolTransfer,
+  showProtocolTransfer,
   transferFile,
 } from "./file-transfer.fixture";
+
+for (const zh of [true, false]) {
+  test(`reopening a running file protocol selects its session task and cancels only that transfer (${zh ? "zh" : "en"})`, async ({
+    page,
+  }, info) => {
+    const t = zh ? zhCN : en;
+    await page.setViewportSize(
+      zh ? { width: 386, height: 500 } : { width: 1180, height: 740 },
+    );
+    const dialog = await openProtocolTransfer(page, {
+      language: zh ? "zh" : "en",
+      theme: zh ? "dark" : "light",
+      watchOperations: true,
+      cancelPublished: true,
+    });
+    const raw = dialog.getByRole("tab", {
+      name: t["workbench.xmodem.raw"],
+      exact: true,
+    });
+    const tab = dialog.getByRole("tab", { name: "XMODEM" });
+    const panel = dialog.getByRole("tabpanel", { name: "XMODEM" });
+    const stop = panel.getByRole("button", {
+      name: t["workbench.cancel"],
+      exact: true,
+    });
+    const hostId = "workbench-gui-host";
+    const id = "internal-00000001-0001-4000-8000-000000000123";
+    const task: Operation = {
+      ...operation(id),
+      executionHostId: hostId,
+      requestId: crypto.randomUUID(),
+      actorId: zh ? "workbench-gui-actor" : "other-window",
+      owner: { kind: "host", id: hostId },
+      actionId: "swb.builtin.file-protocol.xmodem-receive",
+      target: {
+        kind: "session",
+        hostId,
+        id: "session",
+        sessionId: "session",
+        sessionEpoch: "1",
+      },
+      executionMode: "independent",
+      state: "running",
+      progress: { completed: "200", total: "800", unit: "bytes" },
+    };
+    async function publish(...ops: Operation[]) {
+      expect(
+        await page.evaluate(
+          (data) =>
+            window.workbenchFixture.emitPeerOperations(JSON.parse(data)),
+          JSON.stringify(ops),
+        ),
+      ).toBeGreaterThan(0);
+    }
+    const cancellations = () =>
+      page.evaluate(() =>
+        window.workbenchFixture.invocations
+          .filter((call) => call.actionId === "operation.cancel")
+          .map((call) => call.target.id),
+      );
+    await expect(raw).toHaveAttribute("aria-selected", "true");
+    await publish(
+      {
+        ...task,
+        operationId: "old-session",
+        rootOperationId: "old-session",
+        requestId: crypto.randomUUID(),
+        actionId: "swb.builtin.file-protocol.ymodem-send",
+        target: { ...task.target, sessionEpoch: "2" },
+      },
+      task,
+    );
+    await tab.click();
+    await expect(stop).toBeEnabled();
+    await dialog.screenshot({ path: info.outputPath("task.png") });
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await showProtocolTransfer(page, zh);
+    await expect(tab).toHaveAttribute("aria-selected", "true");
+    await expect(panel).not.toContainText(id);
+    const origin = zh
+      ? t["workbench.operation.thisClient"]
+      : t["workbench.operation.otherClient"];
+    await expect(panel).toContainText(origin);
+    await expect(panel).toContainText("200 B / 800 B");
+    await expect(stop).toHaveAccessibleDescription(
+      new RegExp(
+        t["workbench.xmodem.startReceive"] + ".*" + origin + ".*Virtual serial",
+      ),
+    );
+    await expect(stop).toBeInViewport({ ratio: 1 });
+    await raw.click();
+    await publish({
+      ...task,
+      revision: "2",
+      progress: { completed: "400", total: "800", unit: "bytes" },
+    });
+    await expect(
+      dialog.getByText("400 B / 800 B", { exact: true }),
+    ).toBeAttached();
+    await expect(raw).toBeFocused();
+    await expect(raw).toHaveAttribute("aria-selected", "true");
+    await tab.click();
+    await expect(panel.getByRole("progressbar")).toHaveAttribute(
+      "aria-valuetext",
+      "400 B / 800 B",
+    );
+    await dialog.screenshot({ path: info.outputPath("resumed.png") });
+    expect(await cancellations()).toEqual([]);
+    await stop.press("Enter");
+    await expect.poll(cancellations).toEqual([id]);
+    await expect(stop).toBeDisabled();
+    await expect(
+      panel.getByText(t["workbench.operation.cancelRequested"], {
+        exact: true,
+      }),
+    ).toHaveCount(1);
+    await expect(panel).not.toContainText(t["workbench.operation.cancelled"]);
+    await publish({
+      ...task,
+      revision: "4",
+      state: "cancelled",
+      progress: { completed: "400", total: "800", unit: "bytes" },
+    });
+    await expect(panel).toContainText(t["workbench.operation.cancelled"]);
+    await expect(stop).toHaveCount(0);
+    await expect(panel).toContainText("400 B / 800 B");
+    await dialog.screenshot({ path: info.outputPath("stopped.png") });
+    expect(await cancellations()).toEqual([id]);
+  });
+}
 
 test("XMODEM releases a pending save location after write access changes", async ({
   page,

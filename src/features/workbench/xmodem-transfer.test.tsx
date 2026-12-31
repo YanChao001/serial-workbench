@@ -9,7 +9,13 @@ import type { HostContextValue } from "@/providers/host-context";
 import { operationText } from "./operation-text";
 import { operation } from "./test-fixtures";
 import { WorkbenchBeforeLeave } from "./workbench-dialog-exit";
-import { xmodemReceive, xmodemSend } from "./file-protocol-actions";
+import {
+  activeFileProtocol,
+  xmodemReceive,
+  xmodemSend,
+  zmodemArmReceive,
+  verifyReadbackRetry,
+} from "./file-protocol-actions";
 import { allowControlActions } from "./session-controls.test-fixtures";
 import { XmodemTransfer } from "./xmodem-transfer";
 
@@ -22,6 +28,40 @@ const target: Target = {
   sessionId: "session-4",
   sessionEpoch: "19",
 };
+
+it("selects only active file protocols for this session and honors an explicit task", () => {
+  const active: Operation = {
+    ...operation("live"),
+    executionHostId: target.hostId,
+    target,
+    actionId: zmodemArmReceive,
+    state: "running",
+  };
+  const context = { target, operations: [active] };
+  expect(activeFileProtocol(context)).toBe("zmodem");
+  expect(activeFileProtocol(context, "live")).toBe("zmodem");
+  expect(activeFileProtocol(context, "elsewhere")).toBeUndefined();
+  expect(
+    activeFileProtocol({
+      ...context,
+      target: { ...target, sessionEpoch: "20" },
+    }),
+  ).toBeUndefined();
+  expect(
+    activeFileProtocol({
+      ...context,
+      operations: [{ ...active, state: "cancelled" }],
+    }),
+  ).toBeUndefined();
+  expect(
+    activeFileProtocol({
+      ...context,
+      operations: [
+        { ...active, actionId: verifyReadbackRetry, state: "cancel_requested" },
+      ],
+    }),
+  ).toBe("readback");
+});
 
 function fixture(actionId: string) {
   const file: SelectedFileResource = {

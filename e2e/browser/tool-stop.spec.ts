@@ -96,11 +96,11 @@ async function setup(
   await seedWorkbenchFixture(page, {
     language,
     watchOperations: true,
+    cancelPublished: true,
     watchSessionChanges: true,
     automation: {
       action,
       state: "held",
-      cancelPublished: true,
       delayFirstCancellationReply: delay,
       connectionReport: { steps: [{ kind: "open" }] },
     },

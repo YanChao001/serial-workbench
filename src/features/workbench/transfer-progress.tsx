@@ -108,6 +108,38 @@ function useSourceRead(
   return snapshot?.query === query ? snapshot : undefined;
 }
 
+export function TransferProgressBar({
+  completed,
+  total,
+  succeeded,
+  label,
+  valueText,
+}: {
+  completed?: bigint;
+  total?: bigint;
+  succeeded: boolean;
+  label: string;
+  valueText?: string;
+}) {
+  const value =
+    completed === undefined || total === undefined || completed > total
+      ? null
+      : total === 0n
+        ? succeeded
+          ? 1000
+          : 0
+        : Number((completed * 1000n) / total);
+  return (
+    <Progress
+      max={1000}
+      value={value}
+      aria-label={label}
+      aria-valuetext={valueText}
+      className="h-1.5 bg-muted [&>[data-slot=progress-indicator]]:bg-primary"
+    />
+  );
+}
+
 export function TransferProgress(props: {
   operation: Operation;
   labels: TransferProgressLabels;
@@ -159,25 +191,18 @@ function TransferProgressView({
     rate && valid && requested > accepted
       ? ((requested - accepted + rate - 1n) / rate) * 1000n
       : undefined;
-  const value = !valid
-    ? null
-    : requested === 0n
-      ? operation.state === "succeeded"
-        ? 1000
-        : 0
-      : Number((accepted * 1000n) / requested);
   const bytes = (amount?: bigint) => formatByteSize(amount?.toString());
 
   return (
     <div className="grid gap-2">
-      <Progress
-        max={1000}
-        value={value}
-        aria-label={labels.bar}
-        aria-valuetext={
+      <TransferProgressBar
+        completed={valid ? accepted : undefined}
+        total={requested}
+        succeeded={operation.state === "succeeded"}
+        label={labels.bar}
+        valueText={
           valid ? bytes(accepted) + " / " + bytes(requested) : undefined
         }
-        className="h-1.5 bg-muted [&>[data-slot=progress-indicator]]:bg-primary"
       />
       <dl className="workbench-transfer-result">
         <div>
