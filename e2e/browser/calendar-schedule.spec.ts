@@ -634,6 +634,7 @@ test("a completed calendar task can reread its report without another submission
   const retry = dialog.getByRole("button", { name: "Check result again" });
   await expect(retry).toBeVisible();
   await expect(status).not.toContainText("Task status is unconfirmed");
+  await expect(arm).toBeEnabled();
   await expect(
     dialog.getByRole("button", { name: "Stop schedule" }),
   ).toHaveCount(0);
@@ -735,7 +736,16 @@ test("calendar observation failures leave the original task reachable in a short
   const status = dialog.getByRole("status");
   await arm.click();
   await expect(retry).toBeEnabled();
-  await expect(arm).toBeDisabled();
+  await expect(arm).toBeHidden();
+  for (const button of [retry, stop]) {
+    await expect(button).toHaveAccessibleDescription(
+      "Destination Virtual serial · session generation 1",
+    );
+  }
+  const left = (await retry.boundingBox())!;
+  const right = (await stop.boundingBox())!;
+  expect(left.y).toBeCloseTo(right.y, 0);
+  expect(left.x + left.width).toBeLessThanOrEqual(right.x);
   await dialog.screenshot({ path: info.outputPath("calendar-unobserved.png") });
   await expect(dialog.getByText(/Destination Virtual serial/)).toBeInViewport({
     ratio: 1,

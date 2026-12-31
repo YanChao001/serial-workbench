@@ -5,10 +5,7 @@ import {
 } from "@serial-workbench/contracts";
 import { formatHex } from "@serial-workbench/host-client";
 import { isOperationActive } from "@/lib/operation-state";
-import {
-  ScheduleDestination,
-  ScheduleStartButton,
-} from "./schedule-destination";
+import { ScheduleActions, ScheduleDestination } from "./schedule-destination";
 import { ScheduleStatus } from "./schedule-status";
 import {
   guardActionEnter,
@@ -362,6 +359,12 @@ export function RepeatSendTool({
   const changed = (pressInterrupted || run.phase === "changed") && !current;
   const taskId = activeId ?? tracked?.operationId ?? settledId;
   const progress = current?.progress;
+  const destinationId = formId + "-destination";
+  const canRecheck =
+    access &&
+    run.phase === "unobserved" &&
+    tracked &&
+    sameRepeatSend(tracked, access.target);
   const { timing } = prepared;
   const invalidAdvancedTiming =
     timing.startDelayMs === undefined ||
@@ -374,7 +377,7 @@ export function RepeatSendTool({
       onKeyDownCapture={guardControlActivation}
     >
       <ScheduleDestination
-        id={formId + "-destination"}
+        id={destinationId}
         access={access}
         restriction={blocked}
         changed={changed}
@@ -568,47 +571,37 @@ export function RepeatSendTool({
             </p>
           )}
         </ScheduleStatus>
-        <div className="flex min-w-0 flex-wrap justify-end gap-2">
-          <ScheduleStartButton
-            inputs={[draft]}
-            composing={composing}
-            access={access}
-            actionId={actionId}
-            restriction={blocked}
-            destinationId={formId + "-destination"}
-            onInterrupt={() => setPressInterrupted(true)}
-            onClick={() => void start()}
-            disabled={!prepared.params || busy}
-          >
-            {t("repeatSend.start")}
-          </ScheduleStartButton>
-          {access &&
-            run.phase === "unobserved" &&
-            tracked &&
-            sameRepeatSend(tracked, access.target) && (
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={recheck}
-              >
-                {t("commandSequence.retryObservation")}
-              </Button>
-            )}
-          {access?.cancel &&
-            current &&
-            sameRepeatSend(current, access.target) && (
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={cancelling}
-                onClick={() => void cancel()}
-              >
-                {t("repeatSend.cancel")}
-              </Button>
-            )}
-        </div>
+        <ScheduleActions
+          inputs={[draft]}
+          composing={composing}
+          access={access}
+          actionId={actionId}
+          restriction={blocked}
+          destinationId={destinationId}
+          onInterrupt={() => setPressInterrupted(true)}
+          onClick={() => void start()}
+          disabled={!prepared.params}
+          busy={busy}
+          recheck={
+            canRecheck
+              ? {
+                  label: t("commandSequence.retryObservation"),
+                  onClick: recheck,
+                }
+              : undefined
+          }
+          stop={
+            access?.cancel && current && sameRepeatSend(current, access.target)
+              ? {
+                  label: t("repeatSend.cancel"),
+                  onClick: () => void cancel(),
+                  disabled: cancelling,
+                }
+              : undefined
+          }
+        >
+          {t("repeatSend.start")}
+        </ScheduleActions>
       </div>
     </section>
   );
