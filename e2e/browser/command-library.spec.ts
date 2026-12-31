@@ -1207,6 +1207,82 @@ test("opening the group editor ends a move without leaving a hidden target", asy
   ).toBe(0);
 });
 
+for (const change of ["resize", "filter", "blur"] as const) {
+  test(`a ${change} during a command drag cancels the old group drop but allows a fresh move`, async ({
+    page,
+  }, info) => {
+    await page.setViewportSize({ width: 1100, height: 760 });
+    const { entry, dialog } = await mockLibrary(page, { language: "zh" });
+    const draft = page.getByRole("textbox", { name: "发送草稿", exact: true });
+    await draft.fill("AT+STATUS");
+    await entry.click();
+    const button = (name: string) =>
+      dialog.getByRole("button", { name, exact: true });
+    await button("Modem").click();
+    const filter = dialog.getByRole("searchbox");
+    await filter.fill("command 2");
+    const source = button("Command 2");
+    const group = button("Controller");
+    const mark = dialog.locator("[data-command-drop]");
+    await source.hover();
+    await page.mouse.down();
+    async function overGroup() {
+      const box = (await group.boundingBox())!;
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, {
+        steps: 8,
+      });
+    }
+    await overGroup();
+    await expect(mark).toHaveAttribute("data-command-drop", "group");
+    if (change === "resize") {
+      await page.setViewportSize({ width: 980, height: 690 });
+    } else if (change === "blur") {
+      await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+    } else {
+      await filter.fill("command 21");
+      await expect(source).toBeHidden();
+    }
+    await overGroup();
+    await dialog.screenshot({
+      path: info.outputPath("cancel-" + change + ".png"),
+    });
+    await expect.soft(mark).toHaveCount(0, { timeout: 1500 });
+    await page.mouse.up();
+    expect(
+      await page.evaluate(() => ({
+        writes: window.commandLibraryFixture.acceptedWrites,
+        move: window.commandLibraryFixture.lastMove,
+      })),
+    ).toEqual({ writes: 0, move: undefined });
+    await expect(filter).toBeEnabled();
+    await expect(filter).toHaveValue(
+      change === "filter" ? "command 21" : "command 2",
+    );
+    await filter.fill("command 2");
+    await source.hover();
+    await page.mouse.down();
+    await overGroup();
+    await expect(mark).toHaveAttribute("data-command-drop", "group");
+    // 大小写与首尾空格未改变筛选结果，当前拖动仍有效。
+    await filter.fill(" COMMAND 2 ");
+    await page.mouse.up();
+    await letSaveFinish(page, 1);
+    await expect(source).toBeHidden();
+    expect(
+      await page.evaluate(() => window.commandLibraryFixture.lastMove),
+    ).toMatchObject({ kind: "moveCommand", id: "c2", groupId: "g2" });
+    expect(
+      await page.evaluate(() => window.commandLibraryFixture.acceptedWrites),
+    ).toBe(1);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(draft).toHaveValue("AT+STATUS");
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+  });
+}
+
 test("filtered dragging marks only the current row or group and Escape keeps the draft", async ({
   page,
 }, info) => {
