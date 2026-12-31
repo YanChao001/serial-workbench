@@ -123,7 +123,7 @@ export function NodeThemePicker() {
           ref={target}
           aria-label={row.label}
           title={current?.name}
-          className="h-auto min-h-(--control-height) max-w-full py-1 text-left text-balance whitespace-normal *:data-[slot=select-value]:min-w-0"
+          className="h-auto min-h-(--control-height) w-80 max-w-full py-1 text-left text-balance whitespace-normal *:data-[slot=select-value]:min-w-0"
         >
           <SelectValue />
         </SelectTrigger>
