@@ -20,6 +20,7 @@ import {
   keepComposition,
   useDraftFields,
 } from "./use-draft-input";
+import { trackOverflowTabStop } from "@/lib/overflow-tab-stop";
 import type { LocalCredentialIntent } from "@/lib/tauri";
 import type { HostContextValue } from "@/providers/host-context";
 import { useI18n } from "@/providers/i18n";
@@ -340,7 +341,7 @@ export function CredentialSendControl({
       </DialogTrigger>
       <DialogContent
         onKeyDownCapture={guardControlActivation}
-        className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg"
+        className="grid-rows-[auto_minmax(min(3rem,15dvh),1fr)_auto] gap-2 sm:max-w-lg"
       >
         <DialogHeader>
           <DialogTitle>
@@ -352,7 +353,10 @@ export function CredentialSendControl({
                   : "credential.title",
             )}
           </DialogTitle>
-          <DialogDescription className="wrap-anywhere">
+          <DialogDescription
+            ref={trackOverflowTabStop}
+            className="max-h-[22dvh] overflow-y-auto font-medium wrap-anywhere select-text"
+          >
             {confirmation ? (
               t("credential.confirmTarget", {
                 port: confirmation.port,
@@ -373,138 +377,146 @@ export function CredentialSendControl({
             )}
           </DialogDescription>
         </DialogHeader>
-        {confirmation ? (
-          <div className="grid gap-2 text-sm">
-            <div>
-              {t("credential.name")}{" "}
-              <b className="wrap-anywhere">
-                {confirmation.intent.params.credentialRef.referenceId}
-              </b>
-            </div>
-            <div>
-              {t("credential.wait")}{" "}
-              <b className="font-mono">
-                {confirmation.intent.params.writeWaitMs}
-              </b>
-            </div>
-            {recovery && !phase && !failure && (
-              <p role="status" className="text-sm wrap-anywhere">
-                {t(missing ? "credential.notFound" : "credential.lookupHint")}
-              </p>
-            )}
-            {recovery && missing && !phase && !allowRetry && (
-              <p role="alert" className="text-destructive">
-                {t(
-                  !destination
-                    ? "credential.retryBlocked"
-                    : !currentConfirmation
-                      ? "credential.retryStale"
-                      : "credential.recording",
-                )}
-              </p>
-            )}
-            {!recovery && !currentConfirmation && (
-              <p role="alert" className="text-destructive">
-                {t("credential.scopeChanged")}
-              </p>
-            )}
-          </div>
-        ) : (
-          <div className="grid min-w-0 gap-3 text-sm">
-            <CredentialNameField
-              label={t("credential.name")}
-              inputRef={nameInput}
-              {...fields.field("name")}
-              confirmed={name}
-              disabled={!!phase}
-            />
-            {create ? (
-              <div className="grid min-w-0 gap-1">
-                <label htmlFor={`${fieldId}-hex`}>{t("credential.hex")}</label>
-                <Input
-                  ref={secretInput}
-                  id={`${fieldId}-hex`}
-                  type="password"
-                  autoComplete="new-password"
-                  disabled={!!phase}
-                  aria-describedby={fieldId + "-hex-hint"}
-                  aria-invalid={hexState === "invalid" || undefined}
-                  {...draftCompositionEvents(editingHex, (active, text) => {
-                    setEditingHex(active);
-                    if (!active) validateHex(text);
-                  })}
-                  onChange={(event) => {
-                    if (!editingHex) validateHex(event.currentTarget.value);
-                  }}
-                />
-                <p
-                  id={fieldId + "-hex-hint"}
-                  className={
-                    hexState === "invalid"
-                      ? "text-xs text-destructive"
-                      : "text-xs text-muted-foreground"
-                  }
-                >
-                  {t("credential.hexHint")}
-                </p>
+        <div
+          className="app-scroll-dialog-body px-0.5 py-0.5"
+          ref={trackOverflowTabStop}
+        >
+          {confirmation ? (
+            <div className="grid gap-1 text-sm">
+              <div>
+                {t("credential.name")}{" "}
+                <span className="block font-mono break-all select-text">
+                  {confirmation.intent.params.credentialRef.referenceId}
+                </span>
               </div>
-            ) : (
-              <div className="grid items-end gap-3 sm:grid-cols-2">
+              <div>
+                {t("credential.wait")}{" "}
+                <b className="font-mono">
+                  {confirmation.intent.params.writeWaitMs}
+                </b>
+              </div>
+            </div>
+          ) : (
+            <div className="grid min-w-0 gap-3 text-sm">
+              <CredentialNameField
+                label={t("credential.name")}
+                inputRef={nameInput}
+                {...fields.field("name")}
+                confirmed={name}
+                disabled={!!phase}
+              />
+              {create ? (
                 <div className="grid min-w-0 gap-1">
-                  <label htmlFor={`${fieldId}-timeout`}>
-                    {t("credential.wait")}
+                  <label htmlFor={`${fieldId}-hex`}>
+                    {t("credential.hex")}
                   </label>
-                  <SingleTokenInput
-                    id={`${fieldId}-timeout`}
-                    inputMode="numeric"
-                    {...waitInput}
+                  <Input
+                    ref={secretInput}
+                    id={`${fieldId}-hex`}
+                    type="password"
+                    autoComplete="new-password"
                     disabled={!!phase}
-                    aria-invalid={!waitValid || undefined}
-                    aria-describedby={
-                      !waitValid ? fieldId + "-wait-hint" : undefined
-                    }
-                    onValueChange={changeWait}
+                    aria-describedby={fieldId + "-hex-hint"}
+                    aria-invalid={hexState === "invalid" || undefined}
+                    {...draftCompositionEvents(editingHex, (active, text) => {
+                      setEditingHex(active);
+                      if (!active) validateHex(text);
+                    })}
+                    onChange={(event) => {
+                      if (!editingHex) validateHex(event.currentTarget.value);
+                    }}
                   />
-                  {!waitValid && (
-                    <p
-                      id={fieldId + "-wait-hint"}
-                      role="alert"
-                      className="text-xs text-destructive"
-                    >
-                      {t("credential.waitHint", {
-                        max: commandSequenceMaxWriteWaitMs,
-                      })}
-                    </p>
-                  )}
+                  <p
+                    id={fieldId + "-hex-hint"}
+                    className={
+                      hexState === "invalid"
+                        ? "text-xs text-destructive"
+                        : "text-xs text-muted-foreground"
+                    }
+                  >
+                    {t("credential.hexHint")}
+                  </p>
                 </div>
-                <Button
-                  type="button"
-                  variant="outline"
-                  {...protect}
-                  disabled={composing || !destination || !!phase}
-                  onClick={() => {
-                    setNotice("");
-                    setFailure("");
-                    setCreate(true);
-                  }}
-                >
-                  {t("credential.create")}
-                </Button>
-              </div>
-            )}
-          </div>
-        )}
-        {status && (
-          <p role="status" className="text-sm wrap-anywhere">
-            {status}
-          </p>
-        )}
-        {failure && (
-          <p role="alert" className="text-sm wrap-anywhere text-destructive">
-            {failure}
-          </p>
-        )}
-        <DialogFooter className="flex-row flex-wrap justify-end">
+              ) : (
+                <div className="grid items-end gap-3 sm:grid-cols-2">
+                  <div className="grid min-w-0 gap-1">
+                    <label htmlFor={`${fieldId}-timeout`}>
+                      {t("credential.wait")}
+                    </label>
+                    <SingleTokenInput
+                      id={`${fieldId}-timeout`}
+                      inputMode="numeric"
+                      {...waitInput}
+                      disabled={!!phase}
+                      aria-invalid={!waitValid || undefined}
+                      aria-describedby={
+                        !waitValid ? fieldId + "-wait-hint" : undefined
+                      }
+                      onValueChange={changeWait}
+                    />
+                    {!waitValid && (
+                      <p
+                        id={fieldId + "-wait-hint"}
+                        role="alert"
+                        className="text-xs text-destructive"
+                      >
+                        {t("credential.waitHint", {
+                          max: commandSequenceMaxWriteWaitMs,
+                        })}
+                      </p>
+                    )}
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    {...protect}
+                    disabled={composing || !destination || !!phase}
+                    onClick={() => {
+                      setNotice("");
+                      setFailure("");
+                      setCreate(true);
+                    }}
+                  >
+                    {t("credential.create")}
+                  </Button>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+        <DialogFooter className="flex-row flex-wrap justify-end [&>p]:basis-full">
+          {recovery && !phase && !failure && (!missing || allowRetry) && (
+            <p role="status" className="text-sm wrap-anywhere">
+              {t(missing ? "credential.notFound" : "credential.lookupHint")}
+            </p>
+          )}
+          {recovery && missing && !phase && !allowRetry && (
+            <p role="alert" className="text-destructive">
+              {t(
+                !destination
+                  ? "credential.retryBlocked"
+                  : !currentConfirmation
+                    ? "credential.retryStale"
+                    : "credential.recording",
+              )}
+            </p>
+          )}
+          {confirmation && !recovery && !currentConfirmation && (
+            <p role="alert" className="text-destructive">
+              {t("credential.scopeChanged")}
+            </p>
+          )}
+
+          {status && (
+            <p role="status" className="text-sm wrap-anywhere">
+              {status}
+            </p>
+          )}
+          {failure && (
+            <p role="alert" className="text-sm wrap-anywhere text-destructive">
+              {failure}
+            </p>
+          )}
           {composing && (
             <span
               role="status"
@@ -535,7 +547,6 @@ export function CredentialSendControl({
                 <>
                   <Button
                     type="button"
-                    variant={missing ? "outline" : "default"}
                     disabled={!!phase}
                     onClick={() => void send("lookup")}
                   >
@@ -543,6 +554,7 @@ export function CredentialSendControl({
                   </Button>
                   {missing && (
                     <GuardedActionButton
+                      variant="outline"
                       scope={String(allowRetry)}
                       focusTargetId={fieldId + "-back"}
                       disabled={!allowRetry || !!phase}

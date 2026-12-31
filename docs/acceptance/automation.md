@@ -378,6 +378,8 @@ recorded_send_2                   recorded_send_2
 
 ### 系统密钥槽的录制和重绑
 
+[#1880](https://github.com/YanChao001/serial-workbench/pull/1880) 用 [short direct credential receipt](../../e2e/browser/credential-send.spec.ts) 在 380 × 320 中英文窗口核对原设备、会话代次和 64 字符模拟引用。查询未果后，按住重试再切到只读，松手回到「稍后查看」。只显示限写原因和查询提示。Esc 关闭后重开须重新查询。两次查询合计一次模拟提交和一次模拟写入。
+
 [#1865](https://github.com/YanChao001/serial-workbench/pull/1865) 用 `credential fields preserve` 在模拟对端核对跨行名称和时限。选词时按住复核、创建或保存，再确认或取消输入，松手不转页、不存储、不写入，编辑框保留焦点。重新复核才显示确认后的名称。用 `requires both file` 在深浅色窗口核对同一名称框，命令序列取消选词保留引用与文件绑定。仅使用模拟数据。
 
 [#1709](https://github.com/YanChao001/serial-workbench/pull/1709) [模拟直发](../../e2e/browser/credential-send.spec.ts)先复现写入后丢回执，返回再确认产生两次写入。修正后，420 × 530 中文深色窗口用「稍后查看」和 Esc 退出再开，错配回执不显示重试。只读时查无记录禁用重试，随后成功查回，原端口仍可见。三次查询、一次提交、一次写入。445 × 570 英文浅色窗口模拟写入前断连，录制中不可重试。结束录制后须重新查询，明确重试沿用同一请求，首次写入发生在重试后。

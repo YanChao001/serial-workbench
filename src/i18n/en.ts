@@ -4147,11 +4147,11 @@ export const en = {
     "No receipt found yet. Retrying will send the credential if the original request was not accepted.",
   "credential.writeBlocked": "Credential sending unavailable",
   "credential.retryBlocked":
-    "This port does not allow a retry. You can still check the receipt.",
+    "No receipt found. This port does not allow a retry. You can still check the receipt.",
   "credential.retryStale":
-    "The session or configuration changed. Verify the device state before closing and reopening this session to send again.",
+    "No receipt found. The session or configuration changed. Check the device before reopening the session to send again.",
   "credential.recording":
-    "Stop recording before retrying. You can still check the receipt.",
+    "No receipt found. Stop recording before retrying. You can still check the receipt.",
   "credential.admissionUnconfirmed":
     "Acceptance is uncertain. Checking the receipt will not send the credential.",
   "credential.missing": "No credential with that name exists on this Host.",
