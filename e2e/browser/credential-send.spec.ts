@@ -691,6 +691,162 @@ test("Chinese narrow credential receipt lookup never retries a missing request i
   ).toHaveValue("demo");
 });
 
+for (const language of ["en", "zh"] as const)
+  test(`short sequence review keeps the target, warning and back in view (${language})`, async ({
+    page,
+  }, info) => {
+    const label = (en: string, zh: string) => (language === "en" ? en : zh);
+    const action = builtinAutomation.contributes.actions.find(
+      ({ actionId }) => actionId === "swb.builtin.automation.sequence",
+    );
+    if (!validateActionSpec(action))
+      throw new Error("Missing signed command-sequence action");
+    const hostId = "workbench-gui-host";
+    await page.setViewportSize({ width: 380, height: 350 });
+    await seedWorkbenchFixture(page, {
+      language,
+      theme: language === "en" ? "light" : "dark",
+      automation: { action, state: "ready" },
+      loseFirstCredentialReply: true,
+      device: {
+        deviceId: "test",
+        hostId,
+        systemName: "COM4",
+        fingerprint: { transport: "serial", evidence: "unreliable" },
+        capabilities: session().capabilities,
+      },
+    });
+    await page.goto("./#/");
+    await page
+      .getByRole("button", {
+        name: label("Open COM4", "打开 COM4"),
+        exact: true,
+      })
+      .click();
+    const names = Array.from(
+      { length: 5 },
+      (_, i) => "fixture-reference-" + "x".repeat(36) + "-" + i,
+    );
+    await page.evaluate(
+      ({ names, hostId }) => {
+        for (const name of names)
+          window.workbenchFixture.credentialSaves.push({
+            name,
+            hostId,
+            bytes: 1,
+          });
+      },
+      { names, hostId },
+    );
+    await page
+      .getByRole("button", {
+        name: label("Workspace menu", "工作区菜单"),
+        exact: true,
+      })
+      .press("ArrowDown");
+    const title = label("Command sequence", "命令序列");
+    await page.getByRole("menuitem", { name: title, exact: true }).click();
+    const sequence = page.getByRole("dialog", { name: title, exact: true });
+    const editor = sequence.getByRole("textbox", {
+      name: label("Sequence definition (JSON)", "序列定义（JSON）"),
+    });
+    const definition = JSON.stringify({
+      version: 3,
+      steps: [
+        ...names.map((_, i) => ({
+          kind: "credential",
+          input: "slot" + i,
+          writeWaitMs: 500,
+        })),
+        { kind: "send", hex: "B7" },
+      ],
+    });
+    await editor.fill(definition);
+    for (const [i, name] of names.entries())
+      await sequence
+        .getByRole("textbox", {
+          name: label(
+            "Local credential name for slot" + i,
+            "slot" + i + " 的本机凭据名称",
+          ),
+        })
+        .fill(name);
+    const review = sequence.getByRole("button", {
+      name: label("Review credential run…", "核对凭据序列…"),
+    });
+    await review.click();
+    const target = page.getByText(
+      label("COM4 · session 1", "COM4 · 会话代次 1"),
+      { exact: true },
+    );
+    const dialog = page.getByRole("dialog").filter({ has: target });
+    const back = dialog.getByRole("button", {
+      name: label("Back", "返回"),
+      exact: true,
+    });
+    const run = dialog.getByRole("button", {
+      name: label("Confirm credential sequence", "确认运行凭据序列"),
+    });
+    await expect(back).toBeFocused();
+    const references = dialog.getByRole("definition");
+    await expect(references).toHaveText(names);
+    await references.last().scrollIntoViewIfNeeded();
+    await dialog.screenshot({ path: info.outputPath("references.png") });
+    for (const item of [target, back, run])
+      await expect(item).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press("Escape");
+    await expect(review).toBeFocused();
+    expect(
+      await page.evaluate(() => window.workbenchFixture.credentialSequences),
+    ).toEqual([]);
+    await review.press("Enter");
+    await expect(back).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(run).toBeFocused();
+    await run.press("Enter");
+    const receipt = label("Check previous run receipt", "查询上次运行回执");
+    await dialog.getByRole("button", { name: receipt }).click();
+    const retry = dialog.getByRole("button", {
+      name: label("Retry original request", "重试原请求"),
+    });
+    await expect(retry).toBeEnabled();
+    await expect(back).toBeFocused();
+    const summary = dialog.getByText(
+      label("Original sequence preview", "原序列预览"),
+    );
+    await summary.press("Enter");
+    await dialog.getByText("B7", { exact: true }).scrollIntoViewIfNeeded();
+    await dialog.screenshot({ path: info.outputPath("preview.png") });
+    for (const item of [target, dialog.getByRole("alert"), back, retry])
+      await expect(item).toBeInViewport({ ratio: 1 });
+    await auditAccessibility(page, info, "sequence-retry");
+    await back.focus();
+    await page.keyboard.press("Tab");
+    await expect(retry).toBeFocused();
+    const positions = await Promise.all([
+      back.boundingBox(),
+      retry.boundingBox(),
+    ]);
+    const [left, right] = positions;
+    expect(
+      left &&
+        right &&
+        left.x + left.width <= right.x &&
+        Math.abs(left.y - right.y) <= 1,
+    ).toBe(true);
+    await page.keyboard.press("Shift+Tab");
+    await expect(back).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(sequence.getByRole("button", { name: receipt })).toBeFocused();
+    await expect(editor).toHaveValue(definition);
+    expect(
+      await page.evaluate(() => [
+        window.workbenchFixture.credentialSequences.length,
+        window.workbenchFixture.credentialSequenceWrites.length,
+      ]),
+    ).toEqual([1, 1]);
+  });
+
 for (const receipt of ["available", "missing"] as const)
   test(`requires both file and credential bindings and recovers the same confirmed sequence (${receipt})`, async ({
     page,
