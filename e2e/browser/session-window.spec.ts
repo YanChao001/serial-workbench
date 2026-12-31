@@ -725,7 +725,7 @@ for (const mode of ["menu", "stale", "left", "right"] as const) {
         const x = box.x + box.width / 2;
         const y = box.y + box.height / 2;
         const outside = mode === "left" ? -20 : width + 20;
-        for (const end of ["escape", "blur", "palette", "release"]) {
+        for (const end of ["escape", "blur", "palette", "resize", "release"]) {
           const cancel = end !== "release";
           await page.mouse.move(x, y);
           await page.mouse.down();
@@ -737,6 +737,15 @@ for (const mode of ["menu", "stale", "left", "right"] as const) {
                 .getByRole("dialog", { name: "Quick actions" })
                 .getByRole("combobox"),
             ).toBeFocused();
+          } else if (end === "resize") {
+            const height = await page.evaluate(() => window.innerHeight);
+            await page.setViewportSize({ width: width - 12, height });
+            await page.evaluate(
+              () =>
+                new Promise<void>((resolve) =>
+                  requestAnimationFrame(() => resolve()),
+                ),
+            );
           } else if (end === "blur") {
             await page.evaluate(() => window.dispatchEvent(new Event("blur")));
           } else if (cancel) {

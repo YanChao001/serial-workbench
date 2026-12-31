@@ -1,8 +1,8 @@
 import type { KeyboardEvent, RefObject } from "react";
 import { isInitialShortcutPress } from "./shortcuts";
 
-// 在文档分派退出全屏等命令之前，只让本次拖动消费独立按下的 Esc。
-export function listenForDragEscape(
+// 失焦或窗口尺寸变化会使原落点失效。独立 Esc 只取消拖动，先于退出全屏等命令。
+export function listenForDragCancellation(
   drag: RefObject<unknown>,
   cancel: () => void,
 ) {
@@ -18,7 +18,13 @@ export function listenForDragEscape(
     cancel();
   }
   window.addEventListener("keydown", escape, true);
-  return () => window.removeEventListener("keydown", escape, true);
+  window.addEventListener("blur", cancel);
+  window.addEventListener("resize", cancel);
+  return () => {
+    window.removeEventListener("keydown", escape, true);
+    window.removeEventListener("blur", cancel);
+    window.removeEventListener("resize", cancel);
+  };
 }
 
 // 指针仍在决定落点时，不让键盘同时触发同一控件。空格可能在松键时才合成点击。

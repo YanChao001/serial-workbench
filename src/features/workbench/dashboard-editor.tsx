@@ -7,7 +7,7 @@ import type {
 import {
   guardActionEnter,
   guardDragKey,
-  listenForDragEscape,
+  listenForDragCancellation,
 } from "@/commands/guard-action-enter";
 import { ChartConfirmation, ChartEditDialog } from "./chart-edit-dialog";
 import { Button } from "@/components/ui/button";
@@ -238,11 +238,9 @@ function PageEditor({
   }
   const [over, setOver] = useState<number>();
   useLayoutEffect(() => {
-    const stopEscape = listenForDragEscape(drag, cancelDrag);
-    window.addEventListener("blur", cancelDrag);
+    const stopListening = listenForDragCancellation(drag, cancelDrag);
     return () => {
-      stopEscape();
-      window.removeEventListener("blur", cancelDrag);
+      stopListening();
       cancelDrag();
     };
   }, [page, disabled]);
