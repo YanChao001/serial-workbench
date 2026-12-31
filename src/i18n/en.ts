@@ -4190,7 +4190,7 @@ export const en = {
     "Enter HEX for each reference. The sequence file keeps only the references.",
   "commandSequence.inputsInvalid": "Check HEX and sequence limits at {path}.",
   "commandSequence.chooseInputFileFor": "Choose file for {name}",
-  "commandSequence.inputFileBound": "Bound {bytes} bytes from a file.",
+  "commandSequence.inputFileBound": "Bound {bytes} B from a file.",
   "commandSequence.inputFileSize":
     "Input not bound. Choose a file between 1 and {max} bytes or edit the HEX value.",
   "commandSequence.inputFileRead":

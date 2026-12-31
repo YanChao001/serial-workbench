@@ -19,6 +19,7 @@ import { isOperationActive } from "@/lib/operation-state";
 import {
   keepComposition,
   useDraftInput,
+  useDraftFields,
   useDraftPreedit,
 } from "./use-draft-input";
 import { useFileActionFocus } from "./use-file-action-focus";
@@ -351,6 +352,7 @@ export function CommandSequenceTool({
   activeDefinition.current = definition;
 
   function resetInputBindings() {
+    inputDraft.reset();
     inputSelection.current = undefined;
     sequenceSelection.current = undefined;
     setSequenceFileError(undefined);
@@ -364,7 +366,7 @@ export function CommandSequenceTool({
     onDraftChange((previous) => ({ ...previous, definition: value }));
   };
   const {
-    composing,
+    composing: editingDefinition,
     input: definitionInput,
     reset: resetPreedit,
   } = useDraftPreedit(definition, setDefinition);
@@ -445,6 +447,12 @@ export function CommandSequenceTool({
   );
   const values =
     provided?.definition === definition ? provided.values : undefined;
+  const inputDraft = useDraftFields<string>(
+    (name) => values?.get(name)?.hex ?? "",
+    (name, hex) => setInputValue(name, { hex }),
+  );
+  const composing = editingDefinition || inputDraft.composing;
+  const protect = composing && keepComposition;
   const requiredFiles = useMemo(() => {
     const files = new Map<string, bigint>();
     for (const step of plan ?? []) {
@@ -610,7 +618,7 @@ export function CommandSequenceTool({
   useUnsavedWork({
     id,
     label: t("commandSequence.definition"),
-    dirty: composing || definition !== saved,
+    dirty: editingDefinition || definition !== saved,
     retainAfterUnmount: false,
     discard: () => {
       resetPreedit();
@@ -872,7 +880,7 @@ export function CommandSequenceTool({
   }
 
   function chooseInputFile(name: string) {
-    if (busy || fileRequest.current || command.current) return;
+    if (composing || busy || fileRequest.current || command.current) return;
     inputSelection.current = { name, definition };
     inputFile.current?.click();
   }
@@ -883,6 +891,7 @@ export function CommandSequenceTool({
     if (
       !selection ||
       selection.definition !== definition ||
+      composing ||
       !signal ||
       signal.aborted ||
       busy ||
@@ -970,6 +979,7 @@ export function CommandSequenceTool({
     if (
       !access ||
       !canChooseSequenceFile ||
+      composing ||
       !signal ||
       signal.aborted ||
       busy ||
@@ -1020,7 +1030,8 @@ export function CommandSequenceTool({
 
   async function open(file: File) {
     const signal = lifetime.current?.signal;
-    if (!signal || busy || fileRequest.current || command.current) return;
+    if (!signal || composing || busy || fileRequest.current || command.current)
+      return;
     triggerRef.current = document.getElementById(id + "-open");
     setFileIssue(undefined);
     if (!/\.json$/i.test(file.name) || file.size > commandSequenceMaxBytes) {
@@ -1175,7 +1186,7 @@ export function CommandSequenceTool({
                 type="button"
                 variant="outline"
                 size="sm"
-                {...(composing && keepComposition)}
+                {...protect}
                 disabled={busy || composing}
                 id={id + "-open"}
                 aria-describedby={
@@ -1189,7 +1200,7 @@ export function CommandSequenceTool({
                 type="button"
                 variant="outline"
                 size="sm"
-                {...(composing && keepComposition)}
+                {...protect}
                 disabled={busy || composing || !plan}
                 id={id + "-save"}
                 aria-describedby={
@@ -1205,7 +1216,7 @@ export function CommandSequenceTool({
                 type="button"
                 variant="ghost"
                 size="sm"
-                {...(composing && keepComposition)}
+                {...protect}
                 disabled={busy || composing}
                 onClick={() =>
                   void replaceDefinition(() => setDefinition(example))
@@ -1271,7 +1282,7 @@ export function CommandSequenceTool({
                         <AutomationHexInput
                           masked
                           label={name}
-                          value={value?.hex ?? ""}
+                          {...inputDraft.field(name)}
                           error={value?.error}
                           sourceError={
                             fileError === "size"
@@ -1283,13 +1294,13 @@ export function CommandSequenceTool({
                                 : undefined
                           }
                           disabled={busy}
-                          onChange={(hex) => setInputValue(name, { hex })}
                         >
                           <Button
                             type="button"
                             variant="outline"
                             size="sm"
-                            aria-disabled={busy || undefined}
+                            {...protect}
+                            aria-disabled={busy || composing}
                             aria-label={t(
                               "commandSequence.chooseInputFileFor",
                               {
@@ -1344,6 +1355,7 @@ export function CommandSequenceTool({
                       if (
                         !file ||
                         !selection ||
+                        composing ||
                         selection.definition !== activeDefinition.current ||
                         command.current
                       )
@@ -1370,10 +1382,12 @@ export function CommandSequenceTool({
                                 name,
                               },
                             )}
-                            aria-disabled={busy}
+                            {...protect}
+                            aria-disabled={busy || composing}
                             onClick={(event) => {
                               if (
                                 busy ||
+                                composing ||
                                 fileRequest.current ||
                                 command.current
                               )
@@ -1393,7 +1407,10 @@ export function CommandSequenceTool({
                           type="button"
                           variant="outline"
                           size="sm"
-                          aria-disabled={!canChooseSequenceFile || busy}
+                          {...protect}
+                          aria-disabled={
+                            !canChooseSequenceFile || busy || composing
+                          }
                           aria-label={t("commandSequence.bindSequenceFile", {
                             name,
                           })}
@@ -1517,7 +1534,11 @@ export function CommandSequenceTool({
         )}
       </div>
       <div className="workbench-tool-footer">
-        <ScheduleStatus statusRef={statusField} changed={changed}>
+        <ScheduleStatus
+          composing={composing}
+          statusRef={statusField}
+          changed={changed}
+        >
           {stopState?.failure && (
             <p role="alert" className="text-destructive">
               {stopState.failure}
@@ -1612,7 +1633,7 @@ export function CommandSequenceTool({
               type="button"
               ref={startButton}
               size="sm"
-              {...(composing && keepComposition)}
+              {...protect}
               disabled={!actionId || busy || composing}
               onClick={() => {
                 if (access && packet) {

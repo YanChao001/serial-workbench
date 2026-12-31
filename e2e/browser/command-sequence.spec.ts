@@ -527,6 +527,74 @@ test("a long file step exports its range and runs only after a file is rebound",
   ]);
 });
 
+test("masked sequence input keeps its binding until committed and requires a new run press", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 440, height: 690 });
+  await seedWorkbenchFixture(page, { automation: { action, state: "ready" } });
+  await selectSerial(page);
+  const dialog = await openSequence(page);
+  const definition = {
+    version: 1,
+    variables: { payload: null },
+    steps: [{ kind: "send", hex: "$" + "{payload}" }],
+  };
+  await dialog
+    .getByRole("textbox", { name: "Sequence definition (JSON)" })
+    .fill(JSON.stringify(definition));
+  const run = dialog.getByRole("button", { name: "Run sequence" });
+  const field = dialog.getByLabel("payload", { exact: true });
+  const choose = dialog.getByRole("button", {
+    name: "Choose file for payload",
+  });
+  const picker = page.waitForEvent("filechooser");
+  await choose.click();
+  await (
+    await picker
+  ).setFiles({
+    name: "input.bin",
+    mimeType: "application/octet-stream",
+    buffer: Buffer.from([0xaa]),
+  });
+  const bound = dialog.getByText("Bound 1 B from a file.");
+  await expect(bound).toBeVisible();
+  await expect(field).toHaveValue("AA");
+  const calls = () =>
+    page.evaluate(
+      (id) =>
+        window.workbenchFixture.invocations.filter((c) => c.actionId === id),
+      builtinCommandSequenceAction,
+    );
+  let pickers = 0;
+  page.on("filechooser", () => {
+    pickers++;
+  });
+  await field.press("End");
+  await withComposition(page, async (compose, commit) => {
+    await compose(" BB");
+    await expect(field).toHaveValue("AA BB");
+    await choose.scrollIntoViewIfNeeded();
+    await dialog.screenshot({ path: info.outputPath("sequence-masked.png") });
+    await expect(run).toBeDisabled();
+    await expect(bound).toBeVisible();
+    await confirmWhilePressed(page, choose, () => compose(""));
+    await expect(field).toBeFocused();
+    await expect(field).toHaveValue("AA");
+    await expect(bound).toBeVisible();
+    expect(pickers).toBe(0);
+    await compose(" DD");
+    await confirmWhilePressed(page, run, () => commit(" CC"));
+  });
+  await expect(field).toHaveValue("AA CC");
+  await expect(bound).toHaveCount(0);
+  expect(await calls()).toHaveLength(0);
+  await run.click();
+  await expect.poll(calls).toHaveLength(1);
+  expect((await calls())[0]?.params.definition).toBe(
+    JSON.stringify({ ...definition, variables: { payload: "AA CC" } }),
+  );
+});
+
 test("a failed binary replacement blocks old bytes until that input is repaired", async ({
   page,
 }, info) => {
@@ -588,7 +656,16 @@ test("a failed binary replacement blocks old bytes until that input is repaired"
   await expect(run).toBeDisabled({ timeout: 1200 });
   await expect(payload).toHaveValue("AA");
   await expect(payload).toHaveAccessibleDescription(/1 and .* bytes/);
-  await expect(dialog.getByText(/Bound .* bytes from a file/)).toHaveCount(0);
+  await expect(dialog.getByText(/Bound .* B from a file/)).toHaveCount(0);
+  await payload.press("End");
+  await withComposition(page, async (compose) => {
+    await compose(" BB");
+    await expect(payload).toHaveAccessibleDescription(/1 and .* bytes/);
+    await compose("");
+  });
+  await expect(payload).toHaveValue("AA");
+  await expect(payload).toHaveAccessibleDescription(/1 and .* bytes/);
+  await expect(run).toBeDisabled();
   await tail.fill("BC");
   await expect(run).toBeDisabled();
   await page.evaluate(() => {
