@@ -221,7 +221,7 @@
 | P2     | 文件传输 → 固件 → 选择固件                         | [#1510](https://github.com/YanChao001/serial-workbench/pull/1510) 替换等待时失焦，失败只给通用提示与错误码。三个入口共用等待状态和[重选提示](./acceptance/firmware.md#工作台烧录配方发现与确认auto-18xfer-07)，区分文件访问、窗口权限和主机不符。                                                                                                         |
 | P1     | 文件传输 → 固件 → 交接和回执                       | [#1511](https://github.com/YanChao001/serial-workbench/pull/1511) 工具与交还先后失败时，回执缺少第二个错误。分列[校验、交还和会话身份](./acceptance/firmware.md#工作台烧录配方发现与确认auto-18xfer-07)。已启动工具但取消前未完成校验时提醒核对设备。                                                                                                     |
 | P2     | 故障定位与插件 → 固件崩溃解码                      | [#1512](https://github.com/YanChao001/serial-workbench/pull/1512) 长按 Enter 反复切换记录来源，结果滚动遮住输入。共用按键保护，只滚动到首条反馈，调整路径与行号排版。已查[文件、粘贴、摘要不符与 ESP 回溯](./acceptance/firmware.md#离线固件解码diag-07)。                                                                                                |
-| P0     | 工作台 → 运行脚本 → 确认、单步与继续               | [#1513](https://github.com/YanChao001/serial-workbench/pull/1513) [长按保护](./acceptance/automation.md#用户脚本调试auto-03)，松开前零取消，重新按下只停止一次。[#1878](https://github.com/YanChao001/serial-workbench/pull/1878) 矮窗展开源码保留目标和返回操作。                                                                                        |
+| P0     | 工作台 → 运行脚本 → 确认、单步与继续               | [#1513](https://github.com/YanChao001/serial-workbench/pull/1513) [长按与矮窗确认](./acceptance/automation.md#用户脚本调试auto-03)。[#1903](https://github.com/YanChao001/serial-workbench/pull/1903) 暂停版本或可用性变化时撤销旧按压。                                                                                                                  |
 | P0     | 工作台 → 运行脚本 → 会话重连                       | [#1514](https://github.com/YanChao001/serial-workbench/pull/1514) 同一会话换代会丢源码，确认只显示端口名。保留同设备会话的草稿与未保存登记，[重开后重新核对主机、会话和代次](./acceptance/automation.md#用户脚本运行auto-01)。                                                                                                                            |
 | P1     | 工作台 → 运行脚本 → 编辑器与输出                   | [#1515](https://github.com/YanChao001/serial-workbench/pull/1515) 编辑区与底栏。[#1807](https://github.com/YanChao001/serial-workbench/pull/1807) 重读保留选区。[#1833](https://github.com/YanChao001/serial-workbench/pull/1833) 选词隔离运行与调试。[#1850](https://github.com/YanChao001/serial-workbench/pull/1850) 模板插入与选区。已验 20 位序号。  |
 | P0     | 工作台 → 运行脚本 → 断点与变量                     | [#1516](https://github.com/YanChao001/serial-workbench/pull/1516) 隔离[移焦前的续键](./acceptance/automation.md#用户脚本调试auto-03)，移除监视项后归焦。[#1852](https://github.com/YanChao001/serial-workbench/pull/1852) 选词时按断点、行号或语言框保留输入位置。                                                                                        |
@@ -673,7 +673,8 @@
 | 设置／系统状态、恢复与更新 | P1 | 关于 → 前端依赖许可 | 通过键盘加载下一页，核对新增条目的可见性、展开原文与末页焦点 | 已验 |
 | 工作台／协议候选与草案 | P1 | 协议分帧或回放字段图 → 协议学习模式 | 窄窗对比不同长度的样本，核对切换候选、定位原始字节和返回时的焦点与草案 | 已验 |
 | 工作台／协议候选与草案 | P1 | 协议分帧或回放字段图 → 协议学习模式 | 重复添加同一回放区间或更改帧长，核对勾选、结果、草案与满额时的可用操作 | 已验 |
-| 工作台／脚本编辑与调试 | P0 | 工作台 → 运行脚本 → 确认、单步与继续 | 按住单步或继续时更换暂停快照，检查松开后是否误操作新暂停点及重新按下的目标 | 待审 |
+| 工作台／脚本编辑与调试 | P0 | 工作台 → 运行脚本 → 确认、单步与继续 | 按住单步或继续时更换暂停快照，检查松开后是否误操作新暂停点及重新按下的目标 | 已验 |
+| 工作台／文件传输 | P0 | 文件传输 → 原始文件选取与拖放 | 按住发送时替换同名文件或编辑字节范围，核对松开后零误发和再次确认的文件与范围 | 待审 |
 | 工作台／分帧与协议定义 | P1 | 协议字段 → 总线负载 | 窄窗选择帧率后明细首屏看不到帧率列，核对指标列位置、说明占用和横向滚动 | 已验 |
 | 插件／插件列表与详情 | P0 | 本地插件选取、安装与恢复 | 原生选择器取消安装与恢复 | 待环境 |
 | 工作台／测试套件与夹具 | P0 | 工作区菜单 → 离线录制夹具 → 创建、运行和导出 | 原生选择器取消夹具导出 | 待环境 |

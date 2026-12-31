@@ -550,6 +550,8 @@ AUTO-01 软件验收通过。[`e5fb052e` 四目标预检](https://github.com/Yan
 
 ## 用户脚本调试（AUTO-03）
 
+[#1903](https://github.com/YanChao001/serial-workbench/pull/1903) [暂停点交接](../../e2e/browser/trusted-script-tool.spec.ts)让受控调试器先返回第 4 行快照，再确认第 3 行的单步请求。等待期间按下继续、单步跳过或调用帧，等按钮恢复才松开，调试器只收到最初的单步进入。另验按住鼠标后用 Enter 单步进入、按住空格等回执。保留原控件焦点，独立再按一次只对新暂停点发出一次命令。
+
 调试确认按[运行确认框](#用户脚本运行auto-01)同样复验。断点与源码在中间滚动，返回编辑和开始调试保留在底部。
 
 [#1852](https://github.com/YanChao001/serial-workbench/pull/1852) [选词与断点定位](../../e2e/browser/trusted-script-tool.spec.ts)。脚本第 2 行选词时点第 1 行断点曾跳行，点行号会失焦，点语言框会展开列表。现分别按住三个入口，确认「中」后松手，再输入「文」，仅第 2 行注释变成「中文」。重新按回车可定位第 1 行，切到 TypeScript 后断点仍在，未运行脚本。受控 Chromium 验中英文，系统输入法另验。
