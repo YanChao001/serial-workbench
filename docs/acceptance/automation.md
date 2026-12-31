@@ -275,6 +275,8 @@ cargo test --locked -p serial-workbench-cli --test commands headless_offline_ --
 
 ## 日历定时任务（AUTO-08）
 
+[#1891](https://github.com/YanChao001/serial-workbench/pull/1891) 在[日历计划](../../e2e/browser/calendar-schedule.spec.ts)中分别模拟进度和报告读取失败。任务状态未知时，375 × 420 窗口同排展示重查和停止，两个按钮的辅助说明都指向原设备及代次。终态已知时没有停止入口，启用计划与重读报告均可用，重读不再次启用。
+
 [#1863](https://github.com/YanChao001/serial-workbench/pull/1863) 用 `calendar rejects split` 验证分两行粘贴或插入的 `1` 和 `2` 不会变成 12 次。用 `cron keeps upcoming` 和 `a signed calendar plan` 核对单次时间、表达式、时区、结束时间、次数与字节候选。取消保留原时隙，确认修改才清除旧预览。选词时按住预览或启用，松手不执行。
 
 [#1703](https://github.com/YanChao001/serial-workbench/pull/1703) 在 430 × 580 中文深色窗按[定时发送的复验步骤](./io.md#定时与循环发送io-09)操作「启用计划」。松开时零提交、零写入，目标处提示未提交，带 UTC 偏移的时间和 `AA 55` 保留。重新按回车只启用一次。模拟唯一时隙已结算、任务终态尚未收到，状态显示计划已生效，停止按钮可见。请求停止后先显示等待，收到终态后才确认停止，取消只提交一次。
