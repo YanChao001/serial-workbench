@@ -3528,7 +3528,8 @@
   padding-inline: 0.4rem;
   font-weight: 600;
 }
-.workbench-dialog-body fieldset.workbench-connection-fields {
+.workbench-dialog-body fieldset.workbench-connection-fields,
+.workbench-protocol-tools fieldset.workbench-protocol-controls {
   border: 0;
   padding: 0;
 }
@@ -3571,7 +3572,7 @@
   outline: 2px solid var(--ring);
   outline-offset: -2px;
 }
-.workbench-framing fieldset {
+.workbench-framing fieldset:where(:not(.workbench-protocol-controls)) {
   display: grid;
   gap: var(--workbench-dialog-spacing);
 }
