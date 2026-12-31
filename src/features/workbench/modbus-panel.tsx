@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode, type RefObject } from "react";
 import { ChevronDown, ChevronRight, X } from "lucide-react";
 import { guardControlActivation } from "@/commands/guard-action-enter";
 import { Button } from "@/components/ui/button";
@@ -21,6 +21,7 @@ export function ModbusPopup({
   align = "end",
   meter,
   onOpen,
+  returnCell,
   keepTarget,
   composing = false,
 }: {
@@ -32,6 +33,7 @@ export function ModbusPopup({
   align?: "start" | "end";
   meter?: boolean;
   onOpen?: () => void;
+  returnCell?: RefObject<HTMLButtonElement | null>;
   keepTarget?: boolean;
   composing?: boolean;
 }) {
@@ -58,6 +60,14 @@ export function ModbusPopup({
             onOpen();
           }
         }}
+        onCloseAutoFocus={(event) => {
+          if (!returnCell) return;
+          const cell = returnCell.current;
+          returnCell.current = null;
+          if (!cell || cell.disabled || !cell.getClientRects().length) return;
+          event.preventDefault();
+          cell.focus();
+        }}
         onInteractOutside={(event) => {
           if (
             keepTarget &&
@@ -65,6 +75,7 @@ export function ModbusPopup({
             event.target.closest(".modbus-value, [data-modbus-read]")
           )
             event.preventDefault();
+          else if (returnCell) returnCell.current = null;
         }}
       >
         <div className="flex items-center justify-between gap-2">

@@ -1519,6 +1519,12 @@ for (const language of ["zh", "en"] as const) {
     await save.click();
     await expect(editor).toBeHidden();
     await expect(map.getByText("1234", { exact: true })).toBeVisible();
+    const edited = map.getByRole("button", {
+      name:
+        t["workbench.modbusServer.edit"].replace("{address}", "3") + " · 4660",
+      exact: true,
+    });
+    await expect(edited).toBeFocused();
     await expect(model).toBeHidden();
     await expect(
       page.getByRole("textbox", { name: t["workbench.modbus.requestFrame"] }),
@@ -2009,6 +2015,159 @@ for (const language of ["en", "zh"] as const) {
       view.getByRole("group", { name: t["workbench.registers.readback"] }),
     ).toHaveCount(0);
     expect(await calls()).toHaveLength(1);
+  });
+}
+
+for (const language of ["zh", "en"] as const) {
+  test(`register banks keep high addresses, Float32 and focused edits together (${language})`, async ({
+    page,
+  }, info) => {
+    const zh = language === "zh";
+    const t = zh ? zhCN : en;
+    const values = Array.from({ length: 16 }, () => [
+      0xbdcc, 0xcccd, 0xff7f, 0xffff,
+    ]).flat();
+    const { view, panel } = await openModbusTool(
+      page,
+      fixtureResult("high-registers", { functionCode: 3, values }),
+      false,
+      language,
+    );
+    await page.setViewportSize({ width: 1160, height: 750 });
+    await page
+      .getByRole("button", {
+        name: t["workbench.registers.settings"],
+        exact: true,
+      })
+      .click();
+    for (const [label, option] of [
+      [t["workbench.registers.base"], t["workbench.registers.one"]],
+      [t["workbench.registers.format"], t["workbench.registers.format.f32"]],
+    ] as const) {
+      await view.getByRole("combobox", { name: label }).click();
+      await page.getByRole("option", { name: option, exact: true }).click();
+    }
+    await view
+      .getByRole("spinbutton", {
+        name: t["workbench.registers.address"],
+        exact: true,
+      })
+      .fill("65473");
+    const count = view.getByRole("spinbutton", {
+      name: t["workbench.registers.count"],
+    });
+    await count.fill("32");
+    await count.press("Escape");
+    await page
+      .getByRole("button", {
+        name: t["workbench.registers.read"].replace("{code}", "03"),
+      })
+      .click();
+    const banks = panel.getByRole("table", {
+      name: t["workbench.registers.lastRead"],
+    });
+    await expect(banks).toHaveCount(2);
+    const cells = banks.getByRole("button");
+    const end = cells.last();
+    await cells.first().press("End");
+    await expect(end).toBeFocused();
+    await expect(end).toContainText("-3.4028234663852886e+38");
+    const shot = (name: string) =>
+      page.screenshot({
+        path: info.outputPath(name + "-" + language + ".png"),
+        animations: "disabled",
+      });
+    await shot("high-wide");
+    await page.setViewportSize({ width: 760, height: 620 });
+    await expect(end).toBeInViewport({ ratio: 1 });
+    const [left, right] = await banks.evaluateAll((tables) =>
+      tables.map((table) => {
+        const box = table.getBoundingClientRect();
+        return { left: box.left, right: box.right };
+      }),
+    );
+    expect(left!.right).toBeLessThan(right!.left);
+    await page.setViewportSize({ width: 480, height: 550 });
+    await expect(end).toBeInViewport({ ratio: 1 });
+    await expect(
+      panel.getByRole("button", {
+        name: t["workbench.registers.edit"],
+        exact: true,
+      }),
+    ).toBeInViewport({ ratio: 1, timeout: 2000 });
+    await end.press("ArrowUp");
+    await cells.nth(30).press("ArrowDown");
+    await expect(end).toBeFocused();
+    await expect(
+      banks.last().getByRole("columnheader", { name: "HEX" }),
+    ).toBeInViewport({ ratio: 1 });
+    await shot("high-narrow");
+    await expect(end).toBeInViewport({ ratio: 1 });
+    const clipped = await cells.evaluateAll(
+      (elements) =>
+        elements.filter((cell) => {
+          const text = cell.querySelector("span")!;
+          const bounds = text.getBoundingClientRect();
+          const button = cell.getBoundingClientRect();
+          return (
+            text.scrollWidth > text.clientWidth + 1 ||
+            bounds.top < button.top - 1 ||
+            bounds.bottom > button.bottom + 1 ||
+            bounds.left < button.left - 1 ||
+            bounds.right > button.right + 1
+          );
+        }).length,
+    );
+    expect(clipped).toBe(0);
+    await end.press("Enter");
+    const target = view.getByRole("spinbutton", {
+      name: t["workbench.registers.writeAddress"],
+    });
+    await expect(target).toHaveValue("65535");
+    const value = view.getByRole("textbox", {
+      name: t["workbench.registers.writeValue"],
+    });
+    await expect(value).toBeFocused();
+    await value.fill("-0.1");
+    await view
+      .getByRole("button", {
+        name: t["workbench.registers.write"].replace("{code}", "16"),
+      })
+      .click();
+    const review = page.getByRole("dialog", {
+      name: t["workbench.registers.review"].replace("{code}", "16"),
+    });
+    await expect(review).toContainText(
+      "65535 · " + t["workbench.registers.one"] + " · PDU 65534",
+    );
+    await expect(review).toContainText("BDCC CCCD");
+    await shot("high-review");
+    await review.getByRole("button", { name: t["common.cancel"] }).click();
+    await expect(value).toHaveValue("-0.1");
+    await page.keyboard.press("Escape");
+    await expect(end).toBeFocused();
+    await page.setViewportSize({ width: 420, height: 480 });
+    await expect(end).toBeInViewport({ ratio: 1 });
+    await expect(
+      banks.last().getByRole("columnheader", { name: "HEX" }),
+    ).toBeInViewport({ ratio: 1 });
+    const lastRow = banks.last().getByRole("row").last();
+    await expect(lastRow).toBeInViewport({ ratio: 1 });
+    await shot("high-compact");
+    await expect(lastRow.getByRole("rowheader")).toHaveText("65535");
+    await expect(lastRow.getByRole("cell").last()).toHaveText("FF7F FFFF");
+    await end.press("Home");
+    await expect(cells.first()).toBeFocused();
+    await expect(cells.first()).toBeInViewport({ ratio: 1 });
+    const firstHeader = banks
+      .first()
+      .getByRole("columnheader", { name: "HEX" });
+    await expect(firstHeader).toBeInViewport({ ratio: 1 });
+    const header = (await firstHeader.boundingBox())!;
+    expect((await cells.first().boundingBox())!.y).toBeGreaterThanOrEqual(
+      header.y + header.height - 1,
+    );
+    expect(await modbusCalls(page, "transaction")).toHaveLength(1);
   });
 }
 

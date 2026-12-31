@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Pencil } from "lucide-react";
 import { guardControlActivation } from "@/commands/guard-action-enter";
@@ -24,11 +24,26 @@ export function ModbusValues({
   readings: Reading[];
   selected?: string;
   disabled?: boolean;
-  onEdit?: (address: string) => void;
+  onEdit?: (address: string, cell: HTMLButtonElement) => void;
 }) {
   const { t } = useI18n();
   const group = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState<string>();
+  // 从并排切为纵排时，浏览器不会自动跟随仍持有焦点的格子。
+  useEffect(() => {
+    const banks = group.current;
+    const pane = banks?.closest(".modbus-content");
+    if (!banks || !pane || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      banks.querySelector(".modbus-value:focus-visible")?.scrollIntoView({
+        block: "nearest",
+        inline: "nearest",
+      });
+    });
+    observer.observe(banks);
+    observer.observe(pane);
+    return () => observer.disconnect();
+  }, []);
   const tabStop = readings.some((cell) => cell.address === active)
     ? active
     : readings[0]?.address;
@@ -46,7 +61,7 @@ export function ModbusValues({
             selectedId={selected}
             showUnit={false}
             showQuality={false}
-            nameLabel={t("workbench.registers.address")}
+            nameLabel={t("workbench.fields.role.address")}
             detailsLabel={bank[0]?.hex === undefined ? undefined : "HEX"}
             rows={bank.map(({ address, value, hex, editLabel }) => ({
               id: address,
@@ -102,7 +117,7 @@ export function ModbusValues({
                       event.preventDefault();
                       cells[next]?.focus();
                     }}
-                    onClick={() => onEdit(address)}
+                    onClick={(event) => onEdit(address, event.currentTarget)}
                   >
                     <span>{value}</span>
                     <Pencil aria-hidden="true" />
