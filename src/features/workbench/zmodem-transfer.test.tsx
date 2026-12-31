@@ -82,11 +82,12 @@ it.each([true, false])(
       />,
     );
     await user.click(screen.getByRole("radio", { name: "Receive" }));
-    const start = screen.getByRole("button", { name: "Receive with ZMODEM" });
+    const start = () =>
+      screen.getByRole("button", { name: "Receive with ZMODEM" });
     await user.click(
       screen.getByRole("button", { name: "Choose partial file" }),
     );
-    expect(start).toBeDisabled();
+    expect(start()).toBeDisabled();
     await user.click(
       screen.getByRole("button", { name: "Choose save location" }),
     );
@@ -99,7 +100,7 @@ it.each([true, false])(
       "protocolTarget",
     ]);
     expect(host.invoke).not.toHaveBeenCalled();
-    await user.click(start);
+    await user.click(start());
     expect(host.invoke).toHaveBeenCalledExactlyOnceWith(
       {
         actionId: zmodemReceive,
@@ -159,13 +160,13 @@ it("arms the selected destination and reports cancellation only after the same o
     />,
   );
   await user.click(screen.getByRole("radio", { name: "Receive" }));
-  const wait = screen.getByRole("button", { name: "Wait for peer" });
-  expect(wait).toBeDisabled();
+  const wait = () => screen.getByRole("button", { name: "Wait for peer" });
+  expect(wait()).toBeDisabled();
   await user.click(
     screen.getByRole("button", { name: "Choose save location" }),
   );
   expect(host.invoke).not.toHaveBeenCalled();
-  await user.click(wait);
+  await user.click(wait());
   expect(host.invoke).toHaveBeenCalledExactlyOnceWith(
     expect.objectContaining({
       actionId: zmodemArmReceive,

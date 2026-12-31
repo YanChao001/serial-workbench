@@ -79,17 +79,18 @@ it("adds files in selection order and requires unique wire names before explicit
   const second = file("file-second", "IMAGE.BIN", "0");
   const { user, host } = fixture(ymodemSend, [first, second]);
   const add = screen.getByRole("button", { name: "Add file" });
-  const start = screen.getByRole("button", { name: "Send batch with YMODEM" });
-  expect(start).toBeDisabled();
+  const start = () =>
+    screen.getByRole("button", { name: "Send batch with YMODEM" });
+  expect(start()).toBeDisabled();
   await user.click(add);
   await user.click(add);
   const names = screen.getAllByRole("textbox", { name: "Name on peer" });
   expect(names[1]).toHaveAttribute("aria-invalid", "true");
-  expect(start).toBeDisabled();
+  expect(start()).toBeDisabled();
   await user.clear(names[1]!);
   await user.type(names[1]!, "second.bin");
   expect(host.invoke).not.toHaveBeenCalled();
-  await user.click(start);
+  await user.click(start());
   expect(host.invoke).toHaveBeenCalledExactlyOnceWith(
     {
       actionId: ymodemSend,
@@ -120,9 +121,10 @@ it("shows exact file and batch overages and rechecks the remaining selection", a
     file("bad", "bad.bin", "?"),
   ]);
   const add = screen.getByRole("button", { name: "Add file" });
-  const start = screen.getByRole("button", { name: "Send batch with YMODEM" });
+  const start = () =>
+    screen.getByRole("button", { name: "Send batch with YMODEM" });
   for (const _file of full) await user.click(add);
-  expect(start).toBeEnabled();
+  expect(start()).toBeEnabled();
   expect(screen.getByRole("status")).toHaveTextContent(
     "4 of 32 files, 268,435,456 B",
   );
@@ -130,18 +132,18 @@ it("shows exact file and batch overages and rechecks the remaining selection", a
   expect(screen.getByRole("status")).toHaveTextContent(
     "268,435,457 B (1 B over limit)",
   );
-  expect(start).toBeDisabled();
+  expect(start()).toBeDisabled();
   await user.click(screen.getByRole("button", { name: "Remove extra.bin" }));
-  expect(start).toBeEnabled();
+  expect(start()).toBeEnabled();
   await user.click(add);
   expect(screen.getByText("67,108,865 B (1 B over limit)")).toBeVisible();
   await user.click(screen.getByRole("button", { name: "Remove 0.bin" }));
   await user.click(screen.getByRole("button", { name: "Remove 1.bin" }));
-  expect(start).toBeDisabled();
+  expect(start()).toBeDisabled();
   await user.click(screen.getByRole("button", { name: "Remove large.bin" }));
   await user.click(add);
   expect(screen.getByRole("status")).toHaveTextContent("Size unavailable");
-  expect(start).toBeDisabled();
+  expect(start()).toBeDisabled();
   expect(host.invoke).not.toHaveBeenCalled();
 });
 
@@ -153,17 +155,18 @@ it("binds the folder on explicit receive and displays earlier saves after cancel
     value: { fileRefs: [saved.reference], bytes: "3" },
   });
   await user.click(screen.getByRole("radio", { name: "Receive" }));
-  const start = screen.getByRole("button", {
-    name: "Receive batch with YMODEM",
-  });
-  expect(start).toBeDisabled();
+  const start = () =>
+    screen.getByRole("button", {
+      name: "Receive batch with YMODEM",
+    });
+  expect(start()).toBeDisabled();
   await user.click(screen.getByRole("button", { name: "Choose save folder" }));
   expect(host.pickFile).toHaveBeenCalledWith(
     "protocolDirectory",
     expect.any(AbortSignal),
   );
   expect(host.invoke).not.toHaveBeenCalled();
-  await user.click(start);
+  await user.click(start());
   expect(host.invoke).toHaveBeenCalledExactlyOnceWith(
     {
       actionId: ymodemReceive,

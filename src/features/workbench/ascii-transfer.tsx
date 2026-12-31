@@ -90,6 +90,7 @@ export function AsciiTransfer(props: FileProtocolProps) {
       task={task}
       label={label}
       disabled={cannotSend}
+      parameters={[lineEnding, rate, delay]}
       onStart={start}
     >
       <div className="workbench-form-fields">

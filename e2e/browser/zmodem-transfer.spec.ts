@@ -3,6 +3,7 @@ import { expect, test } from "@playwright/test";
 import { publishSessionChange } from "./workbench.fixture";
 import {
   checkProtocolInput,
+  changeDuringPress,
   openProtocolTransfer,
   transferFile,
 } from "./file-transfer.fixture";
@@ -203,6 +204,13 @@ test("automatic ZMODEM waits only after explicitly arming a selected target", as
   await wait.focus();
   await page.keyboard.down("Enter");
   await page.keyboard.up("Enter");
+  expect(await armCalls()).toEqual([]);
+  await changeDuringPress(wait, async () => {
+    await publishSessionChange(page, 4, { txGate: "configuration_pending" });
+    await expect(wait).toBeDisabled();
+    await publishSessionChange(page, 5);
+  });
+  await expect(wait).toHaveAccessibleDescription(/Not started.*60 seconds/);
   expect(await armCalls()).toEqual([]);
   await wait.click();
   await expect.poll(armCalls).toEqual([

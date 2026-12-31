@@ -18,6 +18,22 @@ if (!validateNodePackageManifest(manifest))
   throw new Error("Invalid file protocol manifest");
 const fileProtocolActions = manifest.contributes.actions;
 
+export async function changeDuringPress(
+  button: Locator,
+  change: () => Promise<void>,
+) {
+  const { mouse } = button.page();
+  await button.hover();
+  await mouse.down();
+  try {
+    await change();
+    await expect(button).toBeEnabled();
+    await button.hover();
+  } finally {
+    await mouse.up();
+  }
+}
+
 export async function checkProtocolInput(
   field: Locator,
   start: Locator,

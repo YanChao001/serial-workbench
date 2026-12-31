@@ -3,6 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { publishSessionChange } from "./workbench.fixture";
 import { auditAccessibility } from "./accessibility";
 import {
+  changeDuringPress,
   checkProtocolInput,
   openProtocolTransfer,
   transferFile,
@@ -189,6 +190,42 @@ test("read-only sessions explain retry loss and retain the comparison", async ({
         sendOperationId: "sent-001",
         readbackOperationId: "read-001",
         algorithm: "sha256",
+      },
+    },
+  ]);
+});
+
+test("readback ignores a held press after changing the overwrite name", async ({
+  page,
+}) => {
+  const dialog = await openProtocolTransfer(page, {
+    transferSource: source,
+    watchSessionChanges: true,
+  });
+  await dialog.getByRole("tab", { name: "Verify", exact: true }).click();
+  await showRetryForm(page, "en");
+  const button = dialog.getByRole("button", {
+    name: "Verify and allow one retry",
+  });
+  const calls = () =>
+    page.evaluate(() =>
+      window.workbenchFixture.invocations
+        .filter(({ actionId }) => actionId.includes("verify-readback"))
+        .map(({ params }) => params),
+    );
+  await changeDuringPress(button, () =>
+    dialog
+      .getByRole("textbox", { name: "Exact peer file name" })
+      .fill("OTHER.BIN"),
+  );
+  expect(await calls()).toEqual([]);
+  await button.press("Enter");
+  await expect.poll(calls).toMatchObject([
+    {
+      overwriteName: "OTHER.BIN",
+      comparison: {
+        sendOperationId: "sent-001",
+        readbackOperationId: "read-001",
       },
     },
   ]);

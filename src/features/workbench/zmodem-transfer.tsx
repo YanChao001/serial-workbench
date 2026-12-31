@@ -94,20 +94,13 @@ function NamedFileTransfer(
       label={label}
       disabled={!canStart}
       onStart={() => start()}
+      parameters={[protocol, direction, name, !!prefix]}
       alternate={
-        offerWait && (
-          <Button
-            type="button"
-            variant="outline"
-            aria-describedby={[task.noticeId, id + "-wait"]
-              .filter(Boolean)
-              .join(" ")}
-            onClick={() => start(true)}
-            disabled={!canStart}
-          >
-            {t("workbench.zmodem.waitForPeer")}
-          </Button>
-        )
+        offerWait && {
+          label: t("workbench.zmodem.waitForPeer"),
+          descriptionId: id + "-wait",
+          onStart: () => start(true),
+        }
       }
       summary={
         offerWait &&

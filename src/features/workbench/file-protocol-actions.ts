@@ -90,6 +90,8 @@ export function useFileProtocolTask(
   }: FileProtocolProps,
   kind: keyof typeof actions,
 ) {
+  // 每次选取单独计数，同名替换也会撤销旧按压，控件无需保存文件凭据。
+  const [selectionVersion, setSelectionVersion] = useState(0);
   const [startedId, setStartedId] = useState<string>();
   const [submitted, setSubmitted] = useState<Operation>();
   const [outcome, setOutcome] = useState<{
@@ -320,7 +322,10 @@ export function useFileProtocolTask(
       try {
         const picked = await host.pickFile(role, signal);
         signal.throwIfAborted();
-        if (picked) accept(picked);
+        if (picked) {
+          setSelectionVersion((version) => version + 1);
+          accept(picked);
+        }
       } finally {
         if (preparation.current === signal) {
           preparation.current = null;
@@ -380,6 +385,7 @@ export function useFileProtocolTask(
   const hint = notice();
   return {
     work,
+    selectionVersion,
     notice: hint,
     noticeId: hint ? noticeId : undefined,
     picker:

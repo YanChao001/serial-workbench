@@ -2699,6 +2699,8 @@ export const en = {
     "Reading the stream position before starting…",
   "workbench.fileProtocol.interrupted":
     "Transfer not started. Check the session and start again.",
+  "workbench.fileProtocol.pressInterrupted":
+    "Not started. Check the target and settings, then confirm again.",
   "workbench.fileProtocol.occupied":
     "Another file protocol is using this session.",
   "workbench.xmodem.raw": "Raw",
