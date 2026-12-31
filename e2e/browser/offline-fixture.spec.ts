@@ -249,6 +249,8 @@ for (const language of ["zh", "en"] as const) {
       await copy.press("Enter");
       await expect(run).toBeDisabled();
       await expect(copy).toBeDisabled();
+      await expect(copy).toBeFocused();
+      await page.keyboard.press("Enter");
       await expect(tool.getByText(t("fixture.working"))).toBeVisible();
       await cancelPicker(page);
       await expect(tool.getByText(t("fixture.cancelled"))).toBeVisible();
