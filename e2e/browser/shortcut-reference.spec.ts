@@ -1,6 +1,7 @@
 /// <reference lib="dom" />
 import { expect, test, type Page } from "@playwright/test";
 import { seedWorkbenchFixture } from "./workbench.fixture";
+import { auditAccessibility } from "./accessibility";
 import { withComposition } from "./keyboard";
 import { en } from "../../src/i18n/en";
 import { zhCN } from "../../src/i18n/zh-CN";
@@ -173,6 +174,86 @@ for (const action of ["save", "cancel", "remove"] as const) {
     await close();
   });
 }
+
+for (const language of ["en", "zh"] as const)
+  test(`short palette preserves the selected result and return focus across mode changes (${language})`, async ({
+    page,
+  }, info) => {
+    const t = language === "en" ? en : zhCN;
+    await seedWorkbenchFixture(page, {
+      language,
+      theme: language === "en" ? "light" : "dark",
+      sharedSettings: { fontSize: "lg" },
+    });
+    const wide = { width: 1050, height: 700 };
+    const short = { width: 350, height: 238 };
+    await page.setViewportSize(wide);
+    await page.goto("./#/");
+    const draft = page.getByRole("textbox", {
+      name: t["workbench.draft"],
+      exact: true,
+    });
+    await draft.fill("KEEP");
+    await draft.press("Control+k");
+    const dialog = page.getByRole("dialog");
+    const input = dialog.getByRole("combobox");
+    const close = dialog.getByRole("button", {
+      name: t["common.close"],
+      exact: true,
+    });
+    const options = dialog.getByRole("option", { disabled: false });
+    await expect(input).toBeFocused();
+    await expect(options.first()).toHaveAttribute("aria-selected", "true");
+    await input.press("End");
+    await expect(options.last()).toHaveAttribute("aria-selected", "true");
+    await expect(options.last()).toBeInViewport({ ratio: 1 });
+    await page.setViewportSize(short);
+    await expect(options.last()).toBeInViewport({ ratio: 1 });
+    await expect(options.last()).toHaveAttribute("aria-selected", "true");
+    await page.screenshot({ path: info.outputPath("palette-resize.png") });
+    await auditAccessibility(page, info, "quick-actions");
+    const results = dialog.getByRole("listbox");
+    await results.evaluate((el) => el.scrollTo({ top: 0 }));
+    await expect(options.first()).toBeInViewport({ ratio: 1 });
+    await expect(options.last()).not.toBeInViewport();
+    await input.press("Home");
+    await expect(options.first()).toBeInViewport({ ratio: 1 });
+    await input.press("End");
+    await expect(options.last()).toHaveAttribute("aria-selected", "true");
+    await page.screenshot({ path: info.outputPath("palette-end.png") });
+    for (const el of [input, close, options.last()])
+      await expect(el).toBeInViewport({ ratio: 1 });
+    await page.setViewportSize(wide);
+    await input.press("F1");
+    const search = dialog.getByRole("searchbox");
+    await expect(search).toBeFocused();
+    const change = dialog.getByRole("listitem").getByRole("button").last();
+    await search.press("ArrowUp");
+    await expect(change).toBeFocused();
+    await expect(change).toBeInViewport({ ratio: 1 });
+    await page.setViewportSize(short);
+    await expect(change).toBeInViewport({ ratio: 1 });
+    await expect(change).toBeFocused();
+    await page.screenshot({ path: info.outputPath("reference-end.png") });
+    await auditAccessibility(page, info, "shortcut-reference");
+    for (const el of [search, close])
+      await expect(el).toBeInViewport({ ratio: 1 });
+    await change.press("ArrowDown");
+    await expect(search).toBeFocused();
+    await search.press("Control+k");
+    await expect(input).toBeFocused();
+    await expect(options.first()).toHaveAttribute("aria-selected", "true");
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(draft).toBeFocused();
+    await expect(draft).toHaveValue("KEEP");
+    expect(
+      await page.evaluate(() => [
+        window.workbenchFixture.sentBytes,
+        window.workbenchFixture.otherWindowRequests,
+      ]),
+    ).toEqual([[], []]);
+  });
 
 for (const language of ["en", "zh"] as const) {
   test(`shortcut reference shrinks filtered results without moving search (${language})`, async ({
