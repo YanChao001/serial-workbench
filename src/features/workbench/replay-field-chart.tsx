@@ -1,4 +1,4 @@
-import { useId, useMemo, useState, type FormEvent } from "react";
+import { useId, useMemo, useRef, useState, type FormEvent } from "react";
 import type {
   CaptureRecord,
   SessionSnapshot,
@@ -83,6 +83,7 @@ export default function ReplayFieldChart({
     sourceKey: string;
     inspection: FramingInspection;
   }>();
+  const offsetInput = useRef<HTMLInputElement>(null);
   const [sampleError, setSampleError] = useState(false);
   const offsetDraft = useSingleLinePreedit(offset, (text) => {
     setOffset(text);
@@ -131,8 +132,28 @@ export default function ReplayFieldChart({
   const learningInspection = retained ?? outcome?.inspection;
   const sampleCount = retained?.frames.length ?? 0;
 
+  const existing = valid
+    ? retained?.frames.find((frame) => frame.byteStart === String(at))
+    : undefined;
+  // 同一起点只保留一条。完全相同的区间不重建分析，修正长度也不占新名额。
+  const previousLength = existing
+    ? Number(BigInt(existing.byteEnd) - BigInt(existing.byteStart))
+    : undefined;
+  const duplicate = previousLength === length;
+  const full = !existing && sampleCount >= maxLearningSamples;
+  const sampleAction = duplicate
+    ? t("workbench.learning.sampleAdded")
+    : previousLength !== undefined
+      ? t("workbench.learning.replaceReplaySample", {
+          previous: previousLength,
+          bytes: length,
+        })
+      : full
+        ? t("workbench.learning.samplesFull", { limit: maxLearningSamples })
+        : t("workbench.learning.addReplaySample");
+
   function addSample() {
-    if (!valid) return;
+    if (!valid || duplicate || full) return;
     const next = replayFieldPage(records, source, at, length, 1)?.inspection;
     const frame = next?.frames[0];
     if (
@@ -148,7 +169,6 @@ export default function ReplayFieldChart({
       retained?.frames.filter(
         (sample) => sample.byteStart !== frame.byteStart,
       ) ?? [];
-    if (frames.length >= maxLearningSamples) return;
     frames.push(frame);
     frames.sort((left, right) =>
       BigInt(left.byteStart) < BigInt(right.byteStart) ? -1 : 1,
@@ -227,6 +247,7 @@ export default function ReplayFieldChart({
           {t("workbench.fieldChart.replayOffset")}
           <SingleTokenInput
             {...offsetDraft.input}
+            ref={offsetInput}
             inputMode="numeric"
             aria-invalid={invalidOffset}
             aria-describedby={invalidOffset ? id + "-offset-error" : undefined}
@@ -270,21 +291,25 @@ export default function ReplayFieldChart({
             <Button
               type="button"
               variant="outline"
-              disabled={!valid || sampleCount >= maxLearningSamples}
+              size="sm"
+              disabled={!valid}
+              aria-disabled={duplicate || full || undefined}
               {...protect}
               onClick={addSample}
             >
-              {t("workbench.learning.addReplaySample")}
+              {sampleAction}
             </Button>
             {!!sampleCount && (
               <Button
                 type="button"
-                variant="outline"
+                variant="ghost"
+                size="sm"
                 disabled={composing}
                 {...protect}
                 onClick={() => {
                   setSamples(undefined);
                   setSampleError(false);
+                  offsetInput.current?.focus();
                 }}
               >
                 {t("workbench.learning.clearReplaySamples")}
