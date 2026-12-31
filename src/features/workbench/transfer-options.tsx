@@ -9,7 +9,7 @@ import {
 import { guardControlActivation } from "@/commands/guard-action-enter";
 import { formatHex } from "@serial-workbench/host-client";
 import { matchesSessionOperation } from "@/lib/host-target";
-import { followTransfer } from "./transfer-operation";
+import { followTransfer, transferAmounts } from "./transfer-operation";
 import { isOperationActive } from "@/lib/operation-state";
 import {
   BROWSER_FILE_LIMIT,
@@ -26,7 +26,7 @@ import { GuardedActionButton } from "./guarded-action-button";
 import { SingleTokenInput } from "./single-token-input";
 import { Progress } from "@/components/ui/progress";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { formatByteSize } from "./metric-format";
+import { formatByteSize, formatSampleTime } from "./metric-format";
 import { nativeErrorCode } from "@/lib/native-error";
 import { parseU64, U64_MAX } from "@/lib/u64";
 import { useTransferSample, type TransferSource } from "./use-transfer-sample";
@@ -135,6 +135,7 @@ export type TransferOptionsProps = {
   contextKey: string;
   target?: Target;
   destination?: string;
+  actorId?: string;
   watchActions: HostContextValue["watchActions"];
   labels: TransferOptionsLabels;
   writeWaitMs: string;
@@ -178,6 +179,7 @@ function TransferOptionsForm({
   onSaveDraft,
   onCancel,
   target,
+  actorId,
   destination,
   watchActions,
   operations,
@@ -512,7 +514,12 @@ function TransferOptionsForm({
   const preview = sourceName && (
     <div className="grid min-w-0 gap-1 text-sm tabular-nums wrap-anywhere">
       <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3">
-        <span role="status" title={sourceName} className="font-medium">
+        <span
+          id={issueId + "-source"}
+          role="status"
+          title={sourceName}
+          className="font-medium"
+        >
           {sourceName}
         </span>
         {validRange && (
@@ -559,6 +566,8 @@ function TransferOptionsForm({
               current.operationId,
               current.target.sessionEpoch,
             ])}
+            summaryId={issueId + "-progress"}
+            actorId={actorId}
             operation={current}
             labels={labels.operationText}
             readProgress={readTransferProgress}
@@ -776,7 +785,10 @@ function TransferOptionsForm({
       )}
       <div className="workbench-tool-footer">
         {destination && (
-          <p className="min-w-0 flex-1 text-sm font-medium text-balance break-keep wrap-anywhere">
+          <p
+            id={issueId + "-destination"}
+            className="min-w-0 flex-1 text-sm font-medium text-balance break-keep wrap-anywhere"
+          >
             {destination}
           </p>
         )}
@@ -801,6 +813,13 @@ function TransferOptionsForm({
         ) : active && onCancel ? (
           <OperationActions
             operation={current}
+            describedBy={[
+              issueId + "-progress",
+              fromDraft && sourceName && issueId + "-source",
+              destination && issueId + "-destination",
+            ]
+              .filter(Boolean)
+              .join(" ")}
             watchActions={watchActions}
             labels={{
               operation: labels.sendFile,
@@ -875,31 +894,92 @@ function TransferOptionsForm({
 }
 
 function TransferProgressDetails({
+  summaryId,
+  actorId,
   operation,
   labels,
   readProgress,
 }: {
+  summaryId: string;
+  actorId?: string;
   operation: Operation;
   labels: OperationText;
   readProgress?: TransferReadProgressReader;
 }) {
-  const [expanded, setExpanded] = useState(true);
+  const { result, requested, accepted, unknown } = transferAmounts(operation);
+  const settled =
+    operation.state === "succeeded" || operation.state === "cancelled";
+  const compact =
+    settled &&
+    unknown === 0n &&
+    accepted !== undefined &&
+    requested !== undefined &&
+    accepted <= requested;
+  // 进入明确终态才收回明细。用户主动展开后，后续回执刷新不改变阅读位置。
+  const phase = isOperationActive(operation.state)
+    ? "active"
+    : compact
+      ? "summary"
+      : "review";
+  const [choice, setChoice] = useState<{
+    phase: typeof phase;
+    open: boolean;
+  }>();
+  const expanded = choice?.phase === phase ? choice.open : !compact;
+  const bytes = (value: bigint) => formatByteSize(String(value));
   return (
     <details
       open={expanded}
-      onToggle={(event) => setExpanded(event.currentTarget.open)}
+      onToggle={(event) => {
+        const open = event.currentTarget.open;
+        if (open !== expanded) setChoice({ phase, open });
+      }}
       className="min-w-0 shrink-0 text-sm"
     >
       <summary
+        id={summaryId}
         data-surface="transparent"
         className="cursor-pointer wrap-anywhere"
       >
         <span role="status" className="font-medium">
           {labels.states[operation.state]}
         </span>
-        <span className="ml-2 text-xs text-muted-foreground">
-          {operation.operationId}
-        </span>
+        {accepted !== undefined && (
+          <span className="ml-2 tabular-nums">
+            <span className="sr-only">{labels.transfer.acceptedBytes} </span>
+            {bytes(accepted)}
+            {requested !== undefined && " / " + bytes(requested)}
+          </span>
+        )}
+        {actorId && (
+          <span className="ml-2 text-xs text-muted-foreground">
+            {operation.actorId === actorId
+              ? labels.thisClient
+              : labels.otherClient}
+          </span>
+        )}
+        <time
+          dateTime={operation.acceptedAt}
+          title={operation.acceptedAt}
+          className="ml-2 text-xs text-muted-foreground tabular-nums"
+        >
+          {formatSampleTime(operation.acceptedAt)}
+        </time>
+        {!expanded && unknown !== undefined && unknown > 0n && (
+          <span className="block font-medium">
+            {labels.transfer.unknownBytes} {bytes(unknown)}
+          </span>
+        )}
+        {!expanded && result && settled && (
+          <span className="block text-xs text-muted-foreground">
+            {result.peerAcknowledged
+              ? labels.transfer.peerConfirmed
+              : labels.transfer.peerUnconfirmed}
+          </span>
+        )}
+        {!expanded && operation.state === "unknown" && (
+          <span className="block">{labels.transfer.unknownHint}</span>
+        )}
       </summary>
       {expanded && (
         <div className="mt-2">

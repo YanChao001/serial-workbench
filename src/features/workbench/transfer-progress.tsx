@@ -3,6 +3,7 @@ import type { ObjectRef, Operation } from "@serial-workbench/contracts";
 import { isOperationActive } from "@/lib/operation-state";
 import { Progress } from "@/components/ui/progress";
 import { parseU64 } from "@/lib/u64";
+import { transferAmounts } from "./transfer-operation";
 import { formatByteSize, formatElapsedTime } from "./metric-format";
 
 import type { TransferProgressLabels } from "./operation-text";
@@ -167,15 +168,7 @@ function TransferProgressView({
   labels: TransferProgressLabels;
   readProgress?: TransferReadProgressReader;
 }) {
-  const result =
-    operation.result?.kind === "file_transfer"
-      ? operation.result.value
-      : undefined;
-  const progress =
-    operation.progress?.unit === "bytes" ? operation.progress : undefined;
-  const requested = parseU64(result?.requested ?? progress?.total ?? "");
-  const accepted = parseU64(result?.accepted ?? progress?.completed ?? "");
-  const unknown = parseU64(result?.unknown ?? "");
+  const { result, requested, accepted, unknown } = transferAmounts(operation);
   const valid =
     accepted !== undefined &&
     requested !== undefined &&
