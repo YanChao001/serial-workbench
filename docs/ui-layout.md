@@ -306,7 +306,7 @@
 | P1     | 规则触发 → 阈值监控和通知                          | [#1594](https://github.com/YanChao001/serial-workbench/pull/1594) 修复更换方向或字段后沿用帧首确认、恢复读取或静音后失焦。已验[参数、通知和事件定位](./acceptance/automation.md#独立连续监测viz-14)。                                                                                                                                                     |
 | P1     | 命令面板 → 会话规则与插件动作                      | [#1595](https://github.com/YanChao001/serial-workbench/pull/1595) 规则命中或视图切换时，回车可能执行替换项或关闭错的视图。已验[重选、同名插件、撤权和焦点](./acceptance/clients.md#工作台命令搜索ux-01)。                                                                                                                                                 |
 | P1     | 图表与监控 → 实时报警和试听                        | [#1596](https://github.com/YanChao001/serial-workbench/pull/1596) 首填不再报错，区分试听失败和监测期间的声音故障。已验[静音、超时、撤权和会话换代](./acceptance/charts.md#阈值报警viz-14)。                                                                                                                                                               |
-| P2     | 协议分帧 → CRC 识别                                | [#1597](https://github.com/YanChao001/serial-workbench/pull/1597) 修复报文截断、跨行拼接、错误失焦和表头竖排。已验[样本增删、候选歧义和编辑失效](./acceptance/protocols.md#crc-识别与验证proto-03)。                                                                                                                                                      |
+| P2     | 协议分帧 → CRC 识别                                | [#1597](https://github.com/YanChao001/serial-workbench/pull/1597) 修复报文截断、跨行拼接、错误失焦和表头竖排。已验[样本增删、候选歧义和编辑失效](./acceptance/protocols.md#crc-识别与验证proto-03)。[#1886](https://github.com/YanChao001/serial-workbench/pull/1886) 修复选词期间误删样本。                                                              |
 | P2     | 协议分帧 → Modbus 报文与跟踪                       | [#1598](https://github.com/YanChao001/serial-workbench/pull/1598) 修复截断后误判匹配、旧快照条件不清。已验[报文与定位](./acceptance/protocols.md#modbus-报文模板proto-04proto-20)、[只读分析与撤权](./acceptance/protocols.md#多在途请求时序proto-09)。                                                                                                   |
 | P0     | 协议分帧 → SLIP 与 DLE 帧                          | [#1599](https://github.com/YanChao001/serial-workbench/pull/1599) 修复按住 Enter 定位时覆盖选中字节、导入后失焦。已验[坏转义、边界载荷、取消与保稿](./acceptance/protocols.md#slip-与-dleproto-04)。                                                                                                                                                      |
 | P2     | 协议分帧 → MIDI 1.0 字节流                         | [#1599](https://github.com/YanChao001/serial-workbench/pull/1599) 修复窄窗数值列不可见。已验[穿插实时字节、大报文、截断及按范围定位](./acceptance/protocols.md#midi-10-字节流proto-04)。                                                                                                                                                                  |
@@ -651,7 +651,8 @@
 | 应用外壳／窗口与命令 | P1 | 快速操作与命令搜索 | 矮窗下有多组结果时切换快捷键速查，核对末项定位、滚动和关闭回焦 | 已验 |
 | 设置／外观、输入与应用偏好 | P1 | 设置搜索与直达 | 多结果弹层聚焦末项后缩窗，核对可视范围、Esc 回焦与重新打开 | 已验 |
 | 工作台／脚本编辑与调试 | P1 | 工作台 → 运行脚本 → 编辑器与输出 | 窄窗填写最长会话事件序号，核对完整读数、选项、插入与撤销，确保零执行 | 已验 |
-| 工作台／分帧与协议定义 | P0 | 协议分帧 → CRC 识别 | 报文和校验字节选词时按住移除样本或识别，核对取消、焦点和样本保留 | 待审 |
+| 工作台／分帧与协议定义 | P0 | 协议分帧 → CRC 识别 | 报文和校验字节选词时按住移除样本或识别，核对取消、焦点和样本保留 | 已验 |
+| 工作台／分帧与协议定义 | P0 | 工作区菜单或会话指标 → 协议分帧 | 编辑扫描范围时按住采用已收范围或扫描，核对选词、取消、目标与实际请求 | 待审 |
 | 工作台／分帧与协议定义 | P1 | 协议字段 → 总线负载 | 窄窗选择帧率后明细首屏看不到帧率列，核对指标列位置、说明占用和横向滚动 | 已验 |
 | 插件／插件列表与详情 | P0 | 本地插件选取、安装与恢复 | 原生选择器取消安装与恢复 | 待环境 |
 | 工作台／测试套件与夹具 | P0 | 工作区菜单 → 离线录制夹具 → 创建、运行和导出 | 原生选择器取消夹具导出 | 待环境 |

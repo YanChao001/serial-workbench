@@ -5573,6 +5573,94 @@ for (const { width, height, language, theme, t } of [
   });
 }
 
+for (const language of ["zh", "en"] as const) {
+  test(`CRC sample preedit preserves drafts and blocks removal and analysis (${language})`, async ({
+    page,
+  }, info) => {
+    const t = language === "zh" ? zhCN : en;
+    await page.setViewportSize({
+      width: language === "zh" ? 420 : 820,
+      height: 580,
+    });
+    await seedWorkbenchFixture(page, {
+      language,
+      theme: language === "zh" ? "dark" : "light",
+    });
+    await page.goto("./#/");
+    await page.getByRole("button", { name: t["workbench.tools.more"] }).click();
+    await page
+      .getByRole("menuitem", { name: t["workbench.tools.framing"] })
+      .click();
+    const dialog = page.getByRole("dialog", {
+      name: t["workbench.tools.framing"],
+    });
+    await dialog.getByText(t["workbench.crc.title"], { exact: true }).click();
+    const field = (index: number, key: "bytes" | "checksum") =>
+      dialog
+        .getByRole("group", {
+          name: t["workbench.crc.sample"].replace("{index}", String(index)),
+          exact: true,
+        })
+        .getByRole("textbox", { name: t[`workbench.crc.${key}`] });
+    const add = dialog.getByRole("button", { name: t["workbench.crc.add"] });
+    const remove = dialog.getByRole("button", {
+      name: t["workbench.crc.removeSample"].replace("{index}", "2"),
+    });
+    const analyze = dialog.getByRole("button", {
+      name: t["workbench.crc.analyze"],
+    });
+    await field(1, "bytes").fill("00");
+    await field(1, "checksum").fill("00");
+    await add.click();
+    const bytes = field(2, "bytes"),
+      checksum = field(2, "checksum");
+    await bytes.fill("A");
+    await bytes.press("End");
+    await withComposition(page, async (compose, commit) => {
+      await compose("b");
+      await expect(bytes).toHaveValue("Ab");
+      await remove.hover();
+      await page.screenshot({
+        path: info.outputPath("crc-preedit.png"),
+        animations: "disabled",
+      });
+      await page.mouse.down();
+      try {
+        await commit("F");
+      } finally {
+        await page.mouse.up();
+      }
+    });
+    await expect(bytes).toHaveValue("AF");
+    await expect(bytes).toBeFocused();
+    await checksum.fill("01");
+    await checksum.press("End");
+    await withComposition(page, async (compose) => {
+      await compose("x");
+      await expect(checksum).toHaveValue("01x");
+      await expect(add).toBeDisabled();
+      await expect(remove).toBeDisabled();
+      await analyze.hover();
+      await confirmWhilePressed(page, analyze, () => compose(""));
+    });
+    await expect(checksum).toBeFocused();
+    await expect(checksum).toHaveValue("01");
+    await expect(dialog.getByRole("alert")).toHaveCount(0);
+    await expect(dialog.getByRole("status")).toHaveCount(0);
+    await remove.click();
+    await expect(bytes).toHaveCount(0);
+    await expect(field(1, "bytes")).toBeFocused();
+    await expect(field(1, "checksum")).toHaveValue("00");
+    await analyze.click();
+    await expect(dialog.getByRole("status")).toContainText(
+      t["workbench.crc.moreSamples"],
+    );
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+  });
+}
+
 test("CRC inputs retain pasted data, locate bad HEX and keep sample focus at 420px", async ({
   page,
 }, info) => {

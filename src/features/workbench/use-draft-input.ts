@@ -94,24 +94,10 @@ export function useDraftFields<Key extends string>(
   values: Record<Key, string> | ((key: Key) => string),
   commit: (key: Key, text: string) => void,
 ) {
-  const [candidate, setCandidate] = useState<{ key: Key; text: string }>();
+  const { bind, ...state } = useDraftBindings();
   function field(key: Key) {
     const value = typeof values === "function" ? values(key) : values[key];
-    const active = candidate?.key === key;
-    return {
-      value: active ? candidate.text : value,
-      onChange(text: string) {
-        if (active) setCandidate({ key, text });
-        else if (text !== value) commit(key, text);
-      },
-      ...draftCompositionEvents(active, (editing, text) => {
-        if (editing) setCandidate({ key, text });
-        else if (active) {
-          setCandidate(undefined);
-          if (text !== value) commit(key, text);
-        }
-      }),
-    };
+    return bind(key, value, (text) => commit(key, text));
   }
   function textarea(key: Key) {
     const { onChange, ...props } = field(key);
@@ -122,10 +108,32 @@ export function useDraftFields<Key extends string>(
       },
     };
   }
+  return { field, textarea, ...state };
+}
+
+// 动态增删的样本按稳定字段标识绑定，不能用显示行号关联候选。
+export function useDraftBindings() {
+  const [candidate, setCandidate] = useState<{ key: string; text: string }>();
+  function bind(key: string, value: string, commit: (text: string) => void) {
+    const active = candidate?.key === key;
+    return {
+      value: active ? candidate.text : value,
+      onChange(text: string) {
+        if (active) setCandidate({ key, text });
+        else if (text !== value) commit(text);
+      },
+      ...draftCompositionEvents(active, (editing, text) => {
+        if (editing) setCandidate({ key, text });
+        else if (active) {
+          setCandidate(undefined);
+          if (text !== value) commit(text);
+        }
+      }),
+    };
+  }
   const composing = candidate !== undefined;
   return {
-    field,
-    textarea,
+    bind,
     composing,
     protect: composing && keepComposition,
     reset: useCallback(() => setCandidate(undefined), []),
