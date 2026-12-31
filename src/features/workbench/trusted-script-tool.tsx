@@ -38,6 +38,7 @@ import { nativeErrorText } from "@/lib/native-error";
 import { isRecord } from "@/lib/settings-model";
 import type { LocalScriptIntent } from "@/lib/tauri";
 import type { HostContextValue } from "@/providers/host-context";
+import { trackOverflowTabStop } from "@/lib/overflow-tab-stop";
 import { SessionIdentity } from "./session-identity";
 import { useI18n } from "@/providers/i18n";
 import { useUnsavedWork } from "@/providers/unsaved-work";
@@ -960,6 +961,7 @@ function ScriptSession({
         }}
       >
         <DialogContent
+          className="grid-rows-[auto_minmax(0,1fr)_auto] gap-2 overflow-hidden sm:max-w-lg"
           showCloseButton={false}
           initialFocusRef={backButton}
           onCloseAutoFocus={(event) => {
@@ -970,42 +972,56 @@ function ScriptSession({
           }}
         >
           <DialogHeader>
-            <DialogTitle>
-              {t(
-                confirmation?.intent.debugBreakpoints
-                  ? "scriptDebug.confirm"
-                  : "trustedScript.confirm",
-              )}
-            </DialogTitle>
+            <div className="flex flex-wrap items-baseline justify-between gap-x-2">
+              <DialogTitle>
+                {t(
+                  confirmation?.intent.debugBreakpoints
+                    ? "scriptDebug.confirm"
+                    : "trustedScript.confirm",
+                )}
+              </DialogTitle>
+              <span className="text-xs text-muted-foreground">
+                {t("trustedScript.language")} ·{" "}
+                {confirmation?.intent.language === "ts"
+                  ? "TypeScript"
+                  : "JavaScript"}
+              </span>
+            </div>
             <DialogDescription>{t("trustedScript.trust")}</DialogDescription>
+            <div
+              ref={trackOverflowTabStop}
+              className="max-h-[26dvh] overflow-y-auto"
+            >
+              <div className="grid gap-1">
+                <p className="font-medium wrap-anywhere select-text">
+                  {t("trustedScript.target")} · {access?.port}
+                </p>
+                {confirmation && (
+                  <SessionIdentity target={confirmation.intent.target} />
+                )}
+              </div>
+            </div>
           </DialogHeader>
-          <div className="grid min-w-0 gap-1 text-sm">
-            <p className="wrap-anywhere">
-              {t("trustedScript.target")} · {access?.port}
-            </p>
-            {confirmation && (
-              <SessionIdentity target={confirmation.intent.target} />
-            )}
-            <p>
-              {t("trustedScript.language")} ·{" "}
-              {confirmation?.intent.language === "ts"
-                ? "TypeScript"
-                : "JavaScript"}
-            </p>
-            {confirmation?.intent.debugBreakpoints && (
-              <p>
-                {t("scriptDebug.breakpoints")} ·{" "}
-                {confirmation.intent.debugBreakpoints.join(", ")}
-              </p>
-            )}
-            {confirmation && (
-              <SourceReview
-                intent={confirmation.intent}
-                byteCount={byteCount}
-              />
-            )}
+          <div
+            className="app-scroll-dialog-body px-0.5 py-0.5 text-sm"
+            ref={trackOverflowTabStop}
+          >
+            <div className="grid min-w-0 gap-1">
+              {confirmation?.intent.debugBreakpoints && (
+                <p>
+                  {t("scriptDebug.breakpoints")} ·{" "}
+                  {confirmation.intent.debugBreakpoints.join(", ")}
+                </p>
+              )}
+              {confirmation && (
+                <SourceReview
+                  intent={confirmation.intent}
+                  byteCount={byteCount}
+                />
+              )}
+            </div>
           </div>
-          <DialogFooter>
+          <DialogFooter className="flex-row flex-wrap justify-end">
             <DialogCancel ref={backButton}>
               {t("trustedScript.back")}
             </DialogCancel>
