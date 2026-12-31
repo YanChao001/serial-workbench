@@ -89,16 +89,17 @@ struct MacFileDrag {
         guard CGPreflightPostEventAccess() else {
             fail("The macOS test session has not authorized posting pointer events.")
         }
-        guard let foreground = NSWorkspace.shared.frontmostApplication,
+        guard let expected = env["STARTER_E2E_APP_PID"], let pid = Int32(expected), pid > 0,
+              let foreground = NSWorkspace.shared.frontmostApplication,
+              foreground.processIdentifier == pid,
               let executable = foreground.executableURL?.lastPathComponent,
               executable.range(of: "serial[- ]workbench", options: [.regularExpression, .caseInsensitive]) != nil,
               let screen = NSScreen.screens.first else {
-            fail("Serial Workbench is not the foreground window.")
+            fail("The isolated Serial Workbench process is not in the foreground.")
         }
         if args[1] == "--session-drag" {
             guard env["GITHUB_ACTIONS"] == "true", env["RUNNER_ENVIRONMENT"] == "github-hosted",
-                  args.count == 6, args[2] == env["STARTER_E2E_APP_PID"],
-                  let pid = Int32(args[2]), pid > 0, foreground.processIdentifier == pid,
+                  args.count == 6, args[2] == expected,
                   let x = Double(args[3]), let y = Double(args[4]), let endX = Double(args[5]),
                   x.isFinite, y.isFinite, endX.isFinite, abs(endX - x) > 14 else {
                 fail("Expected the isolated foreground workbench PID and a horizontal tab drag.")
