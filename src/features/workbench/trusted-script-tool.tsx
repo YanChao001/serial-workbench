@@ -43,6 +43,8 @@ import { useI18n } from "@/providers/i18n";
 import { useUnsavedWork } from "@/providers/unsaved-work";
 import { version as runtimeVersion } from "../../../resources/runtime/node-release.json";
 import { operationText } from "./operation-text";
+import { HostOperationDetails } from "./operation-details";
+import { formatSampleTime } from "./metric-format";
 
 import { ScriptEditor, type ScriptEditorHandle } from "./script-editor";
 import { keepComposition } from "./use-draft-input";
@@ -390,6 +392,7 @@ function ScriptSession({
       return candidate.acceptedAt >= latest.acceptedAt ? candidate : latest;
     }, undefined);
   const active = operation && isOperationActive(operation.state);
+  const taskText = useMemo(() => operationText(t, (code) => code ?? ""), [t]);
   const waitingId = active ? operation.operationId : undefined;
   const inspecting =
     active &&
@@ -628,7 +631,7 @@ function ScriptSession({
     >
       <div
         className="workbench-tool-page grid flex-1 min-w-0 content-start gap-3 @container/script data-[editing=true]:grid-rows-[auto_1fr]"
-        data-editing={!historical && !operation}
+        data-editing={!historical && !pause && !resultKey}
       >
         {!historical && (
           <>
@@ -777,7 +780,7 @@ function ScriptSession({
                 : "grid min-w-0 gap-2 border-t pt-2"
             }
           >
-            <div className="flex items-baseline flex-wrap gap-x-3 gap-y-1">
+            <div className="flex min-w-0 items-center gap-2">
               <h3
                 ref={outputHeading}
                 tabIndex={-1}
@@ -794,15 +797,38 @@ function ScriptSession({
                   <CodeXml aria-hidden="true" />
                 </WorkbenchIconButton>
               )}
-              {operation && <SessionIdentity target={operation.target} />}
-              <p
-                id={id + "-task"}
-                className="text-xs text-muted-foreground select-text wrap-anywhere"
-              >
-                {t("workbench.operation.task")} ·{" "}
-                <span>{operation?.operationId ?? revealedOperationId}</span>
-              </p>
+              {active || !operation ? (
+                <p
+                  id={id + "-task"}
+                  className="min-w-0 flex-1 text-xs text-muted-foreground select-text wrap-anywhere"
+                >
+                  {t("workbench.operation.task")} ·{" "}
+                  <span>{operation?.operationId ?? revealedOperationId}</span>
+                </p>
+              ) : (
+                <time
+                  dateTime={operation.acceptedAt}
+                  className="ms-auto text-xs text-muted-foreground tabular-nums"
+                >
+                  {taskText.detailFields.accepted} ·{" "}
+                  {formatSampleTime(operation.acceptedAt)}
+                </time>
+              )}
+              {operation && (
+                <HostOperationDetails
+                  key={operation.operationId}
+                  operation={operation}
+                  text={taskText}
+                  describedBy={id + (active ? "-task" : "-output")}
+                  fallbackFocus={outputHeading}
+                >
+                  <SessionIdentity target={operation.target} />
+                </HostOperationDetails>
+              )}
             </div>
+            {historical && active && (
+              <SessionIdentity target={operation.target} />
+            )}
             {!operation && (
               <p role="status" className="text-sm wrap-anywhere">
                 {t("trustedScript.historyMissing")}
@@ -842,8 +868,7 @@ function ScriptSession({
             className="me-auto min-w-0 flex-1 basis-36 text-sm wrap-anywhere @max-[29rem]/actions:basis-24"
           >
             {stop?.pending && t("workbench.operation.requestingStop") + " · "}
-            {debugStatus ??
-              operationText(t, (code) => code ?? "").states[operation.state]}
+            {debugStatus ?? taskText.states[operation.state]}
           </p>
         )}
         {!historical && resultKey && (

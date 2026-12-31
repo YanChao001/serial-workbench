@@ -1,4 +1,10 @@
-import type { ReactNode, Ref } from "react";
+import {
+  useLayoutEffect,
+  useRef,
+  type ReactNode,
+  type Ref,
+  type RefObject,
+} from "react";
 import type { Operation, OperationSummary } from "@serial-workbench/contracts";
 import { Info } from "lucide-react";
 import {
@@ -13,6 +19,54 @@ import {
   formatSampleTime,
 } from "./metric-format";
 import { WorkbenchIconButton } from "./workbench-icon-button";
+
+export function HostOperationDetails({
+  operation,
+  text,
+  describedBy,
+  fallbackFocus,
+  children,
+}: {
+  operation: Operation | OperationSummary;
+  text: OperationText;
+  describedBy: string;
+  fallbackFocus?: RefObject<HTMLElement | null>;
+  children?: ReactNode;
+}) {
+  const trigger = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    const button = trigger.current;
+    const fallback = fallbackFocus?.current;
+    if (!button || !fallback) return;
+    // 任务被替换或撤权时，详情和触发按钮会一起卸载。只接回它们持有的焦点。
+    return () => {
+      const doc = button.ownerDocument;
+      const panel = button.getAttribute("aria-controls");
+      if (
+        doc.activeElement === button ||
+        (panel && doc.getElementById(panel)?.contains(doc.activeElement))
+      )
+        fallback.focus({ preventScroll: true });
+    };
+  }, [fallbackFocus]);
+  return (
+    <OperationDetails
+      triggerRef={trigger}
+      operation={operation}
+      text={text}
+      label={text.hostDetails}
+      describedBy={describedBy}
+    >
+      <dl className="workbench-capture-values">
+        <div>
+          <dt>{text.operationId}</dt>
+          <dd className="select-text font-mono">{operation.operationId}</dd>
+        </div>
+      </dl>
+      {children}
+    </OperationDetails>
+  );
+}
 
 export function OperationDetails({
   operation,
