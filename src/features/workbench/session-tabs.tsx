@@ -25,6 +25,7 @@ import type {
   WorkspaceView,
 } from "@serial-workbench/contracts";
 import { PinIcon, Plus, X } from "lucide-react";
+import { revealHorizontalItem } from "./reveal-horizontal-item";
 import {
   RuleTabCommand,
   type RuleLocation,
@@ -269,21 +270,7 @@ export function SessionTabs({
     const list = tablist.current;
     const active = list?.querySelector<HTMLElement>('[aria-selected="true"]');
     if (!list || !active || tabs.length < 2) return;
-    const reveal = () => {
-      if (list.scrollWidth <= list.clientWidth) return;
-      const bounds = list.getBoundingClientRect();
-      const tab = active.getBoundingClientRect();
-      if (tab.left < bounds.left)
-        list.scrollLeft += Math.floor(tab.left - bounds.left);
-      else if (tab.right > bounds.right)
-        list.scrollLeft += Math.ceil(tab.right - bounds.right);
-    };
-    reveal();
-    // 缩窗、收展侧栏或修改字号时，选中项可能不变，实际可见宽度会变。
-    const observer = new ResizeObserver(reveal);
-    observer.observe(list);
-    observer.observe(active);
-    return () => observer.disconnect();
+    return revealHorizontalItem(list, active);
   }, [selected, tabs]);
 
   useEffect(() => {
