@@ -1,6 +1,18 @@
 import { expect, test, type Page } from "@playwright/test";
+import { getLocale } from "../../src/i18n/registry";
+import { createTranslator } from "../../src/i18n/translate";
 import { repeatEnterAfterTab } from "./keyboard";
 import { seedWorkbenchFixture } from "./workbench.fixture";
+
+declare global {
+  interface Window {
+    offlineFixtureTest: {
+      requests: unknown[];
+      holdExport?: boolean;
+      release?: () => void;
+    };
+  }
+}
 
 async function mockNative(page: Page) {
   await page.evaluate(() => {
@@ -10,8 +22,8 @@ async function mockNative(page: Page) {
     const invoke: unknown = Reflect.get(native, "invoke");
     if (typeof invoke !== "function") throw new Error("Missing native invoke");
     const requests: unknown[] = [];
-    const state: { requests: unknown[]; release?: () => void } = { requests };
-    Reflect.set(window, "offlineFixtureTest", state);
+    const state: Window["offlineFixtureTest"] = { requests };
+    window.offlineFixtureTest = state;
     const sourceSha256 = "a".repeat(64);
     const parserPins = {
       nodeVersion: "26.13.0",
@@ -38,13 +50,21 @@ async function mockNative(page: Page) {
         if (typeof intent !== "object" || intent === null)
           throw new Error("Missing fixture intent");
         requests.push(intent);
-        switch (Reflect.get(intent, "kind")) {
+        const kind = Reflect.get(intent, "kind");
+        if (
+          (kind === "create" && requests.length === 1) ||
+          (kind === "export" && state.holdExport)
+        ) {
+          state.holdExport = false;
+          return new Promise<null>((resolve) => {
+            state.release = () => {
+              delete state.release;
+              resolve(null);
+            };
+          });
+        }
+        switch (kind) {
           case "create":
-            if (requests.length === 1) {
-              return new Promise<null>((resolve) => {
-                state.release = () => resolve(null);
-              });
-            }
             return {
               kind: "created",
               name: "flight-control.json",
@@ -79,6 +99,15 @@ async function mockNative(page: Page) {
         }
       },
     );
+  });
+}
+
+async function cancelPicker(page: Page) {
+  await page.waitForFunction(() => {
+    const { release } = window.offlineFixtureTest;
+    if (!release) return false;
+    release();
+    return true;
   });
 }
 
@@ -136,14 +165,9 @@ test("keeps an invalid suffix and requires a fresh press before opening a record
   await assertions.fill(original);
   await repeatEnterAfterTab(page, assertions, create);
   await expect(create).toBeEnabled();
-  expect(
-    await page.evaluate(() => {
-      const state: unknown = Reflect.get(window, "offlineFixtureTest");
-      return state && typeof state === "object"
-        ? Reflect.get(state, "requests")
-        : undefined;
-    }),
-  ).toEqual([]);
+  expect(await page.evaluate(() => window.offlineFixtureTest.requests)).toEqual(
+    [],
+  );
 });
 
 test("creates a fixture through the desktop bridge, retaining its draft when selection is cancelled", async ({
@@ -168,14 +192,7 @@ test("creates a fixture through the desktop bridge, retaining its draft when sel
   await expect(
     tool.getByText("Waiting for the file selection or fixture result…"),
   ).toBeVisible();
-  await page.waitForFunction(() => {
-    const state: unknown = Reflect.get(window, "offlineFixtureTest");
-    if (typeof state !== "object" || state === null) return false;
-    const release: unknown = Reflect.get(state, "release");
-    if (typeof release !== "function") return false;
-    release();
-    return true;
-  });
+  await cancelPicker(page);
   await expect(tool.getByText("File selection cancelled.")).toBeVisible();
   await expect(assertions).toHaveValue(draft);
   await expect(tick).toHaveValue("25");
@@ -189,15 +206,9 @@ test("creates a fixture through the desktop bridge, retaining its draft when sel
   await expect(
     tool.getByText("Fixture created", { exact: true }),
   ).toBeVisible();
-  const calls: unknown = await page.evaluate(() => {
-    const state: unknown = Reflect.get(window, "offlineFixtureTest");
-    if (typeof state !== "object" || state === null)
-      throw new Error("Missing fixture");
-    return Reflect.get(state, "requests");
-  });
+  const calls = await page.evaluate(() => window.offlineFixtureTest.requests);
   expect(calls).toHaveLength(2);
-  const payload = Array.isArray(calls) && calls[0];
-  expect(payload).toEqual({
+  expect(calls[0]).toEqual({
     kind: "create",
     definition: JSON.stringify({
       schemaVersion: 1,
@@ -218,6 +229,61 @@ test("creates a fixture through the desktop bridge, retaining its draft when sel
     page.getByRole("button", { name: "Workspace menu", exact: true }),
   ).toBeFocused();
 });
+
+for (const language of ["zh", "en"] as const) {
+  test(`cancelling a fixture export keeps the failure location (${language})`, async ({
+    page,
+  }, info) => {
+    const t = createTranslator(getLocale(language).messages);
+    await page.setViewportSize({ width: 410, height: 460 });
+    const tool = await open(page, language);
+    await tool.getByRole("radio", { name: t("fixture.filesTab") }).click();
+    const run = tool.getByRole("button", { name: t("fixture.run") });
+    const copy = tool.getByRole("button", { name: t("fixture.export") });
+    const failure = tool.getByText(t("fixture.failed"), { exact: true });
+    const success = tool.getByText(t("fixture.exported"), { exact: true });
+    const cancelExport = async () => {
+      await page.evaluate(() => {
+        window.offlineFixtureTest.holdExport = true;
+      });
+      await copy.press("Enter");
+      await expect(run).toBeDisabled();
+      await expect(copy).toBeDisabled();
+      await expect(tool.getByText(t("fixture.working"))).toBeVisible();
+      await cancelPicker(page);
+      await expect(tool.getByText(t("fixture.cancelled"))).toBeVisible();
+      await expect(copy).toBeFocused();
+      await expect(success).toBeHidden();
+    };
+    await run.click();
+    await expect(failure).toBeVisible();
+    await cancelExport();
+    await tool.screenshot({
+      path: info.outputPath("cancel-" + language + ".png"),
+    });
+    await expect(failure).toBeVisible();
+    await expect(tool.getByText("录制夹具.json")).toBeVisible();
+    await expect(
+      tool.getByText(t("fixture.record", { ordinal: "4" })),
+    ).toBeVisible();
+    await expect(
+      tool.getByText("definition.protocol.expectedFrames[1].readings[0]"),
+    ).toBeVisible();
+    await copy.press("Enter");
+    await expect(success).toBeVisible();
+    await expect(failure).toBeHidden();
+    await cancelExport();
+    await expect(tool.getByText("副本.json")).toBeHidden();
+    expect(
+      await page.evaluate(() => window.offlineFixtureTest.requests),
+    ).toEqual([
+      { kind: "run" },
+      { kind: "export" },
+      { kind: "export" },
+      { kind: "export" },
+    ]);
+  });
+}
 
 test("shows a located assertion failure and exports a copy in a narrow Chinese window", async ({
   page,
