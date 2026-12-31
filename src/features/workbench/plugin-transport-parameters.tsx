@@ -1,10 +1,15 @@
-import { useId, useRef, useState } from "react";
+import { useId, useState } from "react";
 import { flushSync } from "react-dom";
 import type { DeviceDescriptor, OpenParams } from "@serial-workbench/contracts";
 import { guardActionEnter } from "@/commands/guard-action-enter";
 import { ConnectionForm } from "./connection-form";
 import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
+import { JsonTextarea } from "./json-textarea";
+import {
+  keepComposition,
+  useDraftInput,
+  useDraftPreedit,
+} from "./use-draft-input";
 import { rpcJsonObject } from "@/lib/rpc-json";
 import { useUnsavedWork } from "@/providers/unsaved-work";
 import { useHost } from "@/providers/host-context";
@@ -45,10 +50,16 @@ export function PluginTransportParameters({
       mode.directory !== discovery.directory)
   )
     setMode("withdrawn");
-  const editor = useRef<HTMLTextAreaElement>(null);
+  const editor = useDraftInput(mode === "json");
   const [text, setText] = useState("{}");
   const [invalid, setInvalid] = useState(false);
   const [jsonSubmitted, setJsonSubmitted] = useState(false);
+  const { input, composing } = useDraftPreedit(text, (next) => {
+    setText(next);
+    setInvalid(false);
+    setJsonSubmitted(false);
+  });
+  const protect = composing && keepComposition;
   useUnsavedWork({
     id,
     label: labels.pluginTransportParameters,
@@ -58,6 +69,7 @@ export function PluginTransportParameters({
   });
 
   function submit() {
+    if (composing) return;
     let params: NonNullable<OpenParams["transportParams"]>;
     try {
       const value: unknown = JSON.parse(text, (_key, part: unknown) => {
@@ -91,10 +103,12 @@ export function PluginTransportParameters({
             type="button"
             variant="outline"
             className="justify-self-start"
-            aria-disabled={opening}
+            disabled={composing}
+            aria-disabled={opening || composing}
+            {...protect}
             onKeyDown={guardActionEnter}
             onClick={() => {
-              if (opening) return;
+              if (opening || composing) return;
               setJsonSubmitted(false);
               setMode(mode === "json" && discovery ? discovery : "json");
             }}
@@ -129,28 +143,17 @@ export function PluginTransportParameters({
           <p id={id + "-hint"} className="text-sm text-muted-foreground">
             {labels.pluginTransportHint}
           </p>
-          <Textarea
+          <JsonTextarea
             id={id}
             ref={editor}
-            className="flex-auto font-mono"
+            className="flex-auto"
             rows={6}
-            spellCheck={false}
-            value={text}
+            {...input}
             readOnly={opening}
             aria-invalid={invalid || undefined}
             aria-describedby={
               id + "-hint" + (problem ? " " + id + "-error" : "")
             }
-            onKeyDown={(event) => {
-              // 校验失败后，忽略从提交按钮延续的回车。重新按下仍可正常换行。
-              if (invalid && event.key === "Enter" && event.repeat)
-                event.preventDefault();
-            }}
-            onChange={(event) => {
-              setText(event.currentTarget.value);
-              setInvalid(false);
-              setJsonSubmitted(false);
-            }}
           />
           <div className="workbench-tool-footer">
             {problem && (
@@ -162,7 +165,12 @@ export function PluginTransportParameters({
                 {problem}
               </p>
             )}
-            <Button type="submit" aria-disabled={opening}>
+            <Button
+              type="submit"
+              disabled={composing}
+              aria-disabled={opening || composing}
+              {...protect}
+            >
               {opening ? labels.opening : labels.open}
             </Button>
           </div>

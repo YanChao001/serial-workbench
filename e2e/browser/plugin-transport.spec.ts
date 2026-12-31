@@ -1,4 +1,5 @@
 import { pasteLines } from "./automation-hex";
+import { confirmWhilePressed, withComposition } from "./keyboard";
 import { builtinTcp, device, networkCapabilities } from "./transport.fixture";
 import { holdWorkbenchChunk } from "./hold-workbench-chunk";
 import { auditAccessibility } from "./accessibility";
@@ -132,6 +133,16 @@ for (const variant of ["wide", "short", "short-en"] as const) {
           Number.parseFloat(getComputedStyle(input).paddingBottom),
       );
       expect(hiddenTail).toBeLessThanOrEqual(1);
+      const ink = dialog.locator(".workbench-json-ink");
+      await expect(ink).toHaveText(text);
+      await expect
+        .poll(async () =>
+          Math.abs(
+            (await ink.evaluate((el) => el.scrollTop)) -
+              (await parameters.evaluate((el) => el.scrollTop)),
+          ),
+        )
+        .toBeLessThanOrEqual(1);
       await expect(parameters).toHaveAccessibleDescription(
         messages["workbench.pluginTransportHint"] +
           " " +
@@ -153,6 +164,80 @@ for (const variant of ["wide", "short", "short-en"] as const) {
     ).toEqual([]);
   });
 }
+
+test("plugin JSON composition never submits a tentative endpoint", async ({
+  page,
+}, info) => {
+  await seedWorkbenchFixture(page, {
+    device,
+    connectFailure: {
+      code: "DEVICE_BUSY",
+      message: "Fixture device is busy",
+      retryable: true,
+    },
+  });
+  await page.goto("./#/");
+  await page
+    .getByRole("button", {
+      name: en["workbench.open"] + " " + device.systemName,
+      exact: true,
+    })
+    .click();
+  const dialog = page.getByRole("dialog", {
+    name: en["workbench.pluginTransportParameters"],
+  });
+  const parameters = dialog.getByRole("textbox", { name: device.systemName });
+  const connect = dialog.getByRole("button", {
+    name: en["workbench.open"],
+    exact: true,
+  });
+  const requests = () =>
+    page.evaluate(() => window.workbenchFixture.connectRequests);
+  const draft = '{"endpoint":"line-"}';
+  await parameters.fill(draft);
+  await parameters.press("End");
+  await parameters.press("ArrowLeft");
+  await parameters.press("ArrowLeft");
+  await withComposition(page, async (compose, commit) => {
+    await compose("er");
+    await expect(parameters).toHaveValue('{"endpoint":"line-er"}');
+    await dialog.screenshot({ path: info.outputPath("plugin-json-input.png") });
+    await expect(dialog.locator(".workbench-json-ink")).toHaveCount(0);
+    await confirmWhilePressed(page, connect, () => commit("二"));
+  });
+  await expect(parameters).toBeFocused();
+  await expect(parameters).toHaveValue('{"endpoint":"line-二"}');
+  await expect(dialog.locator(".workbench-json-ink")).toHaveText(
+    '{"endpoint":"line-二"}',
+  );
+  expect(await requests()).toEqual([]);
+  await connect.click();
+  await expect(dialog.getByRole("alert")).toHaveText(
+    en["nativeError.deviceBusy"],
+  );
+  expect(await requests()).toEqual([
+    expect.objectContaining({
+      params: expect.objectContaining({
+        transportParams: { endpoint: "line-二" },
+      }),
+    }),
+  ]);
+  await parameters.press("Control+End");
+  await withComposition(page, async (compose) => {
+    await compose("x");
+    await expect(dialog.getByRole("alert")).toHaveText(
+      en["nativeError.deviceBusy"],
+    );
+    await compose("");
+  });
+  await expect(dialog.getByRole("alert")).toHaveText(
+    en["nativeError.deviceBusy"],
+  );
+  expect(await requests()).toHaveLength(1);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
 
 test("plugin connection sends only valid JSON objects and retains the draft on a Host error", async ({
   page,
@@ -404,6 +489,14 @@ for (const picker of [false, true]) {
           name: en["workbench.open"],
           exact: true,
         });
+        await input.press("Control+End");
+        await withComposition(page, async (compose) => {
+          await compose("yi");
+          await confirmWhilePressed(page, toggle, () => compose(""));
+        });
+        await expect(input).toBeFocused();
+        await expect(input).toHaveValue(draft);
+        expect(await discoveries()).toEqual([]);
         await toggle.press("Enter");
         await expect(service).toHaveText(en["bleSim.select"]);
         expect(await discoveries()).toEqual([action.actionId]);

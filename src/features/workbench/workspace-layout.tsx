@@ -5113,6 +5113,19 @@ export function WorkspaceLayout({
         returnFocus={dialogTrigger}
         onRequestClose={() => {
           if (transportPrompt?.startup) stopWorkspaceStartupConnection();
+          // 连接等待会替换按钮以取消旧按压。失败后只回到同一设备的打开操作。
+          const trigger = dialogTrigger.current;
+          if (trigger?.dataset.openRevision && !trigger.isConnected) {
+            const current =
+              workbenchRoot.current?.querySelector<HTMLButtonElement>(
+                "button[data-open-revision]:enabled",
+              );
+            dialogTrigger.current =
+              promptDevice?.deviceId === deviceId &&
+              current?.dataset.openRevision === trigger.dataset.openRevision
+                ? current
+                : (deviceSelector(workbenchRoot.current) ?? null);
+          }
           setTransportPrompt(undefined);
         }}
       >
