@@ -125,6 +125,47 @@ for (const [language, t, button, label] of [
     expect(external).toEqual([]);
   });
 
+  test(`license paging keeps the first new row and final text in view (${language})`, async ({
+    page,
+  }, info) => {
+    const about = await openAbout(page);
+    await page.setViewportSize({ width: 390, height: 460 });
+    await about
+      .getByRole("button", { name: button, exact: true })
+      .press("Enter");
+    const entries = about.locator("details");
+    await expect(entries).toHaveCount(12);
+    await expect(about.getByText(t["licenses.verified"])).toBeInViewport();
+    await page.screenshot({ path: info.outputPath(`first-${language}.png`) });
+    const more = about.getByRole("button", { name: t["licenses.more"] });
+    const total: unknown = JSON.parse(
+      readFileSync(
+        new URL(
+          "../../dist-web/third-party/frontend-licenses.json",
+          import.meta.url,
+        ),
+        "utf8",
+      ),
+    );
+    if (!Array.isArray(total)) throw new Error("Invalid inventory");
+    for (let i = 12; i < total.length; i += 12) {
+      await more.press("Enter");
+      await expect(entries).toHaveCount(Math.min(total.length, i + 12));
+      const first = entries.nth(i).locator("summary");
+      await expect(first).toBeFocused();
+      await expect(first).toBeInViewport({ ratio: 0.98 });
+    }
+    await expect(more).toHaveCount(0);
+    const last = entries.last();
+    const summary = last.locator("summary");
+    await summary.press("Enter");
+    await page.screenshot({ path: info.outputPath(`final-${language}.png`) });
+    await expect(summary).toBeFocused();
+    await expect(summary).toBeInViewport({ ratio: 0.98 });
+    await expect(last.locator("pre")).toBeInViewport();
+    await expect(about.locator("code")).toBeHidden();
+  });
+
   test(`license search keeps expanded pages until the filter changes (${language})`, async ({
     page,
   }, info) => {
@@ -317,8 +358,16 @@ for (const [language, t, button, label] of [
 
     offline = true;
     const checksum = about.locator("code").filter({ hasText: digest });
+    const verification = about.getByRole("button", { name: /SHA-256/ });
+    await expect(checksum).toBeHidden();
+    await verification.press("Enter");
+    await expect(verification).toHaveAttribute("aria-expanded", "true");
     await expect(checksum).toBeVisible();
     await expect(checksum).toHaveText(digest);
+    await verification.press("Space");
+    await expect(checksum).toBeHidden();
+    await expect(verification).toBeFocused();
+    await expect(entries.getByText(original, { exact: true })).toBeVisible();
     const [download] = await Promise.all([
       page.waitForEvent("download"),
       save.press("Enter"),
