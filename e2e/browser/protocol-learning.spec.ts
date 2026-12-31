@@ -603,6 +603,7 @@ test("learns variable-length samples on one archive page and reveals their recor
     byteStart: bigint,
     ordinal: number,
     sessionId = "recorded-line",
+    instanceEpoch = base.instanceEpoch,
   ) {
     const record: CaptureRecord = {
       recordOrdinal: String(ordinal),
@@ -611,6 +612,7 @@ test("learns variable-length samples on one archive page and reveals their recor
         value: {
           ...base,
           hostId: "recorded-host",
+          instanceEpoch,
           sessionId,
           eventSeq: String(ordinal),
           kind: "rx",
@@ -673,18 +675,25 @@ test("learns variable-length samples on one archive page and reveals their recor
             { kind: "inline", record: gap },
             recorded(Buffer.from("EE04", "hex"), position + 2n, 6),
             recorded(Buffer.from("F10203", "hex"), origin, 7, "other-line"),
+            recorded(
+              Buffer.from("B10405", "hex"),
+              origin + 12n,
+              8,
+              "other-line",
+              "99",
+            ),
           ],
           readerGeneration: "1",
-          archiveTotalRecords: "8",
-          nextRecord: "8",
+          archiveTotalRecords: "9",
+          nextRecord: "9",
           atEnd: false,
         },
-        "from:8": {
+        "from:9": {
           mode: "raw",
-          records: [recorded(Buffer.from("F14005", "hex"), position + 4n, 8)],
+          records: [recorded(Buffer.from("F14005", "hex"), position + 4n, 9)],
           readerGeneration: "1",
-          archiveTotalRecords: "8",
-          nextRecord: "9",
+          archiveTotalRecords: "9",
+          nextRecord: "10",
           atEnd: true,
         },
       },
@@ -709,7 +718,7 @@ test("learns variable-length samples on one archive page and reveals their recor
     .click();
   await replay.getByRole("radio", { name: "HEX", exact: true }).click();
   const raw = replay.getByRole("log").locator("[data-hex-source]");
-  await expect(raw).toHaveCount(6);
+  await expect(raw).toHaveCount(7);
   const historicGap = replay.getByRole("log").locator('[data-direction="gap"]');
   await expect(historicGap).toContainText(
     `Capture queue overflow · Missing source events [5, 6) · Byte range RX [${position}, ${position + 2n})`,
@@ -751,8 +760,9 @@ test("learns variable-length samples on one archive page and reveals their recor
   await add.click();
   await expect(choices).toHaveCount(1);
   const source = dialog.getByRole("combobox", {
-    name: en["workbench.framing.source"],
+    name: "RX source",
   });
+  await expect(source).toHaveText("recorded-line");
   const clearSamples = dialog.getByRole("button", {
     name: en["workbench.learning.clearReplaySamples"],
   });
@@ -775,11 +785,42 @@ test("learns variable-length samples on one archive page and reveals their recor
   await expect(width).toBeFocused();
   await expect(width).toHaveValue(originalWidth + "0");
   await expect(choices).toHaveCount(1);
-  await source.click();
-  await page.getByRole("option", { name: /other-line/ }).click();
+  await width.fill("3");
+  await source.press("Enter");
+  await expect(page.getByRole("option", { name: /other-line/ })).toHaveCount(2);
+  const alternate = page.getByRole("option", {
+    name: "other-line · instance 99",
+    exact: true,
+  });
+  await expect(alternate).toBeVisible();
+  await page.screenshot({ path: info.outputPath("replay-source-list.png") });
+  await alternate.click();
+  await expect(source).toBeFocused();
   await expect(choices).toHaveCount(0);
+  const scan = dialog.getByRole("button", {
+    name: en["workbench.framing.scan"],
+  });
+  await scan.click();
+  await expect(
+    dialog.getByText(en["workbench.fieldChart.replayAbsent"]),
+  ).toBeVisible();
+  await source.click();
+  await page
+    .getByRole("option", { name: /other-line/ })
+    .first()
+    .click();
+  await expect(
+    dialog.getByText(en["workbench.fieldChart.replayAbsent"]),
+  ).toHaveCount(0);
+  await scan.click();
+  await expect(
+    dialog.getByText("1 complete frame", { exact: true }),
+  ).toBeVisible();
   await source.click();
   await page.getByRole("option", { name: /recorded-line/ }).click();
+  await expect(
+    dialog.getByText("1 complete frame", { exact: true }),
+  ).toHaveCount(0);
   await expect(choices).toHaveCount(0);
   await width.fill("13");
   await add.click();

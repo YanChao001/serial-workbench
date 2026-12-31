@@ -4,6 +4,8 @@ import type {
   SessionSnapshot,
 } from "@serial-workbench/contracts";
 import { guardSummaryEnter } from "@/commands/guard-action-enter";
+import { CompactLabel } from "@/components/compact-label";
+import { HelpTooltip } from "@/components/help-tooltip";
 import { OptionsSelect } from "@/components/options-select";
 import { Button } from "@/components/ui/button";
 import { useFormKeys } from "./use-form-keys";
@@ -11,6 +13,7 @@ import { keepComposition, useSingleLinePreedit } from "./use-draft-input";
 import { SingleTokenInput } from "./single-token-input";
 import { parseU64 } from "@/lib/u64";
 import { useI18n } from "@/providers/i18n";
+import { replaySourceOptions, sourceIdentity } from "./replay-source-labels";
 import { streamSourceKey } from "@/lib/stream-source";
 import { maxLearningSamples } from "../../../packages/plugin-sdk/examples/reference-protocol-learning/action-id";
 import ProtocolFieldPreview from "./protocol-field-preview";
@@ -55,6 +58,7 @@ export default function ReplayFieldChart({
   const id = useId();
   const formKeys = useFormKeys();
   const sources = useMemo(() => replayFieldSources(records), [records]);
+  const options = useMemo(() => replaySourceOptions(t, sources), [sources, t]);
   const chosen = useMemo(
     () =>
       sourceSelection &&
@@ -173,100 +177,126 @@ export default function ReplayFieldChart({
   }
 
   return (
-    <div className="@container space-y-4" onKeyDownCapture={guardSummaryEnter}>
-      <form {...formKeys} onSubmit={analyze} className="space-y-3">
-        <div className="grid gap-1" {...protect}>
-          <label htmlFor={id + "-source"}>
-            {t("workbench.framing.source")}
-          </label>
-          <OptionsSelect
-            id={id + "-source"}
-            disabled={composing}
-            value={key}
-            onValueChange={(value) => {
-              setSourceKey(value);
-              setSampleError(false);
-            }}
-            options={Array.from(sources, ([value, entry]) => ({
-              value,
-              label: `${entry.hostId} @ ${entry.instanceEpoch} / ${entry.sessionId} @ ${entry.sessionEpoch}`,
-            }))}
+    <div className="@container space-y-2" onKeyDownCapture={guardSummaryEnter}>
+      <form
+        {...formKeys}
+        onSubmit={analyze}
+        className="grid min-w-0 grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] items-end gap-2 @[620px]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,0.8fr)_auto]"
+      >
+        <div
+          className="col-span-full grid min-w-0 gap-1 @[620px]:col-span-1"
+          {...protect}
+        >
+          {options.length > 1 ? (
+            <label htmlFor={id + "-source"}>
+              {t("workbench.fieldChart.rxSource")}
+            </label>
+          ) : (
+            <span>{t("workbench.fieldChart.rxSource")}</span>
+          )}
+          <div className="flex min-w-0 items-center gap-1">
+            {options.length > 1 ? (
+              <OptionsSelect
+                id={id + "-source"}
+                disabled={composing}
+                value={key}
+                multiline
+                className="min-w-0 flex-1"
+                onValueChange={(value) => {
+                  setSourceKey(value);
+                  setSampleError(false);
+                }}
+                options={options}
+              />
+            ) : (
+              <span className="flex min-h-7 min-w-0 flex-1 items-center font-medium select-text">
+                <CompactLabel name={source?.sessionId ?? "—"} />
+              </span>
+            )}
+            {source && (
+              <HelpTooltip
+                label={t("workbench.fieldChart.sourceDetails")}
+                disabled={composing}
+              >
+                {sourceIdentity(t, source)}
+              </HelpTooltip>
+            )}
+          </div>
+        </div>
+        <label className="grid min-w-0 gap-1">
+          {t("workbench.fieldChart.replayOffset")}
+          <SingleTokenInput
+            {...offsetDraft.input}
+            inputMode="numeric"
+            aria-invalid={invalidOffset}
+            aria-describedby={invalidOffset ? id + "-offset-error" : undefined}
           />
-        </div>
-        <div className="grid min-w-0 gap-2 @[440px]:grid-cols-2">
-          <label className="grid gap-1">
-            {t("workbench.fieldChart.replayOffset")}
-            <SingleTokenInput
-              {...offsetDraft.input}
-              inputMode="numeric"
-              aria-invalid={invalidOffset}
-              aria-describedby={
-                invalidOffset ? id + "-offset-error" : undefined
-              }
-            />
-          </label>
-          <label className="grid gap-1">
-            {t("workbench.framing.fixedLength")}
-            <SingleTokenInput
-              {...widthDraft.input}
-              inputMode="numeric"
-              aria-invalid={invalidWidth}
-              aria-describedby={invalidWidth ? id + "-width-error" : undefined}
-            />
-          </label>
-        </div>
+        </label>
+        <label className="grid min-w-0 gap-1">
+          {t("workbench.framing.fixedLength")}
+          <SingleTokenInput
+            {...widthDraft.input}
+            inputMode="numeric"
+            aria-invalid={invalidWidth}
+            aria-describedby={invalidWidth ? id + "-width-error" : undefined}
+          />
+        </label>
+        <Button
+          type="submit"
+          disabled={!valid}
+          {...protect}
+          className="col-span-full justify-self-start @[620px]:col-span-1"
+        >
+          {t("workbench.framing.scan")}
+        </Button>
         {invalidOffset && (
           <p
             id={id + "-offset-error"}
-            className="text-sm text-destructive wrap-anywhere"
+            className="col-span-full text-sm text-destructive wrap-anywhere"
           >
             {t("workbench.fieldChart.invalidOffset")}
           </p>
         )}
         {invalidWidth && (
-          <p id={id + "-width-error"} className="text-sm text-destructive">
+          <p
+            id={id + "-width-error"}
+            className="col-span-full text-sm text-destructive"
+          >
             {t("workbench.fieldChart.invalidWidth")}
           </p>
         )}
-        <div className="flex flex-wrap gap-2">
-          <Button
-            type="submit"
-            variant="outline"
-            disabled={!valid}
-            {...protect}
-          >
-            {t("workbench.framing.scan")}
-          </Button>
-          {learning && (
-            <>
+        {learning && (
+          <div className="col-span-full flex flex-wrap gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={!valid || sampleCount >= maxLearningSamples}
+              {...protect}
+              onClick={addSample}
+            >
+              {t("workbench.learning.addReplaySample")}
+            </Button>
+            {!!sampleCount && (
               <Button
                 type="button"
                 variant="outline"
-                disabled={!valid || sampleCount >= maxLearningSamples}
+                disabled={composing}
                 {...protect}
-                onClick={addSample}
+                onClick={() => {
+                  setSamples(undefined);
+                  setSampleError(false);
+                }}
               >
-                {t("workbench.learning.addReplaySample")}
+                {t("workbench.learning.clearReplaySamples")}
               </Button>
-              {!!sampleCount && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={composing}
-                  {...protect}
-                  onClick={() => {
-                    setSamples(undefined);
-                    setSampleError(false);
-                  }}
-                >
-                  {t("workbench.learning.clearReplaySamples")}
-                </Button>
-              )}
-            </>
-          )}
-        </div>
+            )}
+          </div>
+        )}
         {learning && sampleError && (
-          <p role="alert" className="break-words text-sm text-destructive">
+          <p
+            role="alert"
+            className="col-span-full break-words text-sm text-destructive"
+          >
             {t("workbench.learning.invalidReplaySample")}
           </p>
         )}
@@ -277,11 +307,16 @@ export default function ReplayFieldChart({
         </p>
       ) : null}
       {outcome ? (
-        <>
-          <p role="status">
-            {t("workbench.fieldChart.replayFrames", {
-              count: outcome.inspection.frames.length,
-            })}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p role="status" className="min-w-0 flex-auto text-sm">
+            {t(
+              outcome.inspection.frames.length === 1
+                ? "workbench.fieldChart.replaySingleFrame"
+                : "workbench.fieldChart.replayFrames",
+              {
+                count: outcome.inspection.frames.length,
+              },
+            )}
             {outcome.gap ? ` · ${t("workbench.fieldChart.replayGap")}` : ""}
             {outcome.limited
               ? ` · ${t("workbench.fieldChart.replayLimit")}`
@@ -311,7 +346,7 @@ export default function ReplayFieldChart({
               </Button>
             </div>
           ) : null}
-        </>
+        </div>
       ) : null}
       {(learning || localDraft) && (
         <details

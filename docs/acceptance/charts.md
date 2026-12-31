@@ -62,6 +62,8 @@ Windows 无头 Chromium 另验跨页淘汰、选区、微伏和中英切换。�
 
 ## 长录制字段图表（VIZ-02）
 
+[#1857](https://github.com/YanChao001/serial-workbench/pull/1857) 回放扫描在空间足够时把接收来源、首帧偏移、帧长和扫描按钮排成一行。单来源只读，Tab 聚焦「来源详情」可核对主机、实例、会话和代次。多个来源重名时只补充有差异的字段。用 `learns variable-length` 在 420 px 窗口切换两路同名会话，相同偏移在实例 99 缺失、在实例 1 能拼成一帧。核对切换后清除原样本、旧错误和扫描结果。用 `replay chart traces` 核对单来源、控件对齐及原字节定位。
+
 [#1856](https://github.com/YanChao001/serial-workbench/pull/1856) 修改回放起点和帧长时，候选文字只出现在输入框中。用 `replay chart traces` 在第 33 帧选词后取消，核对 16.5 V、源字节 165、录制记录 40、序号字段及跳过的断档。选词期间按下扫描、切换来源、清空样本或加入对比，确认后松手不补操作。用 `learns variable-length` 和 `two recordings compare` 核对跨来源样本和中英对比。
 
 [#1629](https://github.com/YanChao001/serial-workbench/pull/1629) [帧长分析和记录区间](../../e2e/browser/replay-range-chart.spec.ts)、[源字节定位](../../e2e/browser/replay-layout.spec.ts)与连接表单共用键盘处理。用回车确认候选词后继续按住，焦点留在输入框，不进入字段编辑、不读档扫描、不移动游标。松开后单独按回车或点击操作按钮才执行。仍按下方专项检查百万帧、缺口和原始字节。

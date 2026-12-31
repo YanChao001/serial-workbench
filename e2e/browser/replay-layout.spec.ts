@@ -318,11 +318,31 @@ test("replay chart traces a compacted and filtered field to both original captur
   const dialog = page.getByRole("dialog", { name: "Replay field chart" });
   const anchor = dialog.getByLabel(en["workbench.fieldChart.replayOffset"]);
   const frameLength = dialog.getByLabel(en["workbench.framing.fixedLength"]);
+  await expect(anchor).toBeVisible();
+  await expect(dialog.getByRole("combobox")).toHaveCount(0);
+  await expect(dialog).toContainText("recorded-port");
+  await expect(dialog).not.toContainText("workbench-gui-host");
+  const identity = dialog.getByRole("button", {
+    name: "Source details",
+    exact: true,
+  });
+  await anchor.press("Shift+Tab");
+  await expect(identity).toBeFocused();
+  await expect(page.getByRole("tooltip")).toContainText("workbench-gui-host");
+  await expect(page.getByRole("tooltip")).toContainText("recorded-port");
+  await identity.press("Escape");
+  await expect(page.getByRole("tooltip")).toBeHidden();
   const scan = dialog.getByRole("button", {
     name: en["workbench.framing.scan"],
   });
   await anchor.fill("100");
   await frameLength.fill("2");
+  const lines = await Promise.all(
+    [anchor, frameLength, scan].map(
+      async (control) => (await control.boundingBox())!.y,
+    ),
+  );
+  expect(Math.max(...lines) - Math.min(...lines)).toBeLessThan(2);
   await scan.click();
   await expect(
     dialog.getByText("46 complete frames", { exact: false }),
