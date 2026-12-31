@@ -142,9 +142,17 @@ try {
   await expect
     .poll(() => calls.map(({ kind }) => kind))
     .toEqual(["begin", "append", "seal", "submit"]);
-  await expect(bar).toHaveAttribute("aria-valuetext", "2 B / 2 B", {
+  // 明确完成后自动收起进度，先核对终态摘要，再展开检查字节明细。
+  const summary = dialog
+    .locator("summary")
+    .filter({ has: page.getByRole("status") });
+  await expect(summary.getByRole("status")).toHaveText(/^(Completed|已完成)$/, {
     timeout: 15_000,
   });
+  await expect(summary).toContainText("2 B / 2 B");
+  await expect(bar).toBeHidden();
+  await summary.press("Enter");
+  await expect(bar).toHaveAttribute("aria-valuetext", "2 B / 2 B");
   assert.deepEqual(calls, [
     { kind: "begin" },
     { kind: "append" },

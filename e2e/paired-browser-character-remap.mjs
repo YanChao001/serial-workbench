@@ -38,6 +38,9 @@ try {
     name: "Workspace menu",
     exact: true,
   });
+  // 设备目录到达会更新工作区菜单的目标，先等唯一授权的 TCP 设备就绪。
+  await expect(device).toHaveText("TCP connection", { timeout: 15_000 });
+  await expect(device).toBeEnabled();
   await menu.press("ArrowDown");
   await page
     .getByRole("menuitem", { name: "Wireless serial", exact: true })
