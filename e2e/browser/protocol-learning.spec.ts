@@ -753,6 +753,28 @@ test("learns variable-length samples on one archive page and reveals their recor
   const source = dialog.getByRole("combobox", {
     name: en["workbench.framing.source"],
   });
+  const clearSamples = dialog.getByRole("button", {
+    name: en["workbench.learning.clearReplaySamples"],
+  });
+  const originalWidth = await width.inputValue();
+  await offset.press("End");
+  await withComposition(page, async (compose) => {
+    await compose("er");
+    await confirmWhilePressed(page, source, () => compose(""));
+  });
+  await expect(offset).toBeFocused();
+  await expect(source).toHaveAttribute("aria-expanded", "false");
+  await expect(choices).toHaveCount(1);
+  await width.press("End");
+  await withComposition(page, async (compose, commit) => {
+    await compose("ling");
+    await expect(add).toBeDisabled();
+    await expect(source).toBeDisabled();
+    await confirmWhilePressed(page, clearSamples, () => commit("0"));
+  });
+  await expect(width).toBeFocused();
+  await expect(width).toHaveValue(originalWidth + "0");
+  await expect(choices).toHaveCount(1);
   await source.click();
   await page.getByRole("option", { name: /other-line/ }).click();
   await expect(choices).toHaveCount(0);
