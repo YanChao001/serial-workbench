@@ -501,6 +501,8 @@ Float32 写入拒绝溢出和舍入成零的非零输入。核对 `1e-50` 禁用
 
 ## 协议模板目录（PROTO-04）
 
+[#1877](https://github.com/YanChao001/serial-workbench/pull/1877) 用 `short protocol catalog` 在 360 × 430 中英文窗口搜索 RFC 1055、选择离线条件。重置按钮与条件框垂直居中，匹配模板和打开按钮同排且完整可见。进入 SLIP 工具输入 `C0 42 C0`。从标题用 Tab 到「返回模板目录」并按 Enter，焦点回到搜索框，筛选不变。再进工具保留原文，鼠标返回后重置条件，焦点回到搜索框。无串口写入。
+
 [#1840](https://github.com/YanChao001/serial-workbench/pull/1840) [目录折叠与定位](../../e2e/browser/framing-tool.spec.ts)在 420 像素中文深色与 1040 像素英文浅色窗口复验。搜索 `RFC 1055` 后收起、展开仍保留筛选。选词时按下打开按钮无动作，独立按住 Enter 只展开一次，焦点落在 SLIP 与 DLE 标题，首次加载后输入框和编码按钮均可见。用空格收起后从目录再打开，`DE AD BE EF` 草稿保留，全程零发送。
 
 [#1730](https://github.com/YanChao001/serial-workbench/pull/1730) [目录回归](../../e2e/browser/framing-tool.spec.ts)离线选择 `Modbus FC03 / FC04`，预输入 `RFC 1055` 再取消。中英文均保留原模板、请求示例、缺少会话提示和禁用态，340 × 780 下能读全主站要求，按钮与禁用原因同时可见。确认后才显示 SLIP 及其示例，按 Enter 打开转义工具并聚焦标题，全程零发送。
