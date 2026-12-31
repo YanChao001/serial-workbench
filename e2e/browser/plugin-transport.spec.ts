@@ -866,11 +866,14 @@ test("short Chinese local pipe reviews the exact path and clears a rejected atte
   await page.setViewportSize({ width: 1120, height: 760 });
   await seedWorkbenchFixture(page, {
     language: "zh",
-    device: pipe,
+    device: { ...device, deviceId: "other" },
+    secondDevice: pipe,
     localHostPlatform: "linux",
     connectFailure: { code: "DEVICE_BUSY", message: "busy", retryable: true },
   });
   await page.goto("./#/");
+  await page.getByRole("combobox", { name: "选择设备", exact: true }).click();
+  await page.getByRole("option", { name: "本机管道", exact: true }).click();
   const opener = page.getByRole("button", {
     name: zhCN["workbench.open"] + " " + zhCN["pipeConnection.title"],
     exact: true,
@@ -1017,11 +1020,16 @@ test("local pipe form and HEX exchange use the SDK stream without serial control
   const endpoint = windows ? name : "/tmp/" + name;
   await seedWorkbenchFixture(page, {
     device: pipe,
+    secondDevice: { ...device, deviceId: "other" },
     openedCapabilities: networkCapabilities,
     manualSendReceipts: true,
     watchSessionChanges: true,
   });
   await page.goto("./#/");
+  await page
+    .getByRole("combobox", { name: "Choose device", exact: true })
+    .click();
+  await page.getByRole("option", { name: "Local pipe", exact: true }).click();
   await page
     .getByRole("button", { name: "Open Local pipe", exact: true })
     .click();

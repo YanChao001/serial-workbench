@@ -80,10 +80,7 @@ try {
   await page
     .getByRole("combobox", { name: /^(Choose device|选择设备)$/u })
     .click();
-  await page
-    .getByRole("option")
-    .filter({ has: page.locator('[title="reference.pipe.transport"]') })
-    .click();
+  await page.getByRole("option", { name: /^(Local pipe|本机管道)$/u }).click();
   stage = "open local pipe";
   await page
     .getByRole("button", { name: /^(Open Local pipe|打开 本机管道)$/u })

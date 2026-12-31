@@ -687,6 +687,13 @@ test("Linux virtual desktop checks Orca speech, notification recovery and explic
 
 test("Linux terminal preflight shares real full-screen peers with the full browser run", () => {
   const smoke = job("browser-smoke");
+  assert.match(smoke, /strategy:\s+fail-fast: false\s+matrix:/);
+  assert.ok(
+    smoke.includes(
+      "shard: ${{ fromJSON(inputs.native_preflight && '[1]' || '[1,2,3,4]') }}",
+    ),
+  );
+  assert.ok(smoke.includes("name: browser-smoke-${{ matrix.shard }}"));
   assert.match(
     smoke,
     /if: \$\{\{ \(!inputs\.native_preflight \|\| inputs\.native_preflight_target == 'linux-terminal'\) && !inputs\.runtime_preflight && !inputs\.paired_workbench \}\}/,
@@ -697,7 +704,7 @@ test("Linux terminal preflight shares real full-screen peers with the full brows
   assert.match(smoke, /TERMINAL_ONLY: \$\{\{ inputs\.native_preflight \}\}/);
   assert.match(
     smoke,
-    /if \[\[ "\$TERMINAL_ONLY" == "true" \]\]; then\n +pnpm exec playwright test e2e\/browser\/ansi-interactions\.spec\.ts -g 'Vim\|htop\|menuconfig\|ANSI replay follows\|fixed ANSI viewport'\n +else\n +pnpm exec playwright test\n +fi/,
+    /if \[\[ "\$TERMINAL_ONLY" == "true" \]\]; then\n +pnpm exec playwright test e2e\/browser\/ansi-interactions\.spec\.ts -g 'Vim\|htop\|menuconfig\|ANSI replay follows\|fixed ANSI viewport'\n +else\n +pnpm exec playwright test --shard=\$\{\{ matrix\.shard \}\}\/4\n +fi/,
   );
   assert.match(
     job("native-preflight"),
