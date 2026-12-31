@@ -644,13 +644,16 @@ function ScriptSession({
                   {t("trustedScript.runtime", { version: runtimeVersion })}
                 </p>
               </div>
-              <label className="flex min-w-0 items-center gap-2 text-sm">
+              <label
+                className="flex min-w-0 items-center gap-2 text-sm"
+                {...(composing && keepComposition)}
+              >
                 <span className="shrink-0 whitespace-nowrap">
                   {t("trustedScript.language")}
                 </span>
                 <OptionsSelect
                   value={draft.language}
-                  disabled={editorLocked}
+                  disabled={editorLocked || composing}
                   options={[
                     { value: "js", label: "JavaScript" },
                     { value: "ts", label: "TypeScript" },
@@ -689,6 +692,8 @@ function ScriptSession({
                         size="sm"
                         variant="outline"
                         className="rounded-r-none focus-visible:z-10"
+                        disabled={composing}
+                        {...(composing && keepComposition)}
                         aria-label={t("scriptDebug.gotoBreakpoint", { line })}
                         onClick={() => sourceField.current?.locate(line, 1)}
                       >

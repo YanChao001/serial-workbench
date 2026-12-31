@@ -322,8 +322,7 @@ export function ScriptEditor({
   });
 
   const toggle = useEffectEvent((line: number) => {
-    if (!onToggleBreakpoint || readOnly || preedit.current || !source.trim())
-      return false;
+    if (!onToggleBreakpoint || readOnly || !source.trim()) return false;
     onToggleBreakpoint(line);
     return true;
   });
@@ -339,11 +338,11 @@ export function ScriptEditor({
         lineNumbers({
           domEventHandlers: {
             mousedown(view, line, event) {
-              if (
-                !(event instanceof MouseEvent) ||
-                event.button !== 0 ||
-                !toggle(view.state.doc.lineAt(line.from).number)
-              )
+              if (!(event instanceof MouseEvent) || event.button !== 0)
+                return false;
+              // 选词时消费行号按压，避免默认失焦提交未确认的拼写。
+              if (preedit.current) return true;
+              if (!toggle(view.state.doc.lineAt(line.from).number))
                 return false;
               view.focus();
               return true;
@@ -602,7 +601,9 @@ export function ScriptEditor({
                 event.stopPropagation();
               }
             }}
-            data-breakpoints-editable={Boolean(onToggleBreakpoint) && !readOnly}
+            data-breakpoints-editable={
+              Boolean(onToggleBreakpoint) && !readOnly && !composing
+            }
           />
           {reports.length > 0 && (
             <ul

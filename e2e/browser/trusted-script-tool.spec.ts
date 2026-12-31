@@ -883,6 +883,73 @@ const debugSource = [
   "}",
 ].join("\n");
 
+for (const control of ["language", "breakpoint location", "line number"]) {
+  test(`script preedit keeps the caret when pressing ${control}`, async ({
+    page,
+  }, info) => {
+    const narrow = control === "language";
+    const dialog = await openScript(page, "ready", narrow);
+    const editor = dialog.getByRole("textbox", {
+      name: narrow ? "源码" : "Source code",
+    });
+    await editor.fill("export default () => 1;\n// ");
+    await editor.press("Control+Home");
+    await dialog
+      .getByRole("button", {
+        name: narrow ? "切换光标所在行的断点" : "Toggle breakpoint at cursor",
+      })
+      .click();
+    const jump = dialog.getByRole("button", {
+      name: narrow ? "定位到第 1 行断点" : "Go to breakpoint on line 1",
+    });
+    const language = dialog.getByRole("combobox", {
+      name: narrow ? "语言" : "Language",
+    });
+    await expect(jump).toBeVisible();
+    await editor.press("Control+End");
+    const action = narrow
+      ? language
+      : control === "line number"
+        ? dialog
+            .locator(".cm-lineNumbers .cm-gutterElement")
+            .filter({ hasText: /^1$/ })
+        : jump;
+    await withComposition(page, async (compose, commit) => {
+      await compose("zhong");
+      await expect(editor.locator(".cm-line").last()).toHaveText("// zhong");
+      await action.scrollIntoViewIfNeeded();
+      await dialog.screenshot({ path: info.outputPath("script-caret.png") });
+      const box = (await action.boundingBox())!;
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+      await expect(page.getByRole("listbox")).toHaveCount(0);
+      await expect(editor).toBeFocused();
+      await expect(editor.locator(".cm-activeLine")).toHaveText("// zhong");
+      await page.mouse.down();
+      try {
+        await commit("中");
+        await expect(action).toBeEnabled();
+      } finally {
+        await page.mouse.up();
+      }
+    });
+    await expect(editor).toBeFocused();
+    await page.keyboard.insertText("文");
+    await expect(editor.locator(".cm-line")).toHaveText([
+      "export default () => 1;",
+      "// 中文",
+    ]);
+    await jump.press("Enter");
+    await expect(editor.locator(".cm-activeLine")).toHaveText(
+      "export default () => 1;",
+    );
+    await language.press("ArrowDown");
+    await page.getByRole("option", { name: "TypeScript", exact: true }).click();
+    await expect(language).toHaveText("TypeScript");
+    await expect(jump).toBeEnabled();
+    expect(await submitted(page)).toEqual({ native: [], generic: [] });
+  });
+}
+
 test("holding Enter on breakpoint controls cannot edit the script", async ({
   page,
 }) => {
