@@ -113,7 +113,7 @@
 | P1     | 命令库、发送历史与发送配置                         | [#1381](https://github.com/YanChao001/serial-workbench/pull/1381) 双栏对齐，备注换行，分页常驻。[#1632](https://github.com/YanChao001/serial-workbench/pull/1632) 区分同前缀名称、移动目标和退出层级。[#1636](https://github.com/YanChao001/serial-workbench/pull/1636) [按页筛选](./acceptance/io.md#命令库归档io-07)保留输入和焦点。                    |
 | P0     | 发送历史筛选、固定与重发                           | [#1384](https://github.com/YanChao001/serial-workbench/pull/1384) 预编辑不再隐藏选中项，Esc 先清空，提示未显示的选择。已验重发与停止按键、撤权、固定和恢复。                                                                                                                                                                                              |
 | P1     | 连接栏、设备库、配置、会话控制与标签菜单           | [#1383](https://github.com/YanChao001/serial-workbench/pull/1383) 设备筛选已验组字与键盘。[#1385](https://github.com/YanChao001/serial-workbench/pull/1385) 调整窄窗摘要，已验同名选择、消失与恢复、重绑确认及返回焦点。[#1386](https://github.com/YanChao001/serial-workbench/pull/1386) 断开和停止重连时保留键盘位置，已验进度播报文本、长按与晚回执。  |
-| P1     | 打开失败、切换目标与插件连接参数                   | [#1387](https://github.com/YanChao001/serial-workbench/pull/1387) 通知注明请求时的设备，已验同名切换、晚到成功与失败、键盘重试和零写入。[#1388](https://github.com/YanChao001/serial-workbench/pull/1388) 通用 JSON 校验回到编辑位置。已验长草稿、长按、失败重试与放弃确认。各协议专用表单另列。                                                          |
+| P1     | 打开失败、切换目标与插件连接参数                   | [#1387](https://github.com/YanChao001/serial-workbench/pull/1387) 通知注明请求时的设备，已验同名切换、晚到成功与失败、键盘重试和零写入。[#1388](https://github.com/YanChao001/serial-workbench/pull/1388) 已验长草稿、长按、失败重试与放弃确认。[选词与回焦](./acceptance/connections.md#连接类型与能力conn-15)覆盖打开和发现。                           |
 | P1     | 侧栏导航与停靠                                     | [#1406](https://github.com/YanChao001/serial-workbench/pull/1406) 已验侧栏中英文标签、小数像素截断、键盘提示、长按 Enter、取消调宽、左右停靠和折叠恢复。                                                                                                                                                                                                  |
 | P1     | 标题栏、菜单与窄窗导航                             | [#1407](https://github.com/YanChao001/serial-workbench/pull/1407) 已验跨宽度焦点、隐藏菜单、长按和组字保护。[#1816](https://github.com/YanChao001/serial-workbench/pull/1816) [窄窗大字号](./acceptance/desktop.md#菜单与侧栏布局)下页面名可读，菜单按实际绑定单独提供快捷键。                                                                            |
 | P1     | 快速操作与命令搜索                                 | [#1408](https://github.com/YanChao001/serial-workbench/pull/1408) 已验快速操作长按、组字、无匹配和单项布局、插件长名称和跨组误选、执行与焦点恢复。                                                                                                                                                                                                        |
@@ -619,7 +619,8 @@
 | 工作台／图表与监控 | P1 | 回放字段图表 → 接收来源与扫描 | 核对回放单来源、多来源同名区分、紧凑扫描区与切换后的分析目标 | 已验 |
 | 工作台／会话对比 | P1 | 回放字段曲线 → 会话对比 | 选择会话名和代次相同、主机实例不同的两份录制，核对基准与对照来源、撤权及焦点 | 已验 |
 | 工作台／会话对比 | P1 | 回放字段曲线 → 会话对比 | 对齐键或协议定义选词时核对旧报告、输入校验、确认与撤权后草稿 | 已验 |
-| 工作台／连接配置 | P0 | 打开失败、切换目标与插件连接参数 | 通用 JSON 选词时按住连接、切换发现模式，核对真实请求、校验和草稿 | 待审 |
+| 工作台／连接配置 | P0 | 打开失败、切换目标与插件连接参数 | 通用 JSON 选词时按住连接、切换发现模式，核对真实请求、校验和草稿 | 已验 |
+| 工作台／回放与证据导出 | P0 | 模拟录制对端 → 跨标签输入与重读 | HEX 候选恰好组成合法请求时，核对按压提交、对端进度与切换标签后的草稿 | 待审 |
 | 工作台／分帧与协议定义 | P1 | 协议字段 → 总线负载 | 窄窗选择帧率后明细首屏看不到帧率列，核对指标列位置、说明占用和横向滚动 | 已验 |
 | 插件／插件列表与详情 | P0 | 本地插件选取、安装与恢复 | 原生选择器取消安装与恢复 | 待环境 |
 | 工作台／测试套件与夹具 | P0 | 工作区菜单 → 离线录制夹具 → 创建、运行和导出 | 原生选择器取消夹具导出 | 待环境 |

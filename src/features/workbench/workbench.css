@@ -2225,6 +2225,12 @@
   display: flex;
   flex-direction: column;
 }
+.workbench-plugin-json > .workbench-json-source {
+  display: flex;
+  flex: auto;
+  flex-direction: column;
+  min-height: 0;
+}
 .workbench-dialog:has(.workbench-ble-connection) {
   --workbench-dialog-height: 32rem;
 }

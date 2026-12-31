@@ -1219,6 +1219,7 @@ export function WorkbenchConnection({
               aria-busy={opening === deviceId || undefined}
               aria-description={openDescription}
               key={actionKey("open", openDisabled)}
+              data-open-revision={identity.revision}
               ref={bindAction}
               disabled={openDisabled}
               label={openLabel}

@@ -311,13 +311,11 @@ for (const language of ["zh", "en"] as const) {
         await publish(true);
         await expect(open).toBeDisabled();
         await expect(picker).toHaveAccessibleDescription(
-          t["workbench.tools.deviceListStale"],
+          t["workbench.tools.deviceListStale"] + " · Virtual serial",
         );
         await publish(false);
         await expect(open).toBeEnabled();
-        await expect(picker).not.toHaveAccessibleDescription(
-          t["workbench.tools.deviceListStale"],
-        );
+        await expect(picker).toHaveAccessibleDescription("Virtual serial");
       } finally {
         await page.mouse.up();
       }
@@ -400,7 +398,9 @@ for (const language of ["zh", "en"] as const) {
       fixtureDevice,
     );
     await expect(picker).toContainText("Virtual serial");
-    await expect(picker).toHaveAccessibleDescription(stale);
+    await expect(picker).toHaveAccessibleDescription(
+      stale + " · Virtual serial",
+    );
     const open = page.getByRole("button", {
       name: t["workbench.open"] + " Virtual serial",
       exact: true,
@@ -444,7 +444,7 @@ for (const language of ["zh", "en"] as const) {
     await expect(list).not.toHaveAttribute("aria-describedby");
     await close();
     await expect(picker).toContainText("Virtual serial");
-    await expect(picker).not.toHaveAttribute("aria-description");
+    await expect(picker).toHaveAccessibleDescription("Virtual serial");
     await expect(open).toBeEnabled();
     await expect(draft).toHaveValue("KEEP MY EDIT");
     expect(
