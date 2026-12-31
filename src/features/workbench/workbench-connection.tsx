@@ -336,6 +336,7 @@ export function WorkbenchConnection({
   const header = useRef<HTMLElement | null>(null);
   const primaryTools = useRef<HTMLDivElement | null>(null);
   const [commonOverflow, setCommonOverflow] = useState(true);
+  const [detailedList, setDetailedList] = useState(false);
   useEffect(() => {
     const element = header.current;
     if (!element) return;
@@ -957,7 +958,15 @@ export function WorkbenchConnection({
             onOpenChange={(open) => {
               choices.toggle(open);
               onDeviceListOpenChange(open);
-              if (open) onRefresh();
+              if (open) {
+                // 刷新可能在按下与松开之间补入长标识或预设，展开时确定列宽。
+                setDetailedList(
+                  !!unmatchedDeviceName ||
+                    groups.some((group) => group.entries.length > 0) ||
+                    devices.some(names.source),
+                );
+                onRefresh();
+              }
             }}
             disabled={disabled}
           >
@@ -1035,7 +1044,9 @@ export function WorkbenchConnection({
             </SelectTrigger>
             <SelectContent
               position="popper"
-              className="workbench-port-menu"
+              className={
+                detailedList ? "workbench-port-menu" : "workbench-port-list"
+              }
               aria-live="polite"
               aria-describedby={refreshHint ? refreshDescriptionId : undefined}
               onCloseAutoFocus={(event) => {

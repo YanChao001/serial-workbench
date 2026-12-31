@@ -4026,8 +4026,15 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
+/* 同名标识、预设参数和设备重绑需要额外空间，刷新不能改变列表宽度。 */
 .workbench-port-menu {
-  inline-size: min(17rem, var(--listbox-max-width));
+  inline-size: min(15rem, var(--listbox-max-width));
+}
+.workbench-port-list .workbench-port-option {
+  padding-inline: 0.25rem 1.25rem;
+}
+.workbench-port-list .workbench-port-option > span:first-child {
+  right: 0.25rem;
 }
 .workbench-preset-option {
   display: flex;
