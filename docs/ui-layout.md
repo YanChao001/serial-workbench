@@ -403,7 +403,7 @@
 | P0     | 规则触发 → 武装自动应答、停止后重新启动            | [#1702](https://github.com/YanChao001/serial-workbench/pull/1702) 限写后松手不再武装，清除旧回执。[#1826](https://github.com/YanChao001/serial-workbench/pull/1826) 选词不武装新规则，仍可停止原任务。已验[鼠标、空格、未提交提示和停止目标](./acceptance/automation.md#规则触发auto-07)。                                                                |
 | P0     | 定时发送 → 开始定时发送                            | [#1703](https://github.com/YanChao001/serial-workbench/pull/1703) 写入限制解除后松手会意外启动循环。已验[按压中断、保留周期与发送内容、重新确认](./acceptance/io.md#定时与循环发送io-09)。[#1863](https://github.com/YanChao001/serial-workbench/pull/1863) 选词保留每轮预览，启动和加载草稿需重新按下。                                                  |
 | P0     | 日历定时任务 → 启用计划与停止                      | [#1703](https://github.com/YanChao001/serial-workbench/pull/1703) 解除限制后松手会启用计划，全部时隙结算后仍提示等待执行。已验[时间保留、停止终态和焦点](./acceptance/automation.md#日历定时任务auto-08)。[#1863](https://github.com/YanChao001/serial-workbench/pull/1863) 拒绝跨行次数，取消选词保留时隙，松手不启用。                                  |
-| P0     | 命令序列 → 运行与凭据确认                          | [#1704](https://github.com/YanChao001/serial-workbench/pull/1704) 临时限写后松手会启动序列或重查，丢失凭据回执后返回再确认还会重复写入。已验[未提交提示、取消、焦点和原请求身份](./acceptance/automation.md#命令序列io-10)。                                                                                                                              |
+| P0     | 命令序列 → 运行与凭据确认                          | [#1704](https://github.com/YanChao001/serial-workbench/pull/1704) 临时限写后松手会启动序列或重查，丢失凭据回执后返回再确认还会重复写入。已验[取消、焦点和原请求身份](./acceptance/automation.md#命令序列io-10)。[#1879](https://github.com/YanChao001/serial-workbench/pull/1879) 矮窗查看原序列保留目标和重试警告。                                      |
 | P0     | 测试套件 → 运行与报告                              | [#1704](https://github.com/YanChao001/serial-workbench/pull/1704) 恢复写入后松手误跑用例并生成报告，重配后焦点丢失。已验[草稿保留、零派发、上次结果与重新启动](./acceptance/automation.md#测试套件与报告auto-06)。                                                                                                                                        |
 | P0     | 多端口广播 → 确认并行发送                          | [#1705](https://github.com/YanChao001/serial-workbench/pull/1705) 一端限写恢复、更改波特率或替换发送字节后，松手会直接发往两端。已验[选择和内容保留、回焦摘要、重新确认逐端写入](./acceptance/io.md#多端口广播io-17)。[#1862](https://github.com/YanChao001/serial-workbench/pull/1862) 选词时锁定目标、保留预览与撤销，不触发广播。                      |
 | P0     | 发送式回放 → 确认并发送                            | [#1705](https://github.com/YanChao001/serial-workbench/pull/1705) 写权恢复时旧按压直接发出录制字节。已验[保留可读预览、重查目标与速率、再次确认](./acceptance/replay.md#发送式回放保护log-14)。                                                                                                                                                           |
@@ -640,7 +640,8 @@
 | 工作台／分帧与协议定义 | P0 | 协议模板 → 示例、跨模式载入和恢复模拟模型 | 离线 Modbus 报文切换 HEX、JSON 与比对模式，复验着色、选词和跨模式替换 | 已验 |
 | 工作台／分帧与协议定义 | P1 | 协议分帧 → 协议模板目录 | 矮窗筛选协议并进入工具，核对重置按钮、目标可见范围与返回筛选位置 | 已验 |
 | 工作台／脚本编辑与调试 | P0 | 工作台 → 运行脚本 → 确认、单步与继续 | 矮窗展开脚本源码并核对长会话目标，检查取消、焦点与零误执行 | 已验 |
-| 工作台／发送任务与自动化 | P0 | 命令序列 → 运行与凭据确认 | 矮窗查看多项模拟凭据引用与原序列预览，核对目标、返回焦点与零误重试 | 待审 |
+| 工作台／发送任务与自动化 | P0 | 命令序列 → 运行与凭据确认 | 矮窗查看多项模拟凭据引用与原序列预览，核对目标、返回焦点与零误重试 | 已验 |
+| 工作台／发送区 | P0 | 发送工具栏 → 发送凭据 | 矮窗直发使用长模拟引用，在丢回执和限写时核对原目标、查询与重试边界 | 待审 |
 | 工作台／分帧与协议定义 | P1 | 协议字段 → 总线负载 | 窄窗选择帧率后明细首屏看不到帧率列，核对指标列位置、说明占用和横向滚动 | 已验 |
 | 插件／插件列表与详情 | P0 | 本地插件选取、安装与恢复 | 原生选择器取消安装与恢复 | 待环境 |
 | 工作台／测试套件与夹具 | P0 | 工作区菜单 → 离线录制夹具 → 创建、运行和导出 | 原生选择器取消夹具导出 | 待环境 |
