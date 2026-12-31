@@ -80,6 +80,7 @@ export function LocalPluginInstaller({
     owner.current = null;
     setOpen(false);
     setPicking(false);
+    setChoice("local");
     setSelection(undefined);
     setError(undefined);
   }
