@@ -1,7 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { navigateSearchResults } from "@/commands/navigate-search-results";
 import { Input } from "@/components/ui/input";
-import { useQueryInput, useQueryScroll } from "@/hooks/use-query-input";
+import {
+  useQueryInput,
+  useQueryScroll,
+  useResultVisibility,
+} from "@/hooks/use-query-input";
 import { Button } from "@/components/ui/button";
 import { shortcutAvailable, type AppCommand } from "@/commands/types";
 import {
@@ -38,6 +42,7 @@ export default function ShortcutReference({
   const [query, setQuery] = useState("");
   const { inputProps, composing } = useQueryInput(query, setQuery);
   const results = useQueryScroll<HTMLDivElement>(query);
+  useResultVisibility(results, "button:focus");
   const [editing, setEditing] = useState<string>();
   const trigger = useRef<HTMLButtonElement | null>(null);
   const available = commands.filter(shortcutAvailable);
@@ -239,7 +244,7 @@ export default function ShortcutReference({
       )}
       <div
         ref={results}
-        className="min-h-14 max-h-[min(50dvh,20rem)] overflow-y-auto p-1"
+        className="min-h-14 max-h-[min(50dvh,20rem)] overflow-y-auto overscroll-contain scroll-py-1 p-1"
       >
         <p
           aria-live="polite"

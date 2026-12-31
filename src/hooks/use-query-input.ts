@@ -4,7 +4,29 @@ import {
   useState,
   type ChangeEvent,
   type CompositionEvent,
+  type RefObject,
 } from "react";
+
+// 缩窗和字号变化会让已选项移出滚动区。只在结果区尺寸变化时定位，不干预用户滚动。
+export function useResultVisibility(
+  results: RefObject<HTMLElement | null>,
+  selector: string,
+) {
+  useLayoutEffect(() => {
+    const list = results.current;
+    if (!list || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      const current = list.querySelector<HTMLElement>(selector);
+      if (!current) return;
+      const row = current.closest("li");
+      const target =
+        row && row.offsetHeight <= list.clientHeight ? row : current;
+      target.scrollIntoView({ block: "nearest", inline: "nearest" });
+    });
+    observer.observe(list);
+    return () => observer.disconnect();
+  }, [results, selector]);
+}
 
 // 确认换词后从首项展示，预编辑、取消或只改大小写时保留阅读位置。
 export function useQueryScroll<T extends HTMLElement>(query: string) {

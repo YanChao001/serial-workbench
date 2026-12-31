@@ -1,4 +1,5 @@
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
+import { useResultVisibility } from "@/hooks/use-query-input";
 import { Command, defaultFilter, useCommandState } from "cmdk";
 import { useWindowActionPending } from "@/hooks/use-window-action";
 import { PluginCommands } from "@/features/plugins/plugin-commands";
@@ -140,6 +141,8 @@ export default function CommandActions({
 }) {
   const { t } = useI18n();
   const { commands, execute, setPaletteOpen } = context;
+  const results = useRef<HTMLDivElement>(null);
+  useResultVisibility(results, '[role="option"][aria-selected="true"]');
   const opening = useWindowActionPending("open-window");
   const recovering = useWindowActionPending("recover-main-window");
   // 等待提示仅影响面板。底层快捷键仍需拦截，不能落入终端或草稿。
@@ -196,8 +199,9 @@ export default function CommandActions({
         }
       />
       <Command.List
+        ref={results}
         data-surface="transparent"
-        className="max-h-[min(60dvh,24rem)] overflow-y-auto p-2"
+        className="max-h-[min(60dvh,24rem)] overflow-y-auto overscroll-contain scroll-py-1 p-2"
       >
         <Command.Empty className="px-4 py-8 text-center text-sm text-muted-foreground">
           {t("commands.empty")}
