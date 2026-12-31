@@ -2298,6 +2298,9 @@
 .workbench-dialog:has(.workbench-operation-history) {
   --workbench-dialog-height: 14rem;
 }
+.workbench-dialog:has([data-offline-fixture]) {
+  --workbench-dialog-height: auto;
+}
 .workbench-dialog:has([data-history-revoked]) {
   --workbench-dialog-height: auto;
   --workbench-dialog-width: 32rem;

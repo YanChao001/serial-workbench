@@ -249,14 +249,35 @@ for (const language of ["zh", "en"] as const) {
       await copy.press("Enter");
       await expect(run).toBeDisabled();
       await expect(copy).toBeDisabled();
+      await expect(copy).toBeFocused();
+      await page.keyboard.press("Enter");
       await expect(tool.getByText(t("fixture.working"))).toBeVisible();
       await cancelPicker(page);
       await expect(tool.getByText(t("fixture.cancelled"))).toBeVisible();
       await expect(copy).toBeFocused();
       await expect(success).toBeHidden();
     };
+    await page.setViewportSize({ width: 1120, height: 740 });
+    const checkHeight = async () => {
+      const space = await tool
+        .locator("[data-offline-fixture]")
+        .evaluate(
+          (section) =>
+            section.parentElement!.clientHeight - section.clientHeight,
+        );
+      expect(space).toBeLessThanOrEqual(20);
+      expect(space).toBeGreaterThanOrEqual(0);
+    };
+    await checkHeight();
+    await page.setViewportSize({ width: 410, height: 460 });
     await run.click();
     await expect(failure).toBeVisible();
+    await page.setViewportSize({ width: 1120, height: 740 });
+    await checkHeight();
+    await tool.screenshot({
+      path: info.outputPath("failure-wide-" + language + ".png"),
+    });
+    await page.setViewportSize({ width: 410, height: 460 });
     await cancelExport();
     await tool.screenshot({
       path: info.outputPath("cancel-" + language + ".png"),

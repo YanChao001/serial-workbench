@@ -367,7 +367,6 @@ const workbenchDialogSizes: Partial<
   previousEpoch: "large",
   diagnostics: "compact",
   framing: "large",
-  offlineFixture: "large",
   liveComparison: "comparison",
 };
 type RevealedOperation = {

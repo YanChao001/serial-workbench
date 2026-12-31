@@ -91,6 +91,14 @@ export default function OfflineFixtureTool() {
     setCancelled(false);
   }
 
+  // 禁用触发按钮会让 WebView 在系统窗口返回前丢失焦点。重复提交由 active 拦截。
+  function actionState(mode: OfflineFixtureIntent["kind"]) {
+    return {
+      disabled: !!busy && busy !== mode,
+      "aria-disabled": busy === mode || undefined,
+    };
+  }
+
   async function submit(
     mode: OfflineFixtureIntent["kind"],
     trigger?: HTMLButtonElement,
@@ -285,7 +293,7 @@ export default function OfflineFixtureTool() {
           {issue?.field === "assertions" && validationMessage}
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             <Button
-              disabled={!!busy}
+              {...actionState("create")}
               onClick={(event) => void submit("create", event.currentTarget)}
             >
               {t("fixture.create")}
@@ -297,14 +305,14 @@ export default function OfflineFixtureTool() {
         <div className="grid gap-2">
           <div className="flex flex-wrap items-center gap-2">
             <Button
-              disabled={!!busy}
+              {...actionState("run")}
               onClick={(event) => void submit("run", event.currentTarget)}
             >
               {t("fixture.run")}
             </Button>
             <Button
               variant="outline"
-              disabled={!!busy}
+              {...actionState("export")}
               onClick={(event) => void submit("export", event.currentTarget)}
             >
               {t("fixture.export")}
