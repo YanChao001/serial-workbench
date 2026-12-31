@@ -1203,7 +1203,13 @@ function LanAccessRow({
                     )}
                     {sessions.length === 0 && (
                       <p className="text-sm text-muted-foreground">
-                        {t("lanAccess.noOpenSession")}
+                        {t(
+                          pairing?.shares.some(
+                            ({ target }) => target.kind === "session",
+                          )
+                            ? "lanAccess.sharedSessionsUnavailable"
+                            : "lanAccess.noOpenSession",
+                        )}
                       </p>
                     )}
                     {draft.ports.map(

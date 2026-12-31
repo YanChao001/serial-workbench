@@ -1764,6 +1764,8 @@ export const en = {
     "The pairing or permissions changed. Check the peer and review sharing again.",
   "lanAccess.paired": "Paired with this computer",
   "lanAccess.changePeer": "Change peer",
+  "lanAccess.sharedSessionsUnavailable":
+    "Shared ports are currently unavailable in this window. Existing permissions are unchanged.",
   "lanAccess.noOpenSession":
     "Open a serial port in the workbench to share it here.",
   "lanAccess.none": "Do not share",

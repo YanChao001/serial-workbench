@@ -174,6 +174,52 @@ function lanClientStatus(revision?: string): LanAccessResult {
   };
 }
 
+for (const language of ["en", "zh"] as const) {
+  test(`LAN sharing keeps saved access visible before the session arrives (${language})`, async ({
+    page,
+  }, info) => {
+    const t = language === "en" ? en : zhCN;
+    await page.setViewportSize({ width: 400, height: 590 });
+    await seedWorkbenchFixture(page, {
+      language,
+      existingSessionEpoch: "1",
+      readOnly: true,
+    });
+    await page.goto("./#/settings?focus=lanAccess");
+    const saved = lanClientStatus();
+    await page.evaluate(
+      (value) => window.workbenchFixture.setLanStatus(value),
+      saved,
+    );
+    await page.getByRole("button", { name: t["lanAccess.manage"] }).click();
+    const panel = page.getByRole("dialog", { name: t["lanAccess.title"] });
+    await panel
+      .getByRole("button", {
+        name: t["lanAccess.managePeer"].replace("{name}", sharedPeer.hostId),
+      })
+      .click();
+    const unavailable = panel.getByText(
+      t["lanAccess.sharedSessionsUnavailable"],
+    );
+    await expect(unavailable).toBeVisible();
+    await expect(panel.getByText(t["lanAccess.noOpenSession"])).toHaveCount(0);
+    await panel.screenshot({
+      path: info.outputPath("sharing-await-session.png"),
+    });
+    await publishSessionChange(page, 2, { sessionEpoch: "1", readOnly: false });
+    await expect(unavailable).toHaveCount(0);
+    await expect(panel.locator("#lan-session-0")).toHaveText(
+      t["lanAccess.operate"],
+    );
+    await expect(
+      panel.getByRole("button", { name: t["lanAccess.save"] }),
+    ).toHaveCount(0);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.lanStatus()),
+    ).toEqual(saved);
+  });
+}
+
 async function openLanClients(
   page: Page,
   revision?: string,

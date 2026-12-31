@@ -1601,6 +1601,8 @@ export const zhCN = {
     "配对或共享权限已变更，请重新选择对端并核对权限。",
   "lanAccess.paired": "已与该电脑配对",
   "lanAccess.changePeer": "更换对端",
+  "lanAccess.sharedSessionsUnavailable":
+    "此窗口暂未显示已共享的串口，原有权限不变。",
   "lanAccess.noOpenSession": "在工作台连接串口后，可在这里选择共享范围。",
   "lanAccess.none": "不共享",
   "lanAccess.readOnly": "仅查看",
