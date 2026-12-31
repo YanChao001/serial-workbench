@@ -6,6 +6,8 @@
 
 ## 当前执行与下一步
 
+- **原生复验**　[#1916](https://github.com/YanChao001/serial-workbench/pull/1916) 保留在 `fix/native-ui-scenarios`。[Linux 桌面](https://github.com/YanChao001/serial-workbench/actions/runs/52951654584/job/163946746980)、[Windows 文件选择](https://github.com/YanChao001/serial-workbench/actions/runs/52954876541/job/163953243801)和 [Intel Mac](https://github.com/YanChao001/serial-workbench/actions/runs/52955338314/job/163961850747)分别通过。Apple Silicon 未分配到[运行器](https://github.com/YanChao001/serial-workbench/actions/runs/52955338314/job/163961851135)，恢复后只复验 `aarch64-apple-darwin`。合入前核对主线与候选，后续完整检查再核对浏览器四片、协议组字、服务离线与配对管道。
+
 ### 持续开发目标
 
 每次选一个可以独立验证的用户操作，写清需求 ID、现有行为、缺口和通过条件。先修误发、数据丢失、身份错绑和阻塞使用的故障，再按[当前任务顺序](#当前任务顺序)推进。独立审查和回归可并行，共用 Rust target 的任务串行执行，开工前检查磁盘余量。
