@@ -11,9 +11,16 @@ export const codecDigest = createHash("sha256")
   .digest("hex");
 
 const dialog = "//*[@role='dialog']";
+const confirm = `${dialog}[.//*[normalize-space()='Confirm script execution']]`;
+const output = `${dialog}//section[@aria-labelledby=.//h3[normalize-space()='Script output']/@id]`;
 export const codecLocators = {
   length: `${dialog}//input[@id=${dialog}//label[normalize-space()='Frame length (bytes)']/@for] | ${dialog}//label[normalize-space()='Frame length (bytes)']//input`,
   frame: `${dialog}//li[./code[normalize-space()='${frameHex}']]`,
-  confirm: `${dialog}[.//*[normalize-space()='Confirm script execution']]`,
-  output: `${dialog}//section[@aria-labelledby=.//h3[normalize-space()='Script output']/@id]`,
+  review: `${dialog}//button[span[not(@aria-hidden) and normalize-space()='Review and run…']]`,
+  confirm,
+  sourceToggle: `${confirm}//details/summary`,
+  digest: `${confirm}//details/code`,
+  output,
+  hostTrigger: `${output}//button[@aria-label='Host operation details']`,
+  host: `${dialog}[@aria-label='Host operation details']`,
 } as const;

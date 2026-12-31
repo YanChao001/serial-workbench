@@ -75,8 +75,9 @@ describe("native session frame decoding", () => {
       ),
     );
     await click(dialogButton("Insert session frame"));
-    await click(dialogButton("Review and run…"));
-    const digest = $(codecLocators.confirm + "//code");
+    await click($(codecLocators.review));
+    await click($(codecLocators.sourceToggle));
+    const digest = $(codecLocators.digest);
     await digest.waitForDisplayed();
     assert.equal(await digest.getText(), codecDigest);
     await click(byText("button", "Run script", codecLocators.confirm));
@@ -97,8 +98,10 @@ describe("native session frame decoding", () => {
       channel: 1,
       reading: 2,
     });
+    await click($(codecLocators.hostTrigger));
+    await $(codecLocators.host).waitForDisplayed();
     assert.ok(
-      (await $(codecLocators.output).getText()).includes(
+      (await $(codecLocators.host).getText()).includes(
         `Session ${session.sessionId} · Epoch ${session.sessionEpoch}`,
       ),
     );

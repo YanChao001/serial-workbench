@@ -133,7 +133,19 @@ export async function installPlugin(
   await field("publicKey").setValue(fixture.publicKeyHex);
   await click(button("Add source"));
   await click(dialogButton("Trust this source"));
-  await byText("*", fixture.source).waitForDisplayed();
+  // 来源行可先于写入回执出现。待回执重置草稿后再关闭，不能丢弃未保存的表单。
+  await byText(
+    "p",
+    fixture.source,
+    "//*[@role='dialog']//li",
+  ).waitForDisplayed();
+  await dialogButton("Remove source trust").waitForEnabled();
+  await browser.waitUntil(
+    async () => (await field("source").getValue()) === "",
+    {
+      timeoutMsg: "The approved source did not clear the submitted draft",
+    },
+  );
   await closePluginDetails();
   await installFromTrustedSource(fixture, selectFile);
   await trustAndEnablePlugin({ opensView, permission });

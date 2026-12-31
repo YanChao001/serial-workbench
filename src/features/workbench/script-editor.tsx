@@ -332,6 +332,12 @@ export function ScriptEditor({
     const view = new EditorView({
       parent: container.current,
       extensions: [
+        // 桌面打包后 Tauri 为启动样式设置 nonce。缺少它时行号栏会把源码挤出视口。
+        EditorView.cspNonce.of(
+          container.current.ownerDocument.head.querySelector<HTMLStyleElement>(
+            "style[nonce]",
+          )?.nonce ?? "",
+        ),
         lang.of([]),
         attrs.of([]),
         EditorState.tabSize.of(2),

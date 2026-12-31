@@ -52,7 +52,23 @@ import { openVerifiedFrame } from "./verified-frame.fixture";
 
 test("the selected frame reaches the managed worker and returns its decoded result", async ({
   page,
-}) => {
+}, info) => {
+  // Tauri 给启动样式添加 nonce，运行时编辑器样式也必须能在这份策略下加载。
+  await page.route("**/", async (route) => {
+    const response = await route.fetch();
+    const nonce = crypto.randomUUID();
+    await route.fulfill({
+      response,
+      headers: {
+        ...response.headers(),
+        "content-security-policy": `style-src 'self' 'nonce-${nonce}'`,
+      },
+      body: (await response.text()).replace(
+        "<style>",
+        `<style nonce="${nonce}">`,
+      ),
+    });
+  });
   await page.exposeFunction("confirmedFrameCodec", async (intent: unknown) => {
     // 仅执行事先确定的样例。页面提交的内容只用来核对确认意图。
     const sample = {
@@ -112,19 +128,29 @@ test("the selected frame reaches the managed worker and returns its decoded resu
   await page
     .getByRole("menuitem", { name: "Frame codec", exact: true })
     .click();
+  const editor = tool.locator(".script-source-editor");
+  await expect(
+    editor.locator(".cm-line").filter({ hasText: "encode(2, -300)" }),
+  ).toBeAttached();
+  await page.screenshot({ path: info.outputPath("script-nonce.png") });
+  await expect(editor.locator(".cm-scroller")).toHaveCSS("display", "flex");
+  await expect(
+    editor.locator(".cm-line").filter({ hasText: "encode(2, -300)" }),
+  ).toBeInViewport();
   await tool.getByRole("button", { name: "Insert session frame" }).click();
-  await tool.getByRole("button", { name: "Review and run…" }).click();
+  await page.locator(codecLocators.review).click();
   const confirmation = page.locator(codecLocators.confirm);
-  await expect(confirmation.locator("code")).toHaveText(codecDigest);
+  await page.locator(codecLocators.sourceToggle).click();
+  await expect(page.locator(codecLocators.digest)).toBeVisible();
+  await expect(page.locator(codecLocators.digest)).toHaveText(codecDigest);
   await confirmation
     .getByRole("button", { name: "Run script", exact: true })
     .click();
   await expect(tool.getByRole("status")).toHaveText("Completed");
   const output = page.locator(codecLocators.output);
-  const name = en["workbench.hostDetails"];
-  const details = output.getByRole("button", { name });
+  const details = page.locator(codecLocators.hostTrigger);
   await details.press("Enter");
-  await expect(page.getByRole("dialog", { name })).toContainText(
+  await expect(page.locator(codecLocators.host)).toContainText(
     "Host workbench-gui-host · Session session · Epoch 1",
   );
   await page.keyboard.press("Escape");
