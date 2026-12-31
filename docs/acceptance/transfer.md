@@ -12,6 +12,8 @@
 
 ## 文件协议独占会话（XFER-10）
 
+**重开传输面板。** [#1906](https://github.com/YanChao001/serial-workbench/pull/1906) [中英文受控会话](../../e2e/browser/xmodem-transfer.spec.ts)分别注入本窗口和另一客户端的 XMODEM 接收，同名会话另一代次的 YMODEM 不抢占。重开直接显示协议、来源、提交时间和 200 B / 800 B。手动切页后进度更新到 400 B，不抢焦点。取消只请求一次，先显示已请求停止，终态保留已收量。[ZMODEM](../../src/features/workbench/zmodem-transfer.test.tsx) 等待对端时不显示任务编号，首条进度改为接收，缺总量不画比例。
+
 **按住启动再改动。** [#1905](https://github.com/YanChao001/serial-workbench/pull/1905) 在虚拟会话中按住按钮，分别修改 [ASCII 行尾、速率、行间隔](../../e2e/browser/ascii-transfer.spec.ts)、[回读重传的对端文件名](../../e2e/browser/transfer-readback.spec.ts)，或让 [ZMODEM 等待接收](../../e2e/browser/zmodem-transfer.spec.ts)经历写权限制和恢复。五种情况原先松手即提交。修复后均未提交，重新按下才使用新参数发起一次。窄窗核对提示、焦点、目标和等待说明。另回归 X/YMODEM 与 Kermit 的共用按钮。
 
 **文件选择中断。** [#1767](https://github.com/YanChao001/serial-workbench/pull/1767) [XMODEM](../../e2e/browser/xmodem-transfer.spec.ts) 选取保存位置期间转为只读。恢复后可立即重选，旧路径不回填，未提交接收。[Kermit](../../e2e/browser/kermit-transfer.spec.ts) 在中文窄窗用空格停止等待，焦点回到选择按钮，重选后仍需明确接收。[组件](../../src/features/workbench/xmodem-transfer.test.tsx)覆盖写权限、会话修订、协议占用和离开请求。替换源文件中断保留已选文件，旧应答不能改写或解锁下一轮。X/Y/ZMODEM、Kermit 和 ASCII 共用选取逻辑。仅停止界面等待，系统文件窗口需单独关闭。
