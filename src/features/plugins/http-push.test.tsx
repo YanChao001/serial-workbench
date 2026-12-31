@@ -474,6 +474,35 @@ it("reports only a requested browser download and drops a late digest on address
   expect(screen.queryByText("httpPush.downloadRange")).toBeNull();
 });
 
+it.each(["edit", "close"])(
+  "abandons permission export before saving after %s",
+  async (change) => {
+    const { unmount } = render(
+      <HttpPush generation="1" hostId="host" archiveSha256={"a".repeat(64)} />,
+    );
+    const endpoint = screen.getByLabelText("httpPush.url");
+    fireEvent.change(endpoint, {
+      target: { value: "https://receiver.example/rx" },
+    });
+    let finish!: (value: string) => void;
+    vi.mocked(sha256Hex).mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    fireEvent.click(screen.getByText("httpPush.access"));
+    fireEvent.click(screen.getByText("httpPush.grantFile"));
+    expect(sha256Hex).toHaveBeenCalledOnce();
+    if (change === "edit")
+      fireEvent.change(endpoint, {
+        target: { value: "https://receiver.example/next" },
+      });
+    else unmount();
+    await act(async () => finish("b".repeat(64)));
+    expect(saveTextExport).not.toHaveBeenCalled();
+  },
+);
+
 it("keeps the initial source when another device opens and never follows a replacement", () => {
   const panel = () => (
     <HttpPush generation="1" hostId="host" archiveSha256={"a".repeat(64)} />
