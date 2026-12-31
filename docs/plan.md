@@ -6,15 +6,13 @@
 
 ## 当前执行与下一步
 
-- **原生复验**　[#1916](https://github.com/YanChao001/serial-workbench/pull/1916) 保留在 `fix/native-ui-scenarios`。[Linux 桌面](https://github.com/YanChao001/serial-workbench/actions/runs/52951654584/job/163946746980)、[Windows 文件选择](https://github.com/YanChao001/serial-workbench/actions/runs/52954876541/job/163953243801)和 [Intel Mac](https://github.com/YanChao001/serial-workbench/actions/runs/52955338314/job/163961850747)分别通过。Apple Silicon 未分配到[运行器](https://github.com/YanChao001/serial-workbench/actions/runs/52955338314/job/163961851135)，恢复后只复验 `aarch64-apple-darwin`。合入前核对主线与候选，后续完整检查再核对浏览器四片、协议组字、服务离线与配对管道。
-
 ### 持续开发目标
 
 每次选一个可以独立验证的用户操作，写清需求 ID、现有行为、缺口和通过条件。先修误发、数据丢失、身份错绑和阻塞使用的故障，再按[当前任务顺序](#当前任务顺序)推进。独立审查和回归可并行，共用 Rust target 的任务串行执行，开工前检查磁盘余量。
 
 **当前专注界面审查。** 功能补齐队列暂缓。逐项发现、修复、证据和平台待验范围统一维护在[界面审查进度](./ui-layout.md#界面审查进度)。同步核对仅命令可达的入口。
 
-- **最近完成**　[脚本编辑器](./acceptance/automation.md#脚本编辑器auto-02)修复桌面样式限制下源码不可见。[活动详情](./acceptance/lan.md#本机接管)按需读取输入，先列参数摘要或隐藏原因。[高级统计窗口](./acceptance/analysis.md#高级统计窗口viz-05)对比表固定行号，联动详情与下拉选择。[外部协议草案](./acceptance/host.md#外部协议草案fut-01)与[工作区图表定义](./acceptance/clients.md#视图图表绑定viz-12)按需展开原文，先核对样本读数或绑定通道。此前的[连接参数与提交目标](./acceptance/network.md#签名插件传输)、[HTTP 推送](./acceptance/lan.md#单批-http-推送net-05)等记录按入口查[界面审查进度](./ui-layout.md#界面审查进度)。
+- **最近完成**　[活动详情](./acceptance/lan.md#本机接管)按需读取输入，先列参数摘要或隐藏原因。[高级统计窗口](./acceptance/analysis.md#高级统计窗口viz-05)对比表固定行号，联动详情与下拉选择。[外部协议草案](./acceptance/host.md#外部协议草案fut-01)与[工作区图表定义](./acceptance/clients.md#视图图表绑定viz-12)按需展开原文，先核对样本读数或绑定通道。此前的[连接参数与提交目标](./acceptance/network.md#签名插件传输)、[HTTP 推送](./acceptance/lan.md#单批-http-推送net-05)等记录按入口查[界面审查进度](./ui-layout.md#界面审查进度)。
 - **下一项**　优先处理用户反馈和已确认的缺陷。按[入口清单](./ui-layout.md#界面审查进度)对照实际页面与审查记录，优先补齐未覆盖的整页流程、独立窗口和动态插件视图。已验操作按[复查条件](./ui-layout.md#分区复查队列)重开。没有新差异时结束本轮，待环境项等条件具备再恢复。在独立原生环境复核恢复重试期间关窗时的原件和重启提示、收发选区和输入法、跨窗草稿与通知定位。实体接线留待专用设备可用后复验。
 
 **下次联验。** [局域网共享](./acceptance/lan.md#配对浏览器与-lan)已通过受控双页和四目标双 Host 回环。获准初始化隔离测试身份后，在 Windows 原生双窗口中确认旧草稿不能恢复已撤权限或解除新配对，原会话仍可收发。[更新流程](./acceptance/release.md#更新与安装确认)已用受控测试核对启动时旧快照失效、窗口恢复与手动刷新共用读取、新操作独立刷新、安装前活动清单，以及处理草稿时会话换代或任务替换后的再次确认。用签名候选在多窗口推迟安装，确认会话不中断，再安装并重启复核状态。按[许可清单](./acceptance/release.md#许可清单sec-06)对照同次构建的 `dist/` 和安装包摘要，在安装版「关于」复核八份随包文件、前端依赖清单及导出原文。
