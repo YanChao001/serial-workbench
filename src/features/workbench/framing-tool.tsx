@@ -478,7 +478,7 @@ export function FramingTool({
               {t("workbench.framing.noRange")}
             </p>
           )}
-          <div className="workbench-form-grid items-start">
+          <div className="workbench-form-grid workbench-framing-range items-start">
             {field("startEventSeq", "workbench.framing.start")}
             {field("endEventSeq", "workbench.framing.end")}
           </div>

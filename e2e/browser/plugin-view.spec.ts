@@ -590,6 +590,7 @@ async function checkMonitor(
     await changeShellLanguage("en");
     const latest = view.getByRole("button", { name: "Show latest" });
     await expect(latest).toBeFocused();
+    await expect(view.getByRole("status")).toHaveText("Paused, still reading");
     expect(await output.boundingBox()).toEqual(frozenBox);
     await expect(view.locator("#pending")).toHaveText("Buffer clipped");
     const stopButton = view.getByRole("button", { name: "Stop reading" });

@@ -1042,13 +1042,10 @@ export default function Overview({
             : undefined
         }
         connectionLog={
-          connectionTitle
+          connectionTitle && !connectionRecovery?.busy
             ? {
                 module: "connection",
-                level:
-                  host.state.error || host.state.status === "error"
-                    ? "error"
-                    : "info",
+                level: "error",
                 context: deviceRefreshFailed ? connectionTitle : undefined,
                 message: deviceRefreshFailed
                   ? nativeErrorText({ code: hostErrorCode }, t)

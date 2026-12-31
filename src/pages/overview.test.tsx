@@ -1231,12 +1231,22 @@ describe("Serial Workbench 首页", () => {
       ),
     );
     expect(await screen.findByText("正在连接本机服务…")).toBeVisible();
+    const connectionLog = () =>
+      getUserLog().filter((entry) => entry.module === "connection");
+    expect(connectionLog()).toEqual([]);
     expect(screen.getByRole("button", { name: "发送" })).toBeDisabled();
     expect(
       screen.queryByText(/状态: connecting|状态：connecting/),
     ).not.toBeInTheDocument();
     expect(connect).toHaveBeenCalledOnce();
     await act(async () => connecting.reject(startupError()));
+    expect(connectionLog()).toEqual([
+      expect.objectContaining({
+        level: "error",
+        message: "本机服务连接失败，请重试。",
+        count: 1,
+      }),
+    ]);
   });
   it.each(["ready", "failed"] as const)(
     "keeps the full workbench mounted through delayed draft recovery and a %s Host startup",
