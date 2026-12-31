@@ -4,12 +4,20 @@ import {
   type LaunchScope,
   type ViewWait,
 } from "./use-plugin-view-waits";
-import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  type ComponentProps,
+  type RefObject,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { ContractValidationError } from "@serial-workbench/contracts";
 import type { NodePackageView } from "@serial-workbench/contracts";
 import { guardActionEnter } from "@/commands/guard-action-enter";
 import { isOperationActive } from "@/lib/operation-state";
-import { Button } from "@/components/ui/button";
+import { GuardedActionButton } from "../workbench/guarded-action-button";
 import { SingleTokenInput } from "../workbench/single-token-input";
 import {
   keepComposition,
@@ -73,6 +81,25 @@ const chartFormats = [
   { suffix: "exportCsv", mime: "text/csv", label: "plugins.exportChartCsv" },
   { suffix: "exportPng", mime: "image/png", label: "plugins.exportChartPng" },
 ] as const;
+
+type LauncherRef = RefObject<HTMLButtonElement | null>;
+
+// 打开、停止等待和继续等待共用一个位置。对话框关闭时应回到当前按钮。
+function LaunchButton({
+  activate,
+  ...props
+}: Omit<ComponentProps<typeof GuardedActionButton>, "ref" | "onClick"> & {
+  activate: (opener: LauncherRef) => void;
+}) {
+  const opener = useRef<HTMLButtonElement>(null);
+  return (
+    <GuardedActionButton
+      {...props}
+      ref={opener}
+      onClick={() => activate(opener)}
+    />
+  );
+}
 
 export function PluginViewLauncher({
   connection,
@@ -226,7 +253,6 @@ export function PluginViewLauncher({
     resetStart();
     resetCount();
   }, [connection, selection, showRange, resetStart, resetCount]);
-  if (!available.length && !exports.length) return null;
   function canRun(actionId: string) {
     return (
       !!session &&
@@ -260,6 +286,17 @@ export function PluginViewLauncher({
   const waiting =
     busy && scope && resumable.find((item) => sameLaunch(item, scope));
 
+  const waitMessage = waiting
+    ? "plugins.waitingForTask"
+    : !busy && resumable.length > 0
+      ? "plugins.waitStopped"
+      : undefined;
+  const waitNotice = useRef<HTMLParagraphElement>(null);
+  useLayoutEffect(() => {
+    if (waitMessage && controls.current?.contains(document.activeElement))
+      waitNotice.current?.scrollIntoView({ block: "nearest" });
+  }, [waitMessage]);
+
   function stopWaiting(task: ViewWait) {
     if (!pending.current || task !== waiting) return;
     pending.current.abort();
@@ -280,7 +317,7 @@ export function PluginViewLauncher({
   async function run(
     launch: LaunchScope,
     view: NodePackageView | undefined,
-    opener: HTMLElement,
+    opener: LauncherRef,
     resume?: ViewWait,
   ) {
     const { actionId } = launch;
@@ -465,8 +502,18 @@ export function PluginViewLauncher({
     const resume = resumable.find((item) => sameLaunch(item, launch));
     const submitting = busy && scope && sameLaunch(scope, launch) && !stop;
     return (
-      <Button
+      <LaunchButton
         key={view?.id ?? actionId}
+        scope={JSON.stringify([
+          generation,
+          archiveSha256,
+          selection,
+          actionId,
+          sampled.has(actionId) ? range : undefined,
+          stop ? "stop" : busy ? "busy" : resume ? "resume" : "start",
+          resume?.operation.operationId,
+          sampled.has(actionId) && composing,
+        ])}
         size="sm"
         variant={view ? "default" : "outline"}
         className="h-auto max-w-full min-h-[var(--control-small-height,1.5rem)] min-w-0 whitespace-normal wrap-anywhere"
@@ -475,11 +522,13 @@ export function PluginViewLauncher({
         disabled={!canRun(actionId) && !stop && !submitting}
         aria-disabled={submitting || undefined}
         aria-busy={submitting || undefined}
+        aria-describedby={
+          (stop || resume) && waitMessage ? id + "-wait" : undefined
+        }
         onKeyDown={guardActionEnter}
-        onClick={(event) => {
+        activate={(opener) => {
           if (stop) stopWaiting(stop);
-          else if (!submitting)
-            void run(launch, view, event.currentTarget, resume);
+          else if (!submitting) void run(launch, view, opener, resume);
         }}
       >
         {stop
@@ -487,10 +536,11 @@ export function PluginViewLauncher({
           : resume
             ? t("plugins.resumeWaiting", { action: label })
             : label}
-      </Button>
+      </LaunchButton>
     );
   }
 
+  if (!available.length && !exports.length) return null;
   if (!sessions.length)
     return (
       <p className="text-sm text-muted-foreground">
@@ -601,15 +651,16 @@ export function PluginViewLauncher({
           )}
         </div>
       )}
-      {waiting ? (
-        <p role="status" className="text-sm text-muted-foreground">
-          {t("plugins.waitingForTask")}
+      {waitMessage && (
+        <p
+          ref={waitNotice}
+          id={id + "-wait"}
+          role="status"
+          className="mb-1 scroll-mb-1 text-sm text-muted-foreground"
+        >
+          {t(waitMessage)}
         </p>
-      ) : !busy && resumable.length > 0 ? (
-        <p role="status" className="text-sm text-muted-foreground">
-          {t("plugins.waitStopped")}
-        </p>
-      ) : null}
+      )}
       {active && browserView ? (
         <BrowserPluginView
           connection={connection}

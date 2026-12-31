@@ -115,7 +115,7 @@ it("keeps the plugin name, localized failure and close action accessible", async
             onClick={(event) =>
               setView({
                 ...viewFixture,
-                opener: event.currentTarget,
+                opener: { current: event.currentTarget },
               })
             }
           >

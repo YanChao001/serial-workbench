@@ -142,9 +142,10 @@ function mountChart(
     />
   );
   const { rerender, unmount } = render(chart());
-  const open = screen.getAllByRole("button", {
-    name: /^plugins\.open(View|NamedView)/,
-  })[0]!;
+  const open = () =>
+    screen.getAllByRole("button", {
+      name: /^plugins\.(open(View|NamedView)|stopWaiting|resumeWaiting)/,
+    })[0]!;
   async function choose(id: string) {
     await user.click(screen.getByRole("combobox"));
     await user.click(
@@ -165,11 +166,11 @@ function mountChart(
 it("never redirects a pending Space press to a reconnected device", async () => {
   sessions = [session("first")];
   const { user, open, rerender } = mountChart("desktop");
-  open.focus();
+  open().focus();
   await user.keyboard("[Space>]");
   sessions = [{ ...session("first"), sessionEpoch: "2" }];
   rerender();
-  expect(open).toBeDisabled();
+  expect(open()).toBeDisabled();
   expect(
     screen.getByRole("button", { name: "plugins.exportChartCsv" }),
   ).toBeDisabled();
@@ -187,7 +188,7 @@ it("does not infer a choice when two connections become one", () => {
   const { open, rerender } = mountChart();
   sessions = [session("second")];
   rerender();
-  expect(open).toBeDisabled();
+  expect(open()).toBeDisabled();
   expect(screen.getByRole("combobox")).toHaveTextContent(
     "plugins.selectViewSession",
   );
@@ -230,7 +231,7 @@ it("opens a native view in the language selected while waiting for its feed", as
     waiting.promise.then(() => accepted),
   );
   const { user, open, rerender } = mountChart("desktop");
-  await user.click(open);
+  await user.click(open());
   expect(waitForOperation).toHaveBeenCalledTimes(1);
   language = "zh";
   rerender();
@@ -249,7 +250,7 @@ it("keeps the original launcher usable when a second session joins an implicit s
   sessions = [session("first")];
   invoke.mockResolvedValue(sample("first"));
   const { user, open, rerender } = mountChart();
-  await user.click(open);
+  await user.click(open());
   const close = await screen.findByRole("button", {
     name: "Close sampling-first-1",
   });
@@ -257,9 +258,9 @@ it("keeps the original launcher usable when a second session joins an implicit s
   rerender();
   await user.click(close);
   expect(screen.getByRole("combobox")).toHaveTextContent("device · first / 1");
-  expect(open).toBeEnabled();
-  open.focus();
-  expect(open).toHaveFocus();
+  expect(open()).toBeEnabled();
+  open().focus();
+  expect(open()).toHaveFocus();
   expect(invoke).toHaveBeenCalledTimes(1);
 });
 
@@ -287,7 +288,7 @@ it("keeps same-name sources distinguishable through reordering and directory los
   rerender();
   expect(select).toHaveTextContent("lab-b · second / 1");
   invoke.mockResolvedValue(sample("second"));
-  await user.click(open);
+  await user.click(open());
   expect(invoke.mock.calls[0]?.[0].target).toMatchObject({
     sessionId: "second",
     sessionEpoch: "1",
@@ -304,23 +305,23 @@ it("pins the edited window when a peer opens and requires a choice after replace
   sessions = [session("second"), session("first")];
   rerender();
   expect(start).toHaveValue("91");
-  expect(open).toBeEnabled();
+  expect(open()).toBeEnabled();
   fireEvent.compositionStart(start);
   fireEvent.change(start, { target: { value: "919" } });
   sessions = [session("second")];
   rerender();
-  expect(open).toBeDisabled();
+  expect(open()).toBeDisabled();
   expect(start).not.toBeInTheDocument();
   expect(screen.getByLabelText("plugins.chartStart")).toBeDisabled();
   expect(screen.getByRole("combobox")).toHaveFocus();
   sessions = [{ ...session("first"), sessionEpoch: "2" }];
   rerender();
-  expect(open).toBeDisabled();
+  expect(open()).toBeDisabled();
   await user.click(screen.getByRole("combobox"));
   await user.click(screen.getByRole("option", { name: "device · first / 2" }));
   fireEvent.compositionEnd(start, { data: "919" });
   expect(screen.getByLabelText("plugins.chartStart")).toHaveValue("1");
-  expect(open).toBeEnabled();
+  expect(open()).toBeEnabled();
   expect(invoke).not.toHaveBeenCalled();
 });
 
@@ -337,14 +338,14 @@ it("uses the declared sample window, validates it and reuses only identical requ
   for (const invalid of ["0", "01", "18446744073709551616"]) {
     await user.clear(start);
     await user.type(start, invalid);
-    expect(open).toBeDisabled();
+    expect(open()).toBeDisabled();
     expect(start).toHaveAccessibleDescription("plugins.chartStartError");
   }
   await user.clear(start);
   await user.type(start, "9007199254740993");
   await user.clear(count);
   await user.type(count, "129");
-  expect(open).toBeDisabled();
+  expect(open()).toBeDisabled();
   expect(count).toHaveAttribute("aria-invalid", "true");
   expect(count).toHaveAccessibleDescription("plugins.chartCountError");
   expect(start).not.toHaveAccessibleDescription();
@@ -352,7 +353,7 @@ it("uses the declared sample window, validates it and reuses only identical requ
   await user.clear(count);
   await user.type(count, "128");
   const launch = async () => {
-    await user.click(open);
+    await user.click(open());
     await user.click(
       await screen.findByRole("button", { name: "Close sampling-first-1" }),
     );
@@ -386,7 +387,7 @@ it("leaves unrelated derived views on their original empty parameters", async ()
   invoke.mockResolvedValue(sample("first"));
   const { user, open } = mountChart();
   expect(screen.queryByLabelText("plugins.chartStart")).toBeNull();
-  await user.click(open);
+  await user.click(open());
   expect(invoke.mock.calls[0]?.[0].params).toEqual({});
 });
 
@@ -408,11 +409,11 @@ it.each(["allowed", "retired"])(
       }),
     );
     const { user, open, rerender } = mountChart();
-    await user.click(open);
+    await user.click(open());
     await user.click(
       await screen.findByRole("button", { name: "Close sampling-first-1" }),
     );
-    await user.click(open);
+    await user.click(open());
     expect(checkAction).toHaveBeenCalledTimes(1);
     sessions = [{ ...session("first"), sessionEpoch: "2" }];
     rerender();
@@ -422,13 +423,13 @@ it.each(["allowed", "retired"])(
     ).not.toBeInTheDocument();
     expect(invoke).toHaveBeenCalledTimes(1);
     expect(checkAction.mock.calls[0]?.[1].aborted).toBe(true);
-    expect(open).toBeDisabled();
+    expect(open()).toBeDisabled();
     await user.click(screen.getByRole("combobox"));
     await user.click(
       screen.getByRole("option", { name: "device · first / 2" }),
     );
     invoke.mockResolvedValue(sample("first", "2"));
-    await user.click(open);
+    await user.click(open());
     expect(
       await screen.findByRole("button", { name: "Close sampling-first-2" }),
     ).toBeVisible();
@@ -439,7 +440,7 @@ it("retires only the old session's view after a new epoch opens", async () => {
   invoke.mockResolvedValue(sample("first"));
   const { user, open, choose, rerender } = mountChart();
   await choose("first");
-  await user.click(open);
+  await user.click(open());
   const view = await screen.findByRole("button", {
     name: "Close sampling-first-1",
   });
@@ -464,18 +465,18 @@ it("keeps the new waiter owned when the old sampling operation finishes late", a
     .mockImplementationOnce((accepted) => oldWait.promise.then(() => accepted))
     .mockImplementationOnce((accepted) => newWait.promise.then(() => accepted));
   const { user, open, rerender, unmount } = mountChart();
-  await user.click(open);
+  await user.click(open());
   sessions = [{ ...session("first"), sessionEpoch: "2" }];
   rerender();
   expect(waitForOperation.mock.calls[0]?.[1].aborted).toBe(true);
-  expect(open).toBeDisabled();
+  expect(open()).toBeDisabled();
   await user.click(screen.getByRole("combobox"));
   await user.click(screen.getByRole("option", { name: "device · first / 2" }));
-  expect(open).toBeEnabled();
-  await user.click(open);
+  expect(open()).toBeEnabled();
+  await user.click(open());
   await act(async () => oldWait.release());
-  expect(open).toHaveAttribute("aria-disabled", "true");
-  await user.click(open);
+  expect(open()).toHaveAttribute("aria-disabled", "true");
+  await user.click(open());
   expect(invoke).toHaveBeenCalledTimes(2);
   expect(
     screen.queryByRole("button", { name: "Close sampling-first-1" }),
@@ -494,12 +495,12 @@ it("reuses each open session's chart after switching and after transient view pr
   checkAction.mockResolvedValue({ allowed: true });
   const { user, open, choose } = mountChart();
   await choose("first");
-  await user.click(open);
+  await user.click(open());
   await user.click(
     await screen.findByRole("button", { name: "Close sampling-first-1" }),
   );
   await choose("second");
-  await user.click(open);
+  await user.click(open());
   await user.click(
     await screen.findByRole("button", { name: "Close sampling-second-1" }),
   );
@@ -512,10 +513,10 @@ it("reuses each open session's chart after switching and after transient view pr
       retryable: true,
     }),
   );
-  await user.click(open);
+  await user.click(open());
   await waitFor(() => expect(checkAction).toHaveBeenCalledTimes(1));
-  await waitFor(() => expect(open).toBeEnabled());
-  await user.click(open);
+  await waitFor(() => expect(open()).toBeEnabled());
+  await user.click(open());
   await expect(
     screen.findByRole("button", { name: "Close sampling-first-1" }),
   ).resolves.toBeVisible();
@@ -549,29 +550,32 @@ function mountExport() {
     />,
   );
   return {
-    save: screen.getByRole("button", { name: "plugins.exportChartCsv" }),
+    save: () =>
+      screen.getByRole("button", {
+        name: /^plugins\.(exportChartCsv|stopWaiting|resumeWaiting)/,
+      }),
     user,
   };
 }
 
 it("saves the settled CSV artifact from the selected session without opening a chart view", async () => {
   const { user, save } = mountExport();
-  expect(save).toBeDisabled();
+  expect(save()).toBeDisabled();
   await user.click(screen.getByRole("combobox"));
   await user.click(screen.getByRole("option", { name: "device · second / 1" }));
   const start = screen.getByLabelText("plugins.chartStart");
   await user.clear(start);
-  expect(save).toBeDisabled();
+  expect(save()).toBeDisabled();
   fireEvent.compositionStart(start);
   fireEvent.change(start, { target: { value: "22" } });
-  expect(save).toBeDisabled();
-  fireEvent.click(save);
+  expect(save()).toBeDisabled();
+  fireEvent.click(save());
   expect(invoke).not.toHaveBeenCalled();
   expect(saveChart).not.toHaveBeenCalled();
   fireEvent.change(start, { target: { value: "11" } });
   fireEvent.compositionEnd(start, { data: "11" });
-  expect(save).toBeEnabled();
-  await user.click(save);
+  expect(save()).toBeEnabled();
+  await user.click(save());
   await expect(screen.findByRole("status")).resolves.toHaveTextContent(
     "plugins.chartSaved",
   );
@@ -601,7 +605,7 @@ it("does not restore a withdrawn view when its action returns to the same sessio
     .mockResolvedValueOnce({ ...sample("first"), operationId: "reopened" });
   checkAction.mockResolvedValue({ allowed: true });
   const { user, open, rerender } = mountChart();
-  await user.click(open);
+  await user.click(open());
   const view = await screen.findByRole("button", {
     name: "Close sampling-first-1",
   });
@@ -629,7 +633,7 @@ it("discards an in-flight launch when its action leaves and returns to the catal
     pending.promise.then(() => accepted),
   );
   const { user, open, rerender } = mountChart();
-  await user.click(open);
+  await user.click(open());
   withdrawn = actionId;
   rerender();
   withdrawn = undefined;
@@ -651,7 +655,7 @@ it("starts fresh after the same chart archive restarts in a new generation", asy
     .mockResolvedValueOnce({ ...sample("first"), operationId: "new-run" });
   checkAction.mockResolvedValue({ allowed: true });
   const { user, open, rerender } = mountChart();
-  await user.click(open);
+  await user.click(open());
   await user.click(
     await screen.findByRole("button", { name: "Close sampling-first-1" }),
   );
@@ -670,21 +674,43 @@ it("resumes a queued view by its original receipt without losing the selected se
     .mockImplementationOnce(() => slow.promise.then(() => sample("first")))
     .mockResolvedValueOnce(sample("first"));
   const { user, open, rerender } = mountChart();
-  await user.click(open);
-  expect(open).toHaveTextContent("plugins.stopWaiting");
+  await user.click(open());
+  expect(open()).toHaveTextContent("plugins.stopWaiting");
   sessions = [session("second"), session("first")];
   rerender();
-  await user.click(open);
+  await user.click(open());
   expect(waitForOperation.mock.calls[0]![1].aborted).toBe(true);
-  expect(open).toHaveTextContent("plugins.resumeWaiting");
+  expect(open()).toHaveTextContent("plugins.resumeWaiting");
   expect(screen.getByRole("combobox")).toHaveTextContent("device · first / 1");
   await act(async () => slow.release());
   expect(screen.queryByText("Close sampling-first-1")).toBeNull();
-  await user.click(open);
+  await user.click(open());
   expect(invoke).toHaveBeenCalledOnce();
   expect(waitForOperation.mock.calls[1]![0]).toBe(queued);
   expect(waitForOperation.mock.calls[1]![1].aborted).toBe(false);
   expect(await screen.findByText("Close sampling-first-1")).toBeVisible();
+});
+
+it("does not export again when a held stop button returns to CSV export", async () => {
+  const { user, save } = mountExport();
+  const accepted = { ...sample("second"), actionId: exportCsv };
+  const slow = gate();
+  invoke.mockResolvedValue(accepted);
+  waitForOperation.mockImplementationOnce(() =>
+    slow.promise.then(() => ({ ...accepted, state: "succeeded" })),
+  );
+  await user.click(screen.getByRole("combobox"));
+  await user.click(screen.getByRole("option", { name: "device · second / 1" }));
+  await user.click(save());
+  const stop = save();
+  expect(stop).toHaveTextContent("plugins.stopWaiting");
+  await user.pointer({ target: stop, keys: "[MouseLeft>]" });
+  await act(async () => slow.release());
+  expect(save()).toHaveTextContent("plugins.exportChartCsv");
+  expect(save()).toHaveFocus();
+  await user.pointer({ target: save(), keys: "[/MouseLeft]" });
+  expect(invoke).toHaveBeenCalledOnce();
+  expect(saveChart).toHaveBeenCalledExactlyOnceWith("3", accepted.operationId);
 });
 
 it("never saves after stopping until the matching export is explicitly resumed", async () => {
@@ -698,31 +724,31 @@ it("never saves after stopping until the matching export is explicitly resumed",
     .mockResolvedValueOnce(done);
   await user.click(screen.getByRole("combobox"));
   await user.click(screen.getByRole("option", { name: "device · second / 1" }));
-  await user.click(save);
-  expect(save).toHaveTextContent("plugins.stopWaiting");
-  await user.click(save);
+  await user.click(save());
+  expect(save()).toHaveTextContent("plugins.stopWaiting");
+  await user.click(save());
   await act(async () => slow.release());
   expect(saveChart).not.toHaveBeenCalled();
-  expect(save).toHaveTextContent("plugins.resumeWaiting");
+  expect(save()).toHaveTextContent("plugins.resumeWaiting");
   const count = screen.getByLabelText("plugins.chartCount");
   fireEvent.compositionStart(count);
   fireEvent.change(count, { target: { value: "8" } });
-  expect(save).toHaveTextContent("plugins.resumeWaiting");
-  expect(save).toBeDisabled();
-  fireEvent.click(save);
+  expect(save()).toHaveTextContent("plugins.resumeWaiting");
+  expect(save()).toBeDisabled();
+  fireEvent.click(save());
   expect(invoke).toHaveBeenCalledOnce();
   expect(waitForOperation).toHaveBeenCalledOnce();
   fireEvent.change(count, { target: { value: "3" } });
   fireEvent.compositionEnd(count, { data: "3" });
-  expect(save).toBeEnabled();
-  expect(save).toHaveTextContent("plugins.resumeWaiting");
+  expect(save()).toBeEnabled();
+  expect(save()).toHaveTextContent("plugins.resumeWaiting");
   await user.clear(count);
   await user.type(count, "4");
-  expect(save).toHaveTextContent("plugins.exportChartCsv");
+  expect(save()).toHaveTextContent("plugins.exportChartCsv");
   await user.clear(count);
   await user.type(count, "3");
-  expect(save).toHaveTextContent("plugins.resumeWaiting");
-  await user.click(save);
+  expect(save()).toHaveTextContent("plugins.resumeWaiting");
+  await user.click(save());
   expect(invoke).toHaveBeenCalledOnce();
   expect(saveChart).toHaveBeenCalledExactlyOnceWith("3", accepted.operationId);
 });
@@ -736,9 +762,9 @@ it("forgets a stopped receipt when its action is withdrawn and restored", async 
     slow.promise.then(() => sample("first")),
   );
   const { user, open, rerender } = mountChart();
-  await user.click(open);
-  await user.click(open);
-  expect(open).toHaveTextContent("plugins.resumeWaiting");
+  await user.click(open());
+  await user.click(open());
+  expect(open()).toHaveTextContent("plugins.resumeWaiting");
   withdrawn = actionId;
   rerender();
   withdrawn = undefined;
@@ -759,9 +785,9 @@ it.each(["generation", "epoch", "permission", "failed"])(
       slow.promise.then(() => sample("first")),
     );
     const { user, open, rerender } = mountChart();
-    await user.click(open);
-    await user.click(open);
-    expect(open).toHaveTextContent("plugins.resumeWaiting");
+    await user.click(open());
+    await user.click(open());
+    expect(open()).toHaveTextContent("plugins.resumeWaiting");
     if (change === "generation") rerender("2");
     else if (change === "epoch") {
       sessions = [{ ...session("first"), sessionEpoch: "2" }];
@@ -772,7 +798,7 @@ it.each(["generation", "epoch", "permission", "failed"])(
           ? { operationState: "failed" }
           : { code: "PERMISSION_DENIED" },
       );
-      await user.click(open);
+      await user.click(open());
     }
     await act(async () => slow.release());
     expect(
@@ -791,9 +817,9 @@ it("rechecks the same queued operation after a transient read failure", async ()
     .mockRejectedValueOnce({ code: "HOST_BUSY" })
     .mockResolvedValueOnce(sample("first"));
   const { user, open } = mountChart();
-  await user.click(open);
-  expect(open).toHaveTextContent("plugins.resumeWaiting");
-  await user.click(open);
+  await user.click(open());
+  expect(open()).toHaveTextContent("plugins.resumeWaiting");
+  await user.click(open());
   expect(await screen.findByText("Close sampling-first-1")).toBeVisible();
   expect(waitForOperation.mock.calls[1]![0]).toBe(queued);
   expect(invoke).toHaveBeenCalledOnce();

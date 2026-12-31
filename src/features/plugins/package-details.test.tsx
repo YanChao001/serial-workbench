@@ -124,7 +124,8 @@ it("opens the bundled voltage chart on a paired browser without a user source or
   const start = screen.getByLabelText("plugins.chartStart");
   await user.clear(start);
   await user.type(start, "17");
-  await user.click(open!);
+  expect(open).not.toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "plugins.openView" }));
   const view = await screen.findByText("swb.builtin.chart.view · chart-run");
   expect(view).toBeVisible();
   expect(view).toHaveAttribute("data-en", builtin.displayName);

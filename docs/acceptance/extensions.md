@@ -264,6 +264,8 @@ Windows 四目标桌面作业和 Windows 原生预检各用真实系统对话框
 
 ## 图表参考包后台采样
 
+[#1909](https://github.com/YanChao001/serial-workbench/pull/1909) [等待结束时松开按钮](../../e2e/browser/plugins.spec.ts)。中英环境按住“停止等待”，让排队采样进入运行，再在原视图按钮上松手。修复前两次打开同一图表，修复后只打开一次。新按空格可再次打开，沿用会话代次 2、起点 11、数量 4 的同一次采样。390 和 850 像素下等待说明与停止按钮完整可见，按钮关联说明。[CSV 导出](../../src/features/plugins/plugin-view-launcher.test.tsx)核对等待结束只调用一次保存，停止后继续查询原回执。[配对视图](../../e2e/browser/paired-view.spec.ts)核对关闭后焦点。
+
 [#1831](https://github.com/YanChao001/serial-workbench/pull/1831) [插件详情采样范围](../../e2e/browser/plugins.spec.ts)。中英文受控环境曾在候选 8 未确认时调用采样。重连后选定会话代次 2，样本数选词时按住打开、确认 4 再松手，起点选词时按住 CSV、确认 11 再松手，两次均零提交。独立打开指定视图只调用一次，参数为起点 11、数量 4。390 和 850 像素窗口均保持两个视图同排、三种导出同组。[离线图表](../../e2e/browser/chart-view.spec.ts)另验 420 像素下打开、停止等待和继续。
 
 [导出与任务复用](../../src/features/plugins/plugin-view-launcher.test.tsx)核对原会话候选失效、选词不替换已接纳任务、恢复等待不重复调用，以及明确提交后只保存对应 CSV 一次。系统输入法与原生文件选择器另验。

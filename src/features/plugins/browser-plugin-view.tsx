@@ -1,4 +1,10 @@
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import {
+  type RefObject,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from "react";
 import { ContractValidationError } from "@serial-workbench/contracts";
 import { HostRequestError } from "@serial-workbench/host-client";
 import { CircleAlertIcon, XIcon } from "lucide-react";
@@ -45,7 +51,7 @@ type ViewPhase =
 
 export type BrowserViewOpen = BrowserViewRequest &
   Pick<NodeViewPresentation, "titles" | "dark"> & {
-    opener?: HTMLElement;
+    opener?: RefObject<HTMLElement | null>;
     forgetFeed?: () => void;
   };
 
@@ -377,7 +383,7 @@ export function BrowserPluginView({
         aria-describedby={undefined}
         onKeyDownCapture={guardControlActivation}
         showCloseButton={false}
-        returnFocusRef={{ current: view.opener ?? null }}
+        returnFocusRef={view.opener}
       >
         <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2">
           <DialogTitle

@@ -3269,6 +3269,7 @@ for (const { language, theme } of [
         ...manifest.contributes.actions,
       ],
       plugin: {
+        queueView: true,
         archive: terminalPlugin().archive,
         initiallyInstalled: true,
         installation: {
@@ -3393,6 +3394,38 @@ for (const { language, theme } of [
       path: info.outputPath("chart-range-" + language + ".png"),
     });
     await launch.press("Enter");
+    const stop = page.getByRole("button", { name: t("plugins.stopWaiting") });
+    await expect(stop).toBeFocused();
+    await expect(stop).toHaveAccessibleDescription(t("plugins.waitingForTask"));
+    await expect(page.getByText(t("plugins.waitingForTask"))).toBeInViewport({
+      ratio: 1,
+    });
+    await expect(stop).toBeInViewport({ ratio: 1 });
+    await stop.hover();
+    await page.mouse.down();
+    try {
+      await page.screenshot({
+        path: info.outputPath("view-wait-" + language + ".png"),
+      });
+      await page.evaluate(async () => {
+        const fixture = window.workbenchFixture;
+        const task = fixture.queuedView;
+        if (!task) throw new Error("Missing queued view");
+        await fixture.emitPeerOperations([
+          { ...task, state: "running", revision: "2" },
+        ]);
+      });
+      await expect(launch).toBeFocused();
+      await expect
+        .poll(() =>
+          page.evaluate(() => window.workbenchFixture.openedNodeViews.length),
+        )
+        .toBe(1);
+      await launch.hover();
+    } finally {
+      await page.mouse.up();
+    }
+    await expect(count).toBeEnabled();
     await expect
       .poll(() => page.evaluate(() => window.workbenchFixture.openedNodeViews))
       .toEqual([
@@ -3417,6 +3450,13 @@ for (const { language, theme } of [
     expect(
       await launch.evaluate((node) => node.scrollWidth <= node.clientWidth),
     ).toBe(true);
+    await launch.press("Space");
+    await expect
+      .poll(() =>
+        page.evaluate(() => window.workbenchFixture.openedNodeViews.length),
+      )
+      .toBe(2);
+    expect(await samples()).toHaveLength(1);
   });
 }
 
