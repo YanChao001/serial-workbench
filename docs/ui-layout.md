@@ -436,7 +436,7 @@
 | P1     | 插件 → 已安装筛选与市场分页                        | [#1725](https://github.com/YanChao001/serial-workbench/pull/1725) [组字与分页](./acceptance/extensions.md#宿主市场目录与归档fut-07)。[#1899](https://github.com/YanChao001/serial-workbench/pull/1899) 方向键定位当前结果，首尾空格保留续页。                                                                                                             |
 | P0     | 接收区 → HEX 查找与按方向过滤                      | [#1726](https://github.com/YanChao001/serial-workbench/pull/1726) 改无关编码曾跳回第一处或让跟随中的画面再次冻结。现在只用当前模式和方向相关的编码，HEX 下文本选项禁用且未选中，切回文本恢复偏好。见[切编码与恢复跟随](./acceptance/display.md#查找与过滤的录制一致性disp-12)。                                                                           |
 | P1     | ANSI 终端 → 屏幕搜索                               | [#1727](https://github.com/YanChao001/serial-workbench/pull/1727) 预编辑和取消保留当前命中与在途查找。浅色选区曾与底色同为白色，现用[中英截图对照选区与相邻空白](./acceptance/display.md#ansi-历史与搜索term-15term-16)，提交新词才清除旧结果。                                                                                                           |
-| P1     | 关于 → 前端依赖许可                                | [#1728](https://github.com/YanChao001/serial-workbench/pull/1728) 候选曾移除全部记录，取消丢失第二页和展开项。现展开即能读到原文，取消候选保留位置。搜索框有词时先清词，独立再按 Esc 退出。[中英文窄窗及三种入口](./acceptance/release.md#许可清单sec-06)。                                                                                               |
+| P1     | 关于 → 前端依赖许可                                | [#1728](https://github.com/YanChao001/serial-workbench/pull/1728) [组字、清词及三种入口](./acceptance/release.md#许可清单sec-06)。[#1900](https://github.com/YanChao001/serial-workbench/pull/1900) 收起一致摘要，逐页读到末条原文。                                                                                                                      |
 | P1     | 设置 → 搜索与定位                                  | [#1729](https://github.com/YanChao001/serial-workbench/pull/1729) 换词曾保留上一次的列表底部，Enter 却跳到屏外首项。现首项可见，取消选词保留原位置，长按 Esc 不清新词。[中英文窄窗](./acceptance/desktop.md#可访问性矩阵ux-14)。                                                                                                                          |
 | P1     | F1 → 快捷键速查筛选                                | [#1729](https://github.com/YanChao001/serial-workbench/pull/1729) 候选期间保留原命中和播报内容，确认换词从首项展示。另验[短窗改键、取消和回焦](./acceptance/desktop.md#快捷键速查diag-05)。                                                                                                                                                               |
 | P1     | 协议分帧 → 协议模板目录                            | [#1730](https://github.com/YanChao001/serial-workbench/pull/1730) 核对角色与选词。[#1840](https://github.com/YanChao001/serial-workbench/pull/1840) 折叠保留筛选，按住回车只跳一次。[#1877](https://github.com/YanChao001/serial-workbench/pull/1877) 矮窗直接打开，返回保留筛选与草稿。                                                                  |
@@ -670,7 +670,8 @@
 | 工作台／命令库与发送历史 | P0 | 命令库 → 跨页、跨组移动和分组编辑 | 按住命令条目跨组拖放时改变筛选或窗口宽度，核对来源、落点、草稿与写入 | 已验 |
 | 工作台／命令库与发送历史 | P1 | 命令库 → 新建和编辑分组、空分组 | 首次打开尚无分组的命令库，核对首屏有效操作、新建与取消回焦、导入和误写 | 已验 |
 | 插件／插件列表与详情 | P1 | 插件 → 已安装筛选与市场分页 | 筛选后用方向键从搜索框进入结果，核对组字、无结果、切换页签和详情返回焦点 | 已验 |
-| 设置／系统状态、恢复与更新 | P1 | 关于 → 前端依赖许可 | 通过键盘加载下一页，核对新增条目的可见性、展开原文与末页焦点 | 待审 |
+| 设置／系统状态、恢复与更新 | P1 | 关于 → 前端依赖许可 | 通过键盘加载下一页，核对新增条目的可见性、展开原文与末页焦点 | 已验 |
+| 工作台／协议候选与草案 | P1 | 协议分帧或回放字段图 → 协议学习模式 | 窄窗对比不同长度的样本，核对切换候选、定位原始字节和返回时的焦点与草案 | 待审 |
 | 工作台／分帧与协议定义 | P1 | 协议字段 → 总线负载 | 窄窗选择帧率后明细首屏看不到帧率列，核对指标列位置、说明占用和横向滚动 | 已验 |
 | 插件／插件列表与详情 | P0 | 本地插件选取、安装与恢复 | 原生选择器取消安装与恢复 | 待环境 |
 | 工作台／测试套件与夹具 | P0 | 工作区菜单 → 离线录制夹具 → 创建、运行和导出 | 原生选择器取消夹具导出 | 待环境 |

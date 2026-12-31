@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { ChevronDownIcon } from "lucide-react";
+import { guardActionEnter } from "@/commands/guard-action-enter";
 import { LicenseEntry } from "./license-entry";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -74,23 +76,46 @@ function LicenseExport({
   verification,
 }: Exclude<Inventory, { verification: "changed" }>) {
   const { t } = useI18n();
+  const [expanded, setExpanded] = useState(false);
+  const digestId = useId();
   return (
-    <div className="grid min-w-0 gap-1 text-xs">
+    <div className="flex min-w-0 flex-wrap items-center justify-between gap-1 text-xs">
       <LicenseExportButton
         label={t("licenses.export")}
         name="frontend-licenses.json"
         getContent={() => content}
       />
-      <div className="min-w-0 text-muted-foreground">
-        <span>{t(`licenses.${verification}`)}</span>{" "}
-        {digest ? (
-          <>
-            SHA-256 <code className="select-all break-all">{digest}</code>
-          </>
-        ) : (
-          t("licenses.noDigest")
-        )}
-      </div>
+      {digest ? (
+        <>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            aria-controls={digestId}
+            aria-expanded={expanded}
+            onKeyDown={guardActionEnter}
+            onClick={() => setExpanded(!expanded)}
+          >
+            <span>{t(`licenses.${verification}`)}</span> · SHA-256
+            <ChevronDownIcon
+              aria-hidden
+              className={expanded ? "rotate-180" : undefined}
+            />
+          </Button>
+          <code
+            id={digestId}
+            hidden={!expanded}
+            className="min-w-0 basis-full select-all break-all text-muted-foreground"
+          >
+            {digest}
+          </code>
+        </>
+      ) : (
+        <span className="text-muted-foreground">
+          <span>{t(`licenses.${verification}`)}</span> ·{" "}
+          <span>{t("licenses.noDigest")}</span>
+        </span>
+      )}
     </div>
   );
 }
