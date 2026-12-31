@@ -16,6 +16,7 @@ import {
 } from "@/commands/guard-action-enter";
 import { Button } from "@/components/ui/button";
 import { NumericDraftInput } from "./numeric-draft-input";
+import { useDraftFields } from "./use-draft-input";
 import { AutomationHexInput } from "./automation-hex-input";
 import { nativeErrorCode, nativeErrorText } from "@/lib/native-error";
 import {
@@ -155,7 +156,9 @@ export function RepeatSendTool({
   const prepared = prepareRepeatSend(draft, access?.startEventSeq ?? "1");
   const set = (field: keyof RepeatSendDraft, value: string) =>
     setDraft((previous) => ({ ...previous, [field]: value }));
+  const { field: edit, composing, protect } = useDraftFields(draft, set);
   const numberField = (field: keyof typeof prepared.timing, label: DictKey) => {
+    const { onChange, ...input } = edit(field);
     const [min, max] = prepared.limits[field];
     const error = prepared.timing[field] === undefined;
     const id = formId + "-" + field;
@@ -168,11 +171,11 @@ export function RepeatSendTool({
           min={min}
           max={max}
           step={1}
-          value={draft[field]}
+          {...input}
           aria-invalid={error || undefined}
           aria-describedby={error ? id + "-error" : undefined}
           disabled={busy}
-          onValueChange={(value) => set(field, value)}
+          onValueChange={onChange}
         />
         {error && (
           <p
@@ -252,6 +255,7 @@ export function RepeatSendTool({
 
   async function start() {
     if (
+      composing ||
       !access ||
       blocked ||
       !actionId ||
@@ -389,9 +393,8 @@ export function RepeatSendTool({
         <AutomationHexInput
           label={t("repeatSend.sendHex")}
           error={prepared.errors?.send}
-          value={draft.send}
+          {...edit("send")}
           disabled={busy}
-          onChange={(value) => set("send", value)}
         >
           {draftBytes &&
             draftBytes.length > 0 &&
@@ -400,7 +403,8 @@ export function RepeatSendTool({
                 type="button"
                 size="sm"
                 variant="outline"
-                disabled={busy}
+                disabled={busy || composing}
+                {...protect}
                 onClick={() => set("send", formatHex(draftBytes))}
               >
                 {t("repeatSend.useDraft")}
@@ -438,25 +442,22 @@ export function RepeatSendTool({
             <AutomationHexInput
               label={t("repeatSend.startHex")}
               error={prepared.errors?.startOn}
-              value={draft.startOn}
+              {...edit("startOn")}
               disabled={busy}
-              onChange={(value) => set("startOn", value)}
             />
             {draft.startOn.trim() &&
               numberField("startTimeoutMs", "repeatSend.startTimeout")}
             <AutomationHexInput
               label={t("repeatSend.stopHex")}
               error={prepared.errors?.stopOn}
-              value={draft.stopOn}
+              {...edit("stopOn")}
               disabled={busy}
-              onChange={(value) => set("stopOn", value)}
             />
             <AutomationHexInput
               label={t("repeatSend.expectHex")}
               error={prepared.errors?.expect}
-              value={draft.expect}
+              {...edit("expect")}
               disabled={busy}
-              onChange={(value) => set("expect", value)}
             />
             {draft.expect.trim() &&
               numberField("responseTimeoutMs", "repeatSend.replyTimeout")}
@@ -497,7 +498,11 @@ export function RepeatSendTool({
         )}
       </div>
       <div className="workbench-tool-footer">
-        <ScheduleStatus statusRef={statusField} changed={changed}>
+        <ScheduleStatus
+          composing={composing}
+          statusRef={statusField}
+          changed={changed}
+        >
           {stopState?.error && (
             <p className="text-destructive" role="alert">
               {nativeErrorText({ code: stopState.error }, t)}
@@ -566,6 +571,7 @@ export function RepeatSendTool({
         <div className="flex min-w-0 flex-wrap justify-end gap-2">
           <ScheduleStartButton
             inputs={[draft]}
+            composing={composing}
             access={access}
             actionId={actionId}
             restriction={blocked}

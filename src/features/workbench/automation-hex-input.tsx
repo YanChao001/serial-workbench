@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from "react";
+import { useId, type ComponentProps, type ReactNode } from "react";
 import { pasteSeparatedLines } from "./single-line-paste";
 import { Input } from "@/components/ui/input";
 import { useI18n } from "@/providers/i18n";
@@ -17,6 +17,7 @@ export function AutomationHexInput({
   error,
   sourceError,
   children,
+  ...composition
 }: {
   label: string;
   value: string;
@@ -26,7 +27,10 @@ export function AutomationHexInput({
   error?: AutomationHexError;
   sourceError?: string;
   children?: ReactNode;
-}) {
+} & Pick<
+  ComponentProps<"input">,
+  "onCompositionStart" | "onCompositionEnd" | "onBlur"
+>) {
   const id = useId();
   const { t } = useI18n();
   const hexError =
@@ -48,6 +52,7 @@ export function AutomationHexInput({
       </label>
       <div className="flex min-w-0 flex-wrap items-start gap-2">
         <Input
+          {...composition}
           id={id}
           type={masked ? "password" : "text"}
           className="min-w-24 flex-1 font-mono"

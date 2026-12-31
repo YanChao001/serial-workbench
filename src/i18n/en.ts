@@ -4378,7 +4378,7 @@ export const en = {
   "repeatSend.stopHex": "Stop after receiving (HEX)",
   "repeatSend.expectHex": "Expected reply after each send (HEX)",
   "repeatSend.replyTimeout": "Reply timeout after write (ms)",
-  "repeatSend.preview": "{count} bytes per round",
+  "repeatSend.preview": "{count} B per round",
   "repeatSend.invalidHex": "Enter complete HEX byte pairs, e.g. 41 42.",
   "repeatSend.hexCharacters": "Use at most {max} characters, including spaces.",
   "repeatSend.hexBytes": "Use at most {max} bytes.",

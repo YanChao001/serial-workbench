@@ -1,4 +1,4 @@
-import { rejectLongHex } from "./automation-hex";
+import { pasteLines, rejectLongHex } from "./automation-hex";
 import { expect, test, type Page } from "@playwright/test";
 import { validateActionSpec } from "../../packages/contracts/src/generated/validators.mjs";
 import {
@@ -6,7 +6,11 @@ import {
   calendarTaskAction,
 } from "../../packages/plugin-sdk/examples/reference-automation/calendar-settings";
 import { builtinAutomation, referenceAutomation } from "./json-fixtures";
-import { repeatEnterAfterTab } from "./keyboard";
+import {
+  confirmWhilePressed,
+  repeatEnterAfterTab,
+  withComposition,
+} from "./keyboard";
 import {
   releaseAfterEdit,
   releaseAfterGateChange,
@@ -76,6 +80,15 @@ test("a signed calendar plan previews an explicit UTC instant and submits on use
   await at.fill("2026-02-31T08:30:00+08:00");
   await expect(arm).toBeDisabled();
   await at.fill(once);
+  await at.press("End");
+  await withComposition(page, async (compose) => {
+    await compose("yi");
+    await expect(at).not.toHaveAttribute("aria-invalid", "true");
+    await expect(
+      dialog.getByText("2026-12-31T00:30:00.000Z · 3 B", { exact: true }),
+    ).toBeVisible();
+    await confirmWhilePressed(page, arm, () => compose(""));
+  });
   await expect(
     dialog.getByText("2026-12-31T00:30:00.000Z · 3 B", { exact: true }),
   ).toBeVisible();
@@ -167,6 +180,91 @@ test("calendar keeps the entire time or cron paste and never arms a valid prefix
   await count.fill("2");
   await expect(preview).toBeEnabled();
   await expect(arm).toBeEnabled();
+  expect(await invocationCount(page, builtinCalendarTaskAction)).toBe(0);
+});
+
+test("calendar rejects split attempt counts instead of accepting joined digits", async ({
+  page,
+}) => {
+  await seedWorkbenchFixture(page, { automation: { action, state: "ready" } });
+  await openSession(page);
+  const dialog = await openSchedule(page);
+  await dialog.getByRole("radio", { name: "Repeat with cron" }).click();
+  const count = dialog.getByRole("spinbutton", { name: "Maximum attempts" });
+  await count.fill("3");
+  await count.selectText();
+  await page.keyboard.insertText("1\n2");
+  await expect(count).toHaveValue("");
+  await count.fill("3");
+  await pasteLines(count, "1\r\n2");
+  await expect(count).toHaveValue("");
+  await expect(count).toHaveAccessibleDescription(/1.*32/);
+  expect(await invocationCount(page, builtinCalendarTaskAction)).toBe(0);
+});
+
+test("cron keeps upcoming slots while composing and clears them after a committed edit", async ({
+  page,
+}, info) => {
+  await seedWorkbenchFixture(page, {
+    automation: { action, state: "ready", delayAutomationCheck: 1 },
+  });
+  await openSession(page);
+  const dialog = await openSchedule(page);
+  await dialog.getByRole("radio", { name: "Repeat with cron" }).click();
+  const expr = dialog.getByRole("textbox", { name: "Cron expression" });
+  const zone = dialog.getByRole("textbox", { name: "IANA time zone" });
+  const endAt = dialog.getByRole("textbox", {
+    name: "End at (with UTC offset)",
+  });
+  const bytes = dialog.getByRole("textbox", { name: "Bytes to send (HEX)" });
+  const count = dialog.getByRole("spinbutton", { name: "Maximum attempts" });
+  const preview = dialog.getByRole("button", { name: "Preview times" });
+  const arm = dialog.getByRole("button", { name: "Arm schedule" });
+  const slots = dialog
+    .getByRole("list", { name: "Upcoming slots (UTC)" })
+    .getByRole("listitem");
+  await expr.fill("* * * * *");
+  await zone.fill("UTC");
+  await endAt.fill(new Date(Date.now() + 3600000).toISOString());
+  await count.fill("2");
+  await bytes.fill("00 FF");
+  await preview.click();
+  await expect(slots).toHaveCount(2);
+  const times = await slots.allTextContents();
+  await page.setViewportSize({ width: 440, height: 650 });
+  for (const field of [zone, expr, endAt, bytes, count]) {
+    const value = await field.inputValue();
+    await field.press("End");
+    await withComposition(page, async (compose) => {
+      await compose(field === count ? "1" : "er");
+      await expect(slots).toHaveText(times);
+      await expect(field).not.toHaveAttribute("aria-invalid", "true");
+      await expect(preview).toBeDisabled();
+      await expect(
+        dialog.getByRole("radio", { name: "Repeat with cron" }),
+      ).toBeDisabled();
+      await arm.scrollIntoViewIfNeeded();
+      if (field === bytes)
+        await dialog.screenshot({
+          path: info.outputPath("calendar-candidate.png"),
+        });
+      await confirmWhilePressed(page, arm, () => compose(""));
+    });
+    await expect(field).toBeFocused();
+    await expect(field).toHaveValue(value);
+    await expect(slots).toHaveText(times);
+  }
+  await bytes.press("End");
+  await withComposition(page, async (compose, commit) => {
+    await compose(" AA");
+    await preview.scrollIntoViewIfNeeded();
+    await confirmWhilePressed(page, preview, () => commit(" BB"));
+  });
+  await expect(slots).toHaveCount(0);
+  await expect(bytes).toHaveValue("00 FF BB");
+  expect(
+    await page.evaluate(() => window.workbenchFixture.automationCheckHeld),
+  ).toBe(false);
   expect(await invocationCount(page, builtinCalendarTaskAction)).toBe(0);
 });
 

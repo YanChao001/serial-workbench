@@ -24,6 +24,8 @@ import { isOperationActive } from "@/lib/operation-state";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Input } from "@/components/ui/input";
+import { NumericDraftInput } from "./numeric-draft-input";
+import { useDraftFields } from "./use-draft-input";
 import { AutomationHexInput } from "./automation-hex-input";
 import { pasteSeparatedLines } from "./single-line-paste";
 import { isRecord } from "@/lib/settings-model";
@@ -232,6 +234,11 @@ export function CalendarScheduleTool({
     setDraft((old) => ({ ...old, [key]: value }));
   }
 
+  const {
+    field: edit,
+    composing,
+    protect,
+  } = useDraftFields<CalendarField | "hex">(draft, update);
   function scheduleField(
     field: CalendarField,
     label: string,
@@ -250,28 +257,33 @@ export function CalendarScheduleTool({
           : field === "timeZone"
             ? t("calendar.invalidZone")
             : t("calendar.invalidTime");
-    const change = (value: string) => update(field, value);
+    const { onChange, ...input } = edit(field);
+    const props = {
+      ...input,
+      id,
+      className: "min-w-0 font-mono",
+      "aria-invalid": invalid || undefined,
+      "aria-describedby": invalid ? id + "-error" : undefined,
+    };
     return (
       <div className="grid min-w-0 content-start gap-1.5 text-sm">
         <label htmlFor={id}>{label}</label>
-        <Input
-          id={id}
-          className="min-w-0 font-mono"
-          value={draft[field]}
-          placeholder={placeholder}
-          spellCheck={false}
-          type={field === "count" ? "number" : "text"}
-          min={field === "count" ? 1 : undefined}
-          max={field === "count" ? calendarMaxRuns : undefined}
-          aria-invalid={invalid || undefined}
-          aria-describedby={invalid ? id + "-error" : undefined}
-          onChange={(event) => change(event.currentTarget.value)}
-          onPaste={
-            field === "count"
-              ? undefined
-              : (event) => pasteSeparatedLines(event, change)
-          }
-        />
+        {field === "count" ? (
+          <NumericDraftInput
+            {...props}
+            min={1}
+            max={calendarMaxRuns}
+            onValueChange={onChange}
+          />
+        ) : (
+          <Input
+            {...props}
+            placeholder={placeholder}
+            spellCheck={false}
+            onChange={(event) => onChange(event.currentTarget.value)}
+            onPaste={(event) => pasteSeparatedLines(event, onChange)}
+          />
+        )}
         {invalid && (
           <p
             id={id + "-error"}
@@ -315,6 +327,7 @@ export function CalendarScheduleTool({
   async function start() {
     const params = prepared.params;
     if (
+      composing ||
       !access ||
       restriction ||
       !actionId ||
@@ -429,7 +442,8 @@ export function CalendarScheduleTool({
             type="single"
             aria-label={t("calendar.mode")}
             value={draft.mode}
-            disabled={busy}
+            disabled={busy || composing}
+            {...protect}
             onValueChange={(value) => {
               if (value === "once" || value === "cron") update("mode", value);
             }}
@@ -457,10 +471,9 @@ export function CalendarScheduleTool({
           )}
           <AutomationHexInput
             label={t("repeatSend.sendHex")}
-            value={draft.hex}
+            {...edit("hex")}
             error={prepared.problem ? prepared.error : undefined}
             disabled={busy}
-            onChange={(value) => update("hex", value)}
           >
             {reusableDraft ? (
               <Button
@@ -468,6 +481,8 @@ export function CalendarScheduleTool({
                 size="sm"
                 variant="outline"
                 className="justify-self-start"
+                {...protect}
+                disabled={busy || composing}
                 onClick={() => {
                   if (draftBytes) update("hex", formatHex(draftBytes));
                 }}
@@ -499,7 +514,8 @@ export function CalendarScheduleTool({
                 type="button"
                 variant="outline"
                 size="sm"
-                disabled={!prepared.params || busy}
+                disabled={!prepared.params || busy || composing}
+                {...protect}
                 onClick={() => {
                   if (prepared.params)
                     setPreview(prepared.preview?.(Date.now()));
@@ -575,7 +591,11 @@ export function CalendarScheduleTool({
         ) : null}
       </div>
       <div className="workbench-tool-footer">
-        <ScheduleStatus statusRef={statusRegion} changed={changed}>
+        <ScheduleStatus
+          composing={composing}
+          statusRef={statusRegion}
+          changed={changed}
+        >
           {problem && (
             <p role="alert" className="text-destructive">
               {problem}
@@ -632,6 +652,7 @@ export function CalendarScheduleTool({
         <div className="flex min-w-0 flex-wrap items-start justify-end gap-2 [&>button]:h-auto [&>button]:min-h-(--control-height) [&>button]:max-w-full [&>button]:py-1 [&>button]:whitespace-normal">
           <ScheduleStartButton
             inputs={[draft]}
+            composing={composing}
             access={access}
             actionId={actionId}
             restriction={restriction}
