@@ -6846,6 +6846,91 @@ async function openProtocolCatalog(page: Page, language: "zh" | "en" = "en") {
 }
 
 for (const language of ["zh", "en"] as const) {
+  test(`short protocol catalog returns to the same filter and draft (${language})`, async ({
+    page,
+  }, info) => {
+    const t = language === "zh" ? zhCN : en;
+    await page.setViewportSize({ width: 360, height: 430 });
+    const dialog = await openProtocolCatalog(page, language);
+    const search = dialog.getByRole("searchbox", {
+      name: t["workbench.catalog.search"],
+    });
+    const need = dialog.getByRole("combobox", {
+      name: t["workbench.catalog.need"],
+      exact: true,
+    });
+    const reset = dialog.getByRole("button", {
+      name: t["workbench.catalog.reset"],
+    });
+    const open = dialog.getByRole("button", {
+      name: t["workbench.catalog.open"],
+      exact: true,
+    });
+    const input = dialog.getByRole("textbox", {
+      name: t["workbench.escape.input"],
+    });
+    await search.fill("RFC 1055");
+    await need.click();
+    await page
+      .getByRole("option", { name: t["workbench.catalog.need.offline"] })
+      .click();
+    await search.focus();
+    await dialog.screenshot({
+      path: info.outputPath("catalog-short-" + language + ".png"),
+    });
+    const center = (el: Locator) =>
+      el.evaluate((node) => {
+        const r = node.getBoundingClientRect();
+        return r.top + r.height / 2;
+      });
+    expect(
+      Math.abs((await center(need)) - (await center(reset))),
+    ).toBeLessThanOrEqual(1);
+    await expect(open).toBeInViewport({ ratio: 1 });
+    await open.press("Enter");
+    const target = dialog.locator('[data-protocol-tool="escape"]');
+    await expect(target.locator("summary")).toBeFocused();
+    await expect(input).toBeInViewport({ ratio: 1 });
+    await input.fill("C0 42 C0");
+    const back = target.getByRole("button", {
+      name: t["workbench.catalog.return"],
+      exact: true,
+    });
+    await expect(back).toBeInViewport({ ratio: 1 });
+    await dialog.screenshot({
+      path: info.outputPath("tool-short-" + language + ".png"),
+    });
+    await auditAccessibility(page, info, "catalog-return");
+    await target.locator("summary").focus();
+    // 目标工具首次加载与复用时，返回按钮都应能从标题用 Tab 到达。
+    for (let i = 0; i < 5; i++) {
+      await page.keyboard.press("Tab");
+      if (await back.evaluate((el) => el === el.ownerDocument.activeElement))
+        break;
+    }
+    await expect(back).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(search).toBeFocused();
+    await expect(search).toHaveValue("RFC 1055");
+    await expect(need).toHaveText(t["workbench.catalog.need.offline"]);
+    await expect(open).toBeInViewport({ ratio: 1 });
+    await open.click();
+    await expect(input).toHaveValue("C0 42 C0");
+    await expect(back).toBeInViewport({ ratio: 1 });
+    await back.click();
+    await expect(back).toHaveCount(0);
+    await reset.click();
+    await expect(search).toBeFocused();
+    await expect(search).toHaveValue("");
+    await expect(need).toHaveText(t["workbench.catalog.need.all"]);
+    expect(
+      await dialog.evaluate((el) => el.scrollWidth - el.clientWidth),
+    ).toBeLessThanOrEqual(1);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+  });
+
   test(`protocol catalog collapses without losing filters or repeating the jump (${language})`, async ({
     page,
   }, info) => {
@@ -6907,6 +6992,7 @@ for (const language of ["zh", "en"] as const) {
     await input.fill("DE AD BE EF");
     await summary.press("Space");
     await expect(input).toBeHidden();
+    await expect(escape.locator(".workbench-catalog-return")).toHaveCount(0);
     await open.click();
     await expect(summary).toBeFocused();
     await expect(input).toHaveValue("DE AD BE EF");

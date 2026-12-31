@@ -5176,8 +5176,9 @@ export const en = {
   "workbench.catalog.reset": "Reset filters",
   "workbench.catalog.preview": "Sample input",
   "workbench.catalog.open": "Open tool",
+  "workbench.catalog.return": "Back to catalog",
   "workbench.catalog.hint":
-    "Choose the format in the tool. Opening sends nothing. Confirm before leaving unsaved changes.",
+    "Choose the format in the tool. Opening sends nothing.",
   "workbench.catalog.empty": "No matching templates. Try fewer filters.",
   "workbench.catalog.matches": "Templates ({count})",
   "workbench.catalog.role.all": "All roles",

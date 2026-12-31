@@ -1,4 +1,7 @@
-import { useId, useLayoutEffect, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { ArrowUp, RotateCcw } from "lucide-react";
+import { guardActionEnter } from "@/commands/guard-action-enter";
 import type { OpenModbus } from "./modbus-navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -197,12 +200,26 @@ export default function ProtocolCatalog({
   const [role, setRole] = useState<Role | "all">("all");
   const [need, setNeed] = useState<Need | "all">("all");
   const [choice, setChoice] = useState("");
-  const [destination, setDestination] = useState<HTMLDetailsElement>();
+  const searchField = useRef<HTMLInputElement>(null);
+  const [jump, setJump] = useState<{ panel: HTMLDetailsElement }>();
+  function returnToCatalog() {
+    const field = searchField.current;
+    const catalog = field?.closest("details");
+    if (!field || !catalog) return;
+    setJump(undefined);
+    catalog.open = true;
+    field.focus({ preventScroll: true });
+    catalog.scrollIntoView({ block: "start" });
+  }
   useLayoutEffect(() => {
+    const destination = jump?.panel;
     const title = destination?.querySelector("summary");
     if (!destination || !title) return;
     // 第一次打开时正文可能仍在加载。只在标题持有焦点期间跟进展开后的高度。
-    const release = () => setDestination(undefined);
+    const release = () => observer.disconnect();
+    const onToggle = () => {
+      if (!destination.open) setJump(undefined);
+    };
     const reveal = () => {
       if (!destination.open || title.ownerDocument.activeElement !== title)
         return release();
@@ -210,12 +227,14 @@ export default function ProtocolCatalog({
     };
     const observer = new ResizeObserver(reveal);
     observer.observe(destination);
+    destination.addEventListener("toggle", onToggle);
     title.addEventListener("blur", release);
     return () => {
       observer.disconnect();
+      destination.removeEventListener("toggle", onToggle);
       title.removeEventListener("blur", release);
     };
-  }, [destination]);
+  }, [jump]);
   const terms = search.trim().toLowerCase().split(/\s+/);
   const filtered = entries.filter((entry) => {
     if (
@@ -236,13 +255,13 @@ export default function ProtocolCatalog({
   const current = filtered.find((entry) => entry.id === choice) ?? filtered[0];
   const reason = current && missing(current.need, access);
   return (
-    <div className="mt-3 space-y-3 text-sm">
-      <div className="flex flex-wrap items-end gap-2">
-        <label className="grid min-w-0 grow gap-1">
+    <div className="@container mt-2 space-y-2 text-sm">
+      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)_auto] gap-x-2 gap-y-1 @xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1.6fr)_auto]">
+        <label className="col-span-full row-span-2 grid min-w-0 grid-rows-subgrid items-center @xl:col-span-1">
           {t("workbench.catalog.search")}
-          <Input type="search" {...inputProps} />
+          <Input ref={searchField} type="search" {...inputProps} />
         </label>
-        <div className="grid gap-1">
+        <div className="row-span-2 grid min-w-0 grid-rows-subgrid items-center">
           <label htmlFor={id + "-role"}>{t("workbench.catalog.role")}</label>
           <OptionsSelect<Role | "all">
             id={id + "-role"}
@@ -257,10 +276,11 @@ export default function ProtocolCatalog({
             }))}
           />
         </div>
-        <div className="grid gap-1">
+        <div className="row-span-2 grid min-w-0 grid-rows-subgrid items-center">
           <label htmlFor={id + "-need"}>{t("workbench.catalog.need")}</label>
           <OptionsSelect<Need | "all">
             id={id + "-need"}
+            multiline
             disabled={composing}
             value={need}
             onValueChange={setNeed}
@@ -272,21 +292,28 @@ export default function ProtocolCatalog({
             }))}
           />
         </div>
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          disabled={composing}
-          {...protect}
-          onClick={() => {
-            setSearch("");
-            setRole("all");
-            setNeed("all");
-            setChoice("");
-          }}
-        >
-          {t("workbench.catalog.reset")}
-        </Button>
+        <div className="row-span-2 grid grid-rows-subgrid items-center">
+          <Button
+            className="row-start-2"
+            type="button"
+            onKeyDown={guardActionEnter}
+            size="icon"
+            aria-label={t("workbench.catalog.reset")}
+            title={t("workbench.catalog.reset")}
+            variant="outline"
+            disabled={composing}
+            {...protect}
+            onClick={() => {
+              setSearch("");
+              setRole("all");
+              setNeed("all");
+              setChoice("");
+              searchField.current?.focus();
+            }}
+          >
+            <RotateCcw aria-hidden="true" />
+          </Button>
+        </div>
       </div>
       {!current ? (
         <p role="status">{t("workbench.catalog.empty")}</p>
@@ -296,22 +323,65 @@ export default function ProtocolCatalog({
             <label htmlFor={id + "-entry"}>
               {t("workbench.catalog.matches", { count: filtered.length })}
             </label>
-            <OptionsSelect
-              id={id + "-entry"}
-              disabled={composing}
-              multiline
-              value={current.id}
-              onValueChange={setChoice}
-              options={filtered.map((entry) => ({
-                value: entry.id,
-                label:
-                  entry.name +
-                  " · " +
-                  t(`workbench.catalog.role.${entry.role}`) +
-                  " · " +
-                  t(`workbench.catalog.need.${entry.need}`),
-              }))}
-            />
+            <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
+              <OptionsSelect
+                id={id + "-entry"}
+                disabled={composing}
+                multiline
+                value={current.id}
+                onValueChange={setChoice}
+                options={filtered.map((entry) => ({
+                  value: entry.id,
+                  label:
+                    entry.name +
+                    " · " +
+                    t(`workbench.catalog.role.${entry.role}`) +
+                    " · " +
+                    t(`workbench.catalog.need.${entry.need}`),
+                }))}
+              />
+
+              <Button
+                type="button"
+                disabled={composing || !!reason}
+                onKeyDown={guardActionEnter}
+                {...protect}
+                aria-describedby={id + "-hint"}
+                onClick={(event) => {
+                  const { tool } = current;
+                  if (
+                    tool === "server" ||
+                    tool === "timeline" ||
+                    tool === "registers"
+                  ) {
+                    onOpenModbus?.(tool);
+                    return;
+                  }
+                  const parent =
+                    event.currentTarget.closest("details")?.parentElement;
+                  const panel = parent?.querySelector<HTMLDetailsElement>(
+                    `:scope > details[data-protocol-tool="${current.tool}"]`,
+                  );
+                  if (!panel) return;
+                  panel.open = true;
+                  panel
+                    .querySelector("summary")
+                    ?.focus({ preventScroll: true });
+                  setJump({ panel });
+                }}
+              >
+                {t("workbench.catalog.open")}
+              </Button>
+            </div>
+            <p
+              id={id + "-hint"}
+              role="status"
+              className="text-xs wrap-anywhere text-muted-foreground"
+            >
+              {reason
+                ? t(`workbench.catalog.missing.${reason}`)
+                : t("workbench.catalog.hint")}
+            </p>
           </div>
           <p>{t(`workbench.catalog.description.${current.description}`)}</p>
           <label className="grid gap-1">
@@ -323,48 +393,23 @@ export default function ProtocolCatalog({
               onFocus={(event) => event.currentTarget.select()}
             />
           </label>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              type="button"
-              size="sm"
-              disabled={composing || !!reason}
-              {...protect}
-              aria-describedby={id + "-hint"}
-              onClick={(event) => {
-                const { tool } = current;
-                if (
-                  tool === "server" ||
-                  tool === "timeline" ||
-                  tool === "registers"
-                ) {
-                  onOpenModbus?.(tool);
-                  return;
-                }
-                const parent =
-                  event.currentTarget.closest("details")?.parentElement;
-                const panel = parent?.querySelector<HTMLDetailsElement>(
-                  `:scope > details[data-protocol-tool="${current.tool}"]`,
-                );
-                if (!panel) return;
-                panel.open = true;
-                panel.querySelector("summary")?.focus({ preventScroll: true });
-                setDestination(panel);
-              }}
-            >
-              {t("workbench.catalog.open")}
-            </Button>
-            <p
-              id={id + "-hint"}
-              role="status"
-              className="min-w-0 basis-32 grow text-xs wrap-anywhere text-muted-foreground"
-            >
-              {reason
-                ? t(`workbench.catalog.missing.${reason}`)
-                : t("workbench.catalog.hint")}
-            </p>
-          </div>
         </>
       )}
+      {jump &&
+        createPortal(
+          <Button
+            className="workbench-catalog-return"
+            size="sm"
+            type="button"
+            variant="ghost"
+            onClick={returnToCatalog}
+            onKeyDown={guardActionEnter}
+          >
+            <ArrowUp aria-hidden="true" />
+            {t("workbench.catalog.return")}
+          </Button>,
+          jump.panel,
+        )}
     </div>
   );
 }

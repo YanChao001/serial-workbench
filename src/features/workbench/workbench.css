@@ -3561,6 +3561,18 @@
   border-radius: var(--radius-md);
   overflow-wrap: anywhere;
 }
+.workbench-protocol-tools > details[open]:has(> .workbench-catalog-return) {
+  position: relative;
+  > summary {
+    padding-inline-end: 9rem;
+  }
+  > .workbench-catalog-return {
+    position: absolute;
+    inset-block-start: 0.25rem;
+    inset-inline-end: 0.25rem;
+    margin: 0;
+  }
+}
 .workbench-protocol-tools > details:not([open]) > summary {
   margin: 0;
 }
