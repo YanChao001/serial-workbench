@@ -2,6 +2,7 @@ import { useId, useRef, useState } from "react";
 import { guardControlActivation } from "@/commands/guard-action-enter";
 import { SingleLineDraftInput } from "@/components/single-line-draft-input";
 import { GuardedActionButton } from "./guarded-action-button";
+import { keepComposition, useSingleLinePreedit } from "./use-draft-input";
 import type { Translate } from "@/i18n/translate";
 import {
   FirmwareConfirmation,
@@ -42,9 +43,14 @@ export function FirmwareReview({
   const addressId = useId();
   const review = useRef<HTMLButtonElement>(null);
   const [reviewed, setReviewed] = useState<string>();
+  const draft = useSingleLinePreedit(address?.value ?? "", (value) =>
+    address?.onChange(value),
+  );
+  const composing = !!address && draft.composing;
   const { file, picking } = filePicker;
-  const invalid =
-    address && (!address.value || /\s/.test(address.value))
+  const invalid = composing
+    ? undefined
+    : address && (!address.value || /\s/.test(address.value))
       ? t("workbench.firmware.addressFormat")
       : file && !range
         ? invalidRange
@@ -54,7 +60,7 @@ export function FirmwareReview({
     : "—";
   // 对话框只确认打开时的文件、目标和擦除范围，变更后必须重新核对。
   const scope =
-    file && range && !picking
+    file && range && !picking && !composing
       ? JSON.stringify([
           file.reference,
           file.name,
@@ -78,12 +84,17 @@ export function FirmwareReview({
             <SingleLineDraftInput
               id={addressId}
               type="text"
-              value={address.value}
-              onValueChange={address.onChange}
+              {...draft.input}
               autoComplete="off"
               spellCheck={false}
               aria-invalid={!!invalid}
-              aria-describedby={invalid ? addressId + "-error" : undefined}
+              aria-describedby={
+                composing
+                  ? addressId + "-pending"
+                  : invalid
+                    ? addressId + "-error"
+                    : undefined
+              }
             />
           </div>
         )}
@@ -101,12 +112,21 @@ export function FirmwareReview({
           {invalid}
         </p>
       )}
-      <div className="flex justify-end">
+      <div className="flex items-center justify-end gap-2">
+        {composing && (
+          <span
+            id={addressId + "-pending"}
+            className="me-auto text-xs text-muted-foreground"
+          >
+            {t("workbench.firmware.pendingRange")}
+          </span>
+        )}
         <GuardedActionButton
           scope={scope ?? ""}
           ref={review}
           onKeyDownCapture={guardControlActivation}
           disabled={!scope}
+          {...(composing && keepComposition)}
           onClick={() => setReviewed(scope)}
         >
           {t("workbench.firmware.review")}

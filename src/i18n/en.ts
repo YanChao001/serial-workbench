@@ -2821,6 +2821,7 @@ export const en = {
   "workbench.firmware.reopenedEpoch": "Reopened session epoch",
   "workbench.firmware.mismatch": "Readback differs from the firmware",
   "workbench.firmware.range": "Erase range",
+  "workbench.firmware.pendingRange": "Finish input to update the range",
   "workbench.firmware.loading": "Loading flash tools…",
   "workbench.firmware.unavailable": "Open a writable local serial port.",
   "workbench.firmware.empty": "No flash tools are available for this session.",
