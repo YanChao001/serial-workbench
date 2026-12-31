@@ -4,7 +4,11 @@ import {
 } from "./schedule-activation";
 import { en } from "../../src/i18n/en";
 import { pasteLines, rejectLongHex } from "./automation-hex";
-import { repeatEnterAfterTab } from "./keyboard";
+import {
+  confirmWhilePressed,
+  repeatEnterAfterTab,
+  withComposition,
+} from "./keyboard";
 import { expect, test, type Page } from "@playwright/test";
 import {
   publishSessionChange,
@@ -50,6 +54,90 @@ async function openVirtualSerial(page: Page) {
     page.getByRole("tab", { name: "Virtual serial", exact: true }),
   ).toBeVisible();
 }
+
+test("scheduled send keeps confirmed bytes and timing until a new start press", async ({
+  page,
+}, info) => {
+  await seedWorkbenchFixture(page, {
+    automation: {
+      action: builtinAction,
+      state: "ready",
+      delayAutomationCheck: 1,
+    },
+  });
+  await openVirtualSerial(page);
+  await page
+    .getByRole("textbox", { name: "Send draft", exact: true })
+    .fill("PING");
+  const dialog = await openSchedule(page);
+  const load = dialog.getByRole("button", {
+    name: "Use bytes from send draft",
+  });
+  const start = dialog.getByRole("button", { name: "Start scheduled send" });
+  const send = dialog.getByRole("textbox", { name: "Bytes to send (HEX)" });
+  const period = dialog.getByRole("spinbutton", {
+    name: "Period (ms)",
+    exact: true,
+  });
+  const held = () =>
+    page.evaluate(() => window.workbenchFixture.automationCheckHeld);
+  const calls = () =>
+    page.evaluate(
+      (id) =>
+        window.workbenchFixture.invocations.filter(
+          (call) => call.actionId === id,
+        ),
+      builtinRepeatSendAction,
+    );
+  await send.fill("01 02");
+  await period.fill("25");
+  await send.press("End");
+  const before = await send.boundingBox();
+  await withComposition(page, async (compose, commit) => {
+    await compose(" FF");
+    await expect(send).toHaveValue("01 02 FF");
+    await expect(dialog.getByText("2 B per round")).toBeVisible();
+    expect(await send.boundingBox()).toEqual(before);
+    await dialog.screenshot({ path: info.outputPath("repeat-candidate.png") });
+    await expect(dialog.locator("code")).toHaveText("01 02");
+    await expect(load).toBeDisabled();
+    await confirmWhilePressed(page, start, () => commit(" FE"));
+  });
+  await expect(send).toBeFocused();
+  await expect(send).toHaveValue("01 02 FE");
+  await period.press("End");
+  await withComposition(page, async (compose, commit) => {
+    await compose("0");
+    await expect(period).toHaveValue("250");
+    await expect(start).toBeDisabled();
+    await confirmWhilePressed(page, load, () => commit("0"));
+  });
+  await expect(period).toHaveValue("250");
+  await expect(send).toHaveValue("01 02 FE");
+  await dialog
+    .getByText("Delay, jitter and receive conditions", { exact: true })
+    .click();
+  const reply = dialog.getByRole("textbox", {
+    name: "Expected reply after each send (HEX)",
+  });
+  await reply.focus();
+  await withComposition(page, async (compose) => {
+    await compose("AB");
+    await expect(start).toBeDisabled();
+    await expect(dialog.getByRole("spinbutton")).toHaveCount(4);
+    await compose("");
+  });
+  expect(await held()).toBe(false);
+  expect(await calls()).toEqual([]);
+  await start.press("Enter");
+  await expect.poll(held).toBe(true);
+  await page.evaluate(() => window.workbenchFixture.releaseAutomationCheck());
+  await expect.poll(calls).toHaveLength(1);
+  expect((await calls())[0]?.params).toMatchObject({
+    sendBase64: "AQL+",
+    periodMs: 250,
+  });
+});
 
 test("scheduled send previews the full draft and submits explicit independent Host work", async ({
   page,
@@ -102,7 +190,7 @@ test("scheduled send previews the full draft and submits explicit independent Ho
     .getByRole("textbox", { name: "Expected reply after each send (HEX)" })
     .fill("4F 4B");
   await expect(
-    dialog.getByText("4 bytes per round", { exact: true }),
+    dialog.getByText("4 B per round", { exact: true }),
   ).toBeVisible();
   await start.click();
   await expect(dialog.getByRole("status")).toContainText(
