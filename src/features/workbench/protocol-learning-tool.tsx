@@ -3,6 +3,16 @@ import type { StreamItem } from "@serial-workbench/contracts";
 import { guardControlActivation } from "@/commands/guard-action-enter";
 import { OptionsSelect } from "@/components/options-select";
 import { Button } from "@/components/ui/button";
+import { LocateFixed } from "lucide-react";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { WorkbenchIconButton } from "./workbench-icon-button";
 import { JsonTextarea } from "./json-textarea";
 import {
   keepComposition,
@@ -340,6 +350,131 @@ export default function ProtocolLearningTool({
   );
 }
 
+type LearningSample = { frame: FramingFrame; number: number };
+type FieldCandidate = ProtocolLearningReport["candidates"][number];
+
+function LearningEvidence({
+  candidate,
+  order,
+  samples,
+  draftSamples,
+  onReveal,
+}: {
+  candidate: FieldCandidate;
+  order: string;
+  samples: readonly LearningSample[];
+  draftSamples?: readonly number[];
+  onReveal?: (item: FieldCandidate["evidence"][number]) => void;
+}) {
+  const { t } = useI18n();
+  const id = useId();
+  return (
+    <section className="min-w-0 space-y-1" aria-labelledby={`${id}-evidence`}>
+      <h4 id={`${id}-evidence`} className="text-sm font-medium">
+        {t("workbench.learning.evidence")}
+      </h4>
+      {candidate.kind === "length" && (
+        <p className="text-xs text-muted-foreground">
+          {t("workbench.learning.lengthRule", {
+            adjustment: candidate.adjustment,
+            order,
+          })}
+        </p>
+      )}
+      {candidate.kind === "checksum" && (
+        <p className="text-xs text-muted-foreground">
+          {t("workbench.learning.checksumRule", {
+            from: candidate.coverageStart,
+            order,
+          })}
+        </p>
+      )}
+      {candidate.kind === "enum" && (
+        <p className="break-words font-mono text-xs">
+          {candidate.values.join(", ")}
+        </p>
+      )}
+      <Table
+        aria-labelledby={`${id}-evidence`}
+        containerProps={{
+          className: "max-h-52 overflow-auto scroll-pt-9 rounded-md border",
+        }}
+        className="table-fixed text-xs tabular-nums [&_:is(th,td)]:px-1 [&_:is(th,td)]:py-0.5 [&_:is(th,td)]:whitespace-normal [&_:is(th,td)]:wrap-anywhere"
+      >
+        <TableHeader className="sticky top-0 z-10 bg-card">
+          <TableRow>
+            <TableHead scope="col" className="w-[18%]">
+              {t("workbench.learning.frame")}
+            </TableHead>
+            <TableHead scope="col" className="w-[19%]">
+              {t("workbench.learning.size")}
+            </TableHead>
+            <TableHead scope="col" className="w-[27%]">
+              {t("workbench.learning.range")}
+            </TableHead>
+            <TableHead scope="col">HEX</TableHead>
+            {onReveal && (
+              <TableHead scope="col" className="w-9">
+                <span className="sr-only">
+                  {t("workbench.learning.reveal")}
+                </span>
+              </TableHead>
+            )}
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {candidate.evidence.map((item) => {
+            const { frame, number } = samples[item.sample - 1]!;
+            const selectedDraft = draftSamples?.includes(item.sample);
+            const frameLabel = t("workbench.learning.frameNumber", {
+              number,
+            });
+            const sampleId = id + "-sample-" + item.sample;
+            return (
+              <TableRow
+                key={item.sample}
+                className={selectedDraft ? "bg-accent" : undefined}
+              >
+                <th scope="row" aria-label={frameLabel}>
+                  {number}
+                </th>
+                <TableCell>
+                  {String(BigInt(frame.byteEnd) - BigInt(frame.byteStart))} B
+                </TableCell>
+                <TableCell>
+                  [{item.start}, {item.end})
+                </TableCell>
+                <TableCell>
+                  <code className="break-all">{item.hex.toUpperCase()}</code>
+                </TableCell>
+                {onReveal && (
+                  <TableCell>
+                    <span id={sampleId} className="sr-only">
+                      {frameLabel} ·{" "}
+                      {t("workbench.learning.evidenceRange", {
+                        index: item.sample,
+                        start: item.start,
+                        end: item.end,
+                      })}
+                    </span>
+                    <WorkbenchIconButton
+                      label={t("workbench.learning.reveal")}
+                      aria-describedby={sampleId}
+                      onClick={() => onReveal(item)}
+                    >
+                      <LocateFixed aria-hidden="true" />
+                    </WorkbenchIconButton>
+                  </TableCell>
+                )}
+              </TableRow>
+            );
+          })}
+        </TableBody>
+      </Table>
+    </section>
+  );
+}
+
 function LearningSamples({
   inspection,
   items,
@@ -357,11 +492,10 @@ function LearningSamples({
     ) => void;
   }) {
   const { t } = useI18n();
-  const id = useId();
   const frames = inspection.frames;
   const [selected, setSelected] = useState<ReadonlySet<number>>(new Set());
   const [completed, setCompleted] = useState<{
-    samples: { frame: FramingFrame; number: number }[];
+    samples: LearningSample[];
     report: ProtocolLearningReport;
   }>();
   const [candidateId, setCandidateId] = useState("0");
@@ -436,7 +570,7 @@ function LearningSamples({
       setCompleted({ samples, report: result });
     });
   }
-  function reveal(span: NonNullable<typeof candidate>["evidence"][number]) {
+  function reveal(span: FieldCandidate["evidence"][number]) {
     const frame = completed?.samples[span.sample - 1]?.frame;
     if (!frame) return;
     const found = frameSources(inspection.target, items)(frame, span);
@@ -456,7 +590,7 @@ function LearningSamples({
     });
   }
 
-  function orderLabel(field: ProtocolLearningReport["candidates"][number]) {
+  function orderLabel(field: FieldCandidate) {
     return field.width > 1 &&
       (field.kind === "length" || field.kind === "checksum")
       ? " · " + t(`workbench.learning.order.${field.order}`)
@@ -620,77 +754,15 @@ function LearningSamples({
             )}
           </div>
           {candidate && (
-            <section
-              className="min-w-0 space-y-1"
-              aria-labelledby={`${id}-evidence`}
-            >
-              <h4 id={`${id}-evidence`} className="text-sm font-medium">
-                {t("workbench.learning.evidence")}
-              </h4>
-              {candidate.kind === "length" && (
-                <p className="text-xs text-muted-foreground">
-                  {t("workbench.learning.lengthRule", {
-                    adjustment: candidate.adjustment,
-                    order: orderLabel(candidate),
-                  })}
-                </p>
-              )}
-              {candidate.kind === "checksum" && (
-                <p className="text-xs text-muted-foreground">
-                  {t("workbench.learning.checksumRule", {
-                    from: candidate.coverageStart,
-                    order: orderLabel(candidate),
-                  })}
-                </p>
-              )}
-              {candidate.kind === "enum" && (
-                <p className="break-words font-mono text-xs">
-                  {candidate.values.join(", ")}
-                </p>
-              )}
-              <ul className="max-h-52 divide-y overflow-y-auto rounded-md border text-sm">
-                {candidate.evidence.map((item) => (
-                  <li
-                    key={item.sample}
-                    className="flex flex-wrap items-center gap-1 px-2 py-1"
-                  >
-                    <span
-                      id={id + "-sample-" + item.sample}
-                      className="flex flex-wrap items-center gap-x-1"
-                    >
-                      <span className="text-xs text-muted-foreground">
-                        {t("workbench.learning.frameNumber", {
-                          number: completed.samples[item.sample - 1]!.number,
-                        })}
-                      </span>
-                      <span aria-hidden="true">·</span>
-                      <span>
-                        {t("workbench.learning.evidenceRange", {
-                          index: item.sample,
-                          start: item.start,
-                          end: item.end,
-                        })}
-                      </span>
-                    </span>
-                    <code className="min-w-0 break-all text-xs">
-                      {item.hex.toUpperCase()}
-                    </code>
-                    {onRevealSource && (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        type="button"
-                        aria-describedby={id + "-sample-" + item.sample}
-                        className="ml-auto"
-                        onClick={() => reveal(item)}
-                      >
-                        {t("workbench.learning.reveal")}
-                      </Button>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </section>
+            <LearningEvidence
+              candidate={candidate}
+              order={orderLabel(candidate)}
+              samples={completed.samples}
+              draftSamples={
+                report.drafts.length > 1 ? draft?.samples : undefined
+              }
+              onReveal={onRevealSource ? reveal : undefined}
+            />
           )}
           {draft && draftFrames && (
             <div className="col-span-full flex min-w-0 flex-wrap items-end gap-2">

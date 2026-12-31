@@ -364,7 +364,7 @@ for (const { width, height, language, theme, strings, actions, actionId } of [
       "{number}",
       "3",
     );
-    await expect(evidence.getByRole("listitem").nth(1)).toContainText(
+    await expect(evidence.getByRole("rowheader").nth(1)).toHaveAccessibleName(
       frameLabel,
     );
     await expect(
@@ -407,7 +407,7 @@ for (const { width, height, language, theme, strings, actions, actionId } of [
     await analyze.click();
     await expect(evidence.getByText("A5F1", { exact: true })).toHaveCount(3);
     await expect(candidate).toHaveText(initial);
-    await expect(evidence.getByRole("listitem").first()).toContainText(
+    await expect(evidence.getByRole("rowheader").first()).toHaveAccessibleName(
       strings["workbench.learning.frameNumber"].replace("{number}", "2"),
     );
     expect(analyses()).toBe(2);
@@ -898,11 +898,65 @@ test("learns variable-length samples on one archive page and reveals their recor
     body: await evidence.screenshot(),
     contentType: "image/png",
   });
-  await evidence
+  const draftEditor = dialog.getByRole("textbox", {
+    name: en["workbench.learning.editor"],
+  });
+  await dialog
+    .getByRole("button", { name: en["workbench.learning.edit"] })
+    .press("Enter");
+  await expect(draftEditor).toBeFocused();
+  const edited = (await draftEditor.inputValue()) + " ";
+  await draftEditor.fill(edited);
+  const reveal = evidence
     .getByRole("button", { name: en["workbench.learning.reveal"] })
-    .first()
-    .click();
+    .first();
+  await page.setViewportSize({ width: 360, height: 510 });
+  await reveal.focus();
+  await expect(reveal).toBeInViewport({ ratio: 0.99 });
+  await dialog.screenshot({ path: info.outputPath("learning-return.png") });
+  const leave = page.getByRole("dialog", { name: en["lifecycle.title"] });
+  await reveal.press("Enter");
+  await expect(leave).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(leave).toBeHidden();
+  await expect(reveal).toBeFocused();
+  await expect(reveal).toBeInViewport({ ratio: 0.99 });
+  await expect(draftEditor).toHaveValue(edited);
+  await expect(
+    dialog.getByRole("combobox", { name: en["workbench.learning.draft"] }),
+  ).toHaveText(en["workbench.learning.draftSize"].replace("{bytes}", "5"));
+  const table = evidence.getByRole("table", {
+    name: en["workbench.learning.evidence"],
+  });
+  await expect(table.locator("tbody tr td:first-of-type")).toHaveText([
+    "3 B",
+    "4 B",
+    "5 B",
+  ]);
+  await expect(table.locator("tbody tr code")).toHaveText(["01", "02", "03"]);
+  const geometry = await table.evaluate((el) =>
+    Array.from(el.querySelectorAll("tbody tr")).map((row) => {
+      const value = row.querySelector("code")!.getBoundingClientRect();
+      const action = row.querySelector("button")!.getBoundingClientRect();
+      return {
+        x: value.x,
+        dy: Math.abs(value.y + value.height / 2 - action.y - action.height / 2),
+      };
+    }),
+  );
+  for (const row of geometry) {
+    expect(row.x).toBe(geometry[0]!.x);
+    expect(row.dy).toBeLessThan(2);
+  }
+  expect(
+    await table.evaluate((el) => el.scrollWidth - el.clientWidth),
+  ).toBeLessThanOrEqual(1);
+  await reveal.press("Enter");
+  await leave.getByRole("button", { name: en["lifecycle.discard"] }).click();
   await expect(dialog).toHaveCount(0);
+  expect(
+    await page.evaluate(() => window.workbenchFixture.savedTextExports),
+  ).toEqual([]);
   await expect
     .poll(() => page.evaluate(() => document.getSelection()?.toString()))
     .toBe("01");

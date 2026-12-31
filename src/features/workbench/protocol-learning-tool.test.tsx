@@ -211,7 +211,9 @@ it("analyzes checked complete frames, reveals exact cross-event bytes, and saves
   const evidence = await screen.findByRole("region", {
     name: "Sample evidence",
   });
-  expect(within(evidence).getByText("Sample 1 [0, 2)")).toBeInTheDocument();
+  expect(
+    within(evidence).getAllByRole("button")[0],
+  ).toHaveAccessibleDescription("Frame 1 · Sample 1 [0, 2)");
   fireEvent.click(
     within(evidence).getAllByRole("button", { name: "View source bytes" })[0]!,
   );
