@@ -343,6 +343,8 @@ Windows COM5 的原生 Host 以 115200 8N1 单次发送 `03 01`。Raw 第 3 条�
 
 ## Modbus 报文模板（PROTO-04、PROTO-20）
 
+[#1876](https://github.com/YanChao001/serial-workbench/pull/1876) 用 `Modbus packet editor` 在 420 × 610 中文深色与 970 × 610 英文浅色窗口解码 RTU 示例。解码预览和构造编辑区的 JSON 键、数值异色，进入编辑保留原文，预览得到相同 HEX。选词时隐藏着色层，取消保留结果，确认修改使旧结果失效，Ctrl+Z 恢复内容和着色。按住跨模式载入或示例时结束选词不替换草稿。用 `Modbus examples protect` 在请求与响应中分别取消候选，保留匹配结论和焦点。未发起主站事务、从站服务或串口写入。
+
 [#1598](https://github.com/YanChao001/serial-workbench/pull/1598) [分帧回归](../../e2e/browser/framing-tool.spec.ts)在宽窗并排比对请求与响应，窄窗按顺序上下排列。将有效样本用空格补至 1539 字符再追加非法字节，或在 24576 字符的 JSON 后继续输入。原文应保留，选中超限部分，不能用前缀生成结果。输入 `00 0X` 应选中 `X`，校验和错误可从对应字段读出。离线比对不发送。
 
 工作台「协议分帧」的「Modbus 报文」支持 RTU、ASCII、TCP，方向明确选择请求或响应。以读取 10 个保持寄存器的请求为例，报文 JSON 使用 `{"unitId":1,"pdu":{"functionCode":3,"address":0,"quantity":10}}`。RTU 预览为 `01 03 00 00 00 0A C5 CD`，ASCII 预览为 `:01030000000AF2` 后接 CRLF。添加 `"transactionId":1` 再构造 TCP，预览为 `00 01 00 00 00 06 01 03 00 00 00 0A`。用同一面板回读并核对单元号、零基地址、数量和事务 ID。 [Modbus 应用协议](https://www.modbus.org/file/secure/modbusprotocolspecification.pdf) · [串行规范](https://www.modbus.org/file/secure/modbusoverserial.pdf) · [TCP 实现指南](https://www.modbus.org/file/secure/messagingimplementationguide.pdf)

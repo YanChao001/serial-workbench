@@ -5769,6 +5769,105 @@ test("CRC recognition asks for independent samples and validates the wire byte o
   );
 });
 
+async function cancelPacketCandidate(
+  page: Page,
+  field: Locator,
+  action: Locator,
+  prior: Locator,
+) {
+  const original = await field.inputValue();
+  await field.focus();
+  await field.press("Control+End");
+  await withComposition(page, async (compose) => {
+    await compose("xuan");
+    await expect(field).toHaveValue(original + "xuan");
+    await expect(prior).toBeVisible();
+    await action.scrollIntoViewIfNeeded();
+    await confirmWhilePressed(page, action, () => compose(""));
+  });
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue(original);
+  await expect(prior).toBeVisible();
+}
+
+for (const language of ["en", "zh"] as const) {
+  test(`Modbus packet editor keeps confirmed bytes and colors JSON (${language})`, async ({
+    page,
+  }, info) => {
+    const t = language === "zh" ? zhCN : en;
+    await page.setViewportSize({
+      width: language === "zh" ? 420 : 970,
+      height: 610,
+    });
+    const dialog = await openProtocolCatalog(page, language);
+    const tool = dialog.locator('[data-protocol-tool="modbus"]');
+    await tool.locator("summary").click();
+    const frame = tool.getByRole("textbox", {
+      name: t["workbench.modbus.frame"],
+    });
+    const packet = tool.getByRole("textbox", {
+      name: t["workbench.modbus.packet"],
+    });
+    const button = (name: string) =>
+      tool.getByRole("button", { name, exact: true });
+    const edit = button(t["workbench.modbus.edit"]);
+    const load = button(t["workbench.modbus.loadGenerated"]);
+    const sample = button(t["workbench.modbus.example"]);
+    const preview = tool.locator("pre");
+    const layer = tool.locator(".workbench-json-ink");
+    const colors = async (node: Locator) => {
+      const color = (kind: string) =>
+        node
+          .locator("[data-token=" + kind + "]")
+          .first()
+          .evaluate((el) => getComputedStyle(el).color);
+      expect(await color("property")).not.toBe(await color("number"));
+    };
+    await sample.click();
+    const hex = await frame.inputValue();
+    await button(t["workbench.modbus.verify"]).click();
+    const json = await preview.innerText();
+    await preview.scrollIntoViewIfNeeded();
+    await dialog.screenshot({
+      path: info.outputPath("decoded-" + language + ".png"),
+    });
+    await expect(layer).toHaveCount(0);
+    await cancelPacketCandidate(page, frame, edit, preview);
+    await colors(preview);
+    await edit.click();
+    await expect(packet).toBeFocused();
+    await expect(packet).toHaveValue(json);
+    await expect(layer).toHaveText(json);
+    await colors(layer);
+    await button(t["workbench.modbus.build"]).click();
+    const generated = tool.getByLabel(t["workbench.modbus.generated"]);
+    await expect(generated).toHaveText(hex);
+    await generated.scrollIntoViewIfNeeded();
+    await dialog.screenshot({
+      path: info.outputPath("packet-" + language + ".png"),
+    });
+    await cancelPacketCandidate(page, packet, load, generated);
+    await expect(layer).toHaveText(json);
+    await withComposition(page, async (compose, commit) => {
+      await compose("xuan");
+      await expect(layer).toHaveCount(0);
+      await expect(
+        tool.getByRole("combobox", { name: t["workbench.modbus.mode"] }),
+      ).toBeDisabled();
+      await sample.scrollIntoViewIfNeeded();
+      await confirmWhilePressed(page, sample, () => commit(" "));
+    });
+    await expect(packet).toHaveValue(json + " ");
+    await expect(generated).toHaveCount(0);
+    await packet.press("Control+z");
+    await expect(packet).toHaveValue(json);
+    await expect(layer).toHaveText(json);
+    expect(
+      await page.evaluate(() => window.workbenchFixture.sentBytes),
+    ).toEqual([]);
+  });
+}
+
 test("Modbus frames verify RTU and construct ASCII and TCP without sending", async ({
   page,
 }) => {
@@ -6141,6 +6240,13 @@ test("Modbus examples protect both comparison inputs and the response alone offl
     exact: true,
   });
   await expect(match).toBeVisible();
+  await cancelPacketCandidate(page, request, example, match);
+  await cancelPacketCandidate(
+    page,
+    response,
+    panel.getByRole("button", { name: zhCN["workbench.modbus.compare"] }),
+    match,
+  );
   await example.click();
   await expect(review).toHaveCount(0);
   await expect(match).toBeVisible();

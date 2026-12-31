@@ -193,7 +193,7 @@
 | P1     | 分帧与回放 → 字段解析、构造预览、协议字节图        | [#1485](https://github.com/YanChao001/serial-workbench/pull/1485) 已验字节来源、校验、标定及 4096 字节末尾定位。[#1839](https://github.com/YanChao001/serial-workbench/pull/1839) 取消选词后保留生成报文与撤销，越界回焦，宽窗并排编辑。                                                                                                                  |
 | P0     | Modbus 寄存器表与仪表 → 写入设备                   | [#1486](https://github.com/YanChao001/serial-workbench/pull/1486) 已验地址基准、舍入、取消、回执和回读。[#1828](https://github.com/YanChao001/serial-workbench/pull/1828) 地址与值选词不触发复核，切换设备清除候选。                                                                                                                                      |
 | P0     | Modbus 寄存器 → 监视与只读跟随                     | [#1487](https://github.com/YanChao001/serial-workbench/pull/1487) 单元号未填时换基准会改到首地址，读取出错仍显示上轮成功。已验换算后的实际请求、停止等待与焦点、换会话、错误恢复、只读换源零发送及窄窗显示。[#1869](https://github.com/YanChao001/serial-workbench/pull/1869) 修复窄窗截断站号、选词提前更改目标。                                        |
-| P0     | 协议模板 → 示例、跨模式载入和恢复模拟模型          | [#1488](https://github.com/YanChao001/serial-workbench/pull/1488) 已验 Modbus 双栏、HEX 与 JSON 互载、主站请求、模拟模型、AT、NMEA、DMX512、S.Bus 和 MIDI 的草稿保护与零发送。[#1874](https://github.com/YanChao001/serial-workbench/pull/1874) AT 和 NMEA 取消选词保留解析结果。                                                                         |
+| P0     | 协议模板 → 示例、跨模式载入和恢复模拟模型          | [#1488](https://github.com/YanChao001/serial-workbench/pull/1488) 已验协议示例草稿保护与零发送。[#1874](https://github.com/YanChao001/serial-workbench/pull/1874) AT、NMEA 取消选词保留结果。[#1876](https://github.com/YanChao001/serial-workbench/pull/1876) Modbus 双栏、JSON 着色与跨模式互载。                                                       |
 | P0     | Modbus 主站时序 → 写请求与广播                     | [#1489](https://github.com/YanChao001/serial-workbench/pull/1489) 已验写入、广播、TCP 单元 0、长按、撤权与取消。[#1829](https://github.com/YanChao001/serial-workbench/pull/1829) 请求及等待参数选词期间不提交，单站和广播不串用。                                                                                                                        |
 | P1     | Modbus 主站时序 → 读取重试与结果                   | [#1490](https://github.com/YanChao001/serial-workbench/pull/1490) 已验超限、重发停止、迟到与发送未确认。[#1830](https://github.com/YanChao001/serial-workbench/pull/1830) 窄窗显示实际目标、结论与耗时，时钟证据按需展开。                                                                                                                                |
 | P0     | Modbus 从站模拟 → 离线、实时与会话模板             | [#1491](https://github.com/YanChao001/serial-workbench/pull/1491) 已验启动确认、串行广播、TCP 路由、停机与旧结果隔离。[#1827](https://github.com/YanChao001/serial-workbench/pull/1827) 选词不改变启动站号，取消保留模拟值。[#1868](https://github.com/YanChao001/serial-workbench/pull/1868) 建表与改值隔离候选，松开不误提交。                          |
@@ -637,7 +637,8 @@
 | 工作台／测试套件与夹具 | P0 | 工作区菜单 → 离线录制夹具 → 创建、运行和导出 | 断言失败后取消导出副本，核对失败定位、焦点和导出请求次数 | 已验 |
 | 工作台／分帧与协议定义 | P0 | 协议模板 → 示例、跨模式载入和恢复模拟模型 | 编辑 AT 与 NMEA 报文时选词并载入示例，核对替换确认、取消回焦与零发送 | 已验 |
 | 工作台／分帧与协议定义 | P0 | 协议模板 → 示例、跨模式载入和恢复模拟模型 | 编辑 DMX512、S.Bus 和 MIDI 的 HEX 样本时选词，核对解析、载入示例与取消后的定位 | 已验 |
-| 工作台／分帧与协议定义 | P0 | 协议模板 → 示例、跨模式载入和恢复模拟模型 | 离线 Modbus 报文切换 HEX、JSON 与比对模式，复验着色、选词和跨模式替换 | 待审 |
+| 工作台／分帧与协议定义 | P0 | 协议模板 → 示例、跨模式载入和恢复模拟模型 | 离线 Modbus 报文切换 HEX、JSON 与比对模式，复验着色、选词和跨模式替换 | 已验 |
+| 工作台／分帧与协议定义 | P1 | 协议分帧 → 协议模板目录 | 矮窗筛选协议并进入工具，核对重置按钮、目标可见范围与返回筛选位置 | 待审 |
 | 工作台／分帧与协议定义 | P1 | 协议字段 → 总线负载 | 窄窗选择帧率后明细首屏看不到帧率列，核对指标列位置、说明占用和横向滚动 | 已验 |
 | 插件／插件列表与详情 | P0 | 本地插件选取、安装与恢复 | 原生选择器取消安装与恢复 | 待环境 |
 | 工作台／测试套件与夹具 | P0 | 工作区菜单 → 离线录制夹具 → 创建、运行和导出 | 原生选择器取消夹具导出 | 待环境 |

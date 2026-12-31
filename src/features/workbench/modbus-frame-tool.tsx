@@ -7,11 +7,17 @@ import {
 } from "@serial-workbench/host-client";
 import { OptionsSelect } from "@/components/options-select";
 import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
+import { CodeBlock } from "@/components/code-block";
+import { JsonTextarea } from "./json-textarea";
 import { useI18n } from "@/providers/i18n";
 import { useUnsavedWork } from "@/providers/unsaved-work";
 import { changedDraft, ProtocolDraftButton } from "./protocol-draft-button";
-import { focusDraftIssue, useDraftInput } from "./use-draft-input";
+import {
+  focusDraftIssue,
+  keepComposition,
+  useDraftInput,
+  useDraftPreedit,
+} from "./use-draft-input";
 import { ProtocolFieldError } from "../../../packages/plugin-sdk/examples/reference-framing/protocol-fields";
 import {
   compareModbusExchange,
@@ -90,11 +96,22 @@ export default function ModbusFrameTool() {
   const input = draft.inputs[draft.mode];
   const [result, setResult] = useState<Result>();
   const [issue, setIssue] = useState<FrameIssue>();
+  const message = useDraftPreedit(input, (value) =>
+    changeInput(draft.mode, value),
+  );
+  const responseDraft = useDraftPreedit(draft.inputs.response, (value) =>
+    change({ inputs: { ...draft.inputs, response: value } }),
+  );
+  const composing = message.composing || responseDraft.composing;
   useUnsavedWork({
     id,
     label: t("workbench.modbus.title"),
     dirty: Object.values(draft.inputs).some((value) => value.trim() !== ""),
-    discard: () => change(initialDraft),
+    discard: () => {
+      message.reset();
+      responseDraft.reset();
+      change(initialDraft);
+    },
     retainAfterUnmount: false,
   });
 
@@ -140,6 +157,7 @@ export default function ModbusFrameTool() {
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (composing) return;
     setResult(undefined);
     setIssue(undefined);
     const textLimit = draft.mode === "encode" ? packetTextLimit : hexTextLimit;
@@ -236,7 +254,11 @@ export default function ModbusFrameTool() {
         {t("workbench.modbus.title")}
       </summary>
       <form className="@container space-y-3" onSubmit={submit}>
-        <div className="flex flex-wrap gap-2 [&>label]:min-w-0 [&>label]:grow">
+        <fieldset
+          disabled={composing}
+          {...(composing && keepComposition)}
+          className="workbench-protocol-controls flex flex-wrap gap-2 [&>label]:min-w-0 [&>label]:grow"
+        >
           <label className="grid gap-1.5 text-sm" htmlFor={id + "-mode"}>
             {t("workbench.modbus.mode")}
             <OptionsSelect<Mode>
@@ -292,7 +314,7 @@ export default function ModbusFrameTool() {
               />
             </label>
           ) : null}
-        </div>
+        </fieldset>
         <div
           className={
             comparing ? "grid min-w-0 gap-3 @xl:grid-cols-2" : "grid min-w-0"
@@ -303,17 +325,14 @@ export default function ModbusFrameTool() {
             htmlFor={id + "-input"}
           >
             {t(inputLabel)}
-            <Textarea
+            <JsonTextarea
               ref={editor}
               id={id + "-input"}
-              className="min-h-20 font-mono text-xs"
-              value={input}
-              spellCheck={false}
+              className={draft.mode === "encode" ? "h-44 min-h-20" : "min-h-20"}
+              highlight={draft.mode === "encode"}
+              {...message.input}
               aria-invalid={inputIssue}
               aria-describedby={id + (inputIssue ? "-error" : "-help")}
-              onChange={(event) =>
-                changeInput(draft.mode, event.currentTarget.value)
-              }
             />
           </label>
           {comparing ? (
@@ -322,22 +341,14 @@ export default function ModbusFrameTool() {
               htmlFor={id + "-response"}
             >
               {t("workbench.modbus.responseFrame")}
-              <Textarea
+              <JsonTextarea
                 ref={reply}
                 id={id + "-response"}
-                className="min-h-20 font-mono text-xs"
-                value={draft.inputs.response}
-                spellCheck={false}
+                className="min-h-20"
+                highlight={false}
+                {...responseDraft.input}
                 aria-invalid={responseIssue}
                 aria-describedby={id + (responseIssue ? "-error" : "-help")}
-                onChange={(event) =>
-                  change({
-                    inputs: {
-                      ...draft.inputs,
-                      response: event.currentTarget.value,
-                    },
-                  })
-                }
               />
             </label>
           ) : null}
@@ -362,10 +373,15 @@ export default function ModbusFrameTool() {
           </p>
         ) : null}
         <div className="flex flex-wrap gap-2">
-          <Button type="submit" disabled={!input.trim()}>
+          <Button
+            type="submit"
+            disabled={composing || !input.trim()}
+            {...(composing && keepComposition)}
+          >
             {t(submitLabel)}
           </Button>
           <ProtocolDraftButton
+            composing={composing}
             label={t("workbench.modbus.example")}
             affected={[
               changedDraft(t(inputLabel), input, example.input),
@@ -411,13 +427,14 @@ export default function ModbusFrameTool() {
                 : "workbench.modbus.verified",
             )}
           </p>
-          <pre
+          <CodeBlock
+            language="json"
+            code={packetText}
             aria-label={t("workbench.modbus.packet")}
-            className="max-h-52 overflow-auto rounded-md border p-2 text-xs"
-          >
-            {packetText}
-          </pre>
+            className="max-h-52 rounded-md border p-2"
+          />
           <ProtocolDraftButton
+            composing={composing}
             label={t("workbench.modbus.edit")}
             destination={editor}
             affected={[
@@ -446,6 +463,7 @@ export default function ModbusFrameTool() {
             <code className="block wrap-anywhere text-xs">{result.ascii}</code>
           ) : null}
           <ProtocolDraftButton
+            composing={composing}
             label={t("workbench.modbus.loadGenerated")}
             destination={editor}
             affected={[
