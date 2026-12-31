@@ -141,7 +141,8 @@ export function ModbusPanel({
       >
         <Button
           type="button"
-          size="sm"
+          size={open ? "icon-sm" : "sm"}
+          className={open ? "workbench-icon-button" : undefined}
           variant="ghost"
           data-modbus-toggle=""
           title={title}

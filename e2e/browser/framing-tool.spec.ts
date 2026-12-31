@@ -1243,15 +1243,7 @@ function fixtureResult(
   };
 }
 
-async function openModbusTool(
-  page: Page,
-  result: ReturnType<typeof fixtureResult>,
-  readOnly = false,
-  language: "zh" | "en" = "en",
-  tool: "registers" | "timeline" = "registers",
-  twinDevices = false,
-) {
-  const t = language === "zh" ? zhCN : en;
+function modbusMasterAction() {
   const manifest: unknown = JSON.parse(
     readFileSync(
       new URL(
@@ -1267,6 +1259,19 @@ async function openModbusTool(
     (item) => item.actionId === "swb.reference.modbus.transaction",
   );
   if (!action) throw new Error("Missing Modbus catalog action");
+  return action;
+}
+
+async function openModbusTool(
+  page: Page,
+  result: ReturnType<typeof fixtureResult>,
+  readOnly = false,
+  language: "zh" | "en" = "en",
+  tool: "registers" | "timeline" = "registers",
+  twinDevices = false,
+) {
+  const t = language === "zh" ? zhCN : en;
+  const action = modbusMasterAction();
   await page.setViewportSize({ width: 720, height: 650 });
   await seedWorkbenchFixture(page, {
     language,
@@ -1320,21 +1325,7 @@ for (const language of ["zh", "en"] as const) {
     page,
   }, info) => {
     const t = language === "zh" ? zhCN : en;
-    const manifest: unknown = JSON.parse(
-      readFileSync(
-        new URL(
-          "../../packages/plugin-sdk/examples/reference-modbus/manifest.json",
-          import.meta.url,
-        ),
-        "utf8",
-      ),
-    );
-    if (!validateNodePackageManifest(manifest))
-      throw new Error("Invalid Modbus fixture");
-    const action = manifest.contributes.actions.find(
-      (item) => item.actionId === "swb.reference.modbus.transaction",
-    );
-    if (!action) throw new Error("Missing master");
+    const action = modbusMasterAction();
     await page.setViewportSize({
       width: language === "zh" ? 1400 : 900,
       height: language === "zh" ? 924 : 680,
@@ -1837,6 +1828,106 @@ for (const language of ["zh", "en"] as const) {
     await photo("master-read");
   });
 }
+
+test("large type keeps Modbus and terminal tools within the work area", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 440, height: 520 });
+  await seedWorkbenchFixture(page, {
+    language: "en",
+    framing: {
+      action: modbusMasterAction(),
+      page: fixtureResult("layout-read", { functionCode: 3, values: [42] }),
+    },
+    theme: "light",
+    sharedSettings: { fontSize: "lg" },
+    motion: "reduced",
+  });
+  await page.goto("./#/");
+  await page
+    .getByRole("button", { name: "Open Virtual serial", exact: true })
+    .click();
+  const photo = (name: string) =>
+    page.screenshot({
+      path: info.outputPath(name + ".png"),
+      animations: "disabled",
+    });
+  await photo("receive");
+  const receive = page.locator(".workbench-receive-toolbar:visible");
+  const reference = (await receive.boundingBox())!;
+  const first = (await receive.locator("button").first().boundingBox())!;
+  for (const name of ["master", "slave", "terminal"] as const) {
+    await page.goto("./#/" + (name === "terminal" ? name : "modbus/" + name));
+    const terminal = name === "terminal";
+    const tools = page.locator(
+      terminal
+        ? ".workbench-ansi-tools"
+        : `[data-tool-page="${name}"] .modbus-panel .workbench-toolbar`,
+    );
+    await expect(tools).toBeVisible();
+    const button =
+      name === "master"
+        ? page.getByRole("button", {
+            name: en["workbench.registers.settings"],
+            exact: true,
+          })
+        : terminal
+          ? tools.locator(".workbench-ansi-search")
+          : page.getByRole("button", {
+              name: en["workbench.modbusServer.create"],
+            });
+    await expect(button).toBeVisible();
+    await photo(name);
+    const bar = (await tools.boundingBox())!;
+    expect.soft(bar.x).toBeCloseTo(reference.x, 0);
+    expect.soft(bar.y).toBeCloseTo(reference.y, 0);
+    expect.soft(bar.width).toBeCloseTo(reference.width, 0);
+    const leading = (await tools
+      .locator("button:visible")
+      .first()
+      .boundingBox())!;
+    expect.soft(leading.y).toBeCloseTo(first.y, 0);
+    expect.soft(leading.height).toBeCloseTo(first.height, 0);
+    expect.soft(bar.height).toBeLessThanOrEqual(reference.height);
+    if (!terminal) {
+      expect.soft(leading.width).toBeCloseTo(leading.height, 0);
+      const icons = await tools
+        .locator("button:visible")
+        .evaluateAll((buttons) =>
+          buttons.map((el) => el.getBoundingClientRect().y),
+        );
+      for (const y of icons) expect.soft(y).toBeCloseTo(first.y, 0);
+    }
+    const body = page.locator(
+      terminal
+        ? ".workbench-ansi-body"
+        : `[data-tool-page="${name}"] .modbus-content`,
+    );
+    const surface = (await body.boundingBox())!;
+    expect(surface.y).toBeCloseTo(bar.y + bar.height, 0);
+    expect(surface.height).toBeGreaterThan(260);
+    await button.press("Enter");
+    await expect(
+      terminal
+        ? page.getByRole("textbox", { name: en["workbench.ansiSearch"] })
+        : page.getByRole("dialog"),
+    ).toBeVisible();
+    await photo(name + "-panel");
+    const popup = (await page.getByRole("dialog").boundingBox())!;
+    expect(popup.x).toBeGreaterThanOrEqual(0);
+    expect(popup.y).toBeGreaterThanOrEqual(0);
+    expect(popup.x + popup.width).toBeLessThanOrEqual(440);
+    expect(popup.y + popup.height).toBeLessThanOrEqual(520);
+    await page.keyboard.press("Escape");
+    await expect(button).toBeFocused();
+    await expect.poll(() => body.boundingBox()).toEqual(surface);
+  }
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+  expect(await modbusCalls(page, "transaction")).toHaveLength(0);
+  expect(await modbusCalls(page, "slave.serve")).toHaveLength(0);
+});
 
 test("register watch keeps its PDU address through incomplete settings and settles a stopped read", async ({
   page,
