@@ -178,7 +178,7 @@
 | P0     | 插件详情 → 打开视图与图表导出                      | [#1469](https://github.com/YanChao001/serial-workbench/pull/1469) 重连重选与旧结果隔离。[#1831](https://github.com/YanChao001/serial-workbench/pull/1831) 选词保护。[#1909](https://github.com/YanChao001/serial-workbench/pull/1909) [等待结束后松手不重复打开或导出](./acceptance/extensions.md#图表参考包后台采样)。                                   |
 | P1     | 多视图与采样参数                                   | [#1469](https://github.com/YanChao001/serial-workbench/pull/1469) 动作撤下曾让其他视图改名。按钮和标题按完整清单标识视图。中英、窄窗已验，起始序号和样本数分别报错。                                                                                                                                                                                      |
 | P1     | 插件视图打开与退出                                 | [#1470](https://github.com/YanChao001/serial-workbench/pull/1470) 区分读取中断、授权拒绝、运行代次失效和主连接断开。[#1814](https://github.com/YanChao001/serial-workbench/pull/1814) [加载中缩窗](./acceptance/extensions.md#终端参考包验收)可重试和关闭，焦点归还。原生独立窗待验。                                                                     |
-| P0     | 插件详情 → HTTP 推送                               | [#1471](https://github.com/YanChao001/serial-workbench/pull/1471) 关闭面板或切换会话曾丢失原任务入口。已验中英回执找回、地址和代次隔离、迟到接纳撤销勾选、满列表提示、键盘回焦与复查零重发。实际服务对账见[外部验收](./acceptance/lan.md#单批-http-推送net-05)。                                                                                          |
+| P0     | 插件详情 → HTTP 推送                               | [#1471](https://github.com/YanChao001/serial-workbench/pull/1471) 已验找回回执、地址与代次隔离、迟到接纳和满列表。[#1910](https://github.com/YanChao001/serial-workbench/pull/1910) [重新勾选后旧按压不提交，撤权回焦](./acceptance/lan.md#单批-http-推送net-05)。                                                                                        |
 | P0     | 工作台 → ANSI 终端输入与粘贴                       | [#1472](https://github.com/YanChao001/serial-workbench/pull/1472) 末尾回车曾只显示字节数。已验中英目标、行数与控制字符、按需查看、模式切换、取消回焦和发送授权变化。真实终端与硬件见[粘贴保护](./acceptance/io.md#大块粘贴与粘贴保护)。                                                                                                                   |
 | P0     | 工作台 → ANSI 历史与搜索                           | [#1473](https://github.com/YanChao001/serial-workbench/pull/1473) 已验长按、导出与 12,000 行跳转。[#1837](https://github.com/YanChao001/serial-workbench/pull/1837) 选词时不裁剪或跳转，裁剪提示不再撑宽工具栏。                                                                                                                                          |
 | P0     | 工作台 → ANSI 工具栏和 Shell 设置                  | [#1474](https://github.com/YanChao001/serial-workbench/pull/1474) 已验步进和上报授权。[#1836](https://github.com/YanChao001/serial-workbench/pull/1836) 键盘和 Shell 浮层。[#1838](https://github.com/YanChao001/serial-workbench/pull/1838) 尺寸查询在底栏回复，行列不变，长按不重发。                                                                   |
@@ -680,7 +680,8 @@
 | 工作台／文件传输 | P1 | 文件传输与任务 → 源文件读取进度 | 直接发送进度折叠后能否认出正在发送的文件、任务来源与实际进度，核对重开和任务接替时的取消说明 | 已验 |
 | 工作台／文件传输 | P0 | 启动恢复、未保存确认、通知、关闭与重启 | 修改文件传输或录制选项后离开，核对名称、保存可用性、取消保留和放弃范围 | 已验 |
 | 插件／插件视图与专业分析 | P0 | 插件详情 → 打开视图与图表导出 | 按住停止等待期间采样完成，核对松手是否重复打开视图或导出，重试时保持原会话和采样范围 | 已验 |
-| 共用行为／权限与来源管理 | P0 | 插件详情 → HTTP 推送 | 按住发送批次时撤销勾选再确认，检查松手是否推送，以及原回执与再次主动提交的目标 | 待审 |
+| 共用行为／权限与来源管理 | P0 | 插件详情 → HTTP 推送 | 按住发送批次时撤销勾选再确认，检查松手是否推送，以及原回执与再次主动提交的目标 | 已验 |
+| 共用行为／权限与来源管理 | P0 | 插件 → HTTP 推送输入 | 导出授权或撤销参数前能否核对完整地址，按住导出时换地址或关闭详情，检查生成文件的目标 | 待审 |
 | 工作台／分帧与协议定义 | P1 | 协议字段 → 总线负载 | 窄窗选择帧率后明细首屏看不到帧率列，核对指标列位置、说明占用和横向滚动 | 已验 |
 | 插件／插件列表与详情 | P0 | 本地插件选取、安装与恢复 | 原生选择器取消安装与恢复 | 待环境 |
 | 工作台／测试套件与夹具 | P0 | 工作区菜单 → 离线录制夹具 → 创建、运行和导出 | 原生选择器取消夹具导出 | 待环境 |
