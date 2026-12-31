@@ -226,6 +226,8 @@ Windows 代码候选 `48f0857fb1f647906cf393dc68458f067bc19586` 使用固定 Nod
 
 ## 工作台新建设备文件（XFER-06）
 
+[#1846](https://github.com/YanChao001/serial-workbench/pull/1846) [设备路径与范围](../../e2e/browser/device-files.spec.ts)使用 Chromium 受控选词。目录、读取及新建只接纳确认后的输入。读取偏移 19 处的 `00 04 FF 0A` 后，编辑路径、偏移和长度再取消，原偏移和回执都保留。确认不同路径才清除结果并将偏移归零。新建选词时按住选文件或提交再取消，保留源文件和确认。改名后即使改回原路径也须重新确认。列目录、读取和新建各自仅明确提交一次。系统输入法另验。
+
 [#1738](https://github.com/YanChao001/serial-workbench/pull/1738) [受控浏览器复验](../../e2e/browser/device-files.spec.ts)。目录、新建与删除确认已就绪时，用原生文本插入和模拟粘贴、拖放输入分行路径。浏览器曾将换行改为空格。现在清空有误的输入，撤销确认，字段提示重新输入单行路径。新建保留源文件，重新确认后仅发一次原始四字节。按住列目录或读取再改路径或偏移量，松开不提交，焦点仍在修改处。
 
 Windows 产品代码候选 `726d91ae9b86fae2e96dd6d51005d44faefd5dbd` 通过 130 项定向 Vitest、17 项无头 Chromium、类型检查、定向 lint 及桌面和 Web 前端构建。签名 Host 的设备操作另见[新建专项](#micropython-设备文件新建xfer-06)。截图及候选日志见 `.cache/device-file-create-workbench/candidate-receipt.json`。 [交付 PR #140](https://github.com/YanChao001/serial-workbench/pull/140)
