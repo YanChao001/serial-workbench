@@ -927,26 +927,15 @@ function WorkspaceEditorDraft({
   const addViewAction = onAddDevice ? (
     <Popover open={deviceChoices.open} onOpenChange={deviceChoices.toggle}>
       <PopoverTrigger asChild>
-        {view ? (
-          <WorkbenchIconButton
-            ref={addViewButton}
-            label={addViewLabel}
-            variant="outline"
-            disabled={locked}
-          >
-            <Plus aria-hidden="true" />
-          </WorkbenchIconButton>
-        ) : (
-          <Button
-            ref={addViewButton}
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={locked}
-          >
-            {addViewLabel}
-          </Button>
-        )}
+        <WorkbenchIconButton
+          ref={addViewButton}
+          label={addViewLabel}
+          showLabel={!view}
+          variant="outline"
+          disabled={locked}
+        >
+          <Plus aria-hidden="true" />
+        </WorkbenchIconButton>
       </PopoverTrigger>
       <PopoverContent
         align={view ? "end" : "start"}

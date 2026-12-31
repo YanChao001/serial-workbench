@@ -390,6 +390,13 @@ test("a new workspace can configure and distinguish serial views without connect
     .press("Enter");
   await confirmRemoval.press("Enter");
   await expect(addView).toBeFocused();
+  await expect(addView).toHaveText("添加视图");
+  await expect(ports).toBeHidden();
+  await editor.screenshot({ path: info.outputPath("last-view-removed.png") });
+  await addView.press("Enter");
+  await expect(ports).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(addView).toBeFocused();
   await editor
     .getByRole("button", { name: zhCN["workbench.tools.discard"], exact: true })
     .click();
