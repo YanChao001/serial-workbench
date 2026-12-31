@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import { OptionsSelect } from "@/components/options-select";
 import { Label } from "@/components/ui/label";
 import {
@@ -10,6 +10,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useI18n } from "@/providers/i18n";
+import { revealCurrentTableRow } from "@/lib/reveal-current-table-row";
 import { windowMetrics, type WindowsReport } from "./windows-report";
 
 const bounds = (from: bigint, to: bigint) => `[${from}, ${to})`;
@@ -20,6 +21,11 @@ export function WindowsResult({ report }: { report: WindowsReport }) {
   const { t, language } = useI18n();
   const id = useId();
   const [selected, setSelected] = useState("0");
+  const pane = useRef<HTMLDivElement>(null);
+  useLayoutEffect(
+    () => revealCurrentTableRow(pane.current),
+    [report, selected, language],
+  );
   const row = report.windows[Number(selected)]!;
   const percentage = new Intl.NumberFormat(language, {
     style: "percent",
@@ -157,68 +163,102 @@ export function WindowsResult({ report }: { report: WindowsReport }) {
         <summary className="cursor-pointer rounded-sm py-1.5 font-medium">
           {t("plugins.windows.compare")}
         </summary>
-        <div
-          role="region"
+        <Table
+          containerProps={{
+            ref: pane,
+            role: "region",
+            "aria-label": t("plugins.windows.compare"),
+            tabIndex: 0,
+            className:
+              "max-h-64 min-w-0 overflow-auto rounded-md border focus-visible:outline-2 focus-visible:outline-ring",
+          }}
           aria-label={t("plugins.windows.compare")}
-          tabIndex={0}
-          className="max-h-64 min-w-0 overflow-auto rounded-md border focus-visible:outline-2 focus-visible:outline-ring [&_[data-slot=table-container]]:w-max [&_[data-slot=table-container]]:min-w-full [&_[data-slot=table-container]]:overflow-visible"
+          className="w-max min-w-full border-separate border-spacing-0 tabular-nums [&_tbody_tr+tr>*]:border-t"
         >
-          <Table
-            aria-label={t("plugins.windows.compare")}
-            className="tabular-nums"
-          >
-            <TableHeader className="sticky top-0 z-10 bg-background">
-              <TableRow>
-                <TableHead scope="col">{t("plugins.windows.window")}</TableHead>
-                <TableHead scope="col" className="text-end">
-                  {t("plugins.windows.valid")}
+          <TableHeader className="sticky top-0 z-10 bg-card">
+            <TableRow>
+              <TableHead scope="col" className="sticky left-0 border-e bg-card">
+                {t("plugins.windows.window")}
+              </TableHead>
+              <TableHead scope="col">
+                {t(
+                  report.clock
+                    ? "plugins.windows.offsets"
+                    : "plugins.windows.positions",
+                )}
+              </TableHead>
+              <TableHead scope="col" className="text-end">
+                {t("plugins.windows.valid")}
+              </TableHead>
+              <TableHead scope="col" className="text-end">
+                {t("plugins.windows.missing")}
+              </TableHead>
+              <TableHead scope="col" className="text-end">
+                {t("plugins.windows.rate")}
+              </TableHead>
+              {windowMetrics.map((key) => (
+                <TableHead key={key} scope="col" className="text-end">
+                  {t(`workbench.fieldChart.statistics.${key}`)}
                 </TableHead>
-                <TableHead scope="col" className="text-end">
-                  {t("plugins.windows.missing")}
+              ))}
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {report.windows.map((entry, index) => (
+              <TableRow
+                key={index}
+                aria-current={String(index) === selected || undefined}
+                className="aria-current:bg-primary/10"
+              >
+                <TableHead
+                  scope="row"
+                  className="sticky left-0 h-px border-e bg-card p-0"
+                >
+                  <label className="flex h-full min-h-(--control-height) cursor-pointer items-center gap-2 px-2 has-checked:bg-primary/10 has-checked:font-semibold has-checked:text-primary has-focus-visible:ring-2 has-focus-visible:ring-ring has-focus-visible:ring-inset">
+                    <input
+                      type="radio"
+                      name={id + "-selection"}
+                      aria-label={t("plugins.windows.windowNumber", {
+                        number: index + 1,
+                      })}
+                      className="accent-primary"
+                      checked={String(index) === selected}
+                      onChange={() => setSelected(String(index))}
+                    />
+                    {index + 1}
+                  </label>
                 </TableHead>
-                <TableHead scope="col" className="text-end">
-                  {t("plugins.windows.rate")}
-                </TableHead>
-                {windowMetrics.map((key) => (
-                  <TableHead key={key} scope="col" className="text-end">
-                    {t(`workbench.fieldChart.statistics.${key}`)}
-                  </TableHead>
+                <TableCell title={windowLabel(entry)}>
+                  {report.clock && entry.time
+                    ? bounds(
+                        entry.time.from - report.clock.origin,
+                        entry.time.to - report.clock.origin,
+                      )
+                    : slots(entry)}
+                  {entry.partial && (
+                    <span className="block text-xs text-muted-foreground">
+                      {t("plugins.windows.tail")}
+                    </span>
+                  )}
+                </TableCell>
+                <TableCell className="text-end">
+                  {entry.validCount} / {entry.expectedCount}
+                </TableCell>
+                <TableCell className="text-end">
+                  {entry.missingCount} / {entry.expectedCount}
+                </TableCell>
+                <TableCell className="text-end">
+                  {rate(entry.missingRate)}
+                </TableCell>
+                {windowMetrics.map((key, index) => (
+                  <TableCell key={key} className="text-end">
+                    {entry.metrics?.[index]?.value ?? "—"}
+                  </TableCell>
                 ))}
               </TableRow>
-            </TableHeader>
-            <TableBody>
-              {report.windows.map((entry, index) => (
-                <TableRow key={index}>
-                  <TableHead
-                    scope="row"
-                    className="h-auto py-1.5 wrap-anywhere whitespace-normal font-normal"
-                  >
-                    {windowLabel(entry)}
-                    {entry.partial && (
-                      <span className="block text-xs text-muted-foreground">
-                        {t("plugins.windows.tail")}
-                      </span>
-                    )}
-                  </TableHead>
-                  <TableCell className="text-end">
-                    {entry.validCount} / {entry.expectedCount}
-                  </TableCell>
-                  <TableCell className="text-end">
-                    {entry.missingCount} / {entry.expectedCount}
-                  </TableCell>
-                  <TableCell className="text-end">
-                    {rate(entry.missingRate)}
-                  </TableCell>
-                  {windowMetrics.map((key, index) => (
-                    <TableCell key={key} className="text-end">
-                      {entry.metrics?.[index]?.value ?? "—"}
-                    </TableCell>
-                  ))}
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
+            ))}
+          </TableBody>
+        </Table>
       </details>
     </section>
   );

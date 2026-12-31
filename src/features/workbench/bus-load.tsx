@@ -2,6 +2,7 @@ import { useId, useMemo, useState, useRef, useLayoutEffect } from "react";
 import { OptionsSelect } from "@/components/options-select";
 import { HelpTooltip } from "@/components/help-tooltip";
 import { revealHorizontalItem } from "./reveal-horizontal-item";
+import { revealCurrentTableRow } from "@/lib/reveal-current-table-row";
 import { useI18n } from "@/providers/i18n";
 import {
   compileProtocolFieldDocument,
@@ -86,25 +87,10 @@ export function BusLoad({
           ),
         )
       : 0;
-  useLayoutEffect(() => {
-    const pane = tablePane.current;
-    const row = pane?.querySelector("tr[aria-current=true]");
-    if (!pane || !row) return;
-    const reveal = () => {
-      const bounds = pane.getBoundingClientRect();
-      const top =
-        pane.querySelector("thead")?.getBoundingClientRect().bottom ??
-        bounds.top;
-      const rect = row.getBoundingClientRect();
-      // 工具正文也可滚动。窗口离开视区时优先贴近表头，不移动外层对话框。
-      if (rect.top < top || rect.bottom > bounds.top + pane.clientHeight)
-        pane.scrollTop += rect.top - top;
-    };
-    reveal();
-    const observer = new ResizeObserver(reveal);
-    observer.observe(pane);
-    return () => observer.disconnect();
-  }, [active, interval, source, language]);
+  useLayoutEffect(
+    () => revealCurrentTableRow(tablePane.current),
+    [active, interval, source, language],
+  );
   // 纵向换时间点时保留用户手动横滚查看的其他列。
   useLayoutEffect(() => {
     const pane = tablePane.current;
