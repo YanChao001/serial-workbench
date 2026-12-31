@@ -307,6 +307,8 @@ ARM64 运行时定向复验确认首方插件首次启动与重启后的登记�
 
 ## 文件传输进度（XFER-04）
 
+[#1908](https://github.com/YanChao001/serial-workbench/pull/1908) 修改[文件传输选项](../../e2e/browser/transfer-progress.spec.ts)或[录制设置](../../e2e/browser/workbench-tool-layout.spec.ts)后离开，确认框按工具列出更改，未接入保存时仅提供取消与放弃。中英文下将限速改为 240 B/s，取消后保留数字并回焦。按住 Enter 转到放弃按钮不执行，重新按下才还原选项。期间未发送、取消任务或保存工作区。另验[已提供保存回调的调用方](../../src/features/workbench/transfer-options.test.tsx)。
+
 [#1907](https://github.com/YanChao001/serial-workbench/pull/1907) [直接发送](../../e2e/browser/transfer-progress.spec.ts)在 420 × 540 下核对折叠摘要和高级表单。停止后已接纳 4 B / 10 B、结果未知 0 B 时收起明细，保留设备确认状态和分块设置。重新展开显示源文件已读 8 B。重开后另验结果未知 1 B 的停止任务，自动展开，未重复发送或停止。[接替任务](../../src/features/workbench/transfer-options.test.tsx)按发起方显示来源，取消描述不沿用旧文件名。
 
 [#1848](https://github.com/YanChao001/serial-workbench/pull/1848) [任务列表](../../e2e/browser/transfer-progress.spec.ts)和[设备文件](../../e2e/browser/device-files.spec.ts)共用「主机任务状态」，设备结果未知时仍须核实回执。提交、开始、结束和采样时间按本地年月日与毫秒显示，保留原始时间属性。[活动详情](../../src/features/workbench/activity-panel.test.tsx)核对跨午夜的提交与结束时间，均与默认收发记录一致。中英文筛选后移除选中行，焦点回到搜索，不会取消邻行。
