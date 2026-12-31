@@ -6,7 +6,11 @@ import {
 } from "./terminal-effects";
 import { auditAccessibility } from "./accessibility";
 import { pasteLines } from "./automation-hex";
-import { holdCompositionEnter, repeatEnterAfterTab } from "./keyboard";
+import {
+  holdCompositionEnter,
+  repeatEnterAfterTab,
+  withComposition,
+} from "./keyboard";
 import { fieldDraftPrompt } from "../chart-draft-locators";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -369,15 +373,21 @@ test("replay chart traces a compacted and filtered field to both original captur
   });
   await rules.click();
   const anomalies = rules.locator("..");
-  await anomalies
-    .getByLabel(en["workbench.anomalies.sequence"])
-    .fill("voltage");
+  const sequenceRule = anomalies.getByLabel(en["workbench.anomalies.sequence"]);
+  await sequenceRule.fill("voltage");
   await anomalies
     .getByRole("button", { name: en["workbench.anomalies.inspect"] })
     .click();
   await expect(anomalies.getByRole("status")).toContainText(
     "Frames checked 46 · Findings 0",
   );
+  await sequenceRule.press("End");
+  await withComposition(page, async (compose) => {
+    await compose("ya");
+    await expect(sequenceRule).toHaveValue("voltageya");
+    await compose("");
+  });
+  await expect(sequenceRule).toHaveValue("voltage");
   await expect(anomalies.getByRole("status")).toContainText(
     "Intervals skipped due to gaps in source data · 1",
   );

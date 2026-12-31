@@ -229,7 +229,8 @@ Windows 本机的隔离 HTTPS 用例安装了签发工具输出的原始 ZIP，�
 
 - `pnpm exec vitest run framing-anomalies-model` 核对跨页、回放断点、字节不符、重复坏帧及末尾超时。
 - [#1602](https://github.com/YanChao001/serial-workbench/pull/1602) 序号 ID 超过 64 字符时保留全文并拒绝检查，未知字段回焦。缺帧上限 0–65535，帧间时限 1–60000 ms 或留空。上限为 0 时只报跳变，不推断缺帧数。更改规则清除旧报告，组字回车不触发检查。[回放](../../e2e/browser/replay-layout.spec.ts)核对 46 帧，单独报告跳过的 1 个断档区间，未将断档算作缺帧。
-- `pnpm test:ui e2e/browser/framing-tool.spec.ts e2e/browser/replay-layout.spec.ts --grep "TCP peer anomalies|anomaly rules|scans only visible|replay chart traces" --workers=1` 使用独立回环 TCP 服务端、随包 TCP 客户端和分帧解析器。浏览器夹具以受控 Raw 时间和读取边界重放 23 字节。八帧中 255→0 正常回绕，0→3 缺两帧，随后重复 3、跳至 249、校验错、短帧。20 ms 间隔超过 5 ms 时限，共六条异常。核对跨块的 `FA 00 0A` 定位到字节 `[18, 21)`，取消未保存提示保留结果，焦点回到原行的定位按钮。
+- [#1853](https://github.com/YanChao001/serial-workbench/pull/1853) 序号、缺帧上限和帧间时限选词期间保留已检查的报告，不按拼写报错。按住检查、重复帧开关或定位时完成选词，松手不补操作。取消保留报告及回放断档提示，确认改值才清除。5 ms 改为 50 ms 后重新检查，首项从帧间超时改为缺帧。460 px 窗口内前三项可同时对照，定位按钮读出完整范围。
+- `pnpm test:ui e2e/browser/framing-tool.spec.ts e2e/browser/replay-layout.spec.ts --grep "TCP peer anomalies|anomaly rule|scans only visible|replay chart traces" --workers=1` 使用独立回环 TCP 服务端、随包 TCP 客户端和分帧解析器。浏览器夹具以受控 Raw 时间和读取边界重放 23 字节。八帧中 255→0 正常回绕，0→3 缺两帧，随后重复 3、跳至 249、校验错、短帧。20 ms 间隔超过 5 ms 时限，共六条异常。核对跨块的 `FA 00 0A` 定位到字节 `[18, 21)`，取消未保存提示保留结果，焦点回到原行的定位按钮。
 - 实际设备时序、原生 Host 全链路和发行实装在对应环境另验。
 
 ## 协议学习模式（PROTO-12、FUT-05）

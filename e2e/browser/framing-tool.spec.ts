@@ -7416,6 +7416,117 @@ test("anomaly rules preserve the entire sequence field and reject invalid bounds
   await expect(panel.getByRole("listitem")).toContainText("20.000 ms");
 });
 
+test("anomaly rule candidates leave the checked report and its source intact", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 460, height: 650 });
+  const { dialog } = await openTcpFrames(page);
+  const title = dialog.getByText(en["workbench.anomalies.title"], {
+    exact: true,
+  });
+  await title.click();
+  const panel = title.locator("..");
+  const sequence = panel.getByLabel(en["workbench.anomalies.sequence"]);
+  const missing = panel.getByLabel(en["workbench.anomalies.missingLimit"]);
+  const timeout = panel.getByLabel(en["workbench.anomalies.timeoutLimit"]);
+  const inspect = panel.getByRole("button", {
+    name: en["workbench.anomalies.inspect"],
+  });
+  const repeat = panel.getByRole("checkbox");
+  const report = panel.getByRole("status");
+  const locate = panel.getByRole("listitem").first().getByRole("button");
+  await dialog.getByLabel(en["workbench.fields.definition"]).fill(
+    JSON.stringify({
+      version: "1",
+      byteLength: 3,
+      fields: [
+        { id: "seq", kind: "integer", byteOffset: 0, width: 1, order: "big" },
+      ],
+    }),
+  );
+  await sequence.fill("seq");
+  await timeout.fill("5");
+  await inspect.click();
+  const summary = "Frames checked 8 · Findings 5";
+  await expect(report).toHaveText(summary);
+  await expect(locate).toHaveAccessibleDescription(/Frame timeout/);
+  const first = panel.getByRole("listitem").first();
+  const second = panel.getByRole("listitem").nth(1);
+  await expect(first).toContainText("Events [4, 5) · bytes [9, 12)");
+  await expect(first).toContainText("03 03 0A");
+  await expect(second).toContainText("Missing frames 2");
+  for (const row of [first, second]) {
+    const overflow = await row.evaluate(
+      (el) => el.scrollWidth - el.clientWidth,
+    );
+    expect(overflow).toBeLessThanOrEqual(1);
+  }
+  const list = panel.getByRole("list");
+  const actions = await list
+    .getByRole("button")
+    .evaluateAll((buttons) =>
+      buttons.map((button) => button.getBoundingClientRect().right),
+    );
+  expect(Math.max(...actions) - Math.min(...actions)).toBeLessThanOrEqual(1);
+  // 窄窗也能对照前三项，不需要逐项滚动才能读完。
+  expect(
+    await list
+      .getByRole("listitem")
+      .nth(2)
+      .evaluate(
+        (row) =>
+          row.getBoundingClientRect().bottom <=
+          row.parentElement!.getBoundingClientRect().bottom + 1,
+      ),
+  ).toBe(true);
+  for (const [input, action] of [
+    [timeout, inspect],
+    [sequence, repeat],
+    [missing, locate],
+  ] as const) {
+    const initial = await input.inputValue();
+    await input.press("End");
+    await withComposition(page, async (compose) => {
+      await compose("zhong");
+      await expect(input).toHaveValue(initial + "zhong");
+      if (input === timeout)
+        await panel.screenshot({
+          path: info.outputPath("anomaly-candidate.png"),
+        });
+      await expect(report).toHaveText(summary);
+      await expect(panel.getByRole("alert")).toHaveCount(0);
+      await expect(inspect).toBeDisabled();
+      await expect(repeat).toBeDisabled();
+      await expect(locate).toBeDisabled();
+      await action.scrollIntoViewIfNeeded();
+      await confirmWhilePressed(page, action, () => compose(""));
+    });
+    await expect(input).toBeFocused();
+    await expect(input).toHaveValue(initial);
+    await expect(repeat).not.toBeChecked();
+    await expect(report).toHaveText(summary);
+    await expect(locate).toBeEnabled();
+    await expect(repeat).toBeEnabled();
+    await expect(inspect).toBeEnabled();
+  }
+  await timeout.press("End");
+  await withComposition(page, async (compose, commit) => {
+    await compose("ling");
+    await confirmWhilePressed(page, inspect, () => commit("0"));
+  });
+  await expect(timeout).toBeFocused();
+  await expect(timeout).toHaveValue("50");
+  await expect(report).toHaveCount(0);
+  await timeout.press("Enter");
+  await expect(report).toHaveText("Frames checked 8 · Findings 4");
+  await expect(locate).toHaveAccessibleDescription(/Missing frames 2/);
+  await repeat.check();
+  await expect(report).toHaveCount(0);
+  expect(await page.evaluate(() => window.workbenchFixture.sentBytes)).toEqual(
+    [],
+  );
+});
+
 test("TCP peer anomalies identify the exact received frame across chunks", async ({
   page,
 }, info) => {
@@ -7462,9 +7573,7 @@ test("TCP peer anomalies identify the exact received frame across chunks", async
   ]);
   const corrupted = rows.nth(4);
   await expect(corrupted).toContainText("FA 00 0A");
-  await expect(corrupted).toContainText(
-    "Bytes 18 to 21 (exclusive), events 4 to 6 (exclusive)",
-  );
+  await expect(corrupted).toContainText("Events [4, 6) · bytes [18, 21)");
   const locate = corrupted.getByRole("button", {
     name: en["workbench.learning.reveal"],
   });
@@ -7473,6 +7582,7 @@ test("TCP peer anomalies identify the exact received frame across chunks", async
   );
   await expect(locate).toHaveAccessibleDescription(/Checksum sum/);
   await locate.focus();
+  await expect(locate).toHaveAccessibleDescription(/Checksum sum/);
   await panel.screenshot({ path: info.outputPath("anomaly-results.png") });
   await locate.press("Enter");
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
@@ -7845,7 +7955,9 @@ test("the workbench scans only visible receive data through the Host action and 
   await expect(review.getByRole("listitem")).toContainText(
     "Checksum crc · received 0A · expected 41",
   );
-  await expect(review.getByRole("listitem")).toContainText("Bytes 7 to 9");
+  await expect(review.getByRole("listitem")).toContainText(
+    "Events [4, 6) · bytes [7, 9)",
+  );
   await chart.getByRole("button", { name: "Plot fields" }).click();
   await chart.getByText("Statistics", { exact: true }).click();
   await expect(chart.getByText("1 / 1 (100%)", { exact: true })).toBeVisible();

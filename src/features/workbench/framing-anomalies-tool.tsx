@@ -1,9 +1,11 @@
 import { useId, useRef, useState, type FormEvent } from "react";
+import { LocateFixed } from "lucide-react";
 import { guardActionEnter } from "@/commands/guard-action-enter";
-import { pasteSeparatedLines } from "./single-line-paste";
+import { SingleTokenInput } from "./single-token-input";
+import { WorkbenchIconButton } from "./workbench-icon-button";
+import { keepComposition, useSingleLinePreedit } from "./use-draft-input";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
 import { isRecord } from "@/lib/settings-model";
 import { useI18n } from "@/providers/i18n";
 import type { Translate } from "@/i18n/translate";
@@ -102,6 +104,24 @@ export function FramingAnomaliesTool({
   const [timeout, setTimeoutMs] = useState("");
   const [repeatBytes, setRepeatBytes] = useState(false);
   const [result, setResult] = useState<Result>();
+  function editRule(change: (value: string) => void) {
+    return (value: string) => {
+      change(value);
+      setResult(undefined);
+    };
+  }
+  const sequenceDraft = useSingleLinePreedit(
+    sequenceField,
+    editRule(setSequenceField),
+  );
+  const missingDraft = useSingleLinePreedit(
+    missingLimit,
+    editRule(setMissingLimit),
+  );
+  const timeoutDraft = useSingleLinePreedit(timeout, editRule(setTimeoutMs));
+  const composing =
+    sequenceDraft.composing || missingDraft.composing || timeoutDraft.composing;
+  const protect = composing && keepComposition;
   const current =
     result?.source === inspection &&
     result.definition === definition &&
@@ -130,16 +150,11 @@ export function FramingAnomaliesTool({
 
   function ruleInput(
     name: "sequence" | "missingLimit" | "timeoutLimit",
-    value: string,
-    change: (value: string) => void,
+    draft: ReturnType<typeof useSingleLinePreedit>,
     issue?: string,
   ) {
     const inputId = id + "-" + name;
     const sequence = name === "sequence";
-    const update = (next: string) => {
-      change(next);
-      setResult(undefined);
-    };
     return (
       <div
         className={
@@ -151,20 +166,16 @@ export function FramingAnomaliesTool({
         <label className="self-end" htmlFor={inputId}>
           {t(`workbench.anomalies.${name}`)}
         </label>
-        <Input
+        <SingleTokenInput
+          {...draft.input}
           ref={sequence ? sequenceInput : undefined}
           id={inputId}
           className="font-mono"
-          autoComplete="off"
-          spellCheck={false}
           inputMode={sequence ? "text" : "numeric"}
           disabled={name === "missingLimit" && !field}
-          value={value}
           aria-invalid={!!issue}
           aria-describedby={issue ? inputId + "-error" : undefined}
-          onPaste={(event) => pasteSeparatedLines(event, update)}
           onKeyDown={guardActionEnter}
-          onChange={(event) => update(event.currentTarget.value)}
         />
         {issue && (
           <p
@@ -181,7 +192,7 @@ export function FramingAnomaliesTool({
 
   function run(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!valid || !enabled) return;
+    if (composing || !valid || !enabled) return;
     const snapshot = { source: inspection, definition, format };
     try {
       const compiled = definition.trim()
@@ -230,23 +241,14 @@ export function FramingAnomaliesTool({
           {t("workbench.anomalies.evidence")}
         </p>
         <div className="grid grid-cols-1 gap-x-2 gap-y-1 @2xs:grid-cols-2 @2xl:grid-cols-3">
-          {ruleInput(
-            "sequence",
-            sequenceField,
-            setSequenceField,
-            sequenceIssue,
-          )}
-          {ruleInput(
-            "missingLimit",
-            missingLimit,
-            setMissingLimit,
-            missingIssue,
-          )}
-          {ruleInput("timeoutLimit", timeout, setTimeoutMs, timeoutIssue)}
+          {ruleInput("sequence", sequenceDraft, sequenceIssue)}
+          {ruleInput("missingLimit", missingDraft, missingIssue)}
+          {ruleInput("timeoutLimit", timeoutDraft, timeoutIssue)}
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <label className="flex items-center gap-2">
+          <label className="flex items-center gap-2" {...protect}>
             <Checkbox
+              disabled={composing}
               checked={repeatBytes}
               onCheckedChange={(checked) => {
                 setRepeatBytes(checked === true);
@@ -255,7 +257,12 @@ export function FramingAnomaliesTool({
             />
             {t("workbench.anomalies.repeat")}
           </label>
-          <Button type="submit" variant="outline" disabled={!valid || !enabled}>
+          <Button
+            type="submit"
+            variant="outline"
+            disabled={composing || !valid || !enabled}
+            {...protect}
+          >
             {t("workbench.anomalies.inspect")}
           </Button>
         </div>
@@ -294,31 +301,36 @@ export function FramingAnomaliesTool({
               {current.report.findings.slice(0, 128).map((finding, index) => (
                 <li
                   key={index}
-                  className="grid min-w-0 grid-cols-1 gap-1 py-2 wrap-anywhere @xl:grid-cols-[minmax(0,1fr)_auto] @xl:gap-x-3"
+                  className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 py-1.5 wrap-anywhere"
                 >
                   <span className="font-medium" id={id + "-finding-" + index}>
                     {describe(finding, t)}
                   </span>
-                  <code className="text-muted-foreground">
-                    {t("workbench.framing.range", { ...finding.frame })}
-                  </code>
-                  <code className="block break-all">
-                    {finding.frame.hex.length > previewLength
-                      ? finding.frame.hex.slice(0, previewLength) + "…"
-                      : finding.frame.hex}
-                  </code>
+                  <div className="col-start-1 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+                    <span className="text-muted-foreground tabular-nums">
+                      {t("workbench.comparison.provenance", {
+                        ...finding.frame,
+                      })}
+                    </span>
+                    <code className="min-w-0 break-all">
+                      {finding.frame.hex.length > previewLength
+                        ? finding.frame.hex.slice(0, previewLength) + "…"
+                        : finding.frame.hex}
+                    </code>
+                  </div>
                   {onRevealSource ? (
-                    <Button
-                      type="button"
-                      size="sm"
+                    <WorkbenchIconButton
                       variant="outline"
-                      className="justify-self-start @xl:col-start-2 @xl:row-span-3 @xl:row-start-1 @xl:self-center"
-                      aria-label={
+                      className="col-start-2 row-span-2 row-start-1"
+                      tooltip={t("workbench.learning.reveal")}
+                      label={
                         t("workbench.learning.reveal") +
                         " · " +
                         t("workbench.framing.range", { ...finding.frame })
                       }
                       aria-describedby={id + "-finding-" + index}
+                      disabled={composing}
+                      {...protect}
                       onClick={() => {
                         const selection = current.report?.sourceFor(
                           finding.frame,
@@ -326,8 +338,8 @@ export function FramingAnomaliesTool({
                         if (selection) onRevealSource(selection);
                       }}
                     >
-                      {t("workbench.learning.reveal")}
-                    </Button>
+                      <LocateFixed aria-hidden="true" />
+                    </WorkbenchIconButton>
                   ) : null}
                 </li>
               ))}
