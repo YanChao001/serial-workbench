@@ -1155,6 +1155,91 @@ async function checkVariableComposition(
   );
 }
 
+for (const [name, action, gesture] of [
+  ["Continue", "continue", "pointer"],
+  ["Step over", "stepOver", "pointer"],
+  ["Step over", "stepOver", "space"],
+  ["Step into", "stepInto", "cross-pause"],
+  ["run · 3:3", "inspectFrame", "pointer"],
+] as const) {
+  test(`pending debugger presses expire before ${action} becomes available (${gesture})`, async ({
+    page,
+  }, info) => {
+    const dialog = await openScript(page, "ready");
+    const editor = dialog.getByRole("textbox", { name: "Source code" });
+    await editor.fill(debugSource);
+    await editor.press("Control+Home");
+    await editor.press("ArrowDown");
+    await editor.press("ArrowDown");
+    await dialog
+      .getByRole("button", { name: "Toggle breakpoint at cursor" })
+      .click();
+    await dialog.getByRole("button", { name: "Review and debug…" }).click();
+    await page
+      .getByRole("dialog", { name: "Confirm script debugging" })
+      .getByRole("button", { name: "Start debugging" })
+      .click();
+    await expect(dialog.getByRole("status")).toHaveText("Paused on line 3");
+    await page.evaluate(() => {
+      const fixture = window.workbenchFixture;
+      fixture.debugAck = new Promise<void>((resolve) => {
+        fixture.releaseDebugAck = resolve;
+      });
+    });
+    const target = dialog.getByRole("button", { name, exact: true });
+    if (gesture !== "cross-pause") {
+      await dialog
+        .getByRole("button", { name: "Step into", exact: true })
+        .click();
+      await expect(editor.locator(".script-paused-line")).toContainText(
+        "function compute",
+      );
+      await expect(target).toBeDisabled();
+    }
+    await target.focus();
+    if (gesture === "space") await page.keyboard.down("Space");
+    else {
+      await target.hover();
+      await page.mouse.down();
+    }
+    try {
+      if (gesture === "cross-pause") {
+        // 鼠标仍按在第 3 行的单步按钮上。独立的回车使执行停在第 4 行。
+        await page.keyboard.press("Enter");
+        await expect(editor.locator(".script-paused-line")).toContainText(
+          "function compute",
+        );
+      }
+      await page.evaluate(() => window.workbenchFixture.releaseDebugAck?.());
+      await expect(target).toBeEnabled();
+      await expect(dialog.getByRole("status")).toHaveText("Paused on line 4");
+    } finally {
+      if (gesture === "space") await page.keyboard.up("Space");
+      else await page.mouse.up();
+    }
+    const commands = () =>
+      page.evaluate(() => window.workbenchFixture.debugCommands);
+    const first = { action: "stepInto", revision: "2" };
+    expect(await commands()).toEqual([first]);
+    await expect(target).toBeFocused();
+    await expect(dialog.getByRole("status")).toHaveText("Paused on line 4");
+    await dialog.screenshot({
+      path: info.outputPath("pause-" + action + ".png"),
+    });
+    expect(await commands()).toEqual([first]);
+    await target.press("Enter");
+    await expect.poll(commands).toEqual([
+      first,
+      {
+        action,
+        revision: "3",
+        ...(action === "inspectFrame" ? { frame: 1 } : {}),
+      },
+    ]);
+    expect((await submitted(page)).native).toHaveLength(1);
+  });
+}
+
 test("wide debugger confirms the exact breakpoints, steps, inspects a caller and continues", async ({
   page,
 }, info) => {
